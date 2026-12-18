@@ -34,7 +34,7 @@ Your deck lists go into `my-decks`, test reports into `results`.
 - **Mac:** `tools/package-mac.sh`, on a Mac; see MAC.md.
 
 If you pass on your own version: its own name and logo, the credit line kept, your changes named, and your source shared too
-(NOTICE.md, AGENTS.md). In `release.properties` put your own address or an empty `publicKey=`, or your copy will offer
+([NOTICE.md](../NOTICE.md), AGENTS.md). In `release.properties` put your own address or an empty `publicKey=`, or your copy will offer
 its users the updates of the original.
 
 ## When something fails
