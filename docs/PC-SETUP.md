@@ -31,7 +31,7 @@ Your deck lists go into `my-decks`, test reports into `results`.
 ## Make the download
 - **Windows:** `powershell -ExecutionPolicy Bypass -File tools\package-app.ps1 -Zip` makes `dist\Proliferate-<version>-windows.zip` with its own Java.
   It checks the finished zip and stops when something in it is old. The Store package: `tools\package-store.ps1`.
-- **Mac:** `tools/package-mac.sh`, on a Mac; see MAC.md.
+- **Mac:** `tools/package-mac.sh`, on a Mac; see [MAC.md](MAC.md).
 
 If you pass on your own version: its own name and logo, the credit line kept, your changes named, and your source shared too
 ([NOTICE.md](../NOTICE.md), AGENTS.md). In `release.properties` put your own address or an empty `publicKey=`, or your copy will offer
