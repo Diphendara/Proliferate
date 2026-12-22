@@ -36,6 +36,13 @@ Started 2026-12-20. One app, `Proliferate.app`, for Apple silicon and Intel Macs
 - Option+1..7 switch screens on Mac keyboards (the key code is used, Option+1 types "¡").
 - Decks: `~/Documents/Proliferate` (macOS asks once whether Proliferate may use the Documents folder).
 
+## Rosetta
+
+The main program is a script, and macOS may run a script as an Intel program on Apple silicon. Then a Mac without Rosetta is
+asked to install it, and the first Chrome window is slow. `LSArchitecturePriority` in Info.plist asks for the Apple half, the
+app starts its browser with `arch -arm64 -x86_64`, and `launcher.log` says `translated 0` (native) or `translated 1`
+(Rosetta).
+
 ## Terminal install (tools/mac/install.sh)
 
 Attached to each release as `install.sh`:

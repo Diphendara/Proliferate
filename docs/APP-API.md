@@ -84,6 +84,10 @@ POST /api/check  {"text":"1 Sol Rnig\n1 Lightning Bolt","format":"constructed"}
  "legality": "should have at least 60 cards",
  "cards": 1, "mainCards": 1, "commanders": [], "commanderOptions": []}
 ```
+Since 0.3.3 also `"notes"` (only when there are any): plain sentences about cards the list holds but the deck does not
+("99 cards under "Maybeboard" are not in the deck, including everything from "Creatures (2)" (line 7) on. ...") and about
+group headings named like a card ("Counterspell (10)"). Notes never stop a game; `ok` does not depend on them.
+A line with a count and no name ("1 (M21) 15") is a line with `"ok": false`, no suggestions and a `note`.
 
 ### POST /api/deck/save
 Request `{"name": "My Deck", "text": "1 Sol Ring\n...", "overwrite": false}`. Writes `my-decks/<name>.txt` (UTF-8).
@@ -234,7 +238,8 @@ decision arrives 0.1-0.4 s after the join, also when it replaces a game you were
 - stderr shows where the time went: `App game start: decks 354 ms, ending the old game 0 ms, opening the seat 141 ms`.
 
 **Rematch** (PROTOCOL.md "newGame"): when a game ends the seat gets `gameOver`, then
-`{"type":"waiting",...}`; send `{"type":"newGame"}` (same decks) or `{"type":"newGame","decks":[...]}` (one per seat
+`{"type":"waiting",...}`; send `{"type":"newGame"}` (same decks; a deck
+from your files as it is now, or an `error` in words when it can't be played) or `{"type":"newGame","decks":[...]}` (one per seat
 in seat order, each a deck object or spec string as above; `null` keeps that seat's deck). Captured:
 ```
 SEND {"seq":4,"concede":true}
@@ -265,11 +270,30 @@ draw). Controls, captions and the `watch` state field: PROTOCOL.md "Watch the AI
 Every visible card in `state` (hand, battlefield, graveyard, exile, command, stack sources, options' `card`) now also has:
 - `text`: the rules text as Forge shows it now (gained/lost abilities included, reminder text kept; one paragraph per
   ability, `\n\n` between them; Forge's gray-text HTML removed).
+- `lostAbilities`: `true` for a permanent that lost its printed abilities (Humility, Blood Moon on a nonbasic land). `text`
+  is then only what it has now (`"{T}: Add {R}."`, or `""` for nothing): don't look the printed text up.
 - `manaCost` (`"{2}{R}{W}"`, left out for cards without a cost such as lands), `cmc`.
 - `keywords`: e.g. `["Flying","Haste"]` (only when the card has keywords).
 - `imageKey`: tokens only, Forge's image key for `/pic?token=`.
 - `faceDown: true` for face-down cards (then no `text`/`manaCost`/`keywords`; a face-down card you may not see is
   `{"id":..,"name":"(hidden)","faceDown":true}`).
+- `otherFace`: `{"name","type","text","power","toughness"}`, the other side of a double-faced, modal, adventure or meld card
+  (never for a face-down card; `text` only when it has rules, power and toughness only for a creature). Not on a Room in play:
+- `lockedDoors` (0.3.3, a Room in play): `[{"name":"Locker Room","manaCost":"{4}{U}","text":"..."}]`, its locked doors with the cost to
+  unlock them; absent when both are open.
+- On permanents in play (0.3.3), each only when it is so: `classLevel` (a Class: 1 to 3), `solved: true` (a Case), `saddled: true`
+  (until end of turn), `exerted: true` (it won't untap in its controller's next untap step), `suspected`, `renowned`,
+  `monstrous` (`true`). Whoever protects a Siege is `chosen.player`.
+- A player's `phasedOut` (0.3.3): the player's phased-out permanents, a list of cards like `battlefield`; absent when there are
+  none. They are never in `battlefield`. Something attached to a phased-out permanent is in the list too, with `attachedTo`.
+- `chosen.direction` (0.3.3: `"left"` or `"right"`, Mystic Barrier; left = the next in turn order) with `chosen.nextPlayer`, your nearest
+  opponent that way.
+- `imageKind` (0.3.3) with `imageKey`, on a rules object without a printing: `"emblem"` or `"effect"` (the Monarch, the Ring...), e.g.
+  `"imageKey":"t:monarch|CN2|24","imageKind":"effect"`.
+- `preventNext` (0.3.3, on a permanent or a player): how much damage "prevent the next N damage" shields on it still stop.
+- On a player (0.3.3): `lifeCant` (`["lose","gain"]`, one or both: "your life total can't change", "can't gain life"), `keywords`
+  (`["Protection from everything"]`, Hexproof, Shroud) and, on another player only, `topCard`: the top card of their library, a card like
+  the others, only while Forge lets you see it (Goblin Spy, Oracle of Mul Daya). Your own known top card is `nextDraw` (PROTOCOL.md).
 All earlier fields are unchanged. Real examples from a mulligan decision:
 ```json
 {"id": 100, "name": "Firesong and Sunspeaker", "types": ["Creature"], "subtypes": ["Minotaur", "Cleric"],
@@ -296,7 +320,7 @@ An opponent's commander with keywords: `..., "keywords": ["Deathtouch"], "comman
 `newGame`; the WebSocket stays open), `stopped`, `failed` (+ `error`).
 Since 2026-12-10 (QA #10/#25): `running` = a game is **in progress** (`waiting` or `playing`); a finished game is not
 running. `over` = the last game ended and its table can still be rejoined (status `over`), with `winner` (null for a
-draw), `draw`, `turns` and `endedAt`. `session` = the WebSocket server is up (Rejoin works, in progress or over).
+draw), `draw`, `stuck` (0.3.3: true = stopped because it got stuck after a player left, see PROTOCOL.md), `turns` and `endedAt`. `session` = the WebSocket server is up (Rejoin works, in progress or over).
 `turn` = the current turn while running. `startedAt` = epoch milliseconds when the current (or last) game started
 (rematches included); `sessionStartedAt` = the first game of the session. `games` = finished games in this session;
 `lastResult` = the last `gameOver`.
@@ -392,6 +416,16 @@ How it works:
   `cardsfolder.zip` open and Windows cannot replace an open file). If another Forge process still has the zip open
   at that start, the changed scripts are used as loose files from `res/cardsfolder/_cardsync/` (Forge reads loose
   scripts before the zip, by file name) and the zip swap finishes at a later start.
+- Proliferate's own repaired files (0.3.3): `forge-run/res/proliferate-cards.json` lists every card, token and edition file of
+  `engine/patches/forge-gui/res` (path, hash, earlier hashes, text). `bridge/Launcher.java` writes it where it packs the cards;
+  `packed-check` stops a package without it. A check never offers, counts, moves or removes these files and asks GitHub nothing about
+  them; they are kept out of the staged zip; at each start they go back in place where an older card update or a restored backup had
+  replaced them (told by the manifest and the hashes, never by dates). A version changed by hand stays. When Forge changes one of
+  them, ours stays and the log names it. A damaged, empty or missing list: only new cards come,
+  nothing is replaced or undone (in the project's own folder, the one with `PACKED_FROM.txt`, a missing list changes nothing).
+- Undo (0.3.3) offers only backups this version made (`app` in `backup.json`); others stay on disk. A package has a
+  `res/cardsync.json` with no installed files, so unzipping it over an older version replaces that one's record; its
+  `lastUpdate.failed` names the cards this engine can't use (`tools/release/cards-newer-engine.txt`), so the first notice leaves them out.
 - Manifest: `forge-run/res/cardsync.json` (upstream commit and date, every installed file with its SHA and the
   upstream SHA, files kept because someone changed them by hand, last update with failed cards).
 
@@ -529,6 +563,13 @@ clock) and `startedMs`. A cancelled test (`POST /api/run/cancel`) still writes a
 before the cancel: status `cancelled` then carries `summary` (with `"partial":true` and `"gamesPlanned"`), `report`
 and `folder`, like `done`. No game finished = no summary.
 
+Since 0.3.3 the finished games are also saved every 10 games while the test runs (`summary.json` and `games.csv` in the
+run's folder; `summary.json` then has `"status":"running"`, `"partial":true`, `"gamesPlanned"` and `"savedAt"`, no
+`"finishedAt"`). The report at the end replaces them in the same folder. `GET /api/test-history` leaves out the test that is
+running now; one whose app or PC went down is listed with `"status":"unfinished"` (the file is not changed). Each run in the
+list, and the single run (`?id=`), has `"report":"/results/<folder>/report.html"` when that file exists (already encoded: use
+it as it is); without it there is no report to open (a tournament, an unfinished run).
+
 Since 2026-12-11 (R18 lab; documented by R18 finish): `POST /api/run` takes an optional `"source"` (`[a-z]{1,16}`, else
 ignored): the screen that started the run, `test` (Test vs AI), `curve` (Real curve's quick test) or `optimize`
 (Optimize's quick test). `GET /api/status` echoes it as `"source"` (absent when the run had none: older clients, the
@@ -573,7 +614,7 @@ Answer of `POST /api/curve` (everything **estimated**):
   proactiveBy2Printed,cheapSpells,cheapNotProactive,auras}`, `advice` (plain lines, compared with the baseline when present).
 - `measured`: `{fingerprint,olderList,stored,test:{games,firstProactive,manaUse,stuck,commander},practice:{...}}` from
   Test vs AI games (DeckTester) and Practice games (SandboxSupport) of this exact list (or, failing that, the newest
-  list with the same name: `olderList:true`). `manaUse.byTurn[i]` = average mana available at your main phase plus
+  list with the same name and commanders, never a default name such as "New deck": `olderList:true`). `manaUse.byTurn[i]` = average mana available at your main phase plus
   untapped land drops, and mana spent (Forge's paid mana), own turns 1-6; `pct` = sum(min(avail,spent)) / sum(avail).
 - `measuredAdvice`, `baseline` `{static,method,generated}`, `deck`.
 Measured games live in `real-curve.json` next to `records.json` (memory only on a `--quiet` server without `--records`).
@@ -619,7 +660,7 @@ include cheap on-plan cards. Styles and their bands: OptimizerStyles.java (Proli
 | `POST /api/curve/optimize/prices` | deck body + `style?` -> fetches missing Scryfall prices for the deck and the best candidates. **User action only** (the "Load prices" button) -> `{ok, fetched, requests, asked, offline?, error?}` |
 
 Plan answer: `{ok, estimated, style, goal{style,bracket,budget}, data{source,commanderKnown,sampleDecks,error?},
-adds[card], cuts[card], swaps[{out,in}], cost{total,unknown,budget?,within?}, before{rings,bracket}, after{rings,bracket},
+adds[card], cuts[card], swaps[{out,in}], cost{total,unknown,budget?,applied?,within?} (applied:false = no known price, so the budget chose nothing), cards, before{rings,bracket}, after{rings,bracket},
 text (the upgraded list, my-decks .txt layout), ladder[{bracket,name,current,direction:"down"|"here"|"up",items[card],
 cost,unknown,note}], prices{loaded,known,oldest,deckTotal}}`; `card = {name, action:"add"|"cut", does (one line), role,
 effective, ring?, ringLabel?, gain? (ring points), price? (USD, absent = unknown), why, gameChanger, onPlan,
@@ -661,7 +702,7 @@ User-Agent for Scryfall and Commander Spellbook: `Proliferate/<version> (free de
   `hash` (SHA-256 of the sorted list, 16 hex) in `spellbook-cache.json` next to records.json (kept 5 weeks for offline),
   at least 1 s between requests, 429 -> wait `Retry-After` (<= 20 s) once, else a gentle error and the old answer.
   `bracketTag` R/S/P/O/C/E/B = Ruthless/Spicy/Powerful/Oddball/Core/Exhibition/Banned; `aboutBracket` is OUR reading
-  (R,S 4; P 3; O,C 2; E 1). `almost` = combos exactly one card away (most popular 12); `almostCount` = Spellbook's count.
+  (R,S 4; P 3; O,C 2; E 1); `aboutText` is what the page shows ("4 or 5" for R,S). `almost` = combos exactly one card away (most popular 12); `almostCount` = Spellbook's count.
 - **Scryfall bulk** (ScryfallBulk): with `online`, a background refresh of `oracle_cards` (at most daily) and
   `oracle_tags` (at most weekly; one `api.scryfall.com/bulk-data` request, at most hourly retries, files from
   data.scryfall.io) into `scryfall-cards.json.gz` (name, oracle_id, edhrec_rank, game_changer, USD, purchase links; ~2 MB)

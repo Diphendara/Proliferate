@@ -81,6 +81,7 @@ final class Optimizer {
         }
         boolean commander = !req.has("format") || !"constructed".equalsIgnoreCase(req.get("format").getAsString());
         Deck deck;
+        JsonArray leftOut = new JsonArray();
         if (req.has("file")) {
             String n = req.get("file").getAsString();
             if (n.contains("/") || n.contains("\\") || n.contains("..")) return AppServer.error("bad file name");
@@ -88,6 +89,8 @@ final class Optimizer {
             if (!f.isFile()) return AppServer.error("no deck file my-decks/" + n);
             DeckImport.Result r = DeckImport.read(f, commander);
             deck = r.deck() != null ? r.deck() : r.parsed();
+            leftOut = leftOut(r);
+            if (DeckImport.notADeck(r) != null) return AppServer.error(DeckImport.notADeck(r));
             if (deck != null) deck.setName(n.replaceFirst("(?i)\\.(txt|dck|dec)$", ""));
         } else if (req.has("precon")) {
             File pf = LiveGame.precon(req.get("precon").getAsString());
@@ -97,11 +100,22 @@ final class Optimizer {
             if (!req.has("name")) req.addProperty("name", "Deck");
             DeckImport.Result r = TesterServer.parsePasted(req, commander);
             deck = r.deck() != null ? r.deck() : r.parsed();
+            leftOut = leftOut(r);
+            if (DeckImport.notADeck(r) != null) return AppServer.error(DeckImport.notADeck(r));
         } else {
             return AppServer.error("send \"text\", \"file\" or \"precon\"");
         }
         if (deck == null) return AppServer.error("could not read that deck");
-        return optimize(deck, data, req.has("style") && !req.get("style").isJsonNull() ? req.get("style").getAsString() : null);
+        JsonObject out = optimize(deck, data, req.has("style") && !req.get("style").isJsonNull() ? req.get("style").getAsString() : null);
+        out.add("leftOut", leftOut);
+        return out;
+    }
+
+    /** 0.3.3 (lab audit): the lines the game did not recognise, as typed: no number of the answer counts them, so the page says so. */
+    static JsonArray leftOut(DeckImport.Result r) {
+        JsonArray out = new JsonArray();
+        for (JsonElement e : r.lines()) if (!e.getAsJsonObject().get("ok").getAsBoolean()) out.add(e.getAsJsonObject().get("typed").getAsString());
+        return out;
     }
 
     // ------------------------------------------------------------------ the analysis
@@ -124,7 +138,10 @@ final class Optimizer {
      * R12 optimizer: styleId = one of OptimizerStyles.STYLES, or null / "auto" = "Keep my plan" (the style the deck
      * already plays, inferred from its cards and commander). Every band, cut and need is relative to that style.
      */
-    static JsonObject optimize(Deck deck, BracketAnalyzer.Data data, String styleId) {
+    static JsonObject optimize(Deck deck, BracketAnalyzer.Data data, String styleId) { return optimize(deck, data, styleId, null); }
+
+    /** 0.3.3 (optimize audit): alsoId = the second style of a blended plan, so "after" is scored on the same plan as "before". */
+    static JsonObject optimize(Deck deck, BracketAnalyzer.Data data, String styleId, String alsoId) {
         List<RealCurve.Line> lines = RealCurve.linesOf(deck);
         JsonObject base = CurveStats.baseline();
         JsonObject st = base == null || !base.has("static") ? null : base.getAsJsonObject("static");
@@ -144,12 +161,14 @@ final class Optimizer {
         OptimizerStyles.Style style = chosen != null ? chosen : current.style();
         boolean good = style.id().equals(OptimizerStyles.GOOD);
         // "Keep my plan" can be a blend: a second style that fits almost as well (Firesong: Spellslinger + Burn) is on plan too
-        OptimizerStyles.Style style2 = null;
+        OptimizerStyles.Style style2 = chosen == null || good ? null : OptimizerStyles.byId(alsoId);
         if (chosen == null && ranked.size() > 1 && !good) {
             OptimizerStyles.Fit f2 = ranked.get(1);
             if (!f2.style().id().equals(OptimizerStyles.GOOD) && f2.fit() >= 1.0 && f2.fit() >= current.fit() - 0.3) style2 = f2.style();
         }
         String styleName = style.id().equals(OptimizerStyles.TRIBAL) && ctx.tribe() != null ? ctx.tribe() + " tribal" : style.label();
+
+        String planName = style2 == null ? styleName : styleName + " + " + style2.label();   // 0.3.3: the blend counts both, so it names both
 
         // per-card buckets (main deck, commanders out)
         Map<String, List<String>> counted = new LinkedHashMap<>(), also = new LinkedHashMap<>();
@@ -183,6 +202,7 @@ final class Optimizer {
             // broad ("instant", "draws a card"), and protecting every matching spell left nothing to cut
             if (i.permanent() && RealCurve.group(role).equals(RealCurve.PROACTIVE))
                 for (Theme t : themes) if (t.card().matcher(hay).find()) { engine.add(i.name()); break; }
+            if (i.permanent() && multiplied(l.rules(), lines) >= ENOUGH_TO_MULTIPLY) engine.add(i.name());   // 0.3.3 (fb-0066): Doubling Season with enough to double
             if (role.equals(RealCurve.DRAW) || role.equals(RealCurve.TUTOR)) add(counted, n, "draw", i.name(), c);
             else if (i.tags().contains("draw") || i.tags().contains("tutor")) also.get("draw").add(i.name());
             if (role.equals(RealCurve.RAMP)) add(counted, n, "ramp", i.name(), c);
@@ -226,7 +246,7 @@ final class Optimizer {
         } else {
             double share = nonlandCount == 0 ? 0 : (double) synergyCount / nonlandCount;
             int sc = (int) Math.round(Math.min(100, 100 * share / style.share()));
-            sy = ring("synergy", "Synergy", sc, synergyCount, null, Math.round(100 * share) + "% of nonland cards are on plan for " + styleName
+            sy = ring("synergy", "Synergy", sc, synergyCount, null, Math.round(100 * share) + "% of nonland cards are on plan for " + planName
                     + (good ? " (" + labels(themes) + ")" : "") + "; " + Math.round(100 * style.share()) + "% reads 100", counted, also);
         }
         sy.addProperty("estimated", true);
@@ -260,7 +280,7 @@ final class Optimizer {
                 if (RealCurve.group(i.role()).equals(RealCurve.PROACTIVE) && !i.role().equals(RealCurve.WINCON) && cost >= 5
                         && offPlan.test(i) && !i.tags().contains("protection") && !i.tags().contains("defence") && !i.tags().contains("draw")) {
                     cut(cuts, cutNames, i.name(), "costs " + cost + ("miracle".equals(i.alt()) ? " (its miracle cost, " + i.altCost() + ", needs ways to set up the top of your library)" : "")
-                            + " and is not part of the " + styleName + " plan" + (good ? " (" + labels(themes) + ")" : ""));
+                            + " and is not part of the " + planName + " plan" + (good ? " (" + labels(themes) + ")" : ""));
                 }
             }
         }
@@ -309,7 +329,7 @@ final class Optimizer {
         out.addProperty("deck", deck.getName());
         JsonObject so = new JsonObject();
         so.addProperty("id", style.id());
-        so.addProperty("label", style2 == null ? styleName : styleName + " + " + style2.label());
+        so.addProperty("label", planName);
         if (style2 != null) so.addProperty("also", style2.id());
         so.addProperty("blurb", style.blurb());
         so.addProperty("mode", chosen == null ? "auto" : "chosen");
@@ -475,6 +495,35 @@ final class Optimizer {
         if (w.matches("^(?:one|once|uni|use|usu|uti|eu|ewe|ur[aio]).*")) return "a";
         if (w.matches("^(?:hour|honest|honou?r|heir).*")) return "an";
         return "aeiou".indexOf(w.charAt(0)) >= 0 ? "an" : "a";
+    }
+
+    /**
+     * 0.3.3 (player report fb-0066: Doubling Season was a cut for a Dinosaur deck every time). A card that adds to the tokens or
+     * counters you make (Doubling Season, Parallel Lives, Hardened Scales) names no creature type, so for a Tribal deck it read
+     * as an expensive off-plan card, whatever the deck makes. With this many other cards (commander included) that make what it
+     * multiplies it is part of the deck's engine: never a cut for being off plan or for its cost. With fewer it is judged as
+     * before. Halving what opponents make (Halving Season) is no part of it. The number is Proliferate's estimate: 8 of 99 is about one in the first 13 cards you see.
+     */
+    static final int ENOUGH_TO_MULTIPLY = 8;
+    private static final Pattern MORE_TOKENS = p("one or more tokens\\b(?![^.\\n]*\\bhalf\\b)[^.\\n]*\\binstead"), MORE_COUNTERS = p("one or more counters\\b(?![^.\\n]*\\bhalf\\b)[^.\\n]*\\binstead"),
+            MORE_PLUS = p("one or more \\+1/\\+1 counters\\b[^.\\n]*\\binstead"),
+            MAKES_TOKENS = p("(?<!controller )(?<!opponent )\\bcreates? [^.\\n]*\\btokens?\\b"),
+            MAKES_PLUS = p("\\b(?:puts?|enters? (?:the battlefield )?with) [^.\\n]*\\+1/\\+1 counters?\\b|\\bproliferate\\b"),
+            MAKES_COUNTERS = p("\\b(?:puts?|enters? (?:the battlefield )?with) [^.\\n]*(?<!-1/-1 )(?<!stun )\\bcounters?\\b|\\bproliferate\\b");
+
+    /** How many other cards of the deck make what this card multiplies (tokens, +1/+1 counters, any counters); 0 when it multiplies nothing. */
+    static int multiplied(CardRules card, List<RealCurve.Line> lines) {
+        String o = oracle(card);
+        boolean tokens = MORE_TOKENS.matcher(o).find(), any = MORE_COUNTERS.matcher(o).find(), plus = MORE_PLUS.matcher(o).find();
+        if (!tokens && !any && !plus) return 0;
+        int n = 0;
+        for (RealCurve.Line l : lines) {
+            String t = oracle(l.rules());
+            if (MORE_TOKENS.matcher(t).find() || MORE_COUNTERS.matcher(t).find() || MORE_PLUS.matcher(t).find()) continue;   // two doublers alone double nothing
+            if (tokens && MAKES_TOKENS.matcher(t).find() || plus && MAKES_PLUS.matcher(t).find()
+                    || any && (MAKES_COUNTERS.matcher(t).find() || l.rules().getType().isPlaneswalker())) n += l.count();
+        }
+        return n;
     }
 
     /** R15 lab-polish: what the deck offers for costs the effective cost does not model. */
