@@ -1,6 +1,6 @@
 // Proliferate: Home screen. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { api, decks, decksSnapshot } from '../common/api.js';
-import { loadAppSettings, sessionCount, bannerDismissed, dismissBanner, recentDecks, pushRecent, pruneRecent, linkIsSet, KOFI_PLACEHOLDER, saveDraft, loadDraft, loadLobby, saveLobby, recentEditSaved, looseName, WALKTHROUGH_URL, YOUTUBE_CHANNEL_URL } from '../common/store.js';
+import { loadAppSettings, sessionCount, bannerDismissed, dismissBanner, recentDecks, pushRecent, pruneRecent, linkIsSet, KOFI_PLACEHOLDER, saveDraft, loadDraft, loadLobby, saveLobby, recentEditSaved, looseName, WALKTHROUGH_URL, YOUTUBE_CHANNEL_URL, rivalNames } from '../common/store.js';
 import { h, esc, icon, toast, timeAgo, deckTitle, isDeckFile, dialog } from '../common/ui.js';   // 2026-12-18 QA F19: + dialog
 import { fillDeckMeta, deckMeta, saveDeckFlow, fileHolds, belongsTo, sameList, keepPlayBox } from '../common/decksave.js';   // 2026-12-18 QA F19: + saveDeckFlow
 import { textWithCommanders, pickLost } from '../common/deckeditor.js';   // 2026-12-18 QA F19
@@ -11,7 +11,6 @@ import * as nudge from '../common/supportnudge.js';   // R10: when (not) to ment
 
 const MAX_TILES = 15;   // R9: enough recent decks to fill one row on a wide window
 
-export const AI_NAMES = ['Ashling', 'Brannoc', 'Corvina'];
 
 // Round 6: the mode grid. Only modes we can run, plus at most one "Coming soon".
 const MODES = [
@@ -74,7 +73,7 @@ export async function render(view) {
       </div>
     </section>
 
-    <div class="section-title"><h2>Choose your game</h2><span class="dim small">Every seat but yours is played by the AI of Forge, the free rules engine inside Proliferate</span></div>
+    <div class="section-title"><h2>Choose your game</h2><span class="dim small home-forge">Rules and AI by <a href="https://github.com/Card-Forge/forge" target="_blank" rel="noopener">Forge</a>, the free open-source engine</span></div>
     <div class="modes" id="modes">${MODES.map(modeTile).join('')}</div>
 
     <div class="section-title"><h2 id="recentTitle">${recent.length ? 'Recent decks' : 'Your decks'}</h2>${showBanner ? `<span class="support-banner support-line" role="note" aria-label="Support Proliferate"><span class="heart" aria-hidden="true">♥</span><span class="txt">Enjoying Proliferate? It's free; tips keep it growing.</span><button class="btn sm ghost" data-donate>Support it ›</button><button class="btn sm ghost already" data-already title="Tell Proliferate you've tipped: this line won't come back">I already do</button><button class="btn icon sm ghost" data-dismiss aria-label="${nudge.dismissLabel()}" title="${nudge.dismissLabel()}">${icon('close', 'sm')}</button></span>` : ''}<button type="button" class="btn sm ghost" id="recentAll" style="margin:0 12px 0 auto" aria-controls="recent" hidden></button><a href="#/decks" class="small">Open library ›</a></div>
@@ -146,8 +145,8 @@ export async function render(view) {
         you: { name: 'You', deck },
         // R15 screens-firstrun: a deck last played in a Duel gets a duel again (it used to start a 4-player Constructed game)
         // 0.3.3: the AI difficulty and personalities picked in Play setup count here too
-        opponents: AI_NAMES.slice(0, quickRivals(last)).map((name, i) => ({ name, deck: { random: true }, style: (lobby.styles || [])[i] || 'Default' })),
-        seed: null, strongAi: !!lobby.strongAi,
+        opponents: rivalNames().slice(0, quickRivals(last)).map((name, i) => ({ name, deck: { random: true }, style: (lobby.styles || [])[i] || 'Default' })),
+        seed: null, strongAi: !!lobby.strongAi, ...(lobby.spreadAttacks ? { spreadAttacks: true } : {}),   // 0.3.4: "AI attacks" too
       });
       if (r) pushRecent(last);
     } catch (e) {
@@ -336,7 +335,8 @@ export async function mayReplaceDraft(next = null) {
   }
 }
 
-export async function openInLab(d) {
+/** tab (fb-0136): the Lab tab to open, 'cards' for the deck's pictures. */
+export async function openInLab(d, tab = '') {
   // 0.3.3 (lost data): everything the server has to answer comes before the question, and the deck is opened right after it.
   // A late answer replaced what was typed in the Deck Lab meanwhile. On another screen by then: the deck is not opened.
   const at = location.hash, here = () => location.hash === at;
@@ -359,7 +359,7 @@ export async function openInLab(d) {
       if (d.from && !own) toast(`The saved deck “${deckTitle(d.from)}” has changed since, and stays as it is. This list opens as “${name}”.`, '', 8000);
       saveDraft({ ...(own ? { file: d.from, base: own.base } : {}), line: d.line, name, text: r ? r.text : d.text || '', format: 'commander', commanders: (d.commanders || []).filter(Boolean) });
     }
-    location.hash = '#/lab';
+    location.hash = '#/lab' + (tab ? '?tab=' + tab : '');
   } catch (e) {
     toast(e.message, 'bad', 10000);
   }

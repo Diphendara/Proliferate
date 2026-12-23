@@ -700,6 +700,7 @@ public final class TesterServer {
             r.notes().forEach(notes::add);
             out.add("notes", notes);
         }
+        if (r.leftOut() != null) out.addProperty("leftOut", r.leftOut());   // fb-0150
         out.addProperty("legality", r.legality());
         forge.deck.Deck d = r.parsed();
         out.addProperty("cards", d.getAllCardsInASinglePool().countAll());
@@ -732,6 +733,17 @@ public final class TesterServer {
             out.add("issues", issues(fmt, d, r.problems(), houseRules, r.legality(), meantCompanions(r.lines())));
         } catch (RuntimeException e) {
             out.add("issues", new JsonArray());   // Forge still loading
+        }
+        String legalIn = fmt.equals("constructed") && d.getMain().countAll() > 0 ? LegalIn.asked(req) : null;   // fb-0024: Standard, Modern...
+        if (legalIn != null) {
+            List<LegalIn.Problem> broken = LegalIn.problems(legalIn, d);
+            out.addProperty("legalIn", legalIn);
+            if (!broken.isEmpty()) {   // else Forge's own answer stays (stickers, attractions...)
+                JsonArray all = new JsonArray();
+                broken.forEach(p -> all.add(issue(p.kind(), p.text(), p.cards(), false)));
+                out.add("issues", all);
+                out.addProperty("legality", String.join(" ", broken.stream().map(LegalIn.Problem::text).toList()));
+            }
         }
         companion(out, fmt, d, r.lines());
         if (fmt.equals("brawl") || fmt.equals("brawl100") || fmt.equals("oathbreaker")) {
@@ -1101,15 +1113,21 @@ public final class TesterServer {
      * opponent with this list). Their scripts say AI:RemoveDeck:All, and Forge's standard AI drops every such spell and
      * ability from its choices (engine/forge/forge-ai AiController.java, the saList.removeIf near line 2151); a commander
      * is still cast. Strong AI
-     * (Flat Monte Carlo) may still try them through its rollouts. Main deck only, sorted, each name once.
+     * (Flat Monte Carlo) may still try them through its rollouts. Main deck only, sorted, each name once. 0.3.4: without the
+     * ones it plays after all (SmartAi.playsAnyway: Flicker, Conjurer's Closet).
      */
     static JsonArray aiSkips(forge.deck.Deck d) {
         java.util.TreeSet<String> names = new java.util.TreeSet<>();
         if (d != null && d.has(forge.deck.DeckSection.Main))
-            for (forge.item.PaperCard pc : d.getMain().toFlatList()) if (pc.getRules().getAiHints().getRemAIDecks() && !pc.getRules().getType().isBasicLand()) names.add(pc.getName());
+            for (forge.item.PaperCard pc : d.getMain().toFlatList()) if (pc.getRules().getAiHints().getRemAIDecks() && !pc.getRules().getType().isBasicLand() && !playsAnyway(pc)) names.add(pc.getName());
         JsonArray a = new JsonArray();
         names.forEach(a::add);
         return a;
+    }
+
+    private static boolean playsAnyway(forge.item.PaperCard pc) {
+        try { return forge.ai.SmartAi.playsAnyway(forge.game.card.CardFactory.getCard(pc, null, 0, null)); }   // number 0: with -1 (for display) it has no abilities
+        catch (RuntimeException e) { return false; }   // only a note
     }
 
     static DeckImport.Result parsePasted(JsonObject req, boolean commander) {

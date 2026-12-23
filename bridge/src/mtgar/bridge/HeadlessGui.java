@@ -448,12 +448,13 @@ public final class HeadlessGui implements InvocationHandler {
                 List choices = withoutHeaders((List) a[1]);   // R14 sweep (G-6): "--PERMANENTS:--" (Deflecting Palm)
                 Decider.Options o = options(choices, null);
                 int none = (Boolean) a[3] ? o.add("None") : -1;
-                int id = decider.askOne("choose", str(a[0]), o, sourceChoice(choices, o));   // R17 choices
+                JsonObject few = controller.allOrNothing;   // fb-0198
+                int id = decider.askOne("choose", str(a[0]), o, few != null ? few : sourceChoice(choices, o));   // R17 choices
                 return id == none ? null : choices.get(id);
             }
             case "chooseEntitiesForEffect": {       // (title, options, min, max, delayedReveal)
                 List choices = withoutHeaders((List) a[1]);   // R14 sweep (G-6)
-                List<Integer> ids = decider.ask("choose", str(a[0]), options(choices, null), (Integer) a[2], (Integer) a[3], false);
+                List<Integer> ids = decider.ask("choose", str(a[0]), options(choices, null), (Integer) a[2], (Integer) a[3], false, controller.allOrNothing);
                 return pick(choices, ids);
             }
             case "getAbilityToPlay": {   // (card, abilities, triggerEvent)
@@ -651,6 +652,7 @@ public final class HeadlessGui implements InvocationHandler {
                 // 0.3.3 (H-11: Luminous Broodmoth with two creatures: nothing said which trigger brings back which)
                 if ("trigger".equals(kindOf)) for (SpellAbility sa : controller.ordering()) {
                     if (sa.getView() != x) continue;
+                    if (OrderAbout.asksTarget(sa, controller.getPlayer())) opt.addProperty("asksTarget", true);   // fb-0097
                     com.google.gson.JsonArray about = OrderAbout.of(game(), sa, me());
                     if (about.isEmpty()) break;
                     opt.add("about", about);
@@ -957,14 +959,17 @@ public final class HeadlessGui implements InvocationHandler {
             o.add(labelOf(list.get(i), null), extra);
         }
         String prompt = labelOf(source, null) + ": divide " + amount + " " + label + (atLeastOne ? " (at least 1 each)" : "");
-        Decider.Amounts answer = decider.askAmounts("divide", prompt, o, amount, List.of(), a -> {
-            for (int i = 0; i < a.length; i++) {
+        // 0.3.4 (fb-0178): asked before a mana source is used: Cancel leaves it alone
+        int back = controller.castBack.beforeUse() ? o.add("Cancel", controller.castBack.option(null)) : -1;
+        Decider.Amounts answer = decider.askAmounts("divide", prompt, o, amount, back < 0 ? List.of() : List.of(back), a -> {
+            for (int i = 0; i < list.size(); i++) {
                 if (a[i] > max[i]) return labelOf(list.get(i), null) + " can get at most " + max[i];
                 if (atLeastOne && a[i] < 1) return labelOf(list.get(i), null) + " must get at least 1";
             }
             return null;
         });
         Map<Object, Integer> result = new LinkedHashMap<>();
+        if (answer != null && answer.amounts() == null) { controller.castBack.request(); return result; }
         if (answer == null) {     // conceded: any valid split so Forge can finish
             int left = amount;
             for (int i = 0; i < list.size(); i++) {
@@ -1672,6 +1677,8 @@ public final class HeadlessGui implements InvocationHandler {
             String how = c.isOnAdventure() ? " on an adventure" : c.isForetold() ? " (foretold)" : c.isPlotted() ? " (plotted)" : "";
             extra.addProperty("commanderMove", true);
             extra.addProperty("from", z.name());
+            String why = CommanderTrack.whyGone(c);
+            if (why != null) extra.addProperty("why", why);   // fb-0193
             extra.add("card", ViewJson.card(c, me()));
             // 0.3.3 (channel review: an opponent's Grave Betrayal or Necroskitter returns it under THEIR control, and the question
             // said it "comes back": No gave them your commander): then nothing here is a reason to keep it; the setting sends it
@@ -2286,6 +2293,12 @@ public final class HeadlessGui implements InvocationHandler {
         int min = Math.min((Integer) field(list, "min"), choices.size());
         int max = Math.min((Integer) field(list, "max"), choices.size());
         boolean canCancel = button2On && !button2.isEmpty();
+        // fb-0168 (Your Nightmares Are Delicious with two cards in hand: "discard -3 cards", and nothing could be clicked): a
+        // number a card worked out below zero means none: there is nothing to choose, and no answer would ever be accepted
+        if (max < 0) {
+            list.stop();
+            return;
+        }
 
         Decider.Options options = new Decider.Options();
         for (Object c : choices) {
@@ -2315,13 +2328,15 @@ public final class HeadlessGui implements InvocationHandler {
             if (need > min && need <= max) { min = need; range = min == max ? String.valueOf(min) : min + " to " + max; }
         }
         if (canCancel && min > 1) pickExtra.addProperty("pickMin", min);
+        JsonObject few = controller.allOrNothing;   // fb-0198
+        if (few != null) for (var e : few.entrySet()) pickExtra.add(e.getKey(), e.getValue());
         try {   // 0.3.3 (row A29): the goal of a total cost and each card's part of it
             CastQuestions.goal(field(list, "sa") instanceof SpellAbility gsa ? gsa : null, field(list, "tallyType") instanceof String ts ? ts : null,
                     field(list, "tally") instanceof Integer tn ? tn : 0, choices, options.json, pickExtra);
         } catch (RuntimeException e) {
             // only a running total
         }
-        List<Integer> ids = decider.ask("select", plainerPrompt(list, prompt) + " (choose " + range + ")", options,   // 0.3.3: plainer words
+        List<Integer> ids = decider.ask("select", plainerPrompt(list, prompt) + (few != null ? "" : " (choose " + range + ")"), options,   // 0.3.3: plainer words
                 canCancel ? Math.min(min, 1) : min, canCancel ? Math.max(max, 1) : max, false, pickExtra);
         if (decider.hasConceded()) return;
         if (ids.contains(cancel) && ids.size() > 1) {   // Cancel plus cards: treat as cards only
@@ -2602,9 +2617,10 @@ public final class HeadlessGui implements InvocationHandler {
         BridgeController asked = payer.getController() instanceof BridgeController bc ? bc : controller;
         BridgeController.Picked outer = asked.picked();   // this tap may be for the {1} of a source whose colour is picked already
         try {
-            return !asked.askColourFirst(ab, pay) || pay.selectAbility(ab);
+            return !asked.askColourFirst(ab, pay) || !asked.splitFirst(ab, pay) || pay.selectAbility(ab);
         } finally {
             flushUiThread();
+            asked.forgetSplit();
             asked.picked(outer);
         }
     }

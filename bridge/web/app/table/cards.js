@@ -2,7 +2,8 @@
 // The image is never altered; every highlight is drawn around or over it (ring, corner ticks, badges).
 
 import { el, esc, icon, manaPips, isCreature, fmtNum } from './util.js';
-import { imageUrl, cachedUrl } from './images.js';
+import { imageUrl, cachedUrl, isScriptToken } from './images.js';
+import { cardWords } from './spoken.js';
 
 const BADGES = `<span class="tw-badge tw-b-spark" title="Playable">${icon('spark')}</span>`
   + `<span class="tw-badge tw-b-q" title="Playable, but maybe not affordable">?</span>`
@@ -61,6 +62,13 @@ export function chosenLines(c) {
   return out;
 }
 
+/**
+ * fb-0191 ("I could not figure out which was the token"): the word "Token" on a card's picture. A token that copies a card has that
+ * card's own picture, so it is marked everywhere; a plain token (Treasure, Soldier) shows what it is, and is marked only where you
+ * choose between cards (always).
+ */
+export const tokenChip = (c, always) => c.token && (always || !isScriptToken(c)) ? '<span class="tw-st tw-st-token" title="A token, not a card">Token</span>' : '';
+
 function typeLine(c) {
   const left = [...(c.supertypes || []), ...(c.types || [])].join(' ');
   return left + (c.subtypes?.length ? ' — ' + c.subtypes.join(' ') : '');
@@ -84,6 +92,7 @@ export function createCards(ctx) {
     e.innerHTML = `<div class="tw-face"><div class="tw-frame"></div><img alt="" draggable="false" decoding="async"><i class="tw-ring"></i></div>`
       + `<div class="tw-tuck"></div><div class="tw-ov">${BADGES}<div class="tw-stats"></div></div>`;
     e._tracked = tracked;
+    e.setAttribute('role', 'group');   // fb-0160: a name and a description need a role to be read out
     if (tracked) ctx.bindCard(e);
     return e;
   }
@@ -161,12 +170,20 @@ export function createCards(ctx) {
       JSON.stringify(c.chosen || null), (c.merged || []).join('/'), !!c.faceDown,   // R15 table-prompts2
       c.shields || 0, (c.goadedBy || []).join('/'), !!c.detained,   // R15 table-polish
       c.classLevel || 0, (c.lockedDoors || []).map(x => x?.name).join('/'), !!c.solved, !!c.saddled, !!c.exerted, !!c.suspected, !!c.renowned, !!c.monstrous, c.preventNext || 0].join('|');   // 0.3.3
+    // fb-0160: what is on the picture, for screen readers: built again only when something in it changed. (A pile of tokens is
+    // one element here, so one text.)
+    const said = [sig, c.name === '(hidden)', c.text, c.manaCost, c.pt, (c.types || []).join(), (c.subtypes || []).join(), (c.supertypes || []).join(), !!c.token, !!c.lostAbilities, c.otherFace?.name, (c.attachments || []).map(a => a.name).join()].join('|');
+    if (e._said !== said) {
+      e._said = said;
+      const words = cardWords(c, chosenLines(c));
+      if (words) e.setAttribute('aria-description', words); else e.removeAttribute('aria-description');
+    }
     if (e._sig === sig) return e;
     e._sig = sig;
     e.classList.toggle('tw-tapped', !!c.tapped);
     e.classList.toggle('tw-sick', !!c.summoningSick && creature);
     e.classList.toggle('tw-cmdr', !!c.commander);
-    let s = '';
+    let s = tokenChip(c, e._markTok);
     if (c.summoningSick && creature) s += `<span class="tw-st tw-st-sick" title="Summoning sick">${icon('sleep')}</span>`;
     if (c.counters) {
       // loyalty already has its own badge (QA #33)
@@ -194,8 +211,9 @@ export function createCards(ctx) {
   }
 
   /** An untracked copy for dialogs, viewers and the stack's ability items. */
-  function copy(c, { inspect = true } = {}) {
+  function copy(c, { inspect = true, markToken = false } = {}) {
     const e = build(c, false);
+    e._markTok = markToken;
     update(e, c);
     if (inspect) ctx.bindInspect(e);
     return e;

@@ -32,24 +32,25 @@ final class AiStyles {
         KNOWN.put("Default", "Balanced: Forge's usual AI.");
         KNOWN.put("Cautious", "Careful: trades and counters less, holds back tricks, rarely attacks into open mana.");
         KNOWN.put("Reckless", "Aggressive: attacks into trades, counters cheap spells, takes risks.");
-        KNOWN.put("Hard", "Like Default, but starts defending itself a little earlier when its life is low. A style, not a stronger AI: for that, pick Strong.");
-        KNOWN.put("Hardest", "Like Hard, a little more careful still. A style, not a stronger AI: for that, pick Strong.");
+        KNOWN.put("Hard", "Like Default, but starts defending itself a little earlier when its life is low, and saves its counterspells for bigger spells. A style, not a stronger AI: for that, pick Strong.");
+        KNOWN.put("Hardest", "Like Hard, a little more careful still, and pickier with counterspells. A style, not a stronger AI: for that, pick Strong.");
         KNOWN.put("Experimental", "Forge's test profile: unusual choices, sometimes brilliant, sometimes odd.");
     }
 
     /**
      * Game-start options for LiveGame.play: an AI personality per seat name (missing = Forge's default choice),
      * the starting life for every player (0 = the format's own: 40 Commander, 20 Constructed) and whether the AI
-     * may mulligan. NONE = everything as before.
+     * may mulligan. NONE = everything as before. spreadAttacks (0.3.4) = "AI attacks: Spread around": the AIs choose whom to
+     * attack by what the attack does (SmartAi.TARGET); it matters from three players on.
      */
-    record Setup(Map<String, String> styles, int startingLife, boolean aiMulligans, boolean houseRules) {
+    record Setup(Map<String, String> styles, int startingLife, boolean aiMulligans, boolean houseRules, boolean spreadAttacks) {
         static final Setup NONE = new Setup(Map.of(), 0, true);
 
         /** Without house rules (2026-12-17: houseRules = "Allow banned cards" for this game, see HouseRules). */
-        Setup(Map<String, String> styles, int startingLife, boolean aiMulligans) { this(styles, startingLife, aiMulligans, false); }
+        Setup(Map<String, String> styles, int startingLife, boolean aiMulligans) { this(styles, startingLife, aiMulligans, false, false); }
 
         /** The same setup with the house rule on or off. */
-        Setup withHouseRules(boolean on) { return new Setup(styles, startingLife, aiMulligans, on); }
+        Setup withHouseRules(boolean on) { return new Setup(styles, startingLife, aiMulligans, on, spreadAttacks); }
 
         Setup {
             Map<String, String> clean = new LinkedHashMap<>();

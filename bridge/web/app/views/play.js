@@ -1,16 +1,18 @@
 // Proliferate: Play setup (lobby). Your deck, format, opponents, options; validate with /api/check; start a game.
 // Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { api, decks, get, post } from '../common/api.js';
-import { loadLobby, saveLobby, pushRecent, editedName, goOn, sameList, newLine, keepList, startsOver } from '../common/store.js';
-import { h, esc, icon, deckTitle, isDeckFile, errorNotice, toast, confirmDialog, dialog } from '../common/ui.js';
+import { loadLobby, saveLobby, pushRecent, editedName, goOn, sameList, newLine, keepList, startsOver, rivalNames, renameRival } from '../common/store.js';
+import { EMBLEMS, rivalPic, setRivalPic, picHtml, shrink } from '../common/rivalpics.js';   // fb-0153
+import { h, esc, icon, deckTitle, isDeckFile, errorNotice, toast, confirmDialog, promptDialog, dialog, glyph } from '../common/ui.js';
 import { deckMeta, fillDeckMeta, belongsTo, keepPlayBox } from '../common/decksave.js';
 import { deckTile, keepTiles, tileBracket } from '../common/decktile.js';
 import { makePicker } from '../common/picker.js';
 import { savedDeckView, deckItems, goneLine, skipsLine, isGone } from '../common/saveddeck.js';
 import { makeDeckEditor } from '../common/deckeditor.js';
 import { startGame, gameState } from '../common/game.js';
-import { AI_NAMES, resumeButton } from './home.js';
+import { resumeButton } from './home.js';
 import { mountPractice } from './play-practice.js';   // R10 goldfish: Practice (goldfish) vs a dummy
+import { legalInName, legalInBody, mountLegalIn } from '../common/legalin.js';   // fb-0024
 import { FORMATS, FORMAT_IDS, fullLabel, formatLife, archenemyLife, generatesDecks, mountVariantOptions, variantBody, likelyFormat } from './formats.js';   // R10 formats; 2026-12-18 final QA (P-1): + likelyFormat
 /** 2026-12-18 final QA (P-8): what a screen says when nothing answers (the app shell says the same). */
 const STOPPED = { message: "Proliferate's server has stopped. Close this window and start Proliferate again (or Try again if it was only restarting)." };
@@ -83,6 +85,8 @@ export async function render(view, params = {}) {
     customLife: Number(saved.customLife) > 0 ? Number(saved.customLife) : 25,
     aiMulligans: saved.aiMulligans !== false,
     matchBracket: !!saved.matchBracket,
+    tableBracket: [2, 3].includes(saved.tableBracket) ? saved.tableBracket : 0,   // 0.3.4 (fb-0124): the bracket picked for the table (0 = none)
+    spreadAttacks: saved.spreadAttacks === true,   // 0.3.4 (fb-0119, fb-0186): "AI attacks: Spread around"
     // R10 formats: variant (planechase / archenemy / team), the Archenemy's seat, planar and scheme decks
     variant: typeof saved.variant === 'string' ? saved.variant : '',
     archenemySeat: Number(saved.archenemySeat) || 0,
@@ -112,6 +116,7 @@ export async function render(view, params = {}) {
             <button type="button" role="tab" data-you="mine">My decks</button>
             <button type="button" role="tab" data-you="paste">Paste a list</button>
             <button type="button" role="tab" data-you="precon">Precon</button></div></div>
+        <div id="legalIn" hidden></div><!-- fb-0024 -->
         <div data-pane="mine"></div>
         <div data-pane="paste" hidden></div>
         <div data-pane="precon" hidden></div>
@@ -134,14 +139,16 @@ export async function render(view, params = {}) {
               <input type="number" id="customLife" min="1" max="999" value="${esc(st.customLife)}" aria-label="Custom starting life" style="width:70px" hidden></div>
             <div class="opt-line opt-sw">
               <button type="button" class="btn sm" id="duelPreset" title="One rival, 20 life each: the Duel Commander setup">Duel Commander (20 life)</button><span class="sr-only" id="lifeNote" aria-live="polite"></span>
-              <label class="switch small" id="matchWrap"><input type="checkbox" id="matchBracket"><span class="track"></span><span>Match AI decks to my bracket</span></label>
+              <label class="small" id="matchWrap" style="display:inline-flex;align-items:center;gap:8px"><span class="opt-label">Bracket of random AI decks</span><select id="tableBracket"><option value="">Any</option><option value="mine">Same as my deck</option><option value="2">Bracket 2</option><option value="3">Bracket 3</option></select></label><!-- 0.3.4 (fb-0124): was the switch "Match AI decks to my bracket". 2 and 3 only: one precon reads as 4 and one as 5 -->
             </div>
             <p class="small dim opt-help" id="matchNote" hidden></p>
+            <div class="opt-line" id="spreadLine" hidden><span class="opt-label" id="spreadLbl">AI attacks</span><div class="seg" role="group" aria-labelledby="spreadLbl"><button type="button" data-spread="0">Strongest player</button><button type="button" data-spread="1">Spread around</button></div></div><!-- 0.3.4 (fb-0119, fb-0186) -->
+            <p class="small dim opt-help" id="spreadNote" hidden>AI opponents usually attack whoever has the strongest board. Now they look more at where their attack does something, so attacks are spread more. They can still attack you.</p>
             <div id="variantOpts"></div>
             <div class="opt-line ph-only m-ai-line"><span class="opt-label">AI difficulty</span><div class="seg" role="group" aria-label="AI difficulty"><button type="button" data-ai="std">Standard</button><button type="button" data-ai="strong">Strong</button></div></div><!-- R29 screens: on a phone the difficulty lives here (the start bar is one row) -->
             <details class="opt-more" id="optMore"><summary class="small">More options</summary>
               <div class="opt-line opt-sw">
-                <label class="opt-seedf" title="The same seed and decks give the same shuffles, so a game can be replayed."><span class="opt-label">Seed</span><input type="number" id="seed" placeholder="Random" value="${esc(st.seed)}" style="width:96px"></label>
+                <label class="opt-seedf" title="The same seed and decks give the same shuffles, so a game can be replayed."><span class="opt-label">Seed</span><input type="number" id="seed" placeholder="Random" value="${esc(st.seed)}" style="width:96px"></label><span class="small" id="seedNote" hidden>Same shuffles each time you use this number: empty the box for a random hand</span>
                 <label class="switch small" title="Off: the AI always keeps its opening hand (an easier game)."><input type="checkbox" id="aiMull"><span class="track"></span><span>AI mulligans</span></label>
               </div></details>
             <div class="opt-house" id="houseBox" role="group" aria-labelledby="hrLbl"><!-- 2026-12-17: house rules, per game, never remembered -->
@@ -339,6 +346,46 @@ export async function render(view, params = {}) {
   fixNote(fixSetup());
 
   // ---------------------------------------------------------------- opponents
+  let AI_NAMES = rivalNames();
+  /** fb-0148: the pencil beside a rival's name. */
+  async function renameOpp(i) {
+    for (let v = AI_NAMES[i], why = ''; ;) {
+      v = await promptDialog('Rename this opponent', 'Name', v, 'Save', why || 'Leave it empty to get the first name back.');
+      if (v == null || !alive) return;
+      why = renameRival(i, v);
+      if (!why) break;
+    }
+    oppEds.forEach((e, j) => { if (e) Object.assign(st.opps[j], oppList(j)); });
+    AI_NAMES = rivalNames();
+    drawOpps(); summary(); varUi.redraw();
+    view.querySelectorAll('[data-rename]')[i]?.focus();
+  }
+  /** fb-0153: the round picture beside a rival's name: the letter, an emblem, or a picture from this PC. */
+  function pickPic(i) {
+    const now = rivalPic(i), own = now && !Object.keys(EMBLEMS).includes(now), letter = esc([...AI_NAMES[i]][0].toUpperCase());
+    const b = (v, label, html) => `<button type="button" data-v="${v}" style="background:${AVATAR[i]}" aria-pressed="${v === now}" title="${label}" aria-label="${label}">${html}</button>`;
+    dialog({
+      title: `A picture for ${AI_NAMES[i]}`,
+      body: `<div class="rv-pick">${b('', 'The first letter', letter)}${Object.keys(EMBLEMS).map(k => b(k, k, picHtml(k))).join('')}${own ? b(now, 'Your picture', picHtml(now)) : ''}</div>
+        <label class="btn sm">${icon('import', 'sm')} Choose a picture of your own…<input type="file" accept="image/*" hidden></label>
+        <p class="small dim" style="margin-top:10px">Your own picture stays on this device. Nobody else sees it.</p>`,
+      buttons: [{ label: 'Close', value: false, kind: 'primary' }],
+      onOpen: d => {
+        const use = v => {
+          setRivalPic(i, v); d.close();
+          if (!alive) return;
+          const a = view.querySelectorAll('[data-pic]')[i];
+          if (a) { a.innerHTML = picHtml(v) || letter; a.focus(); }
+        };
+        d.querySelectorAll('.rv-pick > button').forEach(x => x.onclick = () => use(x.dataset.v));
+        d.querySelector('[type=file]').onchange = async e => {
+          const f = e.target.files[0]; e.target.value = '';
+          if (!f) return;
+          try { use(await shrink(f)); } catch { toast('That file could not be read as a picture. Try a JPG or PNG.', 'bad'); }
+        };
+      },
+    });
+  }
   let varUi = { redraw() {} };   // R10 formats: the variant options (mounted below)
   function drawOpps() {
     const box = $('#opps');
@@ -347,10 +394,10 @@ export async function render(view, params = {}) {
     for (let i = 0; i < st.oppCount; i++) {
       const o = st.opps[i];
       const el = h(`<div class="opp">
-          <div class="opp-head"><span class="avatar" style="background:${AVATAR[i]}">${AI_NAMES[i][0]}</span><b class="nowrap">${AI_NAMES[i]} <span class="dim small">· AI</span></b>
-            <div class="seg" role="group" aria-label="${AI_NAMES[i]}'s deck">
+          <div class="opp-head"><button type="button" class="avatar" data-pic style="background:${AVATAR[i]}" title="Change the picture" aria-label="Change ${esc(AI_NAMES[i])}'s picture">${picHtml(rivalPic(i)) || esc([...AI_NAMES[i]][0].toUpperCase())}</button><b class="nowrap">${esc(AI_NAMES[i])} <button type="button" class="opp-rename" data-rename title="Rename" aria-label="Rename ${esc(AI_NAMES[i])}">${glyph('pencil', 'sm')}</button> <span class="dim small">· AI</span></b>
+            <div class="seg" role="group" aria-label="${esc(AI_NAMES[i])}'s deck">
               <button type="button" data-m="random" title="A random precon">Random</button><button type="button" data-m="precon" title="Pick a precon">Precon</button><button type="button" data-m="mine" title="Pick one of your saved decks">My decks</button><button type="button" data-m="paste" title="Paste a list">Paste</button></div></div>
-          <div class="opp-sub"><select data-style class="opp-style-sel" aria-label="${AI_NAMES[i]}'s personality">${styles.map(x => `<option value="${esc(x.id)}" ${x.id === st.styles[i] ? 'selected' : ''} title="${esc(x.about || '')}">${esc(x.name || x.id)}</option>`).join('')}</select>
+          <div class="opp-sub"><select data-style class="opp-style-sel" aria-label="${esc(AI_NAMES[i])}'s personality">${styles.map(x => `<option value="${esc(x.id)}" ${x.id === st.styles[i] ? 'selected' : ''} title="${esc(x.about || '')}">${esc(x.name || x.id)}</option>`).join('')}</select>
           <div data-o="random" class="small dim">${icon('shuffle', 'sm')} <span data-randnote>A random precon (of ${precons.length}), picked at the start.</span></div>
           </div>
           <p class="small opp-lost" role="status" style="color:var(--warn);margin:6px 0 0" hidden></p>
@@ -360,6 +407,8 @@ export async function render(view, params = {}) {
         </div>`);
       box.appendChild(el);
       // 0.2.4 import audit: one line under the picked precon naming the cards Forge's AI never plays (AI:RemoveDeck:All)
+      el.querySelector('[data-rename]').onclick = () => renameOpp(i);
+      el.querySelector('[data-pic]').onclick = () => pickPic(i);
       const skipNote = document.createElement('div');
       skipNote.className = 'small dim ai-skips';
       skipNote.dataset.o = 'precon';   // shown with the precon picker only (setMode)
@@ -441,9 +490,11 @@ export async function render(view, params = {}) {
     view.querySelectorAll('[data-format]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.format === f)));
     if (youEd.text().trim()) youEd.check();
     oppEds.forEach((e, i) => { if (e && st.opps[i].mode === 'paste' && e.text().trim()) e.check(); if (st.opps[i].mode === 'mine' && oppViews[i]) oppViews[i].recheck(); });
+    drawLegalIn();
     persist(); summary();
     if ($('#lifeSeg')) drawLife();
   }
+  const drawLegalIn = mountLegalIn($('#legalIn'), fmt, () => setFormat(st.format));   // fb-0024: the lists are checked again
   view.querySelectorAll('[data-format]').forEach(b => b.onclick = () => {
     if (b.dataset.format === st.format) return;
     oppEds.forEach((e, i) => { if (e) Object.assign(st.opps[i], oppList(i)); });   // R15 final-shell: keep pasted rival lists
@@ -457,7 +508,7 @@ export async function render(view, params = {}) {
     varUi.redraw();
     fixNote(msgs);
   });
-  $('#seed').oninput = () => { st.seed = $('#seed').value; persist(); };
+  $('#seed').oninput = () => { st.seed = $('#seed').value; persist(); summary(); };
   const setAi = strong => {
     st.strongAi = strong;
     view.querySelectorAll('[data-ai]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.ai === 'strong') === strong)));
@@ -506,8 +557,16 @@ export async function render(view, params = {}) {
   $('#aiMull').checked = st.aiMulligans;
   if (!st.aiMulligans || st.seed !== '') $('#optMore').open = true;   // R14 final: a changed hidden option stays in view
   $('#aiMull').onchange = e => { st.aiMulligans = e.target.checked; persist(); summary(); };
-  $('#matchBracket').checked = st.matchBracket;
-  $('#matchBracket').onchange = e => { st.matchBracket = e.target.checked; persist(); drawMatchNote(); summary(); };
+  // 0.3.4 (fb-0119, fb-0186): whom the AIs attack. Only where an AI rival has two players or more to choose from (not with you as the Archenemy)
+  const canSpread = () => st.oppCount > 1 && !(practice && practice.on()) && !(st.variant === 'archenemy' && !st.archenemySeat);
+  function drawSpread() {
+    $('#spreadLine').hidden = !canSpread();
+    $('#spreadNote').hidden = !canSpread() || !st.spreadAttacks;
+    view.querySelectorAll('[data-spread]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.spread === '1') === st.spreadAttacks)));
+  }
+  view.querySelectorAll('[data-spread]').forEach(b => b.onclick = () => { st.spreadAttacks = b.dataset.spread === '1'; persist(); drawSpread(); });
+  $('#tableBracket').value = st.tableBracket ? String(st.tableBracket) : st.matchBracket ? 'mine' : '';
+  $('#tableBracket').onchange = e => { st.tableBracket = Number(e.target.value) || 0; st.matchBracket = e.target.value === 'mine'; persist(); drawMatchNote(); summary(); };
   drawLife();
 
   function startingLife() {
@@ -528,20 +587,24 @@ export async function render(view, params = {}) {
     if (v == null) bracketCache.delete(key);   // try again next time (the card database may still be loading)
     return v;
   }
+  /** 0.3.4 (fb-0124): the bracket random rivals get: the one picked for the table, your deck's ("Same as my deck"), or null. */
+  const rivalBracket = async () => st.format !== 'commander' ? null : st.tableBracket || (st.matchBracket ? await yourBracket() : null);
   let matchSeq = 0;
   async function drawMatchNote() {
     const wrap = $('#matchWrap');
     if (!wrap) return;
     wrap.hidden = st.format !== 'commander';
     const my = ++matchSeq;
-    const b = st.matchBracket && st.format === 'commander' ? await yourBracket() : null;
+    const b = await rivalBracket(), mine = st.tableBracket ? await yourBracket() : b;
     if (my !== matchSeq || !view.isConnected) return;
-    $('#matchNote').textContent = !st.matchBracket ? ''
+    $('#matchNote').textContent = st.tableBracket ? `Random rivals get precons of Bracket ${b} (estimated).${mine && mine !== b ? ` Your deck reads as Bracket ${mine}.` : ''}`
+      : !st.matchBracket ? ''
       : b ? `Your deck: Bracket ${b} (estimated). Random rivals get precons as close to it as there are.` : 'Pick a Commander deck to see its bracket.';
-    $('#matchNote').hidden = !st.matchBracket || st.format !== 'commander';
-    wrap.title = 'Random rivals get precons close to your deck\'s estimated Commander bracket.';
+    $('#matchNote').hidden = !(st.matchBracket || st.tableBracket) || st.format !== 'commander';
+    wrap.title = 'For every rival set to Random. Nearly all precons are Bracket 2 or 3 (estimated); for Bracket 4 or 5, give the rivals decks of your own.';
     view.querySelectorAll('[data-randnote]').forEach(n => {
       n.textContent = generatesDecks(st.format) ? `A random ${fullLabel(st.format)} deck, generated by Forge at the start.`   // R10 formats
+        : st.tableBracket ? `A random precon of Bracket ${b}, picked at the start.`
         : st.matchBracket && b ? `A random precon close to Bracket ${b}.`
         : st.format === 'constructed' ? `A random Commander precon (100 cards, of ${precons.length}), picked at the start.`   // 2026-12-18 QA m5
         : `A random precon (of ${precons.length}), picked at the start.`;
@@ -585,7 +648,7 @@ export async function render(view, params = {}) {
   let errSig = null;
   // 2026-12-18 QA m2: ... and once your deck changes (another file or precon, the source tab, a pasted list that checks
   // out): "Your deck needs fixing first" stayed after a good deck was picked
-  const setupSig = () => [st.format, st.variant, st.oppCount, practice && practice.on && practice.on(),
+  const setupSig = () => [st.format, legalInName(st.format), st.variant, st.oppCount, practice && practice.on && practice.on(),
     st.youMode, st.file, st.precon, st.youMode === 'paste' && youEd.ok(), ...st.opps.slice(0, st.oppCount).map(o => `${o.mode}|${o.file}|${o.precon}`)].join('|');   // + the rivals' decks: a deck that was gone is picked again
   // 0.3.3: what the check reads out of a saved deck's file (cards under "Maybeboard" are not in the deck), as under a pasted
   // list: a file put into the decks folder by hand, or saved from a paste, never said it
@@ -606,7 +669,7 @@ export async function render(view, params = {}) {
     // R30 screens: on a phone the one-row bar says it short ("vs 3 random"); the full line is the desktop's
     const short = document.documentElement.classList.contains('phone');
     const vs = list => short && list.length > 1 && list.every(x => x === list[0]) ? `${list.length} ${esc(list[0])}` : list.map(esc).join(', ');
-    $('#summary').innerHTML = `<b>${esc(fullLabel(st.format, st.variant))}</b> · ${st.oppCount + 1} players<br>You: <b>${esc(y || 'Choose a deck')}</b>
+    $('#summary').innerHTML = `<b>${esc(fullLabel(st.format, st.variant))}</b>${legalInName(st.format) ? ` · ${legalInName(st.format)}` : ''} · ${st.oppCount + 1} players<br>You: <b>${esc(y || 'Choose a deck')}</b>
       · ${st.variant === 'team' && st.oppCount === 3 ? `with ${esc(AI_NAMES[0])} (ally, ${esc(opp[0])}) vs ${vs(opp.slice(1))}` : `vs ${vs(opp)}`}`;   // R10 formats: Team battle
     const life = startingLife();
     if (life) $('#summary').insertAdjacentHTML('beforeend', ` · ${life} life`);
@@ -616,15 +679,17 @@ export async function render(view, params = {}) {
     const note = $('#oppNote');
     if (note) note.textContent = `${st.oppCount + 1} players`;   // R14 final: the count sits right here (it was "change the number below")
     drawMatchNote();
+    drawSpread();
     $('#start').disabled = !y;
     { const wb = $('#watchAi'); if (wb) { const pr = !!(practice && practice.on && practice.on()); wb.disabled = !y || pr; wb.title = pr ? 'A Practice game cannot be watched: switch Practice off' : wb.title.replace(/^A Practice.*$/, "Forge's AI plays this deck while you watch from behind its seat (its hand face up), against the same opponents."); } }   // R18 watch
     if (practice) practice.summary($('#summary'));   // R10 goldfish
+    drawSeed();
     // R15 shell-polish: rivals' precons are Commander decks; in Brawl / Brawl 100 / Oathbreaker say so in one line
     if (generatesDecks(st.format) && !(practice && practice.on && practice.on()) && st.opps.slice(0, st.oppCount).some(o => o.mode === 'precon'))
       $('#summary').insertAdjacentHTML('beforeend', ` · <span class="dim">Rivals' precons are Commander decks (a casual game for them)</span>`);
     // 2026-12-18 QA m5: in Constructed, random and precon rivals play 100-card Commander precons (there are no others)
     else if (st.format === 'constructed' && !(practice && practice.on && practice.on()) && st.opps.slice(0, st.oppCount).some(o => o.mode !== 'paste' && o.mode !== 'mine'))
-      $('#summary').insertAdjacentHTML('beforeend', ` · <span class="dim">Rivals play 100-card Commander precons as Constructed decks</span>`);
+      $('#summary').insertAdjacentHTML('beforeend', ` · <span class="dim">Rivals play 100-card Commander precons as Constructed decks${legalInName(st.format) ? `, not ${legalInName(st.format)} decks` : ''}</span>`);
     drawFmtNote();
     // R30b: Commander (e.g. Home's Duel) with one of your decks that has no commander: the bar says so and offers the
     // same game as Constructed (Forge would otherwise ask at Start whether to play it anyway)
@@ -640,6 +705,16 @@ export async function render(view, params = {}) {
       const b = $('#summary [data-nocmd]');
       b.onclick = e => { e.stopPropagation(); const n = st.oppCount; view.querySelector('[data-format="constructed"]').click(); if (st.oppCount !== n) { st.oppCount = n; drawOpps(); persist(); summary(); } };   // R31 (N2): the same number of rivals
     }
+  }
+
+  /** PP, Discord Dec 23 ("my starting hand is always the same"): a number in the Seed box says what it does, beside it and next to Start (More options may be folded). */
+  function drawSeed() {
+    const on = st.seed !== '' && st.seed != null;
+    $('#seedNote').hidden = !on;
+    if (!on) return;
+    const says = `<span class="sb-house">Seed ${esc(st.seed)}: same shuffles each time</span>`;
+    if (document.documentElement.classList.contains('phone')) $('#summary').insertAdjacentHTML('afterbegin', `${says} · `);   // first: a phone's bar cuts its lines off
+    else $('#summary').insertAdjacentHTML('beforeend', ` · ${says}`);
   }
 
   // R15 shell-polish: Brawl / Brawl 100 / Oathbreaker out of the box: the decks and precons here are Commander decks, so
@@ -751,9 +826,9 @@ export async function render(view, params = {}) {
       if (await commanderDeckOk('p:' + st.precon, st.precon, null)) return validateYou();   // 2026-12-18 QA
       // R15 shell-polish: precons are Commander decks; in Brawl / Brawl 100 / Oathbreaker ask the same question as for
       // your own decks (a Commander precon started there silently, as a casual game). No answer from the check: play.
-      if (generatesDecks(st.format)) {
+      if (generatesDecks(st.format) || legalInName(st.format)) {
         let r = null;
-        try { const f = await api.deckFile('precon:' + st.precon); if (f && !f.error && f.text) r = await api.check(f.text, st.format, []); } catch { /* no check */ }
+        try { const f = await api.deckFile('precon:' + st.precon); if (f && !f.error && f.text) r = await api.check(f.text, st.format, [], undefined, legalInBody(st.format)); } catch { /* no check */ }
         if (r && r.ok) { bannedOk(r, st.precon); await legalOk(r, st.precon, true); }   // 0.3.3 (formats audit #11): banned first, then "Play it anyway?"
       }
       return { deck: { precon: st.precon }, name: st.precon, colors: (precons.find(p => p.name === st.precon) || {}).colors };
@@ -763,7 +838,7 @@ export async function render(view, params = {}) {
       const f = await api.deckFile(st.file);
       if (isGone(f)) throw new Error(`${deckTitle(st.file)} is not in your decks any more: it was renamed or deleted. Pick another deck, then start again.`);
       if (f.error) throw new Error(f.error);
-      const r = await api.check(f.text, st.format, [], undefined, houseRules ? { houseRules: true } : {});
+      const r = await api.check(f.text, st.format, [], undefined, houseRules ? { houseRules: true } : legalInBody(st.format));
       if (!r.ok) {
         // 2026-12-18: a Commander game never starts without a commander: the list goes into the paste box, where
         // the Commander box under it picks one (same place as for any other problem, but it says what is missing)
@@ -790,7 +865,7 @@ export async function render(view, params = {}) {
     }
     // 2026-12-17: the editor's check knows nothing of the house rule: ask once more with it (banned list, relaxed legality)
     let r = r0;
-    try { r = await api.check(youEd.text(), st.format, youEd.commanders || [], undefined, houseRules ? { houseRules: true } : {}); } catch { r = r0; }
+    try { r = await api.check(youEd.text(), st.format, youEd.commanders || [], undefined, houseRules ? { houseRules: true } : legalInBody(st.format)); } catch { r = r0; }
     if (!r || !r.ok) r = r0;
     if (await otherFormatOk('t:' + youEd.text(), 'Your pasted list', r)) return validateYou();   // 2026-12-18 final QA (P-1)
     if (await commanderDeckOk('t:' + youEd.text(), 'Your pasted list', youEd.text(), youEd.commanders)) return validateYou();   // 2026-12-18 QA
@@ -829,23 +904,24 @@ export async function render(view, params = {}) {
    */
   /** 0.3.3 (hunt): every rule the deck breaks, not only Forge's first one ("" = the server listed none). */
   const allIssues = r => {
-    const list = ((r && r.issues) || []).filter(i => i && i.kind !== 'banned' && i.text).map(i => String(i.text).trim());
-    return list.length > 1 ? `<ul style="margin:0 0 10px;padding-left:18px">${list.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
+    const list = ((r && r.issues) || []).filter(i => i && (i.kind !== 'banned' || r.legalIn) && i.text).map(i => String(i.text).trim());
+    return list.length > (r && r.legalIn ? 0 : 1) ? `<ul style="margin:0 0 10px;padding-left:18px">${list.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
   };
   async function legalOk(r, name, precon = false, rival = '') {
     // 0.3.3 (formats audit #5): Commander and Constructed too. A 6-card Constructed deck lost on turn 1 (empty library)
     // and a 70-card or off-colour Commander deck started without a word: Forge's own reason ("legality"), same question.
     // The banned list has its own check (bannedOk) and a precon is legal.
-    if (r && !precon && (st.format === 'commander' || st.format === 'constructed') && r.legality && !((r.banned || []).length)) {
+    const label = r && r.legalIn || fullLabel(st.format);   // fb-0024: "Modern"
+    if (r && (!precon || r.legalIn) && (st.format === 'commander' || st.format === 'constructed') && r.legality && !((r.banned || []).length)) {
       if (anyway === st.format) return;
       const all = allIssues(r);
-      const d = await dialog({ title: `Not a legal ${fullLabel(st.format)} deck`,
+      const d = await dialog({ title: `Not a legal ${label} deck`,
         body: all ? `<p>${esc(name)} breaks these rules:</p>${all}<p>Forge can still play it as a casual game.</p>`
           : `<p>${esc(`${name} ${String(r.legality).trim().replace(/[.!?]$/, '')}. Forge can still play it as a casual game.`)}</p>`,   // Forge: "should have at least 60 cards"
         buttons: [{ label: 'Cancel', value: false }, { label: 'Play it anyway', value: true, kind: 'primary' }] });
       const ok = !!(d && d.value);
-      if (!ok && rival) throw new Error(`${name} is not legal in ${fullLabel(st.format)} yet: fix it, or give ${rival} another deck.`);
-      if (!ok) throw new Error(`${name} is not a legal ${fullLabel(st.format)} deck yet: fix it in the Deck Lab, or pick another deck.`);
+      if (!ok && rival) throw new Error(`${name} is not legal in ${label} yet: fix it, or give ${rival} another deck.`);
+      if (!ok) throw new Error(`${name} is not a legal ${label} deck${r.legalIn && precon ? ': pick another deck, or other Deck rules.' : ' yet: fix it in the Deck Lab, or pick another deck.'}`);
       return;
     }
     if (!r || r.formatLegal !== false || !r.formatNote) return;
@@ -866,7 +942,7 @@ export async function render(view, params = {}) {
   async function validateOpp(i) {
     const o = st.opps[i];
     if (o.mode === 'random') {
-      const b = st.matchBracket && st.format === 'commander' ? await yourBracket() : null;
+      const b = await rivalBracket();
       return b ? { random: true, bracket: b } : { random: true };
     }
     if (o.mode === 'precon') {
@@ -888,7 +964,7 @@ export async function render(view, params = {}) {
       if (lacksCommander(c.result)) throw new Error(`${who} has no commander. Pick one in the Deck Lab and save it, or give ${AI_NAMES[i]} another deck.`);
       if (!c.result || !c.result.ok) throw new Error(`${who} has problems: fix them in the Deck Lab, or give ${AI_NAMES[i]} another deck.`);
       rivalBanned(c.result, who, AI_NAMES[i]);
-      const key = `${st.format}|f:${file}|${c.text}`;
+      const key = `${st.format}|${legalInName(st.format)}|f:${file}|${c.text}`;
       if (!rivalOk.has(key)) { await legalOk(c.result, who, false, AI_NAMES[i]); rivalOk.add(key); }
       return { file };
     }
@@ -898,7 +974,7 @@ export async function render(view, params = {}) {
     if (!r || !r.ok) { if (r) ed.focus(); throw new Error(ed.whyNot(`${AI_NAMES[i]}'s list has problems — fix them first.`)); }
     // 0.3.3 (formats audit): a 7-card rival list started and lost on turn 1 without a word: the same question as for yours
     rivalBanned(r, `${AI_NAMES[i]}'s list`, AI_NAMES[i]);
-    const key = `${st.format}|${ed.text()}|${(ed.commanders || []).join('|')}`;
+    const key = `${st.format}|${legalInName(st.format)}|${ed.text()}|${(ed.commanders || []).join('|')}`;
     if (!rivalOk.has(key)) { await legalOk(r, `${AI_NAMES[i]}'s list`, false, AI_NAMES[i]); rivalOk.add(key); }
     return { text: ed.text(), commanders: ed.commanders };
   }
@@ -929,6 +1005,7 @@ export async function render(view, params = {}) {
       const seed = st.seed === '' || st.seed == null ? null : Number(st.seed);
       const body = { format: st.format, ...variantBody(st), you: { name: watchRun ? 'Your AI' : 'You', deck: you.deck }, opponents, seed, strongAi: st.strongAi, aiMulligans: st.aiMulligans };   // R10 formats: variant fields
       if (houseRules && st.format !== 'constructed') body.houseRules = true;   // 2026-12-17: banned cards allowed in your deck, this game only
+      if (st.spreadAttacks && canSpread()) body.spreadAttacks = true;   // 0.3.4 (fb-0119, fb-0186)
       if (startingLife()) body.startingLife = startingLife();
       if (watchRun) body.watch = true;   // R18 watch: Forge's AI plays your deck; you watch
       else practice.apply(body);   // R10 goldfish: practice = one dummy seat, never recorded

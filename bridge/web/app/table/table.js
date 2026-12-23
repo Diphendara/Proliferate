@@ -18,6 +18,8 @@ import { createDialogs } from './dialogs.js';
 import { createDecider, capFirst } from './decide.js';
 import { createSfx } from './sfx.js';   // R6 audio: sounds + commander entrance (hooks marked "R6 audio")
 import { marksHtml, setMarks, dayNightHtml, MARKED_COUNTERS } from './marks.js';   // R10: player status markers
+import { createCaptions } from './captions.js';   // fb-0177
+import { picNamed, picHtml } from '../common/rivalpics.js';   // fb-0153
 import { parseGameLog, mergeGameLog, claimWatch } from './gamelog.js';   // 0.3.3
 import { createRecap } from './recap.js';   // R10: life chart + damage recap at game over
 import { createSandbox } from './sandbox.js';   // R10 goldfish: Practice tools + summary (only when state.practice)
@@ -62,6 +64,7 @@ const TEMPLATE = `
     <div class="tw-field tw-myfield">${FIELD_ROWS}</div>
     <aside class="tw-stack" aria-label="Stack"><h4 title="Spells and abilities waiting to happen. The top one resolves first, once every player has passed. Press ? for how a turn works.">Stack <span class="tw-stack-n"></span></h4><div class="tw-stack-list"></div></aside>
     <div class="tw-banner" hidden></div>
+    <div class="tw-midcap" role="status" aria-live="polite"><span></span></div>
     <div class="tw-dock" aria-label="Notices"><aside class="tw-away" hidden role="status"></aside><div class="tw-reveal" hidden role="status" aria-live="polite"></div></div>
     <div class="tw-holdbar" hidden>${icon('hold')} Hold on: the game stops once, at your next chance to act <kbd>H</kbd> to cancel</div>
   </section>
@@ -113,6 +116,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   // R10 online: a friend's table (ws://host:7780/r/CODE or wss://relay/g/CODE) plays a game that runs on the host, so
   // this computer's own /api/game/status knows nothing about it, and only the host starts a rematch
   const isRemote = remote ?? /\/(r|g)\/[A-Za-z0-9]+\/?$/.test(String(ws || ''));
+  const faceOf = name => (!isRemote && picHtml(picNamed(name))) || esc(initials(name));   // fb-0153: an AI opponent's picture (a friend's table has its own AIs)
   const canSaveLog = !isRemote && !document.documentElement.classList.contains('android');   // 2026-12-17: Save log
   const abort = new AbortController();
   const signal = abort.signal;
@@ -545,7 +549,15 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   }
   function togglePile(e) {
     const k = e._pileKey; if (!k) return;
-    expanded.has(k) ? expanded.delete(k) : expanded.add(k);
+    const all = [...e.parentElement.children].filter(x => x._pileKey === k).reduce((n, x) => n + 1 + ctx.pileMembers(Number(x.dataset.cid)).length, 0);   // (while you aim, one pile can stand as two)
+    if (all > SPREAD_MAX) { expanded.delete(k); toast('Too many to spread out. They are all the same: click the pile to use one of them.'); return; }
+    const row = [...e.parentElement.children], stacked = row.some(x => x._pileKey === k && ctx.pileMembers(Number(x.dataset.cid)).length);
+    if (!stacked) expanded.delete(k);
+    else {   // fb-0207: the older and the new tokens spread out together ran off both ends of the screen: the other pile stacks itself again
+      const open = row.filter(x => x._pileKey && x._pileKey !== k && expanded.has(x._pileKey));
+      if (all + open.length > SPREAD_MAX) open.forEach(x => expanded.delete(x._pileKey));
+      expanded.add(k);
+    }
     render(); decide.render();
   }
 
@@ -1010,7 +1022,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       case 'chat': if (m.text) { addLog([{ text: `${m.from || 'Friend'}: ${m.text}`, hidden: true }], ctx.state); toast(`${m.from || 'Friend'}: ${m.text}`); } break;
       case 'notice': showNotice(m); break;               // a targeted spell you could not answer (server, Dec 10)
       // R19 rules (#11): a calm note only you get ("Timely Ward is on top of your library: you'll draw it next turn")
-      case 'info': if (m.text) { addLog([{ text: m.text, hidden: true }], ctx.state); toast(m.text, '', 5000); pushFeed(m.text); } break;
+      case 'info': if (m.text) ctx.tell(m.text); break;
       // soak B7 (0.2.4 audit): Forge's own notes ("Carol picked You", die rolls, votes, error dialogs): log + feed, no toast
       case 'message': if (m.text) { addLog([{ text: m.text, hidden: true }], ctx.state); pushFeed(m.text); } break;
       case 'reveal': showReveal(m); break;               // R3: cards shown to you that need no answer
@@ -1072,7 +1084,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     feed.length = 0; feedUnread = 0; awayBase = null; veiled.clear(); hits.length = 0; diedIds.clear(); renderFeed(); $('.tw-away').hidden = true;
     $('.tw-outbar').hidden = true; $('.tw-ask').hidden = true;
     revealQueue.length = 0; nextReveal();
-    capUnglow(); clearTimeout(capFadeT); clearTimeout(capSafeT); $('.tw-ticker').hidden = true; root.classList.remove('tw-tk-on'); capStack.clear(); capLeft = [];   // R9
+    capUnglow(); clearTimeout(capFadeT); clearTimeout(capSafeT); $('.tw-ticker').hidden = true; root.classList.remove('tw-tk-on'); midCap.clear(); capStack.clear(); capLeft = [];   // R9
     Object.assign(ctx.metrics, { clicks: 0, actions: 0, asked: 0, autoAnswered: 0, autoPassed: 0, started: Date.now() });
     clearLog();
     recap.reset();   // R10
@@ -1550,7 +1562,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   function showNotice(m) {
     sfx.notice(m);   // R6 audio
     const text = m.text || 'Something targets you';
-    toast(text, 'bad tw-notice', 5000);
+    toast(text, 'bad tw-notice', /^This looks like a loop/.test(text) ? 15000 : 5000);   // three lines to read, and how to end it
     addLog([{ text, alert: true, hidden: true }], ctx.state);
     pushFeed(text, 'bad', { notice: true });
     // pulse your permanent(s) the notice names
@@ -1731,7 +1743,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const active = s.activePlayer, mine = active === ctx.me;
     $('.tw-turn-who').textContent = !active ? 'Game starting…' : mine && !ctx.watching ? 'Your turn' : `${active}'s turn`;   // R18 watch: "Your AI's turn"
     $('.tw-turn-num').textContent = s.turn ? `Turn ${s.turn}` : '';
-    const av = $('.tw-turn-av'); av.textContent = active ? initials(mine ? 'You' : active) : ''; av.classList.toggle('tw-me-av', mine);
+    const av = $('.tw-turn-av'); { const w = active ? (mine ? 'You' : active) : ''; if (av._who !== w) { av._who = w; av.innerHTML = w && (mine ? esc(initials(w)) : faceOf(w)); } } av.classList.toggle('tw-me-av', mine);
     root.classList.toggle('tw-myturn', mine);
     setMarks($('.tw-daynight'), dayNightHtml(s));   // R10: day / night (game-wide)
     const rail = $('.tw-rail');
@@ -1953,12 +1965,13 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
    * A tab pins (or unpins) that opponent's board. During an attack or target question its avatar stands for the
    * player (choose them as the defender / the target); the rest of the tab still just shows their board.
    */
+  ctx.aimAt = name => { attackFocus = name; decide.onPlayerClick(name); render(); decide.render(); arrows.follow(450); };   // fb-0179: also the button of decide.js renderAim
   function onTab(name, onAvatar, pinOnly) {
     const d = ctx.decision, t = oppTab(name);
     peek = null;   // R29 phone: a pin (the sheet's Pin this board) replaces a board shown for the moment
     // R15 table-polish (N1 review): the pin badge always pins / unpins, so a board can still be pinned during a target question
     if (!pinOnly && onAvatar && d?.kind === 'attack' && (t?.matches('.tw-targetable, .tw-defender') || oppPanel(name)?.matches('.tw-targetable, .tw-defender'))) {   // R15 live-modes: the shown opponent's own tab avatar picks them too (its panel carries the mark), instead of unpinning
-      attackFocus = name; decide.onPlayerClick(name); render(); decide.render(); arrows.follow(450); return;
+      ctx.aimAt(name); return;
     }
     // R26 targeting (play-test: "any target" with the arrow out, a click on another opponent's tab bolted that player
     // instead of opening their board): during a target question a tab only ever shows that board, and the question and its
@@ -2049,7 +2062,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         t = el('div', 'tw-otab');
         t.dataset.name = p.name;
         t.setAttribute('role', 'tab'); t.tabIndex = 0;
-        t.innerHTML = `<span class="tw-av tw-otab-av" data-anchor="${esc(p.name)}"><span>${esc(initials(p.name))}</span></span>`
+        t.innerHTML = `<span class="tw-av tw-otab-av" data-anchor="${esc(p.name)}"><span>${faceOf(p.name)}</span></span>`
           + `<span class="tw-otab-cmd"></span>`
           + `<span class="tw-otab-id"><b>${esc(p.name)}</b><small class="tw-otab-sub"></small></span>`
           + `<span class="tw-marks tw-marks-sm tw-otab-marks" hidden></span>`
@@ -2204,7 +2217,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         panel.dataset.name = p.name;
         panel.dataset.player = p.name;
         panel.innerHTML = `<div class="tw-opp-head">
-            <div class="tw-av tw-opp-av" data-anchor="${esc(p.name)}"><span>${esc(initials(p.name))}</span></div>
+            <div class="tw-av tw-opp-av" data-anchor="${esc(p.name)}"><span>${faceOf(p.name)}</span></div>
             <div class="tw-opp-id"><b class="tw-opp-name">${esc(p.name)}</b><small class="tw-opp-status"></small></div>
             <div class="tw-life" title="Life"><span class="tw-life-n">${fmtNum(p.life)}</span></div>
             <div class="tw-marks tw-opp-marks" hidden></div>
@@ -2343,10 +2356,17 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   }
   // 0.3.3: what a card shows on itself (its level, saddled, exerted, a chosen name or player) keeps it apart from the others
   const markSig = c => [c.classLevel || '', c.lockedDoors ? 'd' + c.lockedDoors.map(x => x?.name).join('/') : '', c.solved ? 's' : '', c.saddled ? 'm' : '', c.exerted ? 'x' : '', c.suspected ? 'u' : '', c.renowned ? 'r' : '', c.monstrous ? 'o' : '', c.preventNext ? 'p' + c.preventNext : '', c.chosen ? JSON.stringify(c.chosen) : ''].join('');
-  function pileKey(c, paying) {
-    if (isLand(c) && !isCreature(c)) return `L|${c.name}|${paying ? '' : !!c.tapped}|${JSON.stringify(c.counters || {})}|${(c.attachments || []).length}|${markSig(c)}`;   // 0.3.3: two Caverns of Souls with different types chosen
+  const countersSig = c => JSON.stringify(Object.entries(c.counters || {}).filter(([, v]) => v).sort());   // (the same counters in another order are the same)
+  const attSig = c => (c.attachments || []).map(a => a.name).sort().join('/');   // by name: a Soldier with a Sword never hides under one with a Pacifism
+  // fb-0190: a token new this turn stands apart only while that makes a difference: it has a {T} ability, or it is its player's turn
+  // and it could attack. The Squirrels made last turn and those made this turn are one pile on everybody else's turn
+  const sickSig = (c, turn) => !!c.summoningSick && isCreature(c) && (/\{[TQ]\}/.test(c.text || '') || turn && !(c.keywords || []).some(k => /^defender$/i.test(k)));
+  /** turn: it is this card's player's turn (their creatures may attack). */
+  function pileKey(c, paying, mine, turn = true) {
+    if (mine && ctx.settings.landsApart && isLand(c) && !isCreature(c)) return null;   // fb-0121: every land of mine on its own
+    if (isLand(c) && !isCreature(c)) return `L|${c.name}|${paying ? '' : !!c.tapped}|${countersSig(c)}|${attSig(c)}|${markSig(c)}`;   // 0.3.3: two Caverns of Souls with different types chosen
     // R18 attack: goaded tokens and tokens in combat (attacking whom / blocking which attacker) stack apart from the others
-    if (c.token) return `T|${c.name}|${!!c.tapped}|${c.power}/${c.toughness}|${JSON.stringify(c.counters || {})}|${(c.attachments || []).length}|${!!c.summoningSick}|${c.damage || 0}|${(c.goadedBy || []).join(',')}|${combatRole(c.id)}|${markSig(c)}`;
+    if (c.token) return `T|${c.name}|${!!c.tapped}|${c.power}/${c.toughness}|${countersSig(c)}|${attSig(c)}|${sickSig(c, turn)}|${c.damage || 0}|${(c.goadedBy || []).join(',')}|${combatRole(c.id)}|${markSig(c)}`;
     // Round 6: identical plain artifacts / enchantments (mana rocks too) pile up like lands
     if (!isCreature(c) && !isWalker(c) && !c.commander && c.attachedTo == null && !(c.attachments || []).length && !Object.values(c.counters || {}).some(v => v)) {
       return `P|${c.name}|${paying && isManaSource(c) ? '' : !!c.tapped}|${markSig(c)}`;
@@ -2358,8 +2378,37 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   // sits with its host like any attachment, its strip marked "Yours" / "Ann's"; it used to sit in its controller's own row
   // with only a small chip on the host. attachedTo -> the controller's name for those strips.
   const attOwner = new Map();
+  /**
+   * fb-0190 ("you can't really click the one Ashnod's Altar buried in the 100s of treasures"): the cards of the artifacts' row never
+   * stand between piles of tokens. Mana rocks stay at the right end beside the lands (R14 table), the other cards at the left end,
+   * the tokens in the middle; on a phone, where the row scrolls and starts at its left end, every card comes before the tokens.
+   */
+  function orderOthers(list, phone) {
+    const rank = it => { const c = it.first || it, rock = isManaSource(c); return c.token ? (rock ? 3 : 2) : rock ? (phone ? 1 : 4) : 0; };
+    return list.map((it, i) => [rank(it), i, it]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
+  }
+  const SPREAD_MAX = 24;                 // fb-0190: more identical cards than this never lie side by side: nothing in the row could be clicked
+  /** fb-0207: which opened piles really lie spread out: at most SPREAD_MAX cards in one row, all its opened piles together (the biggest stacks itself again first). */
+  function spreadKeys(bf, keyOf) {
+    const rows = new Map();                // row -> Map(pile key -> its size)
+    if (expanded.size) for (const c of bf) {
+      const k = keyOf(c);
+      if (!k || !expanded.has(k)) continue;
+      const r = rowOf(c), m = rows.get(r) || new Map();
+      rows.set(r, m.set(k, (m.get(k) || 0) + 1));
+    }
+    const out = new Set();
+    for (const m of rows.values()) {
+      let total = 0;
+      for (const [k, n] of [...m].sort((a, b) => a[1] - b[1])) if ((total += n) <= SPREAD_MAX) out.add(k);
+    }
+    return out;
+  }
   function placeBattlefield(field, p, paying) {
     const bf = p.battlefield || [];
+    const turn = !!ctx.state?.variant?.teams || ctx.state?.activePlayer === p.name;   // (teams attack together)
+    const keyOf = c => pileKey(c, paying, p.name === ctx.me, turn);
+    const spread = spreadKeys(bf, keyOf), isSpread = k => spread.has(k);
     const ids = new Set(bf.map(c => c.id));
     const tucked = new Map();              // host id -> attached cards
     const rows = { cre: [], pw: [], oth: [], land: [] };
@@ -2384,17 +2433,15 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         continue;
       }
       if (c.attachedTo != null && elsewhere.has(c.attachedTo) && !isCreature(c) && !isLand(c)) continue;   // shown with its host
-      const k = pileKey(c, paying);
-      if (k && !expanded.has(k)) {
+      const k = keyOf(c);
+      if (k && !isSpread(k)) {
         const g = k + splitKey(c.id);
         if (groups.has(g)) { groups.get(g).push(c); continue; }
         groups.set(g, [c]);
       }
-      rows[rowOf(c)].push(k && !expanded.has(k) ? { pile: k, group: k + splitKey(c.id), first: c } : c);
+      rows[rowOf(c)].push(k && !isSpread(k) ? { pile: k, group: k + splitKey(c.id), first: c } : c);
     }
-    // mana rocks first in the mana band (next to the other artifacts), then the lands
-    const rock = it => isManaSource(it.first || it) ? 1 : 0;   // R14 table: rocks last in the left zone, beside the lands
-    rows.oth = rows.oth.map((it, i) => [it, i]).sort((a, b) => rock(a[0]) - rock(b[0]) || a[1] - b[1]).map(x => x[0]);
+    rows.oth = orderOthers(rows.oth, !!ctx.phone?.active);
     const away = phasedCards(p);
     for (const [name, list] of Object.entries(rows)) {
       const row = field.querySelector(`[data-row="${name}"]`);
@@ -2407,7 +2454,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
           return e;
         }
         const e = cards.get(item);
-        setPile(e, pileKey(item, paying), [item], paying);
+        setPile(e, keyOf(item), [item], paying);
         tuck(e, tucked.get(item.id));
         return e;
       });
@@ -2463,8 +2510,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const untapped = members.filter(c => !c.tapped).length;
     const sig = n > 1 ? (paying && untapped < n ? `${fmtNum(untapped)}/${fmtNum(n)}` : `×${fmtNum(n)}`) : '−';   // R14 table: ×12,345
     if (b.textContent !== sig) b.textContent = sig;
-    b.title = n > 1 ? (paying ? `${untapped} of ${n} untapped` : `${n} identical: click to spread them out`) : 'Stack them again';
-    b.setAttribute('aria-label', n > 1 ? `${n} identical ${members[0].name || 'cards'}: spread them out` : 'Stack them again');
+    b.title = n > 1 ? (paying ? `${untapped} of ${n} untapped` : n > SPREAD_MAX ? `${n} identical: too many to spread out` : `${n} identical: click to spread them out`) : 'Stack them again';
+    b.setAttribute('aria-label', n > 1 ? `${n} identical ${members[0].name || 'cards'}${n > SPREAD_MAX ? '' : ': spread them out'}` : 'Stack them again');
     b.classList.toggle('tw-countb-open', n <= 1);
     e.classList.toggle('tw-pile', n > 1);
     e.classList.toggle('tw-pile2', n > 2);
@@ -3719,6 +3766,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   function animateEvent(u) {
     switch (u.event) {
       case 'TurnBegan': {
+        if (ctx.midCaption) break;   // fb-0177: the line in the middle says it, in the same place
         const mine = ctx.state.activePlayer === ctx.me && !ctx.watching;   // R23 table: Watch the AI said "Your turn" (the top bar says "Your AI's turn")
         anim.enqueue(() => anim.banner(mine ? 'Your turn' : `${esc(ctx.state.activePlayer)}'s turn`, `Turn ${ctx.state.turn}`, mine ? 'tw-mine' : ''));
         say(mine ? 'Your turn' : `${ctx.state.activePlayer}'s turn`);
@@ -3739,14 +3787,14 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         break;
       case 'SpellAbilityCast':
         if (!u.spell && u.card != null) anim.enqueue(() => { anim.flash(ctx.visibleEl(u.card), 'tw-activated'); return 120; });
-        if (u.player && u.player !== ctx.me) say(`${u.player} ${u.spell ? 'casts' : 'activates'} ${u.name}`);
+        if (u.player && u.player !== ctx.me && !ctx.midCaption) say(`${u.player} ${u.spell ? 'casts' : 'activates'} ${u.name}`);
         break;
       case 'PlayerEliminated':
         if (u.reason === 'IntentionalDraw') break;   // 0.3.3: a draw for the whole table: nobody was knocked out
         anim.enqueue(() => anim.banner(`${esc(u.player === ctx.me ? 'You are' : u.player + ' is')} out`, esc(reasonText(u.reason)), 'tw-bad'));
         break;
       case 'CreatureDied':
-        say(`${u.name} died`);
+        if (!ctx.midCaption) say(`${u.name} died`);
         break;
     }
   }
@@ -3901,8 +3949,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     clearTimeout(capFadeT); clearTimeout(capHideT); clearTimeout(capSafeT);
     capUnglow();
     box.innerHTML = `<span class="tw-tk-in">${html}</span>`;
-    box.hidden = false;
-    root.classList.add('tw-tk-on');                     // the caption takes the step rail's place in the top bar
+    box.hidden = !!ctx.midCaption;            // fb-0177: said in the middle of the table then, once is enough
+    root.classList.toggle('tw-tk-on', !box.hidden);                     // the caption takes the step rail's place in the top bar
     box.classList.remove('tw-tk-out');
     box.classList.toggle('tw-tk-quiet', quiet);
     if (!again) { box.classList.remove('tw-tk-new'); void box.offsetWidth; box.classList.add('tw-tk-new'); }   // R14 final: a count-up does not flash
@@ -3926,6 +3974,23 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     fadeCap(1600);
   }
   ctx.fadeCaption = () => fadeCap(0);
+  // fb-0177: every action as one short line between the boards (captions.js). It has a strip of its own there (table.css), so it
+  // lies over no card, and clicks go through it. A screen reader reads it (role=status) instead of the caption in the top bar.
+  const midCap = createCaptions({
+    show: text => { const b = $('.tw-midcap'); b.classList.toggle('tw-still', reducedMotion()); b.firstChild.textContent = text; b.classList.add('tw-on'); },
+    hide: () => { const b = $('.tw-midcap'); b.classList.remove('tw-on'); b.firstChild.textContent = ''; },
+  });
+  const midCapOn = () => {
+    const on = !!ctx.settings.midCaptions;
+    ctx.midCaption = on ? midCaption : null;
+    if (on) { $('.tw-ticker').hidden = true; root.classList.remove('tw-tk-on'); } else midCap.clear();
+    root.classList.toggle('tw-midcaps', on);
+  };
+  midCapOn();
+  function midCaption(line) {
+    const turn = TURN_LINE.exec(line);
+    midCap.add(turn ? { k: 'turn', t: `Turn ${turn[1]}: ${turn[2] === 'You' || turn[2] === ctx.me ? 'your' : `${turn[2]}'s`} turn` } : plainLog(line));
+  }
 
   // ---------------------------------------------------------------- log, toasts, metrics, settings
   // ---------------------------------------------------------------- game log (QA #23)
@@ -4051,6 +4116,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       if (t == null) { t = st?.turn || 0; a = st?.activePlayer || ''; }   // no engine turn seen yet (a reload without the saved log)
       if (typeof l === 'string' && claimed(logData.entries, t, x)) continue;   // 0.3.3: completeLog already had it (and looks again)
       logData.entries.push({ t, a, x, ...(l && l.alert ? { al: 1 } : {}), ...(l && l.quiet ? { q: 1 } : {}), ...(l && l.hidden ? { h: 1 } : {}) });
+      if (typeof l === 'string' && lines.length < 40) ctx.midCaption?.(l);   // (not the whole game at once, after coming back)
       const own = fd.filter(n => x.includes(n)); if (own.length) logData.entries[logData.entries.length - 1].fd = own;
     }
     if (logData.entries.length > 900) logData.entries.splice(0, logData.entries.length - 900);
@@ -4278,6 +4344,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const t = (open ? `${open}. ${cleanForge(d.prompt || '')}` : p).replace(/\s+/g, ' ').trim();
     if (t) $('.tw-sr').textContent = (Date.now() - saidAt < 1500 && said ? said.replace(/[.]?$/, '. ') : '') + t.slice(0, 400);
   }
+  /** News in plain words: five seconds on the table, and in the log to read again. */
+  ctx.tell = text => { addLog([{ text, hidden: true }], ctx.state); toast(text, '', 5000); pushFeed(text); };
   function toast(text, cls = '', ms = 2600) {
     const box = $('.tw-toasts');
     text = ctx.touchText ? ctx.touchText(text) : text;   // R21 mtable
@@ -4333,6 +4401,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       <label class="tw-field-l" title="Smart: auto-pay leaves untapped the lands your instants and flash cards in hand need (and any card you pin: right-click it, Keep mana open), and says what it keeps open. Forge's plan: Forge's own choice. Let me pick: every payment waits for you to tap lands or press Auto-pay.">Auto-pay <select class="tw-paymode">${[['smart', 'Smart: keep mana for my instants'], ['forge', "Forge's plan"], ['pick', 'Let me pick each time']].map(([v, l]) => `<option value="${v}" ${(!ctx.settings.autoPay ? 'pick' : s.payMode === 'forge' ? 'forge' : 'smart') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>${/* R26 mana: one select (was the "Pay mana automatically" checkbox) */ ''}
       ${chk('autoPayPreview', 'Show which lands auto-pay will tap first', 'The sources light up and Space accepts (a plan that says "could" or "may pay life" needs a click); click sources to pay your own way. Off: auto-pay at once', 'root')}
       ${chk('commanderHome', 'Send my commander to the command zone when it would die or be exiled', '', 'root')}
+      ${chk('midCaptions', 'Show each action in the middle of the table', 'One short line at a time between the boards, for everybody at the table: "Ashling casts Sol Ring". Good while you learn the game', 'root')}
+      ${chk('landsApart', 'Show each of my lands on its own', 'Off: identical lands share a pile with a number; click the number to spread them out', 'root')}
       ${chk('autoPickSingle', 'Auto-pick a single legal target', 'When only one target is possible, it is picked after a short highlight (Esc cancels)', 'root')}
       ${chk('autoOrderTriggers', 'Auto-order identical triggers', "When the order can't matter: identical text, only life/draw triggers, or cards going to exile (a toast says so)", 'root')}
       ${chk('autoOrderMine', 'Auto-order my triggers without choices', "When all the triggers are yours and none targets or chooses anything (careful: the order of your own triggers can still matter, e.g. battle cry before tokens)", 'root')}
@@ -4358,7 +4428,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       const keys = panel.querySelector('.tw-keys'); if (keys) { keys.previousElementSibling?.matches('h4') && keys.previousElementSibling.remove(); keys.remove(); }
     }
     panel.querySelector('.tw-x').onclick = () => { panel.hidden = true; };
-    panel.querySelectorAll('input[data-key]').forEach(i => i.onchange = () => { (i.dataset.obj === 'stops' ? s : ctx.settings)[i.dataset.key] = i.checked; ctx.saveSettings(); });
+    panel.querySelectorAll('input[data-key]').forEach(i => i.onchange = () => { (i.dataset.obj === 'stops' ? s : ctx.settings)[i.dataset.key] = i.checked; ctx.saveSettings(); if (i.dataset.key === 'midCaptions') midCapOn(); if (i.dataset.key === 'landsApart' || i.dataset.key === 'midCaptions') { render(); decide.render(); } });
     panel.querySelectorAll('input[data-step]').forEach(i => i.onchange = () => toggleStop(i.dataset.which, i.dataset.step));
     panel.querySelector('.tw-pace').onchange = e => { s.oppPace = e.target.value; ctx.saveSettings(); pace.draw(); };   // R8: sent in smartStops; R19 pause: the top bar's speed follows
     panel.querySelector('.tw-instant').onchange = e => { anim.setSpeed(e.target.checked ? 0 : pace.animSpeed()); };   // R19 finish (#1)
@@ -4386,6 +4456,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   function showGameOver(m) {
     gameOver = true; ctx.gameIsOver = true; dropConcede();
     pace.gameOver(true);   // R19 pause: nothing to pause any more
+    midCap.clear();   // fb-0177
     ctx.neverPay?.clear();   // R15 table-polish: "don't pay for <card>" rules end with the game
     ctx.holdUp.clear();   // R26 mana: so do "keep mana open" pins
     sfx.gameOver(m);   // R6 audio: victory / defeat stinger
@@ -4395,7 +4466,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     root.classList.add('tw-gameover'); root.classList.remove('tw-myturn', 'tw-out-me');
     $('.tw-outbar').hidden = true; $('.tw-ask').hidden = true;
     $('.tw-turn-who').textContent = 'Game over';
-    $('.tw-turn-av').textContent = ''; $('.tw-turn-av').classList.remove('tw-me-av');
+    $('.tw-turn-av').textContent = $('.tw-turn-av')._who = ''; $('.tw-turn-av').classList.remove('tw-me-av');
     $('.tw-b-concede').disabled = true;
     const over = $('.tw-over');
     { const aw = $('.tw-away'); aw.hidden = true; clearTimeout(aw._t); }   // 0.3.3 (hunt): it lay over the finished game (View board)
@@ -4487,7 +4558,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   // the game) nor in the phone app (no download folder there).
   async function downloadGameLog() {
     try {
-      const r = await fetch('/api/game/log', { cache: 'no-store' });
+      const r = await fetch('/api/game/log?times=1', { cache: 'no-store' });   // fb-0069: the clock time on each line
       if (!r.ok) { toast(r.status === 404 ? 'There is no game to save yet.' : 'Could not save the game log.', 'bad'); return; }
       const blob = await r.blob();
       const name = (/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition') || '') || [])[1] || 'Proliferate game.txt';

@@ -66,6 +66,7 @@ the next cast from the command zone costs); commander cards carry `"commander":t
 **Visual data (for the Quest client's table):** every visible card also has `types` (`["Artifact","Creature"]`),
 `subtypes` (`["Elf","Druid"]`, `["Equipment"]`, `["Aura"]`), `supertypes` (only if any, e.g. `["Legendary"]`),
 `colors` (`["G"]`, `[]` = colorless), `token: true` for tokens, and the printing: `set`, `collectorNumber`, `art`.
+A creature card you can see that is not in play has `pt` (`"1/4"`, its power and toughness where it is now; fb-0160).
 **Tokens (Round 8):** a token made from a token script has NO card printing: instead of `set`/`collectorNumber`/`art`
 it carries `tokenSet` and `tokenNumber` (where Forge files the token art, e.g. Lorehold Command's Spirit = `STX` / `6`;
 as a card printing `STX` #6 is the unrelated Wandering Archaic, so never look these up as a card), `imageKey`
@@ -208,6 +209,8 @@ Three decision kinds take a different answer:
   blocker has lethal; the prompt says which rule applies. A wrong split gets an `error` and the same question.
 - `divide`: divide an amount among chosen targets (Rolling Thunder X=3 among Raging Goblin and Opponent). Options
   carry `"min"` and `"max"` per target; reply `{"amounts":{...}}` adding up to `total`.
+  Also the colours of a mana source clicked in a payment (0.3.4, Vivi Ornitier: options Blue and Red), asked before it is used:
+  then there is a `castBack` Cancel option too (`{"choose":[id]}`), which leaves the source alone.
 - `confirm`: yes/no questions, including play or draw (`Play` / `Draw`).
 - `mulligan` (`Keep` / `Mulligan`), `mulliganBottom` (choose cards to put on the bottom).
 - `number`: pick a number. Short ranges are options (`"0"`, `"1"`, ...); open-ended ones (X costs:
@@ -305,6 +308,8 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
   triggers by itself; the ids alone make no difference. The field is absent when nothing known comes back: cards that are
   sacrificed, destroyed, exiled or go to a hand, a token that died, a target or search still to be chosen, a card you may
   not know (exiled face down). An option without it is not compared.
+- **`asksTarget` on trigger order items (fb-0097):** `true` when this trigger will ask you for a target as it goes on the stack, right
+  after the order is sent. The one that resolves last goes on the stack first, so its target question comes first.
 - **Reveals carry the cards:** Forge's "Looking at cards in Bob's hand" prompt is a `confirm` decision with
   `"reveal":true` and `"cards":[{card}...]` (the revealed cards, visible to you for the reveal). Its second button
   (Forge's "End Turn") is relabelled `"OK, and pass until end of turn"` with `"button":"pass"` (it is not a cancel).
@@ -333,7 +338,8 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
   `button:"cancel"` option is "Don't pay"). A `choose` with `"nameACard":true` (`searchable`: how many names) also takes
   `{"seq":N,"text":"<card name>"}`; an inexact name comes back as the same question listing up to 60 close names with a
   `lastError`. A `confirm` with `"commanderMove":true` (`from`, `ifNot`, `card`) is the command-zone question; with
-  `"important":true` (it can still be cast from exile) no client rule may answer it. A `target` with `"retarget":true`
+  `"important":true` (it can still be cast from exile) no client rule may answer it. `why` (optional) = what put it there:
+  `"was countered by Counterspell"`, `"was exiled by Swords to Plowshares"`, `"died to Murder"`, `"died"`. A `target` with `"retarget":true`
   (`currentTargets`) asks new targets for a copy or redirect: its `button:"cancel"` option KEEPS the current targets
   ("Keep the current target: Hill Giant"). `block` options may carry `"mustBlock":true`. State cards may carry `chosen`
   ({name/names, type, type2, colors, player, number, mode}) and `merged` (a mutated pile, top first).
@@ -344,6 +350,8 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
   more than mana: "{2}{B}, Pay 8 life"; `cost` is its mana part) and `"noTarget":true` with `noTargetText` (casting it can't work now).
   A `retarget` question with a new target chosen has options with `"keepRest":true` ("Done: keep Hill Giant"). Priority
   options may carry `"grantedBy"` (the card that allows this payment). A `payMana` with `"assist":true` helps another player's spell.
+  A search that does nothing when fewer cards are chosen than it wants carries `"allOrNothing":{"need":3}` with `"differentNames":true`
+  (Signal the Clans) and `"oneByOne":true` (exactly two, asked one after another: Burning-Rune Demon); fewer is still a valid answer.
   A `target` question carries `"mustTarget"` (a sentence; the prompt has it too) while an opponent's Flagbearer has to be chosen;
   its options are then only the Flagbearers.
 - **Stack items as targets (Counterspell):** options that are items on the stack carry `"stackId"` (the item's `id` in
@@ -378,6 +386,13 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
   (GET /api/game/status then has `"status":"failed"`, `"error"` and `"errorText"`, the same words). Close code
   **4002** (reason = the words) means the bridge cannot send this game to this client at all (a message could not be
   encoded); do not reconnect after it either.
+
+**One answer for many identical triggers** (fb-0137): a `confirm`, or a `payMana` with `"optional":true`, asked while a trigger
+resolves with two or more others like it on the stack (same player, card name and text) also carries
+`"sameOffer":{"source":"Mind's Eye","count":6,"options":[1]}`. `options` are the answers that may go to all of them (a payment can
+only be turned down for all). Reply with one of those and `"same":true`: `{"seq":n,"choose":[1],"same":true}`. The server then answers the
+others itself and sends `{"type":"loop","same":true,"running":true,"source":...,"mode":"count","done":n,"limit":count}`, the last one
+with `"running":false` and a `reason` if it ended early. The table's Stop (as for a repeating loop) ends it. A client may ignore all of this.
 
 **Since 2026-12-10 (QA round 3):**
 - **`{"type":"resend"}` (client -> bridge, WebSocket):** "I have seen nothing for a while; send my open decision
@@ -486,6 +501,8 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
   same and neither has `lifeNotSure`. Without `"lifeOrder":"lethal"` neither field is there.
 - `priority`: `repeatStop` (2 or more): how often the same opponent trigger has stopped you in a row (a drain loop), so a client can
   offer "Resolve all".
+- `priority`: `reminder` (`true`, else absent): asked with something on the stack only to say what you could play now ("Mana is floating: you
+  can still play Opt from exile", "You may play ..."). A combo's running repeat passes these (0.3.4, fb-0197). Clients may ignore it.
 
 **Since 2026-12-10 (Round 10, table pack):**
 - **Player status markers (`PlayerStatus.java`):** every player in `state.players` has `status`, an object with only the
@@ -750,6 +767,14 @@ if still too big, as a `notice`; it never closes the room's relay link.
 finish the WebSocket handshake) within 10 s, and a friends' WebSocket must send its first message (`hello` or `join`)
 within 30 s, or it is closed. Normal tables and lobby pages do both at once. With "Let friends join over the internet"
 a friend reaches the same listener through the host's router, with the same protocol (`docs/MULTIPLAYER.md`).
+
+## Whom the AIs attack (0.3.4)
+
+`/api/game/start` takes an optional `"spreadAttacks":true` (Play setup: "AI attacks: Spread around"; missing or `false` = off,
+as before). Forge's AI picks the opponent with the strongest board; with this on, every AI seat of that game also looks at what
+its attack does to each opponent (a kill first, then the damage likely to get through). It applies to this game and its
+rematches, and only with three players or more. Nothing in the messages changes. Server: `AiStyles.Setup.spreadAttacks`,
+`SmartAi.turnOn` with `SmartAi.TARGET`.
 
 ## Watch the AI (R18)
 

@@ -241,7 +241,9 @@ export function createPhone(ctx, { root, signal }) {
       if (!k.classList.contains('tw-tapped')) untapped += m;
     }
     const many = on() && total > 1;
-    const stack = many && !openLands.has(field) && !landsNeeded(land, paying);
+    // fb-0121: "Show each of my lands on its own" keeps your own row open, as while you pay
+    const apart = ctx.settings.landsApart && !field.classList.contains('tw-oppfield');
+    const stack = many && !apart && !openLands.has(field) && !landsNeeded(land, paying);
     land.classList.toggle('tw-p2-lstack', stack);
     land.classList.toggle('tw-p2-lopen', many && !stack);
     if (many) {
@@ -263,7 +265,7 @@ export function createPhone(ctx, { root, signal }) {
     if (!d) return false;
     const ids = new Set();
     for (const k of land.children) { const id = Number(k.dataset.cid); if (Number.isFinite(id)) { ids.add(id); for (const m of ctx.pileMembers(id)) ids.add(m); } }
-    if (d.kind === 'priority') return !ctx.settings.autoPay && (d.options || []).some(o => (o.mana || o.kindOf === 'mana') && o.card && ids.has(o.card.id));
+    if (d.kind === 'priority') return ctx.decide.handMana(d) && (d.options || []).some(o => (o.mana || o.kindOf === 'mana') && o.card && ids.has(o.card.id));
     return (d.options || []).some(o => o.card && ids.has(o.card.id)) || (d.options || []).some(o => o.attacker && ids.has(o.attacker.id));
   }
   // a tap on a stacked row opens it; its "Fold" button (or a tap on the open row's free space) folds it again

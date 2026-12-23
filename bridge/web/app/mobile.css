@@ -169,6 +169,7 @@ html.touch .btn { min-height: 44px; }
 html.touch .btn.sm { min-height: 38px; padding: 7px 12px; }
 html.touch .btn.icon.sm { width: 38px; }
 html.touch .seg button { min-height: 40px; }
+html.touch .opp-rename { padding: 13px; margin: -13px -9px; }   /* the pencil beside an AI opponent's name */
 html.touch input[type="text"], html.touch input[type="search"], html.touch input[type="number"], html.touch input[type="url"],
 html.touch select, html.touch textarea { font-size: 16px; }   /* phones zoom into smaller text fields */
 /* a tap leaves :hover stuck on a finger device: no lifting, tilting or zooming tiles */
@@ -250,7 +251,7 @@ html.touch .chart svg .hit { touch-action: pan-y; }
 /* Deck Lab on a phone: the list folds to its status line ("Edit list" opens it; common/mobile.js) */
 .m-fold { display: none; }
 html.phone .lab .left .m-fold { display: inline-flex; }
-html.phone .lab .left.m-folded textarea, html.phone .lab .left.m-folded .cmd-pick, html.phone .lab .left.m-folded .panel-title .tiny { display: none; }
+html.phone .lab .left.m-folded textarea, html.phone .lab .left.m-folded .cmd-pick, html.phone .lab .left.m-folded #pasteNew, html.phone .lab .left.m-folded .panel-title .tiny { display: none; }
 html.phone .lab .left.m-folded .editor .status { margin-bottom: 0; }
 /* About: the keyboard-shortcuts panel means nothing to a finger */
 html.touch .about-cols > section.panel:has(> .keys) { display: none; }
@@ -650,7 +651,7 @@ html.phone.landscape .home .hero .cta .btn { min-height: 50px; padding: 8px 14px
 html.phone.landscape .home .hero .cta .btn.xl { font-size: 17px; }
 /* p2: no subtitle; the mode tiles that repeat the menu are left out (Commander = Play, Deck Library = Decks; on its
    side Deck Lab is in the rail too); the rest are compact rows */
-html.phone .home .section-title:not(:has(#recentTitle)) > .dim { display: none; }
+html.phone .home .section-title:not(:has(#recentTitle)) > .dim:not(.home-forge) { display: none; }
 html.phone #modes .mode[data-mode="commander"], html.phone #modes .mode[data-mode="library"], html.phone.landscape #modes .mode[data-mode="lab"] { display: none; }
 html.phone.portrait .modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 html.phone.landscape .modes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -780,8 +781,8 @@ html.phone .lab .left.m-folded > .panel-title { grid-column: 2; grid-row: 1; mar
 html.phone .lab .left.m-folded > .panel-title > h3 { display: none; }
 html.phone .lab .left.m-folded > #editor { grid-column: 1; grid-row: 1; min-width: 0; }
 html.phone .lab .left.m-folded .editor .status { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
-/* m09: the five analysis tabs fit one row upright (icon over a short label) */
-html.phone.portrait .lab > .panel:not(.left) > .tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; overflow: visible; padding: 2px 2px 0; }
+/* m09: the six analysis tabs fit one row upright (icon over a short label) */
+html.phone.portrait .lab > .panel:not(.left) > .tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; overflow: visible; padding: 2px 2px 0; }
 html.phone.portrait .lab .tabs button { flex-direction: column; justify-content: center; gap: 3px; min-height: 54px; padding: 6px 2px; font-size: 12px; line-height: 1.15; white-space: normal; text-align: center; }
 html.phone.portrait .lab .tabs button .ico { width: 18px; height: 18px; }
 html.phone.portrait .lab .tabs button[aria-selected="true"]::after { left: 14%; right: 14%; }
@@ -1037,6 +1038,11 @@ html.phone.landscape.m-kbd dialog.m-picker .m-body { padding-top: 0; }
 html.phone .lab .left.m-folded .problem.soft:not(.legal) > span { display: inline; }
 html.phone .lab .left.m-folded .problem.soft:not(.legal) { padding: 8px 10px; flex-wrap: nowrap; align-items: flex-start; }
 html.phone .lab .left.m-folded .problem.soft:has(> [data-leave-out]) { flex-wrap: wrap; }
+/* fb-0024: Deck rules (Constructed) on top, beside Edit list; the line after a list of issues has no button, so it keeps its words */
+html.phone .lab .left.m-folded > .legal-in { grid-column: 1; grid-row: 1; margin: 0; }
+html.phone .lab .left.m-folded > .legal-in:not([hidden]) ~ #editor { grid-column: 1 / -1; grid-row: 2; margin-top: 10px; }
+html.phone .lab .left.m-folded .problem.issue ~ .problem.soft.legal { padding: 8px 10px; align-items: flex-start; }
+html.phone .lab .left.m-folded .problem.issue ~ .problem.soft.legal > span { display: inline; }
 
 /* m15: links in running text get a 44 px tap area without moving the text */
 html.phone :is(p, li, .cred, .small, .tiny, .lbl > span, #insLine) > a:not(.btn):not(.op-buy) { display: inline-block; line-height: 20px; min-width: 44px; text-align: center; padding: 12px 6px; margin: -12px -6px; box-sizing: border-box; }

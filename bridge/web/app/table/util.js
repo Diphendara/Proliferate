@@ -116,6 +116,9 @@ export function extraWords(o, said = '') {
 /** 0.3.3: a commander's tax as the box under it says it: "Tax +2", or "Tax 4 life" (Liesa: taxLife), and what the next cast costs more. */
 export const taxTag = cm => cm?.taxLife > 0 ? `Tax ${cm.taxLife} life` : `Tax +${cm?.tax || 0}`;
 export const taxNext = cm => cm?.taxLife > 0 ? `the next cast costs ${cm.taxLife} life more` : cm?.tax ? `the next cast costs {${cm.tax}} more` : 'none yet';
+/** fb-0193: what is said when your commander goes home by itself (setting "commanderHome"): what happened to it (the server's "why") and the new price. */
+export const commanderHomeText = (name, why, cm) => `${name || 'Your commander'} ${why ? `${why} and ` : ''}went back to your command zone`
+  + (cm?.taxLife > 0 ? `. Casting it again costs ${cm.taxLife} life more` : cm?.tax ? `. Casting it again costs ${cm.tax} mana more` : '');
 
 /** 0.3.3: "{3}{4}{G}" (Forge keeps a spell's own cost and what was added to it apart) reads as 34: one number, "{7}{G}". */
 export const joinGeneric = t => String(t ?? '').replace(/(?:\{\d+\}){2,}/g, m => `{${m.match(/\d+/g).reduce((a, b) => a + Number(b), 0)}}`);
@@ -152,6 +155,8 @@ export const DEFAULTS = {
     yieldTo: [],          // card names whose spells/abilities always resolve without a stop (unless they target you)
     payMode: 'smart',     // R26 mana: auto-pay's plan: 'smart' (keeps instants castable) or 'forge' (server SmartStops.payMode)
   },
+  midCaptions: false,     // fb-0177: "Show each action in the middle of the table" (captions.js)
+  landsApart: false,      // fb-0121: "Show each of my lands on its own" (no piles for them)
   autoPay: true,
   autoPayPreview: true,   // R10: show which sources auto-pay will tap and wait for Space (off = pay at once)
   commanderHome: true,

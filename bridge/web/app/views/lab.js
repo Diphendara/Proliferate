@@ -1,16 +1,18 @@
 // Proliferate: Deck Lab for one deck. Editable list with live check on the left; Overview, Sample hand and
 // Test vs AI tabs on the right. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { loadDraft, saveDraft, saveLobby, loadLobby, pushRecent, recentEditSaved, recentCopySaved, goOn, newLine, keepList, sameList, startsOver } from '../common/store.js';
-import { h, esc, icon, debounce, throttle, pips, deckTitle, cardName, timeAgo, toast } from '../common/ui.js';
+import { h, esc, icon, glyph, debounce, throttle, pips, deckTitle, cardName, timeAgo, toast } from '../common/ui.js';
 import { makeDeckEditor, deckCards, deckCount, markCommanders, textWithCommanders, pickLost } from '../common/deckeditor.js';
 import { lookupMany, primaryType, isLand, typeLine, peekCard } from '../common/cards.js';
 import { cardImage } from '../common/images.js';
 import { barChart, hBars } from '../common/charts.js';
 import { saveDeckFlow, setDeckMeta, fileHolds, keepPlayBox } from '../common/decksave.js';
 import { renderTest, renderTestChooser, unseenResults } from './labtest.js';   // R14 final: + the deck choice for Test vs AI; R18 lab: + unseenResults
+import { renderCards } from './labcards.js';   // fb-0136: the "Cards" tab
 import { renderCurve } from './labcurve.js';   // R10 real curve: the "Real curve" tab
 import { renderOptimize } from './laboptimize.js';   // R11 optimizer: the "Optimize" tab
 import { api, get, post, askAgainIn } from '../common/api.js';
+import { mountLegalIn } from '../common/legalin.js';   // fb-0024
 import { FORMATS, formatOf, hasCommander } from './formats.js';   // R10 formats: Brawl, Brawl 100, Oathbreaker
 import { insights, overviewLine, mountConsent } from '../common/insights.js';   // R13 online deck insights
 
@@ -72,7 +74,7 @@ export async function render(view, params) {
   // R18 lab: every visit opens on Overview. A tab named in
   // the address (a link such as #/lab?tab=optimize) opens that tab once. Exception, checked at the end of render(): a
   // test that is running, or Test vs AI results not seen yet, open Test vs AI. (QA #26 used to reopen the tab you left.)
-  const TABS = ['overview', 'curve', 'optimize', 'hand', 'test'];   // R10 real curve: + 'curve'; R11 optimizer: + 'optimize'
+  const TABS = ['overview', 'cards', 'curve', 'optimize', 'hand', 'test'];   // R10 real curve: + 'curve'; R11 optimizer: + 'optimize'
   try { sessionStorage.removeItem(TAB_KEY); } catch { /* private mode */ }
   let tab = TABS.includes(params.tab) ? params.tab : 'overview';
   let tabPicked = false;   // R18 lab: the player chose a tab before the status answer came back
@@ -105,12 +107,14 @@ export async function render(view, params) {
     </div>
     <div class="lab">
       <section class="panel left" aria-label="Deck list">
-        <div class="panel-title"><h3>Deck list</h3><span class="dim tiny">Checks as you type</span></div>
+        <div class="panel-title"><h3>Deck list</h3><span class="dim tiny">Checks as you type</span><button class="btn sm" id="pasteNew" title="Changed this deck on another site? Paste the new list over the saved one" hidden>${icon('import', 'sm')} Paste a new list</button></div>
+        <div id="legalIn" hidden></div><!-- fb-0024 -->
         <div id="editor"></div>
       </section>
       <section class="panel" aria-label="Analysis">
         <div class="tabs" role="tablist">
           <button role="tab" data-tab="overview" title="Card count, colours, mana curve, card types and the bracket estimate">${icon('decks', 'sm')} Overview</button>
+          <button role="tab" data-tab="cards" title="The whole deck as card pictures, by type: a grid, or stacks">${glyph('cards', 'sm')} Cards</button>
           <button role="tab" data-tab="curve" title="Printed vs effective mana curve, roles and what the deck really did in test games (estimated)">${icon('bolt', 'sm')} Real curve</button>
           <button role="tab" data-tab="optimize" title="Score rings, cards to cut, what the deck needs and a deck intro (estimated)">${icon('star', 'sm')} Optimize</button>
           <button role="tab" data-tab="hand" title="Deal opening hands, mulligan and draw, as in a real game">${icon('hand', 'sm')} Sample hand</button>
@@ -127,7 +131,7 @@ export async function render(view, params) {
     $('#deckName').insertAdjacentHTML('afterend', '<h1 class="ttitle">Test a deck against the AI</h1>');
   }
   // QA R2-16: the breadcrumb follows the file (after "Save as" too)
-  const drawCrumb = () => { $('#crumb').innerHTML = testOnly ? 'Test vs AI' : `Deck Lab${draft.file ? ` · <span class="dim" style="text-transform:none;letter-spacing:0">${esc(draft.file)}</span>` : ''}`; $('#crumb').title = !testOnly && draft.file ? draft.file : ''; };   // 2026-12-18 QA F8: one line, "…" (app.css), the full name as tooltip
+  const drawCrumb = () => { $('#crumb').innerHTML = testOnly ? 'Test vs AI' : `Deck Lab${draft.file ? ` · <span class="dim" style="text-transform:none;letter-spacing:0">${esc(draft.file)}</span>` : ''}`; $('#crumb').title = !testOnly && draft.file ? draft.file : ''; $('#pasteNew').hidden = !draft.file; $('#pasteNew').previousElementSibling.hidden = !!draft.file; };   // 2026-12-18 QA F8: one line, "…" (app.css), the full name as tooltip
   drawCrumb();
 
   // 2026-12-18: the Deck Lab opens on Commander every time, whatever format was used last (the draft remembers
@@ -215,9 +219,11 @@ export async function render(view, params) {
   view.querySelectorAll('[data-format]').forEach(b => b.onclick = () => {
     state.format = b.dataset.format;
     view.querySelectorAll('[data-format]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.format === state.format)));
+    drawLegalIn();
     persist();
     if (ed.text().trim()) ed.check();
   });
+  const drawLegalIn = mountLegalIn($('#legalIn'), () => state.format, () => { if (ed.text().trim()) ed.check(); });   // fb-0024
   view.querySelectorAll('[data-format]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.format === state.format)));
 
   // 2026-12-18: a commander picked in the Commander box under the list lived only in this page (the draft), so
@@ -263,6 +269,15 @@ export async function render(view, params) {
       if (ed.result && ed.fresh()) setDeckMeta(file, cmdMeta({ cards: deckCount(ed.result), colors: identityOf(ed.result).join('') }, ed.result));
     }
   }
+  $('#pasteNew').onclick = async () => {   // fb-0045
+    if (!sameList(ed.text(), draft.base)) { toast('This list has changes that are not saved. Save them first, then paste the new list.', '', 7000); return; }
+    const text = await (await import('../common/pastelist.js')).pasteNewList(draft.file);
+    if (text == null || !alive) return;
+    Object.assign(draft, { text, base: text, commanders: [] }, goOn());
+    ed.setText(text, []);
+    ed.check();
+    persist();
+  };
   $('#share').onclick = () => Promise.all([import('../common/share.js'), markedList()]).then(([x, c]) => x.shareDeck($('#deckName').value.trim() || draft.name, c.text));   // R21 connect; 0.3.3: with the picked commander
   $('#play').onclick = async () => {
     // 2026-12-18 QA (m6): an empty Lab opened Play with "Choose a deck"
@@ -298,6 +313,12 @@ export async function render(view, params) {
     redrawTimer = setTimeout(() => { if (view.isConnected && (tab === 'curve' || tab === 'optimize') && labKey() !== tabKey) showTab(tab); }, 1200);
   }
 
+  let cardsOff = null;   // fb-0136: stops the last drawing of the Cards tab
+  function drawCards() {
+    if (cardsOff) cardsOff();
+    cardsOff = renderCards($('#tabBody'), { editor: ed, find: n => overview.cards.get(n) || peekCard(n), loading: () => overview.loading });
+  }
+
   function showTab(t) {
     tab = t;
     view.querySelector('.lab').classList.toggle('hand-tab', t === 'hand');   // QA #39: more room for the sample hand
@@ -307,6 +328,7 @@ export async function render(view, params) {
     const body = $('#tabBody');
     body.innerHTML = '';
     if (t === 'overview') renderOverview(body);
+    if (t === 'cards') drawCards();
     if (t === 'hand') renderHand(body);
     tabKey = labKey();   // R14 lab: what the analysis tabs were drawn for
     if (t === 'curve') {   // R10 real curve
@@ -359,7 +381,8 @@ export async function render(view, params) {
     const r = ed.result;
     if (!r || !ed.fresh()) return;
     overview.commanders = r.commanders || [];
-    const names = deckCards(r).map(c => c.name);
+    const side = (r.lines || []).filter(l => l.ok && l.name && l.section === 'sideboard').map(l => l.name);   // fb-0136: the Cards tab shows these too
+    const names = [...deckCards(r).map(c => c.name), ...side];
     const my = ++lookupSeq;
     overview.loading = true; overview.done = 0; overview.total = new Set(names).size;
     const redraw = throttle(() => {   // only the progress line moves while loading; the full view draws once at the end
@@ -378,6 +401,7 @@ export async function render(view, params) {
     if (file) fileHolds(file, hasCommander(state.format) ? markCommanders(ed.text(), ed.commanders, r.lines) : ed.text())
       .then(same => { if (same && my === lookupSeq && draft.file === file) setDeckMeta(file, cmdMeta({ cards: deckCount(r), colors: identityOf(r).join('') }, r)); });
     if (tab === 'overview') renderOverview($('#tabBody'));
+    if (tab === 'cards') drawCards();   // fb-0136
   }
 
   /**
@@ -436,6 +460,7 @@ export async function render(view, params) {
       onEditor.last = ed.result;
       refreshCards();
       if (tab === 'overview') renderOverview($('#tabBody'));
+      if (tab === 'cards' && !$('#tabBody .lc')) drawCards();   // fb-0136: the pictures of the list before stay until the new ones are known
       if (tab === 'hand') renderHand($('#tabBody'));
     } else if (!ed.result && onEditor.last && (!ed.text().trim() || ed.error)) {
       // 0.3.3 (lab audit): the list was cleared, or its check failed: the last deck's numbers stayed on screen
@@ -443,8 +468,10 @@ export async function render(view, params) {
       lookupSeq++;
       overview.loading = false;
       if (tab === 'overview') renderOverview($('#tabBody'));
+      if (tab === 'cards') drawCards();
       if (tab === 'hand') renderHand($('#tabBody'));
     }
+    else if (!ed.result && tab === 'cards') drawCards();   // the first check failed, or a first list is being checked
     redrawAnalysisTab();   // R14 lab
   }
 

@@ -87,7 +87,12 @@ POST /api/check  {"text":"1 Sol Rnig\n1 Lightning Bolt","format":"constructed"}
 Since 0.3.3 also `"notes"` (only when there are any): plain sentences about cards the list holds but the deck does not
 ("99 cards under "Maybeboard" are not in the deck, including everything from "Creatures (2)" (line 7) on. ...") and about
 group headings named like a card ("Counterspell (10)"). Notes never stop a game; `ok` does not depend on them.
+`"leftOut"` (only when cards were left out, never stops a game): one line that counts the cards outside the deck, such as
+"Left out: 7 maybeboard cards, 2 sideboard cards". A 60-card deck keeps its sideboard, so it is not counted there.
 A line with a count and no name ("1 (M21) 15") is a line with `"ok": false`, no suggestions and a `note`.
+With `"format": "constructed"`, `"legalIn": "standard"|"pioneer"|"modern"|"pauper"|"legacy"` also checks the deck for that
+format: the answer has `"legalIn": "Modern"`, `issues` lists every rule it breaks (kinds `size`, `sideboard`, `copies`,
+`banned`, `legality`, each with its `cards`) and `legality` holds the same as one text. A game never refuses such a deck.
 
 ### POST /api/deck/save
 Request `{"name": "My Deck", "text": "1 Sol Ring\n...", "overwrite": false}`. Writes `my-decks/<name>.txt` (UTF-8).
@@ -102,6 +107,20 @@ POST {"name":"","text":"x"}                                              -> {"ok
 POST not json                                                            -> {"ok": false, "error": "the body is not valid JSON"}
 ```
 (The list is saved as typed; check it with /api/check first.)
+
+### POST /api/deck/compare · /api/deck/update
+A new list for a saved deck. Compare saves nothing; update keeps the old version as a dated copy (never over an existing
+one) and writes the new list under the same file name. Update refuses a list with unknown cards or without a commander.
+A `.dck` file stays a Forge deck file. `format` is `commander` or `constructed`; without it compare works it out from the
+saved deck. With an empty `text` compare only describes the saved deck.
+```
+POST /api/deck/compare {"file":"Elves.txt","text":"...","commanders":[]}
+  -> {"ok":true,"file":"Elves.txt","format":"commander","copy":"Elves (before Dec 22).txt","before":100,"commandersBefore":["..."],
+      "after":100,"commandersAfter":["..."],"added":[{"name":"Sol Ring","count":1}],"removed":[{"name":"Forest","count":1}]}
+POST /api/deck/update  {"file":"Elves.txt","text":"...","format":"commander"}
+  -> {"ok":true,"file":"Elves.txt","copy":"Elves (before Dec 22).txt"}  or  {"ok":false,"error":"...","problems":["..."]}
+```
+A card of a 60-card deck's sideboard has `"side":true` in `added` / `removed`.
 
 ### POST /api/deck/rename · /api/deck/delete · /api/deck/restore   (Round 8)
 Deck files are **never deleted for good**. "Delete" moves the file into the `.trash` subfolder of the decks folder
@@ -168,6 +187,7 @@ One game at a time. The human is always seat 1 on the game WebSocket; the other 
 - 1 to 5 opponents. Missing names: "You", "Opponent 1", "Opponent 2", ...; duplicates get " (2)".
 - `seed`: number or null (random). Game n of a rematch uses seed + n - 1.
 - `strongAi`: Forge's lookahead AI, the same switch as the deck tester's `--strong-ai`.
+- `spreadAttacks` (0.3.4): `true` = Play setup's "AI attacks: Spread around", see PROTOCOL.md "Whom the AIs attack". Missing = off.
 - R10 formats (bridge `Formats.java`): `format` may also be `"brawl"` (Standard Brawl: 60 cards with the commander,
   Standard-legal; Forge's GameType.Brawl: 25 life 1v1, 30 multiplayer), `"brawl100"` (Brawl, formerly Historic Brawl:
   100 cards, Forge's Brawl pool) or `"oathbreaker"` (Oathbreaker + Signature Spell, 20 life). In these three formats a
@@ -656,7 +676,7 @@ include cheap on-plan cards. Styles and their bands: OptimizerStyles.java (Proli
 | Route | What it does |
 |---|---|
 | `GET /api/curve/optimize/styles` | `{ok, styles:[{id,label,blurb}]}` (all 18 profiles) |
-| `POST /api/curve/optimize/plan` | deck body + `style?`, `bracket?` (2-5, default: the deck's own), `budget?` (USD, null = no limit) -> one plan (no network) |
+| `POST /api/curve/optimize/plan` | deck body + `style?`, `bracket?` (2-5, default: the deck's own), `budget?` (USD, null = no limit), `keep?` (card names never to cut, whatever the reason), `lands?` (true = swap lands for lands only, at the deck's own bracket; `ladder` is empty) -> one plan (no network) |
 | `POST /api/curve/optimize/prices` | deck body + `style?` -> fetches missing Scryfall prices for the deck and the best candidates. **User action only** (the "Load prices" button) -> `{ok, fetched, requests, asked, offline?, error?}` |
 
 Plan answer: `{ok, estimated, style, goal{style,bracket,budget}, data{source,commanderKnown,sampleDecks,error?},

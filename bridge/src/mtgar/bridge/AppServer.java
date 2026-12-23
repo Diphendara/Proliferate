@@ -252,6 +252,10 @@ public final class AppServer {
             return openDeckFolder();
         } else if (path.equals("/api/deck/rename") && method.equals("POST")) {
             return renameDeck(body(ex));
+        } else if (path.equals("/api/deck/compare") && method.equals("POST")) {   // fb-0045: see DeckUpdate
+            return DeckUpdate.compare(myDecks, body(ex));
+        } else if (path.equals("/api/deck/update") && method.equals("POST")) {
+            return updateDeck(body(ex));
         } else if (path.equals("/api/deck/delete") && method.equals("POST")) {
             return deleteDeck(body(ex));
         } else if (path.equals("/api/deck/restore") && method.equals("POST")) {
@@ -376,6 +380,8 @@ public final class AppServer {
      * GET /api/game/log = the current or just-finished game as one plain-text file: who played which deck, how and when
      * each player went out, the spells each player cast, the deck lists (deckLists) and the engine's whole play-by-play (the
      * table's own log keeps only its last 900 lines). Only on this computer (sameComputer, like every route).
+     * fb-0069: ?times=1 (the Save log button) puts the clock time in front of every line of the play-by-play. Without it the
+     * file is as before: the table reads that one back into its own log (gamelog.js).
      */
     private void serveGameLog(HttpCall ex) throws IOException {
         GameSession s = game;
@@ -384,7 +390,7 @@ public final class AppServer {
             send(ex, 404, "text/plain; charset=utf-8", "There is no game to save yet.".getBytes(StandardCharsets.UTF_8), "no-store");
             return;
         }
-        String text = gameLogText(s, g);
+        String text = logText(s, g, "1".equals(query(ex, "times")));
         String stamp = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HHmm"));
         ex.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"Proliferate game " + stamp + ".txt\"");
         send(ex, 200, "text/plain; charset=utf-8", text.getBytes(StandardCharsets.UTF_8), "no-store");
@@ -403,7 +409,11 @@ public final class AppServer {
         return out;
     }
 
-    String gameLogText(GameSession s, Game g) {
+    String gameLogText(GameSession s, Game g) { return logText(s, g, false); }
+
+    private static final java.time.format.DateTimeFormatter LOG_CLOCK = java.time.format.DateTimeFormatter.ofPattern("'['HH:mm:ss'] '");
+
+    private String logText(GameSession s, Game g, boolean times) {
         final String nl = "\r\n";
         StringBuilder b = new StringBuilder();
         // 0.3.3 (a finished game's log said "still going" once its session was stopped): the game itself knows it is over
@@ -513,8 +523,11 @@ public final class AppServer {
         // turn's attacks; (b) "Life: Life: ..." once; (c) an entry wrapped mid-sentence is one line; (d) no "restored
         // control over themself" / "Match Duration" noise; (g) a concession the engine did not log is noted at its turn
         List<forge.game.GameLogEntry> all = g.getGameLog().getAllEntries();
-        List<String> lines = new ArrayList<>();
-        for (String entry : ViewJson.logLines(g, all, 0)) {   // 0.3.3 (D135): one line for a Command Tower
+        List<String> lines = new ArrayList<>(), clock = new ArrayList<>();   // clock: what stands in front of each line
+        List<Long> written = new ArrayList<>();
+        int nth = 0;
+        for (String entry : ViewJson.logLines(g, all, 0, written)) {   // 0.3.3 (D135): one line for a Command Tower
+            String when = times ? LOG_CLOCK.format(java.time.Instant.ofEpochMilli(written.get(nth++)).atZone(java.time.ZoneId.systemDefault())) : "";
             String cur = null;
             for (String part : entry.split("\\R")) {
                 part = part.trim();
@@ -523,6 +536,7 @@ public final class AppServer {
                 else { if (cur != null) lines.add(cur); cur = part; }
             }
             if (cur != null) lines.add(cur);
+            while (clock.size() < lines.size()) clock.add(when);
         }
         java.util.TreeMap<Integer, List<String>> conceded = new java.util.TreeMap<>();
         if (r != null && r.has("eliminated") && r.get("eliminated").isJsonArray()) {
@@ -540,16 +554,17 @@ public final class AppServer {
                 conceded.computeIfAbsent(t, k -> new ArrayList<>()).add(who);
             }
         }
-        b.append(nl).append("PLAY-BY-PLAY (the rules engine's log, oldest first; the step-by-step \"Phase\" lines are left out)").append(nl);
+        b.append(nl).append("PLAY-BY-PLAY (the rules engine's log, oldest first; the step-by-step \"Phase\" lines are left out").append(times ? "; [hour:minute:second] on this computer's clock" : "").append(")").append(nl);
         boolean attacks = false;
-        for (String line : lines) {
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
             line = line.replaceFirst("^([A-Za-z][A-Za-z ]{0,24}): \\1: ", "$1: ").replace(" Token token", " token");   // QA F16: Forge's "Treasure Token token"
             java.util.regex.Matcher m = LOG_TURN.matcher(line);
             if (m.matches()) {
                 int t = Integer.parseInt(m.group(1));
                 while (!conceded.isEmpty() && conceded.firstKey() < t)
                     for (String who : conceded.pollFirstEntry().getValue()) b.append("Concession: ").append(who).append(" conceded").append(nl);
-                b.append(nl).append("--- Turn ").append(m.group(1)).append(" (").append(m.group(2)).append(") ---").append(nl);
+                b.append(nl).append(clock.get(i)).append("--- Turn ").append(m.group(1)).append(" (").append(m.group(2)).append(") ---").append(nl);
                 attacks = false;
                 continue;
             }
@@ -557,7 +572,7 @@ public final class AppServer {
             if (line.matches("^Control: (.* restored control over (themself|themselves|himself|herself)|You have control over yourself again)\\.?$") || line.startsWith("Result: Match Duration")
                     || line.matches("^Result: Turn \\d+$")) continue;   // Forge's own count (not the game's turn: "Turn 26" after turn 51)
             if (attacks && line.startsWith("Combat:") && line.contains(" to attack ")) { b.append("-- Combat --").append(nl); attacks = false; }
-            b.append(line).append(nl);
+            b.append(clock.get(i)).append(line).append(nl);
         }
         for (List<String> whos : conceded.values()) for (String who : whos) b.append("Concession: ").append(who).append(" conceded").append(nl);
         if (r == null) {   // the game goes on: no result list yet; a player who conceded is noted at the end
@@ -686,6 +701,13 @@ public final class AppServer {
         return out;
     }
 
+    /** fb-0045: a new list over a saved deck; the old version stays as a copy, which starts without games. */
+    synchronized JsonObject updateDeck(JsonObject req) throws IOException {
+        JsonObject out = DeckUpdate.update(myDecks, req);
+        if (out.has("copy")) setAside(str(out, "copy"), newestTrash(str(out, "copy")));
+        return out;
+    }
+
     /**
      * A deck name as saveDeck/renameDeck write it: letters (any language, R14 shell: accented names stay as typed),
      * digits, space and _ . , ( ) ' & + - ; emoji are dropped; no ".."; max 80; Windows' reserved device names
@@ -709,7 +731,7 @@ public final class AppServer {
     private static final String TRASH = ".trash";
 
     /** A plain file name directly inside dir, or null (folders, "..", drive letters, a leading dot are refused). */
-    private static File plainFileIn(File dir, String name) throws IOException {
+    static File plainFileIn(File dir, String name) throws IOException {
         if (name == null || name.isBlank() || name.startsWith(".") || name.contains("/") || name.contains("\\")
                 || name.contains(":") || name.contains("\0") || name.contains("..")) return null;
         File f = new File(dir, name);
@@ -717,7 +739,7 @@ public final class AppServer {
         return parent != null && parent.equals(dir.getCanonicalFile()) ? f : null;
     }
 
-    private static boolean isDeckName(String n) {
+    static boolean isDeckName(String n) {
         return n.matches("(?i).+\\.(txt|dck|dec)$") && !n.equalsIgnoreCase("README.txt");
     }
 
@@ -1215,7 +1237,8 @@ public final class AppServer {
             int startingLife = req.has("startingLife") && !req.get("startingLife").isJsonNull() ? req.get("startingLife").getAsInt() : 0;
             if (startingLife < 0 || startingLife > 999) return error("starting life must be between 1 and 999");
             boolean aiMulligans = !req.has("aiMulligans") || req.get("aiMulligans").isJsonNull() || req.get("aiMulligans").getAsBoolean();
-            AiStyles.Setup setup = new AiStyles.Setup(styles, startingLife, aiMulligans, houseRules);
+            boolean spreadAttacks = req.has("spreadAttacks") && req.get("spreadAttacks").isJsonPrimitive() && req.get("spreadAttacks").getAsBoolean();   // 0.3.4 (fb-0119, fb-0186)
+            AiStyles.Setup setup = new AiStyles.Setup(styles, startingLife, aiMulligans, houseRules, spreadAttacks);
             long t0 = System.currentTimeMillis();
             java.util.Set<String> taken = new java.util.HashSet<>();   // 2026-12-18 QA M2: no precon twice at one table
             if (!practice) for (int i = 1; i < specs.size(); i++) {   // 0.3.3: P-6 for a rival's saved copy of a precon too
@@ -1247,7 +1270,7 @@ public final class AppServer {
             long t2 = System.currentTimeMillis();
             GameSession s = new GameSession(names, decks, fspec.isNew() ? fspec.baseType() : commander ? GameType.Commander : GameType.Constructed, seed, strongAi, aiThink);
             s.fspec = fspec;              // R10 formats
-            s.setup = setup;              // R10 value pack: AI styles, starting life, AI mulligans
+            s.setup = setup;              // R10 value pack: AI styles, starting life, AI mulligans; 0.3.4: spread attacks
             s.specs = specs;              // 0.3.3: a rematch reads saved decks again
             s.humanSpec = specs.get(0);   // R10: which deck the win-loss record is filed under
             s.practice = practice;        // R10 goldfish: practice games are never recorded; Reset starts the next game at once

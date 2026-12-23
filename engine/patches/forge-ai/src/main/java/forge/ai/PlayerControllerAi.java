@@ -904,10 +904,11 @@ public class PlayerControllerAi extends PlayerController {
         if (isBasicLandDeckVariant()) {
             return true; // Momir Basic / MoJhoSto: the deck is all basic lands and the avatar does the work, there is nothing to mulligan for
         }
-        if (brains.useSmartMulligan()) {
+        if (brains.useSmartMulligan() || SmartAi.on(player, SmartAi.HANDS)) {
             try {
                 return OpeningHand.keep(player, player.getCardsIn(ZoneType.Hand), cardsToReturn,
-                        firstPlayer == player, brains.deckPlan(player), brains.getIntProperty(AiProps.MULLIGAN_THRESHOLD));
+                        firstPlayer == player, brains.deckPlan(player), brains.getIntProperty(AiProps.MULLIGAN_THRESHOLD))
+                        && !(cardsToReturn == 0 && SmartAi.on(player, SmartAi.HANDS) && SmartAi.deadHand(player, player.getCardsIn(ZoneType.Hand)));
             } catch (final RuntimeException e) {
                 // fall back to the standard rule below
             }
@@ -917,7 +918,7 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public CardCollectionView tuckCardsViaMulligan(CardCollectionView hand, int cardsToReturn) {
-        if (brains.useSmartMulligan()) {
+        if (brains.useSmartMulligan() || SmartAi.on(player, SmartAi.HANDS)) {
             try {
                 return CardCollection.getView(OpeningHand.toBottom(player, hand, cardsToReturn,
                         player.getGame().getStartingPlayer() == player,
@@ -1983,6 +1984,9 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public List<OptionalCostValue> chooseOptionalCosts(SpellAbility chosen, List<OptionalCostValue> optionalCostValues) {
+        if (SmartPlan.frees(player, chosen)) {
+            return new ArrayList<>(); // Proliferate (smarter AI): Demonic Collusion without throwing two cards away for its buyback
+        }
         return SpellApiToAi.Converter.get(chosen).chooseOptionalCosts(player, chosen, optionalCostValues);
     }
 

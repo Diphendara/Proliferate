@@ -2,7 +2,8 @@
 // Everything else goes to dialogs.js. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 
 import { damageToYou, mateMayBlock, bandsOf } from './combatmath.js';
-import { el, esc, icon, manaPips, shortLabel, priceHtml, isCreature, isLand, isType, promptKey, taxWords, extraWords, cleanForge, readableTypes, joinGeneric, applySavedOrder, aboutCards, movesCard, gainLifeFirst, orderSaid, offerVerb, PHASES } from './util.js';
+import { splitOf, setSplit, splitEven, canAttack, aimLabel } from './split.js';
+import { el, esc, icon, manaPips, shortLabel, priceHtml, isCreature, isLand, isType, promptKey, taxWords, extraWords, cleanForge, readableTypes, joinGeneric, applySavedOrder, aboutCards, movesCard, gainLifeFirst, orderSaid, offerVerb, commanderHomeText, PHASES } from './util.js';
 import { grantWords, cancelWords, whyCant, cardWhy, targetText, askSingle, keepButton, stepTargets, someTargeted, autoLimit, cantPay, autoCosts, handPay } from './casting.js';
 
 /** Round 6: server-sent prompts and reasons are shown with a capital first letter (only the first letter changes,
@@ -199,7 +200,7 @@ export function createDecider(ctx) {
       e.classList.remove(...MARKS);
       marked.delete(e);
     }
-    root.querySelectorAll('.tw-stackn, .tw-loop-n').forEach(x => x.remove());   // R18 attack: the red / blue "how many of this stack" counts; R26 loops: drain order
+    root.querySelectorAll('.tw-stackn, .tw-loop-n, .tw-aim-b').forEach(x => x.remove());   // R18 attack: the red / blue "how many of this stack" counts; R26 loops: drain order
     optOf = new Map();
     els.dyn.innerHTML = ''; els.chips.innerHTML = ''; if (els.optrow) els.optrow.innerHTML = '';
   }
@@ -440,7 +441,7 @@ export function createDecider(ctx) {
     if (ctx.isOut && ctx.isOut()) { politeAnswer(d); return true; }
     // R30 (m11): on a phone, an opponent's end step with an empty stack and nothing you can play is not worth a stop
     if (ctx.phone?.active && d.kind === 'priority' && ctx.state && ctx.state.activePlayer !== ctx.me && ctx.state.phase === 'END_OF_TURN'
-      && !(ctx.state.stack || []).length && !pending.hold && !(d.options || []).some(o => o.card && !o.mana && o.kindOf !== 'mana' && o.affordable !== false)) {
+      && !(ctx.state.stack || []).length && !pending.hold && !d.held && !(d.options || []).some(o => o.card && !o.mana && o.kindOf !== 'mana' && o.affordable !== false)) {
       const pass = passOption(d);
       if (pass) { ctx.metrics.autoAnswered++; choose(pass.id, false); return true; }
     }
@@ -498,7 +499,8 @@ export function createDecider(ctx) {
       // question that merely names the command zone (Hellkite Courser: put a commander from there onto the battlefield) is yours
       if (s.commanderHome && d.commanderMove && /^(Graveyard|Exile)$/.test(String(d.from || ''))) {
         const yes = d.options.find(o => /^(yes|ok|command)/i.test(o.label)) || d.options[0];
-        ctx.metrics.autoAnswered++; choose(yes.id, false); ctx.toast('Commander sent to the command zone'); return true;
+        ctx.metrics.autoAnswered++; choose(yes.id, false);
+        ctx.tell(commanderHomeText(d.card?.name, d.why, (ctx.player(ctx.me)?.commanders || []).find(c => c.id === d.card?.id))); return true;   // fb-0193
       }
       // 0.3.3 (audit: "Always Yes" to Rhystic Study answered other cards with the same sentence): the key names the card
       // the question is about, else its source; an old answer saved without a card name only applies when there is neither
@@ -794,7 +796,9 @@ export function createDecider(ctx) {
     } else if (!passing && et.dataset.stopTxt != null) {
       et.textContent = et.dataset.stopTxt; et.title = et.dataset.stopTitle || ''; delete et.dataset.stopTxt; delete et.dataset.stopTitle;
     }
-    els.hold.disabled = !(d && ['priority', 'attack', 'block'].includes(d.kind)) && !pending.hold && !aiActs;   // an armed hold can always be switched off
+    // fb-0173 (Dualcaster Mage in answer to your own Molten Duplication: Hold was grey once the spell was being cast): also while
+    // you choose targets, modes or pay: the spell isn't on the stack yet, so the stop comes right after it
+    els.hold.disabled = !(d && canHold(d)) && !pending.hold && !aiActs;   // an armed hold can always be switched off
     showHold();
     // 0.3.3 (combos audit #6): also when the same opponent trigger stopped you again (a drain loop: one item at a time)
     els.resolveAll.hidden = !(d && d.kind === 'priority' && ((st?.stack?.length || 0) >= 2 || (d.repeatStop >= 2 && st?.stack?.length)));
@@ -867,6 +871,7 @@ export function createDecider(ctx) {
         primary('Answer above', null, { quiet: true });
         if (ctx.dialogs.current !== d) ctx.dialogs.open(d);
     }
+    if (d.sameOffer) renderSameOffer(d);   // fb-0137: many identical triggers wait
     if (d.loopOffer && !(loopPick && loopPick.seq === d.seq)) renderLoopOffer(d);   // R26 loops
     else if (d.cycleOffer) renderCycleOffer(d);   // 0.3.3: combos the player drives
     ctx.arrows.follow(30);
@@ -903,7 +908,8 @@ export function createDecider(ctx) {
     if (label === 'End turn') els.endTurn.style.visibility = 'hidden';   // R15 table-polish (N6): one "End turn" button, not two (E still works)
     const why = capFirst(d.stop || '');
     const can = root.classList.contains('tw-offline') ? '' : playable ? `${playable} card${playable > 1 ? 's' : ''} can be played${maybe ? ` (+${maybe} you may not afford)` : ''}. ` : maybe ? `Nothing affordable (${maybe} marked "?"). ` : cant ? 'Nothing you can afford yet. ' : '';
-    setPrompt(why, `${can}Space: ${label}`);
+    const byHand = ctx.settings.autoPay && handMana(d) && d.options.some(o => o.mana) ? `${ctx.phone?.active ? 'Tap' : 'Click'} a land to tap it for mana. ` : '';
+    setPrompt(why, `${can}${byHand}Space: ${label}`);
     // R17 finish: the mid-table banner showed exactly the dock's tag ("Bob attacks you with 3 creatures") a second time;
     // the dock says it (and the arrows show it), so the banner stays hidden here
   }
@@ -969,9 +975,10 @@ export function createDecider(ctx) {
     const opts = d.options.filter(o => o.card?.id === id || ctx.pileMembers(id).includes(o.card?.id));
     switch (d.kind) {
       case 'priority': {
-        const real = ctx.settings.autoPay ? opts.filter(o => !o.mana) : opts;
-        // R15 live-practice: with "Pay mana automatically" on, clicking a land or a Treasure at priority did nothing at all
-        if (!real.length && opts.some(o => o.mana)) { ctx.toast('Mana is tapped for you when you pay. To tap sources by hand, turn off "Pay mana automatically" in Settings (S).'); return; }
+        // fb-0151: Krark-Clan Ironworks, Ashnod's Altar ("outlet"): sacrificing is a move of its own, not only a way to pay
+        const real = handMana(d) ? opts : opts.filter(o => !o.mana || o.outlet);
+        // R15 live-practice: unless Auto-pay is "Let me pick each time" (the name in the table settings, fb-0204), clicking a land or a Treasure at priority did nothing at all
+        if (!real.length && opts.some(o => o.mana)) { ctx.toast('Mana is tapped for you when you pay. To tap this by hand, press Hold (H) first, or set Auto-pay to "Let me pick each time" in the table settings (S).'); return; }
         // R17 mana: the land you just tapped for mana (its mana still floating), clicked again, untaps: Forge's undo of that tap
         const tc = !real.length && ctx.findCard(id);
         // 0.3.3 (undo audit #6): matched by the card's id when the server sends it: with two Forests tapped, clicking the
@@ -989,7 +996,7 @@ export function createDecider(ctx) {
           return;
         }
         unaffArmed = null;
-        if (real.length === 1) return act(real[0], id);
+        if (real.length === 1 && !(ctx.settings.autoPay && real[0].outlet)) return act(real[0], id);   // an outlet: its menu first, a misclick sacrifices nothing
         return openMenu(ev, real, id);
       }
       case 'payMana': {
@@ -1072,7 +1079,7 @@ export function createDecider(ctx) {
       // R15 live-practice: Force of Will's cost text is Forge's "Pay 1 life, Exile a Card.Blue+Other card from your hand"
       const costWords = t => cleanForge(String(t).replace(/^\s*pay\s+/i, '').replace(/\ba Card\.([A-Za-z]+)(\+Other)? card\b/g, (m, c, other) => `${other ? 'another' : 'a'} ${c.toLowerCase()} card`).replace(/,\s*([A-Z])/g, (m, c) => `, ${c.toLowerCase()}`));   // 0.3.3: web-slinging's "Return a Creature.tapped you control" in words
       const alt = o.kindOf === 'spell' ? (o.altCostText ? `instead pay ${costWords(o.altCostText)}` : o.altCost ? spaced(o.altCost) : '') : '';
-      const what = o.mana ? 'Tap for mana' : o.kindOf === 'spell' ? (o.face ? `Cast ${o.face}` : 'Cast') : o.kindOf === 'land' ? (o.face ? `Play ${o.face}` : 'Play land') : tapPower(o, cardId) || 'Activate';
+      const what = o.outlet ? 'Use for mana' : o.mana ? 'Tap for mana' : o.kindOf === 'spell' ? (o.face ? `Cast ${o.face}` : 'Cast') : o.kindOf === 'land' ? (o.face ? `Play ${o.face}` : 'Play land') : tapPower(o, cardId) || 'Activate';
       // two ways to play the same card (pathways, adventures, split cards): say which face
       const twins = opts.filter(x => x.kindOf === o.kindOf).length > 1;
       // R15 table-prompts: when the server names the face or the alternative cost, that is the difference: no reminder text
@@ -1433,7 +1440,7 @@ export function createDecider(ctx) {
   let autoPick = null;                    // {seq, timer, el}
   const AUTOPICK_MS = 900;
   function autoPickSingle(d, targets, ok) {
-    if (!ctx.settings.autoPickSingle || ok || (d.max ?? 1) > 1 || askSingle(d) || someTargeted(d) || !autoTargets.ok(d, ctx.state)) return;   // R15 table-prompts2: keeping is a choice too
+    if (!ctx.settings.autoPickSingle || repeatOffered(d) || ok || (d.max ?? 1) > 1 || askSingle(d) || someTargeted(d) || !autoTargets.ok(d, ctx.state)) return;   // R15 table-prompts2: keeping is a choice too
     const real = d.options.filter(o => (o.card || o.player) && !o.button);
     const others = d.options.filter(o => !o.card && !o.player && !o.button);
     if (real.length !== 1 || others.length || targets.length !== 1) return;
@@ -1495,6 +1502,7 @@ export function createDecider(ctx) {
     const n = Number(m.done) || 0;
     const tgt = m.target ? `, targeting ${who(m.target)}` : '';
     const lim = m.mode === 'count' ? ` of ${m.limit}` : '';
+    if (m.same) return `${firstWord(m.source)}: ${n} of ${m.limit} answered…`;
     if (m.combo) return `${firstWord(m.source)} combo: round ${n}${lim}…`;
     return `${firstWord(m.source)}: ${n}${lim} time${n === 1 ? '' : 's'}${tgt}…`;
   }
@@ -1525,7 +1533,7 @@ export function createDecider(ctx) {
     // what was done instead
     const again = loopAfter && loopAfter.source === lo.source && loopAfter.done > 0;
     box.append(el('span', 'tw-loop-what', (again ? `<b>${esc(src)}</b> ${lo.kind === 'target' ? 'is still triggering' : 'is still asking'} (repeated ${loopAfter.done}×). Keep repeating?`
-      : `<b>${esc(src)}</b> ${verb} (${Number(lo.count) || 0}×). Looks like a loop: keep repeating?`)));
+      : `<b>${esc(src)}</b> ${verb} (${Number(lo.count) || 0}×). Looks like a loop: keep repeating? Stop ends it early.`)));
     box.title = `${lo.source}: answered for you on the server, with no clicks. It stops by itself when a target can't be chosen, an opponent acts, a new question comes, or after ${lo.cap} times. Stop is in the dock while it runs.`;
     const add = (label, fn, cls, title) => { const b = el('button', 'tw-btn ' + cls, label); b.onclick = e => { e.stopPropagation(); fn(); }; if (title) b.title = title; box.append(b); return b; };
     const ps = lo.players || null;
@@ -1555,6 +1563,28 @@ export function createDecider(ctx) {
     add('times', go, 'tw-loop-ten', `${ps ? `Target ${who(ps[0])}` : 'The same answer'} this many times, then ask again`);
     add('Keep choosing', () => { loopHide = offerKey(d); render(); }, 'tw-loop-no', 'Answer each one yourself (not asked again for this loop)');
     (els.optrow || els.dyn).append(box);
+  }
+  /** fb-0137 (300 clicks on "Don't pay"): the server counts the identical triggers on the stack ("sameOffer": source, count, the
+   *  answers that may go to all of them): one click answers every one (SameAnswer.java), with the loop's counter and Stop. */
+  function sameRow(d, cls) {
+    const so = d.sameOffer, n = Number(so.count) || 0;
+    const box = el('div', cls);
+    box.append(el('span', 'tw-loop-what', `<b>${esc(firstWord(so.source))}</b>: ${n} of these are waiting. One answer for all?`));
+    box.title = 'Answers every one that is on the stack now. Anything else is still asked, and Stop is in the dock while it runs.';
+    for (const id of so.options || []) {
+      const o = d.options.find(x => x.id === id); if (!o) continue;
+      const b = el('button', 'tw-btn tw-same-all', `${esc(shortLabel(o.label || ''))} (all ${n})`);
+      b.onclick = e => { e.stopPropagation(); if (ctx.decision === d) reply({ choose: [id], same: true }); };
+      box.append(b);
+    }
+    return box;
+  }
+  function renderSameOffer(d) {
+    if (ctx.isOut && ctx.isOut()) return;
+    (els.optrow || els.dyn).append(sameRow(d, 'tw-loop-offer tw-same-offer'));
+    // the question's own window covers the dock: the same row above its buttons
+    const foot = ctx.dialogs.current === d ? root.querySelector('.tw-modal .tw-dlg > footer') : null;
+    if (foot && !foot.parentElement.querySelector('.tw-same-dlg')) foot.before(sameRow(d, 'tw-same-dlg'));
   }
   function renderLoopPick(d) {
     const lo = d.loopOffer, order = loopPick.order;
@@ -1589,13 +1619,16 @@ export function createDecider(ctx) {
   let lastCycleN = 10;
   let cycleDraft = null;                  // what the player is typing in "Times" (a redraw keeps it, and the focus)
   const cycleKey = d => d?.cycleOffer ? `${d.cycleOffer.source}|${d.cycleOffer.steps}` : null;
+  /** A "repeat this?" is open beside this question: nothing answers the question by a timer then (the only legal target was taken
+   *  after 0.9 s, and the offer went with it before anyone could read it). */
+  const repeatOffered = d => !!(d.loopOffer && loopHide !== offerKey(d) || d.cycleOffer && cycleHide !== cycleKey(d));
   function renderCycleOffer(d) {
     const co = d.cycleOffer;
     if (!co || cycleHide === cycleKey(d) || loopRun || (ctx.isOut && ctx.isOut())) return;
     const cap = Number(co.cap) || 500;
     const box = el('div', 'tw-loop-offer tw-cycle-offer');
     const life = co.lifeCost ? ` Each round costs ${Number(co.lifeCost)} life: it stops before your last.` : '';
-    box.append(el('span', 'tw-loop-what', `<b>${esc(firstWord(co.source))}</b>: the same ${Number(co.steps) || 0} steps ${Number(co.rounds) || 3} times${co.summary ? ` (${esc(co.summary)})` : ''}. Repeat it for you?${life}`));
+    box.append(el('span', 'tw-loop-what', `<b>${esc(firstWord(co.source))}</b>: the same ${Number(co.steps) || 0} steps ${Number(co.rounds) || 3} times${co.summary ? `<span class="tw-cyc-more"> (${esc(co.summary)})</span>` : ''}. Repeat it for you?<span class="tw-cyc-more"> Type how many more times and press Repeat; Stop ends it early.</span>${life}`));
     box.title = `Answered for you on the server: it stops by itself on any difference, a new question, an opponent acting, or after ${cap} rounds. Stop is in the dock while it runs.`;
     const typing = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('tw-cycle-n');
     const n = el('input', 'tw-cycle-n');
@@ -1628,7 +1661,7 @@ export function createDecider(ctx) {
     } else {
       loopRun = null;
       loopAfter = m.source ? { source: m.source, done: Number(m.done) || 0 } : null;
-      if (m.reason && m.reason !== 'The game is over') ctx.toast(`${firstWord(m.source)} repeated ${Number(m.done) || 0}×: ${m.reason}`, '', 4000);
+      if (m.reason && m.reason !== 'The game is over') ctx.toast(`${firstWord(m.source)} repeated ${Number(m.done) || 0}×: ${m.reason}`, '', 10000);
     }
     if (!ctx.decision) render();
   }
@@ -1763,6 +1796,7 @@ export function createDecider(ctx) {
   // can be attacked; the server marks why a creature must attack ("mustWhy") and where that is satisfied ("mustBest").
   // Must-attack creatures are pre-assigned when the question opens, and "All → X" sends them to a legal player.
   let atkSeq = null;                      // R18 attack: the attack question the must-attack creatures were pre-assigned for
+  let splitCard = null;                   // fb-0152: the token stack clicked last in this attack: its numbers per target show in the dock
   let fullCue = null;                     // R18 attack: {e, at} of the last "this stack is all in" hint
   const stackOf = id => [id, ...ctx.pileMembers(id)];
   const isMinus = ev => !!ev?.target?.closest?.('.tw-stackn-minus');
@@ -1811,6 +1845,52 @@ export function createDecider(ctx) {
       if (cb && cb.offsetHeight) b.style.bottom = `${e.clientHeight - cb.offsetTop}px`;
     }
   }
+  /** fb-0152 / fb-0161: "43 of 80 attack", and a number to type for each player or planeswalker (split.js moves the creatures). */
+  function renderSplit(d, ids, defs, defShort, must) {
+    if (splitCard == null) return;
+    const members = stackOf(splitCard).filter(id => ids.has(id));
+    if (members.length < 3) return;
+    const by = splitOf(atk, members, d.options), total = [...by.values()].reduce((a, n) => a + n, 0);
+    const box = el('div', 'tw-loop-offer tw-split');
+    const again = x => { render(); const f = x && els.optrow?.querySelector(`[data-split="${CSS.escape(x)}"]`); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } };
+    box.append(el('span', 'tw-loop-what', `<b>${esc(ctx.findCard(splitCard)?.name || 'This stack')}</b>: ${total} of ${members.length} attack`));
+    for (const x of defs) {
+      if (!d.options.some(o => o.defender === x && members.includes(o.card.id))) continue;
+      const n = by.get(x) || 0, row = el('label', 'tw-split-to', `<span>${esc(defShort(x))}</span>`);
+      const f = el('input', 'tw-cycle-n');
+      f.type = 'text'; f.inputMode = 'numeric'; f.value = String(n); f.dataset.split = x; f.setAttribute('aria-label', `How many attack ${x}`);
+      f.onfocus = () => f.select();
+      f.oninput = () => { if (/^\d+$/.test(f.value.trim())) { setSplit(atk, members, d.options, x, f.value, must); again(x); } };
+      for (const ev of ['keydown', 'keyup', 'keypress', 'click', 'pointerdown']) f.addEventListener(ev, e => { e.stopPropagation(); if (ev === 'keydown' && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); f.blur(); } });
+      row.append(f); box.append(row);
+    }
+    const foes = defs.filter(x => ctx.player(x) && canAttack(d.options, members, x));   // a goaded stack: not the player who goaded it
+    if (foes.length > 1) {
+      const b = el('button', 'tw-btn', 'Split evenly'); b.title = `All ${members.length}, spread over ${foes.join(', ')}`;
+      b.onclick = e => { e.stopPropagation(); splitEven(atk, members, d.options, foes, must); render(); };
+      box.append(b);
+    }
+    (els.optrow || els.dyn).append(box);
+  }
+  /**
+   * fb-0179, fb-0174 ("I can only attack one, what do I do to target multiple opponents"): with two or more opponents each wears a
+   * button: "Attacking here" on the aimed one, "Attack here too" on the others. It aims the next creatures there, on a tab as well
+   * (a click beside the tab's portrait only shows that board). A phone's chips aim with one tap: no button there.
+   */
+  function renderAim(foes, atkTo) {
+    if (foes.length < 2 || ctx.phone?.active) return;
+    for (const x of foes) {
+      const p = panelOf(x);
+      if (!p) continue;
+      const aimed = x === defender, b = el('button', `tw-aim-b${aimed ? ' tw-aim-on' : ''}`, `${icon('sword')}<span>${esc(aimLabel(aimed, atkTo.get(x) || 0, atkTo.size > 0))}</span>`);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(aimed));
+      b.title = aimed ? `The creatures you click attack ${x}` : `Aim at ${x}: the creatures you click next attack ${x}. The others stay where they are`;
+      b.setAttribute('aria-label', `${b.textContent}: ${x}`);
+      b.onclick = e => { e.stopPropagation(); ctx.aimAt(x); };
+      p.append(b);
+    }
+  }
   /** Clicked a stack that is already all in: nothing wraps; a small shake, and the hint once in a while. */
   function stackFull(e, n, what) {
     ctx.anim.shake(e, 0.25);
@@ -1825,7 +1905,7 @@ export function createDecider(ctx) {
     const ids = new Set(d.options.map(o => o.card.id));
     const mustSet = mustCards(d);
     if (atkSeq !== d.seq) {                // R18 attack: must-attack creatures start assigned (the Attack button counts them)
-      atkSeq = d.seq;
+      atkSeq = d.seq; splitCard = null;
       for (const id of mustSet) if (!atk.has(id)) { const o = bestOpt(d, id, defender); if (o && (!o.mustAttack || o.mustBest !== false)) atk.set(id, o.id); }
     }
     for (const id of ids) { const e = cardEl(id); if (e && !atk.has(id)) mark(e, 'tw-choosable'); }
@@ -1858,6 +1938,7 @@ export function createDecider(ctx) {
     // and with 3+ players the button reads "→ Name", so the dock fits without clipping its title)
     const atkTo = new Map();
     for (const oid of atk.values()) { const o = d.options.find(x => x.id === oid); if (o) atkTo.set(o.defender, (atkTo.get(o.defender) || 0) + 1); }
+    renderAim(defs.filter(x => x !== ctx.me && ctx.player(x)), atkTo);
     for (const x of defs) {
       // R18 attack: every creature that can attack x does; a must-attack creature that can't (goaded by x) goes to a legal player
       const n = [...ids].filter(id => { const o = d.options.find(o => o.card.id === id && o.defender === x); return o && (!o.mustAttack || o.mustBest !== false); }).length;
@@ -1902,6 +1983,7 @@ export function createDecider(ctx) {
       c.onmouseleave = () => mustIds.forEach(id => cardEl(id)?.classList.remove('tw-snap'));
     }
     stackBadges(ids, atk, 'atk');
+    renderSplit(d, ids, defs, defShort, mustSet);
     const refused = (/Last try was invalid:\s*([\s\S]+)$/i.exec(d.prompt || '') || [])[1];
     // summary chips: "3 attackers → Bob"
     const by = new Map();
@@ -1914,7 +1996,7 @@ export function createDecider(ctx) {
     // the dock shows about one line: lead with what to change ("Soldier Token must attack."), the full reason is the tooltip
     const mustSaid = refused && (/Must attack if able:\s*([^.]+)/i.exec(refused) || [])[1];
     const refusedShort = !refused ? '' : mustSaid ? `${mustSaid.trim()} must attack.` : refused.replace(/^Forge says /i, '').split(/(?<=\.)\s/)[0].replace(/\.?$/, '.');
-    setPrompt(refused ? 'Attack refused' : d.attacksFor ? `You attack for ${d.attacksFor}` : 'Declare attackers', `${refusedShort ? refusedShort + ' ' : ''}Click ${d.attacksFor ? `${d.attacksFor}'s ` : ''}creatures to attack ${defender === ctx.me ? 'you' : defender}.${defs.length > 1 ? (ctx.phone?.active ? ' Tap another chip to split.' : ' Click another player to aim the next ones there.') : ''}`, refused ? 'tw-bad-prompt' : '');   // R29 phone: the chips
+    setPrompt(refused ? 'Attack refused' : d.attacksFor ? `You attack for ${d.attacksFor}` : 'Declare attackers', `${refusedShort ? refusedShort + ' ' : ''}Click ${d.attacksFor ? `${d.attacksFor}'s ` : ''}creatures to attack ${defender === ctx.me ? 'you' : defender}.${defs.length > 1 ? (ctx.phone?.active ? ' To attack someone else too, tap their chip, then more creatures.' : foes > 1 ? ' To attack someone else too, click “Attack here” on them, then more creatures.' : ' Click another player to aim the next ones there.') : ''}`, refused ? 'tw-bad-prompt' : '');   // R29 phone: the chips
     if (refused) els.prompt.title = 'Forge refused the last attack declaration: ' + refused.trim();
     primary(atk.size ? `Attack (${atk.size})` : 'No attacks', () => {
       // R15 table-prompts: leaving a must-attack creature home is refused by Forge: say so first (a second press sends anyway)
@@ -1969,6 +2051,7 @@ export function createDecider(ctx) {
     // R18 attack: a must-attack creature goes where its requirement is met (goaded by the aimed player: to another player)
     const pick = id => bestOpt(d, id, defender) || d.options.find(o => o.card.id === id && o.defender === defender) || d.options.find(o => o.card.id === id);
     const say = (id, o) => { if (o.defender !== defender && o.mustAttack) ctx.toast(elsewhereNote(d, id, defender, o.defender)); };
+    splitCard = candidates.length > 2 ? cardId : null;
     if (candidates.length > 1) {           // R18 attack: a stack: one more per click, never wraps to none; − takes one back
       const must = mustCards(d);
       const inAtk = [...atk.keys()].filter(id => candidates.includes(id));   // in the order they were added
@@ -2509,6 +2592,12 @@ export function createDecider(ctx) {
     choose(passOption(d).id);
     if (!stopsOff('Resolve all resolves only the top item')) ctx.toast('Resolving the whole stack');
   }
+  const canHold = d => ['priority', 'attack', 'block', 'payMana', 'target', 'choose', 'number', 'select', 'confirm', 'convoke'].includes(d.kind) && !!ctx.state?.phase;
+  /**
+   * fb-0105, fb-0163: may a mana source be tapped by hand at this priority? Always with automatic payment off; with it on while
+   * Hold is on: you asked for the moment to act, and floating mana (before a bounce land returns the Mountain) is part of it.
+   */
+  const handMana = d => !ctx.settings.autoPay || !!pending.hold || !!d?.held;
   function toggleHold() {
     if (ctx.isOut && ctx.isOut()) return;
     if (!pending.hold && !pending.stopNext && stopsOff('Hold does nothing', true)) return;   // not armed: its banner would promise a stop, so only these words answer the press
@@ -2524,6 +2613,7 @@ export function createDecider(ctx) {
     }
     pending.hold = !pending.hold;
     showHold();
+    if (ctx.decision?.kind === 'priority') render();   // the mana sources can be tapped now (handMana), or no longer
     if (!pending.hold) ctx.toast('Hold off');   // 0.3.3 (hunt): turning it on is said by the banner; a notice said it twice
   }
   /** Hold armed: the button stays lit and a small banner says so until it is used or switched off (QA #28). */
@@ -2616,5 +2706,6 @@ export function createDecider(ctx) {
     /** R14 table: a skipped "up to one" slot shows as "none" in the Chosen chips. */
     noteSkipped() { if (targetSession) targetSession.names.push('(none)'); },
     get holdOn() { return !!pending.hold; },
+    handMana,
   };
 }

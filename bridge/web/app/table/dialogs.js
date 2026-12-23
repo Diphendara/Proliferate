@@ -58,6 +58,7 @@ function titleFor(d) {
   // History. Select up to one target artifact card ..."): the title follows Forge's closing instruction, not the rules text
   if (d.kind === 'target') { p = p.replace(PARENT_TARGETED, ''); const m = /(?:^|[.!?]\s+|\n)\s*((?:Select|Choose)\b[^\n]*?)\s*$/i.exec(p); if (m) p = m[1]; }
   for (const n of [d.source && d.source.name, d.card && d.card.name]) if (n) p = p.split(n).join(' ');   // R15 table-prompts: Path to Exile's search is not an "Exile" question
+  if (isLegendRule(d)) return 'Which one do you keep?';   // fb-0191
   if (d.reveal) return 'Revealed cards';            // QA3 N7: it is a reveal, not "looking at a hand" 
   if (Array.isArray(d.piles) && d.piles.length === 2) return 'Choose a pile';   // R10
   if (d.kind === 'number' && /\bX\b/.test(p)) return 'Choose X';
@@ -86,6 +87,10 @@ function titleFor(d) {
   { const m = /^\s*apply replacement effect of (.+?)\?\s*$/i.exec(String(d.prompt || '')); if (m) return `Use ${m[1]}'s replacement effect?`; }   // R31 (P4): it said "Question"
   if (d.kind === 'order' && ((d.options || []).some(o => o.itemKind === 'trigger') || /simultaneous (?:abilities|triggers)/i.test(p))) return d._team ? "Order your team's triggers" : 'Order your triggers';
   if (['mulligan', 'mulliganBottom', 'order', 'libraryTop', 'libraryBottom', 'assignDamage', 'divide', 'convoke', 'number', 'text'].includes(d.kind)) return null;
+  // fb-0180 (Ezri Dax as Flesh Duplicate was asked under the title "Sacrifice", a word of vanishing's reminder text): a clone's
+  // question says what it is, and reminder text ("(... When the last is removed, sacrifice it.)") never makes the title
+  if (d.kind === 'confirm' && /\benters? (?:the battlefield )?(?:tapped )?as a copy of\b/i.test(p)) return 'Enter as a copy?';
+  p = p.replace(/\([A-Z][^()]*[.!]\)/g, ' ');
   if (/choose (a |one |two |three )?modes?\b/i.test(p)) return 'Choose a mode';
   if (/^\s*Delve:/i.test(p)) return 'Delve';   // R15 table-polish: the one delve question (BridgeController.chooseCardsToDelve)
   // R15 final-table (acceptance F7): Expressive Iteration's "... and exile one of them. Choose cards to put into hand" was
@@ -110,6 +115,51 @@ function titleFor(d) {
   if (/\boptional costs?\b/i.test(p)) return 'Optional costs';
   if (/\bchoose an? (player|opponent)\b/i.test(p)) { const w = RegExp.$1.toLowerCase(); return `Choose ${w === 'opponent' ? 'an' : 'a'} ${w}`; }
   return null;
+}
+
+/** The legend rule's question (the server's words, or Forge's own from an older host). */
+export const isLegendRule = d => d.kind === 'select' && /^\s*Legend rule:|\bthe one to stay on battlefield\b/i.test(String(d.prompt || ''));
+
+/**
+ * fb-0191: what sets cards of one name apart in a window that lets you choose between them, as far as the pictures don't say it
+ * (tapped, counters, damage and power are on them): the card itself or a token, your commander, what is attached.
+ * One text per card, '' = nothing to say.
+ */
+export function apartWords(cards) {
+  const facts = c => [c.token ? 'Token' : 'The card, not a token', c.commander ? 'Commander' : '', (c.attachments || []).length ? 'With ' + c.attachments.map(a => a.name).sort().join(', ') : ''];
+  const by = new Map();
+  for (const c of cards) if (c?.name && c.tapped != null) (by.get(c.name) || by.set(c.name, []).get(c.name)).push(facts(c));   // (tapped: only what is in play)
+  return cards.map(c => {
+    const same = c?.tapped != null && by.get(c.name) || [];
+    return same.length < 2 ? '' : facts(c).filter((f, i) => f && same.some(x => x[i] !== f)).join(' \u00b7 ');
+  });
+}
+
+/**
+ * fb-0198 (Signal the Clans with one creature chosen: no card at all): the server's "allOrNothing" of a search that does nothing
+ * with fewer cards than it wants: {guide: how to choose, warn: what is missing with the cards chosen so far, '' = enough}.
+ */
+export function allOrNothing(d, chosen) {
+  const a = d.allOrNothing;
+  if (!(a?.need > 1)) return null;
+  if (a.oneByOne) return { guide: `You need all ${a.need}, one after another`, warn: `If you stop before you have ${a.need}, nothing happens` };
+  const names = new Set(chosen.map(o => o.card?.name ?? o.label)).size, short = chosen.length < a.need;
+  return { guide: `Choose ${a.need} at once${a.differentNames ? ', with different names' : ''}`,
+    warn: short ? `With fewer than ${a.need} nothing happens` : a.differentNames && names < a.need ? `Without ${a.need} different names nothing happens` : '' };
+}
+
+/**
+ * fb-0097: the line in the order window about the targets (the server's "asksTarget" on a trigger), '' when none asks. By the
+ * rules they are chosen after the order, as the triggers go on the stack: the one that resolves last goes first.
+ */
+export function targetsNext(items) {
+  const n = items.filter(o => o.asksTarget).length;
+  return n > 1 ? 'You choose the targets next, one trigger at a time, starting with the one that resolves last.' : n ? 'One of these needs a target: you choose it next, after the order.' : '';
+}
+
+/** fb-0097: "1 of 3" for rows that read the same (keys: one text per row), '' for a row that is the only one of its kind. */
+export function sameRows(keys) {
+  return keys.map((k, i) => { const all = keys.filter(x => x === k).length; return all < 2 ? '' : `${keys.slice(0, i + 1).filter(x => x === k).length} of ${all}`; });
 }
 
 /** Tab in an order window: OK comes right after the last row. Reset is before it on the screen, and Enter there clears every number (J-34). */
@@ -316,7 +366,7 @@ export function createDialogs(ctx) {
     t.dataset.oid = o.id;
     t.tabIndex = 0;   // R15 table-prompts: Tab reaches the cards; Enter / Space clicks the focused one
     if (o.card) {
-      t.append(ctx.cards.copy(o.card));
+      t.append(ctx.cards.copy(o.card, { markToken: true }));
       if (o.card.tapped) t.append(el('span', 'tw-tapbadge', 'Tapped'));   // R2-9: tiles stay upright; a badge says it
       // R2-22 / N20: no Forge tags ("[Phase: You]"), and no repeat of the card's own name before the text
       let lab = cleanLabel(shortLabel(o.label));
@@ -938,12 +988,14 @@ export function createDialogs(ctx) {
       if (modeRun.chosen.length) g.insertAdjacentHTML('beforeend', ` <span class="tw-dim">Already chosen:</span> ${modeRun.chosen.map(l => `<span class="tw-chip tw-chip-ok">${icon('check')} ${esc(l)}</span>`).join(' ')}`);
       if (prefix && !sourceCard(d)) g.insertAdjacentHTML('afterbegin', `<span class="tw-dim">${esc(prefix.replace(/\s*[:\-–]\s+$/, ''))}</span> `);
       if (g.innerHTML) f.body.append(g);
+    } else if (d.allOrNothing?.need > 1) {   // fb-0198
+      f.body.append(el('div', 'tw-guide', `<b>${esc(allOrNothing(d, []).guide)}</b>${d.allOrNothing.oneByOne ? '' : ' <span class="tw-guide-n"></span>'}`));
     } else if (d.max > 1 && d.max < 99) {
-      f.body.append(el('div', 'tw-guide', `<b>${d.min === d.max ? `Choose ${d.max}` : d.min ? `Choose ${d.min} to ${d.max}` : `Choose up to ${d.max}`}</b> <span class="tw-guide-n"></span>`));
+      f.body.append(el('div', 'tw-guide', `<b>${d.min === d.max ? `Choose ${d.max}` : d.min ? `Choose ${d.min} to ${d.max}` : `Choose up to ${d.max}`}${isCards ? ', all at once' : ''}</b> <span class="tw-guide-n"></span>`));   // fb-0198: + at once
     } else if (d.kind === 'convoke') {   // R15 table-prompts: it said "Choose one … then OK" next to a "Done" button
       f.body.append(el('div', 'tw-guide', (ctx.touchText || String)('<b>Tap a creature to help pay</b> <span class="tw-dim">— one at a time: click it, then confirm (double-click taps at once) · Done: pay the rest with mana</span>')));   // R30b (M11)
     } else if (single && !instant) {
-      f.body.append(el('div', 'tw-guide', (ctx.touchText || String)(`<b>${d.min ? 'Choose one' : 'Choose one, or none'}</b> <span class="tw-dim">— click to select, then ${forgeHasOk ? 'confirm' : 'OK'} (double-click picks at once)</span>`)));   // R21 mtable: touch wording
+      f.body.append(el('div', 'tw-guide', (ctx.touchText || String)(`<b>${isLegendRule(d) ? 'Choose the one that stays' : d.min ? 'Choose one' : 'Choose one, or none'}</b> <span class="tw-dim">— click to select, then ${forgeHasOk ? 'confirm' : 'OK'} (double-click picks at once)</span>`)));   // R21 mtable: touch wording
     }
     guideN = f.body.querySelector('.tw-guide-n');
     // 0.3.3 (A-29): a cost that needs a total: the running total, and no OK before it is reached
@@ -957,6 +1009,9 @@ export function createDialogs(ctx) {
     const submit = () => { const sel = ids(); if (okWaits(d, sel.length, goal())) return; remember(sel); ctx.choose(sel); };
     const ok = button('OK', 'tw-primary', submit);
     const nameOf = o => o.card ? o.card.name : rowText(o);
+    // fb-0198: what too few cards do, in words right beside OK
+    const few = d.allOrNothing?.need > 1 ? el('span', 'tw-few') : null;
+    if (few) few.setAttribute('aria-live', 'polite');
     const forgeOk = [];          // R14 table: Forge's own OK / Done buttons (see below)
     const refresh = () => {
       for (const u of units) {
@@ -973,9 +1028,10 @@ export function createDialogs(ctx) {
       if (g) goalEl.innerHTML = `<span class="tw-chip ${g.met ? 'tw-chip-ok' : ''}">${g.met ? icon('check') + ' ' : ''}${esc(g.text)}</span>`;
       const sel = units.filter(u => count.get(u.key));
       ok.textContent = !n ? (d.min === 0 && !g ? 'None' : 'OK')
-        : single && sel[0].rep.card ? `OK: ${shortName(nameOf(sel[0].rep))}`
+        : single && sel[0].rep.card ? `${isLegendRule(d) ? 'Keep' : 'OK'}: ${shortName(nameOf(sel[0].rep))}`
         : single ? 'OK'
         : `OK (${n}${d.max > 1 && d.max < 99 ? '/' + d.max : ''})`;
+      if (few) { const w = allOrNothing(d, units.flatMap(u => u.members.slice(0, count.get(u.key)))).warn; few.innerHTML = w ? `${icon('warn')} ${esc(w)}` : ''; few.hidden = !w; }
       if (guideN) guideN.textContent = `${n} of ${d.max} chosen`;
       for (const b of forgeOk) b.classList.toggle('tw-primary', n === 0 && !targetList);   // R15 table-prompts
       if (forgeOk.length) ok.hidden = n === 0;   // Forge's Done already means "none": one button, not two
@@ -996,7 +1052,8 @@ export function createDialogs(ctx) {
       const m = new RegExp('(?:^|\\n)\\s*(?:\\u2022\\s*)?' + lit + '\\s*[\\u2014\\u2013]\\s*([^\\n]+)', 'i').exec(optSrc);
       return m ? m[1].trim() : '';
     };
-    for (const u of units) {
+    const apart = apartWords(units.map(u => u.rep.card));   // fb-0191
+    for (const [ui, u] of units.entries()) {
       const o = u.rep;
       const hint = isCards ? '' : optHint(rowText(o));
       // R15 table-prompts2: a "name a card" list shows the names as card tiles (art looked up by name; the state's printing when
@@ -1009,6 +1066,7 @@ export function createDialogs(ctx) {
       if (!isCards && o.affordable === false) { t.classList.add('tw-cant-now'); t.append(el('span', 'tw-opt-hint', `${icon('warn')} ${esc(o.reason || 'Not enough mana')}`)); }
       if (nameTile) { nameTile.append(el('div', 'tw-tile-name', `<b>${esc(rowText(o))}</b>`)); nameTile.title = `${rowText(o)} · hover to read`; }
       if (offCards) caption(t, o, d);
+      if (apart[ui]) t.append(el('div', 'tw-tile-lab tw-tile-apart', esc(apart[ui])));
       // R15 live-practice: a creature already chosen to help pay (server "selected"): marked, since choosing it again untaps it
       if (d.kind === 'convoke' && o.selected) {
         t.classList.add('tw-convoked');
@@ -1032,7 +1090,7 @@ export function createDialogs(ctx) {
         if (instant) { remember([o.id]); return ctx.choose([o.id]); }
         setCount(u, count.get(u.key) ? 0 : 1);
       };
-      t.ondblclick = () => { if (instant) return; setCount(u, Math.max(1, count.get(u.key))); submit(); };
+      t.ondblclick = () => { if (instant) return; setCount(u, Math.max(1, count.get(u.key))); if (few && !few.hidden && !d.allOrNothing.oneByOne) return; submit(); };   // fb-0198: a double-click on the first of three never sends that one alone
       list.append(t);
     }
     f.body.append(list);
@@ -1098,6 +1156,7 @@ export function createDialogs(ctx) {
       if (o.button === 'ok' && !instant) { forgeOk.push(b); if (/^ok$/i.test(String(o.label).trim()) && items.length) b.textContent = d.kind === 'convoke' ? 'Done: pay the rest with mana' : 'Done'; }
       f.right.append(b);
     }
+    if (few) f.right.append(few);
     if (!instant) { f.right.append(ok); refresh(); }
     if (d.kind === 'choose' && /\bmode/i.test(d.prompt || '')) noCancelNote(d, f);
   }
@@ -1220,7 +1279,7 @@ export function createDialogs(ctx) {
     const p = String(d.prompt || '');
     const where = ((/\?\s*(It is [^.]+\.)/.exec(p) || [])[1] || '').trim();
     const ifNot = String(d.ifNot || (/No:\s*(.+)$/.exec(p) || [])[1] || '').trim();
-    return { card: c, ifNot, title: `Put ${c.name || 'your commander'} into the command zone?`, prompt: where || cleanForge(p) };
+    return { card: c, ifNot, title: `Put ${c.name || 'your commander'} into the command zone?`, prompt: (d.why && where ? `It ${d.why}. ` : '') + (where || cleanForge(p)) };   // fb-0193: why
   }
   function commanderAsk(d, f, a) {
     if (a.card && a.card.name) { const row = el('div', 'tw-tiles tw-tiles-big tw-offer'); const t = el('div', 'tw-tile'); t.append(ctx.cards.copy(a.card)); row.append(t); f.body.append(row); }
@@ -1301,6 +1360,9 @@ export function createDialogs(ctx) {
     // the server's "life" of a row ("Alice loses 3, Bob gains life"): who it hits, when the words are the same
     const lifeOf = o => String(o.life).split(', ').map(x => x.startsWith(`${ctx.me} `) ? x.replace(`${ctx.me} loses`, 'You lose').replace(`${ctx.me} gains`, 'You gain').replace(`${ctx.me} may `, 'You may ') : x).join(', ');
     if (deadly) f.body.append(el('div', 'tw-center tw-olethal', `<span class="tw-warn-text">${icon('warn')} The wrong order could kill ${d.lifeOrderYou ? 'you' : 'a player'}.</span> <span class="tw-dim">Auto is off here: the order matters. Number them.</span>`));
+    if (isTrig) { const t = targetsNext(items); if (t) f.body.append(el('div', 'tw-center tw-otargets', t)); }
+    // rows that read the same: which of them it is, and what sets their cards apart (a token, what is attached)
+    const nth = rows ? sameRows(items.map(o => `${nameOf(o)}|${ownerOf(o)}|${effectOf(o)}|${o.life || ''}`)) : items.map(() => ''), apart = apartWords(items.map(o => o.card));
     const list = el('div', 'tw-olist ' + (rows ? 'tw-olist-rows' + (n > 6 ? ' tw-olist-2col' : '') : 'tw-olist-cards'));
     const nodes = items.map((o, i) => {
       const r = el('div', 'tw-oitem');
@@ -1312,7 +1374,7 @@ export function createDialogs(ctx) {
         const th = el('div', 'tw-othumb');
         if (o.card) th.append(ctx.cards.copy(o.card));
         const eff = effectOf(o);
-        r.append(badge, th, el('div', 'tw-otext', `<b>${esc(nameOf(o))}${whose(o)}</b>${eff ? `<span>${esc(capFirst(eff))}</span>` : ''}${o.life ? `<span class="tw-olife${/ loses? |not known| may /.test(` ${lifeOf(o)}`) ? '' : ' tw-dim'}">${esc(capFirst(lifeOf(o)))}</span>` : ''}`));
+        r.append(badge, th, el('div', 'tw-otext', `<b>${esc(nameOf(o))}${whose(o)}${nth[i] ? ` <small class="tw-dim tw-onth">${nth[i]}${apart[i] ? ` \u00b7 ${esc(apart[i])}` : ''}</small>` : ''}</b>${eff ? `<span>${esc(capFirst(eff))}</span>` : ''}${o.life ? `<span class="tw-olife${/ loses? |not known| may /.test(` ${lifeOf(o)}`) ? '' : ' tw-dim'}">${esc(capFirst(lifeOf(o)))}</span>` : ''}`));
         if (i < 9) r.append(el('kbd', 'tw-okey', String(i + 1)));
         r.title = `${nameOf(o)}${eff ? ': ' + eff : ''}`;
       } else {

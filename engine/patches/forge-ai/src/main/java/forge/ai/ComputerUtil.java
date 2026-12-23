@@ -171,6 +171,8 @@ public class ComputerUtil {
         final CostPayment pay = new CostPayment(cost, sa);
         if (pay.payComputerCosts(new AiCostDecision(ai, sa, false))) {
             game.getStack().addAndUnfreeze(sa);
+            SmartBlink.played(ai, sa); // Proliferate (smarter AI)
+            SmartPlan.played(ai, sa);
             if (sa.getSplicedCards() != null && !sa.getSplicedCards().isEmpty()) {
                 game.getAction().reveal(sa.getSplicedCards(), ai, true, "Computer reveals spliced cards from ");
             }
@@ -2122,6 +2124,11 @@ public class ComputerUtil {
         return predictCreatureWillDieThisTurn(ai, creature, excludeSa, false);
     }
     public static boolean predictCreatureWillDieThisTurn(final Player ai, final Card creature, final SpellAbility excludeSa, final boolean nonCombatOnly) {
+        return predictCreatureWillDieThisTurn(ai, creature, excludeSa, nonCombatOnly, new HashMap<>());
+    }
+    /** Proliferate (fb-0183): threatened = what the stack threatens, by controller; filled here, so a list of creatures asks it once and not for each of them. */
+    private static boolean predictCreatureWillDieThisTurn(final Player ai, final Card creature, final SpellAbility excludeSa, final boolean nonCombatOnly,
+            final Map<Player, Set<GameObject>> threatened) {
         final Game game = ai.getGame();
 
         boolean noStackCheck = false;
@@ -2137,7 +2144,8 @@ public class ComputerUtil {
             }
         }
 
-        boolean willDieFromSpell = !noStackCheck && predictThreatenedObjects(creature.getController(), excludeSa).contains(creature);
+        boolean willDieFromSpell = !noStackCheck && threatened.computeIfAbsent(creature.getController(),
+                p -> new HashSet<>(predictThreatenedObjects(p, excludeSa))).contains(creature);
         if (nonCombatOnly || willDieFromSpell) {
             return willDieFromSpell;
         }
@@ -2158,7 +2166,8 @@ public class ComputerUtil {
     public static CardCollection filterCreaturesThatWillDieThisTurn(final Player ai, final CardCollection list) {
         if (AiProfileUtil.getBoolProperty(ai, AiProps.AVOID_TARGETING_CREATS_THAT_WILL_DIE)) {
             // Try to avoid targeting creatures that are dead on board
-            List<Card> willBeKilled = CardLists.filter(list, card -> card.isCreature() && predictCreatureWillDieThisTurn(ai, card, null));
+            final Map<Player, Set<GameObject>> threatened = new HashMap<>(); // the same for every creature of one controller
+            List<Card> willBeKilled = CardLists.filter(list, card -> card.isCreature() && predictCreatureWillDieThisTurn(ai, card, null, false, threatened));
             list.removeAll(willBeKilled);
         }
         return list;
@@ -3367,7 +3376,7 @@ public class ComputerUtil {
         // TODO if it's next turn ignore mustBlockCards
         AiBlockController block = new AiBlockController(ai, false);
         // TODO for performance skip ahead to safer blocking approach (though probably only when not in checkDiff mode as that could lead to inflated prediction)
-        block.assignBlockersForCombat(combat, excludedBlockers);
+        block.predictBlockersForCombat(combat, excludedBlockers); // Proliferate (fb-0162)
         return combat;
     }
 
