@@ -214,5 +214,12 @@ export function cachedUrl(card) {
   return u && u !== 'none' ? u : null;
 }
 
+/** Is it certain that this card has no picture (as opposed to: nobody answered)? */
+export function noPicture(card) {
+  if (!card || !card.name || card.picName === '' || /^\(hidden( card)?\)$/i.test(card.name)) return true;
+  return cache.get(keyOf(card.picName ? printed(card) : card)) === 'none' || !isKeyed(card) && !card.set && !card.token && Array.isArray(card.types) && !card.types.length;
+}
+export const LOAD_AGAIN = [3000, 15000, 60000];   // a picture that didn't come: again after so long
+
 /** Bigger version for the inspector (Scryfall 'large'); local images are already full size. */
 export const largeUrl = url => url ? url.replace('version=normal', 'version=large').replace('/normal/', '/large/') : url;
