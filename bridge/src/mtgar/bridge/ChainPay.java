@@ -1452,7 +1452,7 @@ final class ChainPay {
      */
     static byte colorHint(Player player, byte offered) {
         Exec ex = player == null ? null : EXEC.get(player);
-        int hint = ex == null ? 0 : ex.colorHint;
+        int hint = ex == null ? player == null ? 0 : SmartPay.COLOUR.getOrDefault(player, (byte) 0) : ex.colorHint;
         if (hint == 0 || offered == 0) return 0;
         for (byte c : forge.card.MagicColor.WUBRG) if ((offered & c) != 0 && (hint & c) != 0) return c;
         return 0;

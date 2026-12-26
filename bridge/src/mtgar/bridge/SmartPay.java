@@ -39,7 +39,7 @@ import forge.gamemodes.match.input.InputPayMana;
  *     floating mana in the pool, spells that track the mana spent) is left to Forge;
  *   - sources: your untapped permanents whose mana abilities cost only {T} (and maybe life) and make exactly one mana of
  *     ONE colour each (basics, duals, pain lands...). Sources that make any colour (Command Tower, City of Brass, Birds)
- *     are never spent by this plan: flexible sources stay untapped;
+ *     are never spent by this plan: flexible sources stay untapped, unless they are ready again before your next turn (see Source.back);
  * and it prefers, in this order: lands that make only the needed colour; keeping colours the cards in your hand need
  * (scarce colours are protected); no life payment (pain lands last); no creatures (mana dorks last, attackers even later).
  * If no such plan pays the whole cost, Forge's plan stands. The preview ("plannedTaps") shows whichever plan Auto will use,
@@ -84,6 +84,12 @@ final class SmartPay {
         final Set<String> makes = new HashSet<>();   // every colour (and C) it makes with no mana paid: mana kept open
         final Set<String> hurts = new HashSet<>();   // colours of makes it only makes by hurting you (pain lands, Talismans)
         boolean creature;
+        /**
+         * Issue 39 (Bender's Waterskin stayed untapped and the lands it was to spare were tapped): this card untaps in the untap step
+         * of another player who comes before you (Seedborn Muse, Unwinding Clock, ...). Keeping it open gains nothing: it pays first,
+         * also for any colour, as long as what else you can cast now stays castable (Payment.later).
+         */
+        boolean back;
         double cost;
         Source(Card card) { this.card = card; }
     }
@@ -100,6 +106,7 @@ final class SmartPay {
         boolean plannable;                              // a plain cost SmartPay pays itself
         final List<Source> sources = new ArrayList<>();
         final List<Hold> holds = new ArrayList<>();     // pinned cards first, then instant-speed cards, cheapest first
+        final List<Hold> later = new ArrayList<>();     // with a source that is back soon: what else your hand could cast this turn
         List<Hold> kept = List.of();                    // the holds SmartPay's plan keeps castable
         List<Pick> plan;                                // SmartPay's plan, or null (Forge's plan is used)
         boolean refill;                                 // fb-0248: the plan taps what this very spell or ability untaps again
@@ -200,6 +207,7 @@ final class SmartPay {
         for (Card c : player.getCardsIn(ZoneType.Battlefield)) {
             if (c.isTapped() || c.getManaAbilities().isEmpty()) continue;
             Source s = new Source(c);
+            s.back = backSoon(c, player);
             Set<String> painless = new HashSet<>();
             for (SpellAbility ma : c.getManaAbilities()) {
                 ma.setActivatingPlayer(player);
@@ -214,10 +222,12 @@ final class SmartPay {
                     (painOf(ma) || hurtsYou(ma) ? s.hurts : painless).addAll(made);
                 }
                 if (made.isEmpty() && canProduce(ma, "C")) made.add("C");   // {C}: pays generic only (a pain land's free ability)
-                if (made.size() != 1 || !plain(ma)) continue;   // any-colour / combo abilities: never spent by this plan
+                if (made.isEmpty() || made.size() != 1 && !s.back || !plain(ma)) continue;   // any-colour / combo abilities: only of a card that is back soon
                 boolean life = painOf(ma);
-                SpellAbility prev = s.byColor.get(made.get(0));
-                if (prev == null || (painOf(prev) && !life)) s.byColor.put(made.get(0), ma);   // the painless one for a colour
+                for (String col : made) {
+                    SpellAbility prev = s.byColor.get(col);
+                    if (prev == null || (painOf(prev) && !life)) s.byColor.put(col, ma);   // the painless one for a colour
+                }
             }
             s.hurts.removeAll(painless);
             if (s.byColor.isEmpty() && s.makes.isEmpty()) continue;
@@ -253,8 +263,24 @@ final class SmartPay {
                 int n = need.getOrDefault(col, 0);
                 if (n > 0) cost += (s.hurts.contains(col) ? 4.0 : 8.0) * n / Math.max(1, supply.getOrDefault(col, 1));   // keep scarce colours your hand needs
             }
+            if (s.back && !s.byColor.values().stream().allMatch(SmartPay::painOf)) cost -= 10_000;
             s.cost = cost;
         }
+    }
+
+    /** This card untaps during the untap step of another player whose turn comes before yours. A creature only when it would not have attacked or blocked. */
+    private static boolean backSoon(Card c, Player me) {
+        try {
+            var turn = me.getGame().getPhaseHandler();
+            boolean mine = turn.isPlayerTurn(me);
+            if (!mine && me.getGame().getNextPlayerAfter(turn.getPlayerTurn()) == me) return false;   // your own untap step is next: everything untaps
+            if (c.isCreature() && !(mine && (c.getNetCombatDamage() <= 0 || turn.getPhase() != null && !turn.getPhase().isBefore(forge.game.phase.PhaseType.COMBAT_DECLARE_ATTACKERS)))) return false;
+            for (Player o : me.getGame().getPlayers())   // (only players who are still in the game)
+                if (o != me && forge.game.staticability.StaticAbilityUntapOtherPlayer.untap(c, o)) return true;
+        } catch (RuntimeException e) {
+            // unreadable: as every other source
+        }
+        return false;
     }
 
     /** R26 mana: the cards to keep castable: pinned ones, then (smart) instants and flash cards, cheapest first. */
@@ -273,6 +299,16 @@ final class SmartPay {
         fast.sort(Comparator.<Hold>comparingInt(h -> h.units().size()).thenComparingInt(h -> h.card().getId()));
         p.holds.addAll(pins);
         p.holds.addAll(fast);
+        // issue 39: an any-colour source may be all that makes a colour: what else you could cast this turn keeps it
+        var turn = p.player.getGame().getPhaseHandler();
+        if (!smart || !turn.isPlayerTurn(p.player) || turn.getPhase() == null || turn.getPhase().isAfter(forge.game.phase.PhaseType.MAIN2)
+                || p.sources.stream().noneMatch(s -> s.back)) return;
+        for (Card h : p.player.getCardsIn(ZoneType.Hand)) {
+            if (isHost(p, h) || h.isLand() || p.holds.stream().anyMatch(x -> x.card() == h)) continue;
+            List<Set<String>> units = units(h.getManaCost());
+            if (units != null && !units.isEmpty()) p.later.add(new Hold(h, units, false));
+        }
+        p.later.sort(Comparator.<Hold>comparingInt(h -> h.units().size()).thenComparingInt(h -> h.card().getId()));
     }
 
     /** A card's cost as mana units; null when it can't be read. X is 0, Phyrexian pips are life, snow is generic. */
@@ -323,6 +359,11 @@ final class SmartPay {
             if (match(cost, t, sources, Set.of()) != null) kept = t;
         }
         p.kept = List.copyOf(kept);
+        for (Hold h : p.later) {
+            List<Hold> t = new ArrayList<>(kept);
+            t.add(h);
+            if (match(cost, t, sources, Set.of()) != null) kept = t;
+        }
         if (match(cost, kept, sources, Set.of()) == null) return null;   // not even the cost alone: Forge decides
         List<Pick> picks = new ArrayList<>();
         Set<Source> used = new HashSet<>();
@@ -346,7 +387,7 @@ final class SmartPay {
             if (generic) {
                 Source s = best;
                 SpellAbility ma = s.byColor.values().stream().filter(m -> !painOf(m)).findFirst().orElse(s.byColor.values().iterator().next());
-                String made = s.byColor.entrySet().stream().filter(e -> e.getValue() == ma).map(Map.Entry::getKey).findFirst().orElse("?");
+                String made = java.util.Arrays.stream(TYPES).filter(t -> s.byColor.get(t) == ma).findFirst().orElse("?");
                 picks.add(new Pick(s.card, ma, made, true));
             } else {
                 picks.add(new Pick(best.card, best.byColor.get(col), col, false));
@@ -587,14 +628,20 @@ final class SmartPay {
             if (!still.getAsBoolean()) return;
             try {
                 p.ability().setActivatingPlayer(p.card().getController());
+                COLOUR.put(p.card().getController(), (byte) atom(p.color()));
                 input.selectAbility(p.ability());
+                flush.run();
             } catch (RuntimeException e) {
                 System.err.println("[smartPay] " + p.card().getName() + ": " + e);
                 return;   // the prompt asks again with Forge's preview for the rest
+            } finally {
+                COLOUR.remove(p.card().getController());
             }
-            flush.run();
         }
     }
+
+    /** While our Auto taps an any-colour source: the colour of the plan (ChainPay.colorHint answers Forge's question with it). */
+    static final Map<Player, Byte> COLOUR = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
     /** Short text for logs and tests: "Forest(G) Plains(W) Island(generic)". */
     static String describe(List<Pick> plan) {
