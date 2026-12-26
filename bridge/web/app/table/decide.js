@@ -2331,7 +2331,7 @@ export function createDecider(ctx) {
       const dead = sure - (pw.preventNext > 0 ? pw.preventNext : 0) >= pw.loyalty;   // a shield on it takes its part first
       chip(`${icon(dead ? 'warn' : 'shield')} ${n} damage to ${esc(pw.name)} (loyalty ${pw.loyalty})${dead ? ' \u2014 it would die' : ''}`, dead ? 'tw-chip-bad' : 'tw-chip-warn');
     }
-    if (blocks.size) dyn('Clear', () => { blocks.clear(); extraBlocks.clear(); blockFocus = null; render(); });
+    if (blocks.size) { const cb = dyn(ctx.phone?.tiles ? icon('close') : 'Clear', () => { blocks.clear(); extraBlocks.clear(); blockFocus = null; render(); }, ctx.phone?.tiles ? 'tw-btn-clear' : ''); if (ctx.phone?.tiles) { cb.title = 'Clear: no blocks'; cb.setAttribute('aria-label', cb.title); } }
     // same-named creatures get a number (Rat Token #1 / #2); hovering a chip lights up both cards
     const label = (id, name, pool) => {
       const same = pool.filter(x => x.name === name).map(x => x.id).sort((a, b) => a - b);
