@@ -366,6 +366,11 @@ export default async ({ eq, page, root }) => {
         eq('cast menu: the same without the "{0}"', all('Discard a card'), [`1RCast${T}`, `0Cast${T}`]); }
       eq('cast menu: in front of a long text', two(L), [`1RCastalso: discard a card \u00b7 ${L}`, `0Castalso: discard a card \u00b7 ${L}`]);
     }
+    { // fb-0426 (Mirror Entity, no mana left): X = 0 can be paid, so the first click opens the X question; without the mark it is refused first
+      const click = zero => { const t = table(); t.feed({ type: 'decision', kind: 'priority', seq: ++seq, min: 0, max: 1, prompt: 'Priority', options: [{ id: 1, label: 'Activate', kindOf: 'activate', card: { id: 57, name: 'Sol Ring' }, affordable: false, maybe: false, reason: 'X can only be 0 right now', ...(zero ? { zero: true } : {}) }] }); t.decide.onCardClick(57, {}); return [t.sent.length, t.toasts.length]; };
+      eq('X = 0: the first click plays it', click(true), [1, 0]);
+      eq('no mana: the first click says why', click(false), [0, 1]);
+    }
     { // fb-0425: when a sacrifice follows, the first question says that this click is the target
       const why = (line, extra = {}) => { const t = table(); t.feed({ type: 'decision', kind: 'target', seq: ++seq, min: 1, max: 1, targeted: [], prompt: `Yawgmoth, Thran Physician - Pay 1 life, Sacrifice another creature: Put a counter. \n\n${line}`, abilityText: 'Put a -1/-1 counter on up to one target creature and draw a card.', options: [{ id: 0, label: 'Cancel', button: 'cancel' }, { id: 1, label: 'Bear', card: { id: 7, name: 'Bear', types: ['Creature'] } }], ...extra }); return t.title(); };
       const next = { sacrificeNext: true };

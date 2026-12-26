@@ -73,6 +73,7 @@ export default async ({ eq, page }) => {
   const rift = { affordable: false, maybe: false, reason: 'Not enough mana (needs 1 more)' }, over = { ...rift, altCost: 'Overload' }, may = { affordable: false, maybe: true, reason: 'Might not be enough mana' };
   eq('why: one way', [whyCant(rift, [rift]), whyCant(may, [may, { affordable: true }]), whyCant({ affordable: false }, [])], ['Not enough mana (needs 1 more)', 'Might not be enough mana', 'May not be affordable']);
   const x0 = { affordable: false, maybe: true, reason: 'X can only be 0 right now' };
+  eq('phone: X = 0 can be tapped', onlyNote({ ...x0, maybe: false, zero: true }, true), false);   // fb-0426
   eq('why: X can only be 0', [whyCant(x0, [x0]), whyCant(x0, [x0, rift]), whyCant(rift, [x0, rift])], ['X can only be 0 right now', 'X can only be 0 right now', 'Not enough mana now']);
   eq('why: two ways', [whyCant(rift, [rift, over]), whyCant(over, [rift, over]), whyCant(may, [rift, may])], ['Not enough mana now', 'Not enough mana now', 'May not be affordable']);
   // the server's other reasons are about the card, not about this way: with several ways each says it in general words

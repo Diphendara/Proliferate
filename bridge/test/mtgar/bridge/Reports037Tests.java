@@ -19,6 +19,7 @@ import static mtgar.bridge.LiveTests.check;
  *   modesOnAFullTable  fb-0421 the text of a modal card beside 1,000 tokens is read at once, with the same modes as before
  *   leftTheGraveyard   fb-0424 Athreos and the like leave a card alone that is no longer in the graveyard
  *   sylvanLibrary      fb-0423 Sylvan Library asks about each of the two cards, and shows it
+ *   xIsZero            fb-0426 no mana left: an X ability says "X can only be 0", and X = 0 works
  *   targetAndSacrifice fb-0425 the question for the target says so when a sacrifice follows, and the sacrifice names the target
  *   landfallPile       fb-0421 (named) thousands of landfall triggers: seconds, questions, messages
  */
@@ -33,6 +34,7 @@ final class Reports037Tests {
             case "leftTheGraveyard" -> left();
             case "sylvanLibrary" -> sylvan();
             case "targetAndSacrifice" -> targetAndSacrifice();
+            case "xIsZero" -> xIsZero();
             case "modesOnAFullTable" -> modes();
             case "landfallPile" -> pile();
             default -> throw new IllegalArgumentException("no such test " + name);
@@ -344,6 +346,63 @@ final class Reports037Tests {
 
     /** The order of the cards that go back: the first one named ends on top. */
     private static JsonObject order(JsonObject d, int first, int second) { return pick(d, first, second); }
+
+    /**
+     * fb-0426 (Mirror Entity for X = 0 as a board wipe of your own: "Not enough mana"): with no mana left the button says that X can only
+     * be 0 and is marked, the X question takes 0, and the ability resolves. A spell or ability that needs mana besides X isn't marked.
+     */
+    private static void xIsZero() throws Exception {
+        // battlefield, hand, what is used, marked, the words on it (null: not looked at), what is gone from your battlefield afterwards
+        Object[][] cases = {
+            { "Mirror Entity;Grizzly Bears", "", "Mirror Entity", true, "X can only be 0 right now", "Mirror Entity;Grizzly Bears" },
+            { "Mirror Entity;Grizzly Bears;Plains;Plains", "", "Mirror Entity", false, null, "Mirror Entity;Grizzly Bears" },
+            { "Pernicious Deed;Grizzly Bears", "", "Pernicious Deed", true, "X can only be 0 right now", "Pernicious Deed" },
+            { "Helix Pinnacle", "", "Helix Pinnacle", true, "X can only be 0 right now", "" },
+            { "Steel Hellkite", "", "Destroy each nonland permanent", true, "X can only be 0 right now", "" },
+            { "Steel Hellkite", "", "+1/+0", false, null, null },
+            { "Grizzly Bears", "Hangarback Walker", "Hangarback Walker", true, null, "" },
+            { "Grizzly Bears", "Chalice of the Void", "Chalice of the Void", false, null, "" },
+            { "Grizzly Bears;Swamp;Swamp", "Black Sun's Zenith", "Black Sun's Zenith", true, null, "" },
+            { "Grizzly Bears;Swamp", "Black Sun's Zenith", "Black Sun's Zenith", false, null, null },
+        };
+        StringBuilder bad = new StringBuilder();
+        for (Object[] c : cases) {
+            boolean[] used = { false };
+            JsonObject[] offer = { null };
+            String[] after = { null }, x = { null };
+            Bot you = new Bot(d -> {
+                if (is(d, "priority")) {
+                    if (!used[0]) {
+                        used[0] = true;
+                        int i = opt(d, (String) c[2]);
+                        if (i >= 0) offer[0] = d.getAsJsonArray("options").get(i).getAsJsonObject();
+                        return i < 0 || c[5] == null ? concede() : pick(d, i);
+                    }
+                    if (!stackEmpty(d)) return null;
+                    after[0] = String.valueOf(player(d.getAsJsonObject("state"), "You").get("battlefield"));
+                    return concede();
+                }
+                if (is(d, "number")) {
+                    x[0] = String.valueOf(d.get("min"));
+                    return opt(d, "0") >= 0 ? pick(d, opt(d, "0")) : BoardsQaTests.number(d, 0);
+                }
+                return null;
+            });
+            play(BigNumberTests.board("p0life=20", "p0hand=" + c[1], "p0battlefield=" + c[0], "p1life=20", "p1hand=", "p1battlefield=Hill Giant;Island"), 60, new S("You", you), new S("Opponent", null));
+            String why = "";
+            if (offer[0] == null) why = "not offered";
+            else {
+                if (offer[0].has("zero") != (Boolean) c[3]) why += " marked " + offer[0].has("zero");
+                if (c[4] != null && !c[4].equals(offer[0].has("reason") ? offer[0].get("reason").getAsString() : "")) why += " says " + offer[0].get("reason");
+                if (c[5] != null && after[0] == null) why += " never resolved";
+                else if (c[5] != null) for (String gone : ((String) c[5]).split(";")) if (!gone.isEmpty() && after[0].contains("\"" + gone + "\"")) why += " " + gone + " is still there";
+                if (c[5] != null && x[0] == null) why += " X was never asked";
+            }
+            System.out.println("  " + c[2] + " with " + c[0] + ": " + (why.isEmpty() ? "good" : why));
+            if (!why.isEmpty()) bad.append("\n    ").append(c[2]).append(" with ").append(c[0]).append(":").append(why);
+        }
+        LiveTests.check(bad.length() == 0, "X = 0 can be chosen with no mana left:" + bad);
+    }
 
     /**
      * fb-0425 (Yawgmoth, Thran Physician: the creature aimed at was then sacrificed, so the ability did nothing): the first question

@@ -1980,6 +1980,14 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
      * can't be paid for come from one answer: sure (ChainPay checked every source) or not.
      */
     private void sayWhy(Playable p, String reason, int[] avail, JsonObject extra) {
+        if (p.zeroPays()) {   // fb-0426 (Mirror Entity for X = 0: "Not enough mana", and the click did nothing): the page asks for X at once
+            extra.addProperty("zero", true);
+            if (!p.onlyZero() && !p.sa().isSpell()) {   // no stop and no "?" for it, only the true words
+                extra.addProperty("maybe", false);
+                extra.addProperty("reason", CastWhy.ONLY_ZERO);
+                return;
+            }
+        }
         if (p.onlyZero()) {   // 0.3.3 (channel review: Rally the Ancestors for X = 0 said "Not enough mana for X of 1 or more")
             extra.addProperty("maybe", true);
             extra.addProperty("reason", CastWhy.ONLY_ZERO);
@@ -2701,8 +2709,8 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
 
     /** onlyZero (0.3.3): not affordable because only X = 0 can be paid, and it isn't sure that this does nothing (CastWhy.atZero).
      *  price: the cost the affordability check worked out (null when it didn't), for costNow. */
-    record Playable(SpellAbility sa, boolean affordable, ChainPay.Verdict chain, boolean onlyZero, StackCost.Price price) {
-        Playable(SpellAbility sa, boolean affordable, ChainPay.Verdict chain) { this(sa, affordable, chain, false, null); }
+    record Playable(SpellAbility sa, boolean affordable, ChainPay.Verdict chain, boolean onlyZero, StackCost.Price price, boolean zeroPays) {
+        Playable(SpellAbility sa, boolean affordable, ChainPay.Verdict chain) { this(sa, affordable, chain, false, null, false); }
         Playable(SpellAbility sa, boolean affordable) { this(sa, affordable, null); }
         /** Not affordable, and that is certain. */
         boolean surelyNot() { return !affordable && chain == ChainPay.Verdict.NO; }
@@ -3105,6 +3113,7 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
                     // automatically" (rightly) moved on: an X spell is affordable when X = 1 is (CastWhy.realPlay; a
                     // noncreature artifact like Chalice of the Void counts at X = 0). It stays clickable ("try anyway").
                     boolean onlyZero = false;   // 0.3.3: only X = 0 can be paid, and that may do something
+                    boolean zeroPays = false;   // fb-0426: X = 0 can be paid and is allowed, whatever it is worth (Mirror Entity: your creatures die)
                     // 0.3.3 (F-30: the free first roll said "Forge thinks you can't pay for this yet"): the planar die's X isn't chosen,
                     // it counts your rolls this turn, so X = 0 is a real roll
                     if (affordable && CardMarks.isDieRoll(sa)) {
@@ -3126,15 +3135,16 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
                                 boolean nothing = !one && (!zero || CastWhy.atZero(sa) == CastWhy.AtZero.NOTHING);   // with X = 1 it stays open anyway
                                 chain = nothing ? ChainPay.Verdict.NO : ChainPay.Verdict.UNKNOWN;
                                 onlyZero = !nothing && !one;
+                                zeroPays = zero && !one && sa.getPayCosts().hasManaCost() && sa.getPayCosts().getCostMana().getXMin() < 1 && (!CastWhy.xTargets(sa) || CastWhy.targetableAt(sa, 0));
                             }
                         }
                     }
                     if (!affordable && xCost && !CardMarks.isDieRoll(sa) && CastWhy.enoughForX(sa, player, 1) && StackCost.withTarget(sa, player, 1, board) == ChainPay.Verdict.YES) {   // fb-0101: Fireball with Killian
                         affordable = true;
                         chain = ChainPay.Verdict.YES;
-                        onlyZero = false;
+                        onlyZero = zeroPays = false;
                     }
-                    result.add(new Playable(sa, affordable, chain, onlyZero, prices.get(sa)));
+                    result.add(new Playable(sa, affordable, chain, onlyZero, prices.get(sa), zeroPays));
                 }
             }
         }, new PlayerControllerAi(game, player, player.getOriginalLobbyPlayer())); } finally { StackCost.SEEN.remove(); }

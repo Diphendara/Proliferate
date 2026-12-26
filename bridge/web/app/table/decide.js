@@ -1025,8 +1025,9 @@ export function createDecider(ctx) {
         if (!real.length) { const why = whyNot(id); if (why) { ctx.anim.shake(cardEl(id), 0.5); ctx.toast(why); } return; }
         // #17 / N11: a card Forge thinks you cannot pay for does not open a dead payment screen on a misclick:
         // the first click says why, a second click within 4 s tries anyway (Forge's check can be wrong)
-        if (real.every(o => o.affordable === false) && unaffArmed && unaffArmed.id === id && tooSoon(unaffArmed.at)) return;
-        if (real.every(o => o.affordable === false) && !(unaffArmed && unaffArmed.id === id && performance.now() - unaffArmed.at < 4000)) {
+        const noWay = real.every(o => o.affordable === false && !o.zero);   // fb-0426: X = 0 can be paid: no refusal, the X question opens
+        if (noWay && unaffArmed && unaffArmed.id === id && tooSoon(unaffArmed.at)) return;
+        if (noWay && !(unaffArmed && unaffArmed.id === id && performance.now() - unaffArmed.at < 4000)) {
           unaffArmed = { id, at: performance.now() };
           ctx.anim.shake(cardEl(id), 0.4);
           ctx.toast(`${cardWhy(real) || 'Not enough mana'} for ${ctx.findCard(id)?.name || 'that'}${real.some(o => o.maybe !== false) ? ' (as far as Forge can tell)' : ''}. Click again to try anyway.`);   // R19 rules (#9)
