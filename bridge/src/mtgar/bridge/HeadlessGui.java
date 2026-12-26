@@ -1549,6 +1549,7 @@ public final class HeadlessGui implements InvocationHandler {
             String ask = prompt;
             if (input instanceof InputPayMana) {
                 ask = unlessPrompt(input, options, extra, ask);   // R15 boards-c
+                if (!Boolean.TRUE.equals(field(input, "effect")) && field(input, "saPaidFor") instanceof SpellAbility psa) ask = PayHelp.notKnownYet(psa, ask);   // fb-0368
                 // 0.3.3: Forge's hint says to click your life total; here it is an option
                 if (ask != null) ask = PayHelp.lifePaid(ask.replace("Click on your life total to pay life", "Choose \"Pay 2 life\" to pay life"));   // PC-13
                 // 0.3.3 (A90): lands tapped first pay the black symbols, and life can't pay the generic rest

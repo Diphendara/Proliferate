@@ -366,4 +366,49 @@ final class PayHelp {
     static String needText(int n, int most) {
         return n <= 0 ? "" : n > most ? " Even all of them isn't enough with the mana you have." : " You need at least " + n + " with the mana you have.";
     }
+
+    // ------------------------------------------------------------------ fb-0368: a number that isn't known yet
+
+    /** Numbers taken from what a cost used up, or from the mana that was spent: 0 until that is paid. */
+    private static final java.util.regex.Pattern PAID = java.util.regex.Pattern.compile(
+            "\\b(Sacrificed|Discarded|Exiled|Revealed|Tapped|Untapped|Milled|Returned|Collected|Exerted)\\$|\\bCount\\$(?:Converge|CastTotalManaSpent|TotalManaSpent|EachSpentToCast)");
+
+    /**
+     * Fling, Kazuul's Fury (issue 33): the mana is paid before the creature is sacrificed, so Forge's text for the payment said "Fling deals
+     * 0 damage to Hill Giant". While the number comes from a part of the cost that isn't paid yet, the payment says the card's own words
+     * and the target instead. Everything else keeps Forge's text.
+     */
+    static String notKnownYet(SpellAbility sa, String prompt) {
+        try {
+            int at = prompt == null ? -1 : prompt.indexOf("Pay Mana Cost");
+            if (at < 0 || sa == null || !sa.isSpell() || sa.getHostCard() == null || sa.getHostCard().isFaceDown()) return prompt;
+            boolean open = false;
+            java.util.Set<String> says = new java.util.LinkedHashSet<>(), targets = new java.util.LinkedHashSet<>();
+            for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
+                for (String v : s.getMapParams().values()) open |= unpaid(s, sa, v, 0);
+                if (s == sa || s.hasParam("SpellDescription")) says.add(AbilityText.of(s));
+                if (s.usesTargeting()) for (forge.game.GameObject o : s.getTargets())
+                    targets.add(o instanceof Card c ? c.isFaceDown() ? "a face-down card" : c.getDisplayName() : o instanceof SpellAbility t ? t.getHostCard().getDisplayName() : String.valueOf(o));
+            }
+            says.remove(null);
+            if (!open || says.isEmpty()) return prompt;
+            return sa.getHostCard().getDisplayName() + " - " + String.join(" ", says)
+                    + (targets.isEmpty() ? "" : " Target" + (targets.size() > 1 ? "s" : "") + ": " + String.join(", ", targets) + ".") + "\n\n" + prompt.substring(at);
+        } catch (RuntimeException e) {
+            return prompt;   // only the words: never break the payment
+        }
+    }
+
+    /** Does this value (the name of a number of the card, or a sum with one) come from a part of the cost that isn't paid yet? */
+    private static boolean unpaid(SpellAbility s, SpellAbility root, String value, int depth) {
+        if (value == null || depth > 3) return false;
+        java.util.regex.Matcher m = PAID.matcher(value);
+        if (depth > 0 && m.find()) return m.group(1) == null || !root.getPaidList(m.group(1)).iterator().hasNext();
+        if (value.length() > 200) return false;
+        for (String w : value.split("[^A-Za-z0-9]+")) if (!w.isEmpty() && Character.isUpperCase(w.charAt(0))) {
+            String v = s.getSVar(w);
+            if (v != null && !v.isEmpty() && !v.equals(value) && !v.startsWith("DB$") && unpaid(s, root, v, depth + 1)) return true;
+        }
+        return false;
+    }
 }

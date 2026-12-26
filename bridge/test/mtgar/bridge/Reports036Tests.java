@@ -11,11 +11,13 @@ import com.google.gson.JsonObject;
 final class Reports036Tests {
     private Reports036Tests() {}
 
-    static final String[][] TESTS = { { "attackSaysWhyNot", "always" } };
+    static final String[][] TESTS = { { "attackSaysWhyNot", "always" }, { "payNumberNotKnownYet", "always" }, { "sameCardTwoGraveyards", "always" } };
 
     static void run(String name) throws Exception {
         switch (name) {
             case "attackSaysWhyNot" -> attackSaysWhyNot();
+            case "payNumberNotKnownYet" -> payNumberNotKnownYet();
+            case "sameCardTwoGraveyards" -> sameCardTwoGraveyards();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
@@ -51,5 +53,64 @@ final class Reports036Tests {
         LiveTests.check(card.equals(List.of("Hill Giant > Rival1: Rival1's Blazing Archon")), "a card in play is named with its owner, a tapped creature isn't listed: " + card);
         JsonObject free = attack(null, "p0battlefield=Island;Hill Giant");
         LiveTests.check(free != null && !free.has("cantAttack"), "nothing in the way: nothing is said");
+    }
+
+    /** You cast the card at the opponent (or the first thing asked for); everything asked after it: "kind | question". Then the opponent's life. */
+    private static List<String> cast(String card, String... lines) throws Exception {
+        List<String> asked = new ArrayList<>();
+        boolean[] cast = { false };
+        BoardsQaTests.Bot you = new BoardsQaTests.Bot(d -> {
+            if (BoardsQaTests.turn(d) >= 2) return BoardsQaTests.concede();
+            if (BoardsQaTests.is(d, "priority")) {
+                int c = cast[0] ? -1 : BoardsQaTests.opt(d, "Cast " + card);
+                if (c < 0) return null;
+                cast[0] = true;
+                return BoardsQaTests.pick(d, c);
+            }
+            if (!cast[0]) return null;
+            StringBuilder groups = new StringBuilder();
+            for (JsonElement e : d.getAsJsonArray("options")) if (e.getAsJsonObject().has("group")) groups.append(ScriptPolicy.str(e.getAsJsonObject(), "group")).append("; ");
+            asked.add(ScriptPolicy.str(d, "kind") + " | " + ScriptPolicy.str(d, "prompt").replaceAll("\\s+", " ") + (groups.length() == 0 ? "" : " | " + groups));
+            if (BoardsQaTests.is(d, "number")) return BoardsQaTests.number(d, 2);
+            int at = BoardsQaTests.opt(d, "Opponent");
+            return BoardsQaTests.is(d, "target") && at >= 0 ? BoardsQaTests.pick(d, at) : null;
+        });
+        BoardsQaTests.play(BigNumberTests.board(lines), 30, new BoardsQaTests.S("You", you), new BoardsQaTests.S("Opponent", null));
+        asked.add("life " + BoardsQaTests.player(you.lastState, "Opponent").get("life"));
+        System.out.println("  " + card + ": " + asked);
+        return asked;
+    }
+
+    private static String pay(List<String> asked) { for (String s : asked) if (s.startsWith("payMana")) return s; return ""; }
+
+    private static String[] mine(String hand, String field) {
+        return new String[] { "turn=1", "activeplayer=p0", "activephase=MAIN1", "p0life=40", "p1life=40", "p0hand=" + hand, "p0battlefield=" + field,
+                "p0library=" + BoardsQaTests.many("Mountain", 9), "p1library=" + BoardsQaTests.many("Forest", 9) };
+    }
+
+    /** fb-0368 (issue 33): Fling's payment said "Fling deals 0 damage", because the creature is sacrificed after the mana. */
+    static void payNumberNotKnownYet() throws Exception {
+        for (String c : new String[] { "Fling", "Kazuul's Fury" }) {
+            List<String> a = cast(c, mine(c, "Craw Wurm;" + BoardsQaTests.many("Mountain", 4)));
+            LiveTests.check(pay(a).contains(c + " deals damage equal to the sacrificed creature's power to any target. Target: Opponent. Pay Mana Cost: {"), c + ": the card's own words and the target: " + pay(a));
+            LiveTests.check(a.contains("life 34"), c + ": 6 damage lands: " + a);
+        }
+        String colours = pay(cast("Radiant Flames", mine("Radiant Flames", "Mountain;Forest;Island;Swamp")));
+        LiveTests.check(colours.contains("deals X damage to each creature, where X is the number of colors"), "a number from the mana spent: " + colours);
+        // what is known stays: a plain number, X chosen before the payment
+        String bolt = pay(cast("Lightning Bolt", mine("Lightning Bolt", BoardsQaTests.many("Mountain", 4))));
+        LiveTests.check(bolt.contains("Lightning Bolt deals 3 damage to Opponent. Pay Mana Cost"), "a plain number stays: " + bolt);
+        String x = pay(cast("Blaze", mine("Blaze", BoardsQaTests.many("Mountain", 4))));
+        LiveTests.check(x.contains("deals 2 damage to Opponent"), "a chosen X stays: " + x);
+    }
+
+    /** fb-0356: the same card in two players' graveyards was one tile, "Grizzly Bears x2", and nobody could say whose was taken. */
+    static void sameCardTwoGraveyards() throws Exception {
+        String[] all = java.util.Arrays.copyOf(mine("Cemetery Gatekeeper", BoardsQaTests.many("Mountain", 2)), 11);
+        all[9] = "p0graveyard=Grizzly Bears;Grizzly Bears";
+        all[10] = "p1graveyard=Grizzly Bears;Grizzly Bears";
+        String t = "";
+        for (String s : cast("Cemetery Gatekeeper", all)) if (s.contains("g:Grizzly Bears")) t = s;
+        LiveTests.check(t.endsWith("| g:Grizzly Bears; g:Grizzly Bears; g:Grizzly Bears (Opponent); g:Grizzly Bears (Opponent); "), "one tile for each player's: " + t);
     }
 }
