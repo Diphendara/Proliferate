@@ -15,7 +15,7 @@
 .tw-table.tw-pf .tw-field .tw-row > .tw-card { margin: 0 !important; }
 .tw-table.tw-pf .tw-field.tw-noback > .tw-band-back, .tw-table.tw-pf .tw-field.tw-nocre.tw-nopw > .tw-band-front { display: none; }
 .tw-table.tw-pf .tw-field .tw-r-land.tw-p2-lstack { display: block; flex: none; width: var(--cw); min-height: 0; padding: 0 !important; margin: 0 !important; max-width: none !important; }
-.tw-table.tw-pf .tw-field .tw-r-land.tw-p2-lopen { display: flex; flex-wrap: wrap; flex: 0 0 100%; justify-content: center !important; gap: 6px 4px; min-height: 0; padding: 0; margin: 0 !important; max-width: none !important; }
+.tw-table.tw-pf .tw-field .tw-r-land.tw-p2-lopen { display: flex; flex-wrap: wrap; flex: 0 0 100%; justify-content: center !important; gap: 6px 4px; min-height: 0; padding: 0 74px 0 0; box-sizing: border-box; margin: 0 !important; max-width: none !important; }
 .tw-table.tw-pf .tw-field { gap: 6px !important; padding: 4px !important; margin-top: 0 !important; justify-content: center; }
 .tw-table.tw-pf .tw-myfield::after { display: none; }
 .tw-table.tw-pf .tw-field.tw-pf-side { flex-direction: row !important; align-items: center; gap: 14px !important; }

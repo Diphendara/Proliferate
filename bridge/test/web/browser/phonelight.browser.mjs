@@ -64,6 +64,19 @@ if (want('over')) await crew(sizes, async (o, [w, h]) => {
   await o.ctx.unroute('**/fixtures/made-up.json');
 });
 
+// lands laid out open: "Fold" stands beside the last one, on the screen, whatever their number
+if (want('fold')) await crew(sizes, async (o, [w, h]) => {
+  const p = o.page; await p.setViewportSize({ width: w, height: h }); await table(p, 'r29-lands');
+  for (const f of ['.tw-myfield', '.tw-oppfield']) {
+    const q = await p.evaluate(f => { const e = document.querySelector(f + ' .tw-p2-lstack .tw-card:last-child'); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, f);
+    if (!q) continue;
+    await p.touchscreen.tap(...q); await sleep(500); await still(p); await shot(p, `fold-${f.slice(4)}-${w}x${h}`);
+    eq(`lands open ${f} ${w}x${h}`, await p.evaluate(() => [document.querySelectorAll('.tw-p2-lopen').length, [...document.querySelectorAll('.tw-p2-lfold:not([hidden])')].every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0; })]), [1, true]);
+    eq(`lands open ${f} ${w}x${h}: nothing covered`, await p.evaluate(audit, {}), []);
+    await p.evaluate(() => document.querySelector('.tw-p2-lfold:not([hidden])')?.click()); await sleep(400);
+  }
+});
+
 // Settings, Text size 130 %: still nothing cut or covered
 if (want('text')) await crew(sizes, async (o, [w, h]) => {
   const p = o.page; await p.setViewportSize({ width: w, height: h });

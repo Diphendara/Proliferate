@@ -6,6 +6,7 @@ const parts = v => (/^(\d+)\.(\d+)\.(\d+)$/.exec(v || '') || []).slice(1).map(Nu
  * known. st = /api/update/status, also an older version's. Never for the Mac app (manual) and the Store's (store): nobody unzips those.
  */
 export function mixedVersion(pages, st) {
+  if (globalThis.document?.documentElement.classList.contains('lite')) return [];   // (the phone app: pages and program always come together)
   const program = st && !st.manual && !st.store && st.version;
   const a = parts(pages), b = parts(program), i = a.findIndex((n, k) => n !== b[k]);
   if (!a.length || !b.length || i < 0 || a[i] < b[i]) return [];

@@ -11,6 +11,7 @@
 export const LEAST = 44;                                     // a finger's width: never smaller
 const STEPS = [44, 47, 50, 54, 58, 62, 67, 72, 78, 84, 90, 96];   // few sizes, so that one more permanent seldom changes them
 export const GAP = 4, LINE = 6;                              // between tiles, between lines
+const FOLD = 74;                                             // right of lands laid out open: the Fold button's room (phonelight.css, too)
 const SIDE = 14;                                             // on its side: between creatures and the rest
 const back = w => Math.max(LEAST, Math.round(w * 0.86));     // artifacts, enchantments and lands are a little smaller
 
@@ -31,7 +32,7 @@ export function bestField({ W, H, front, rest, lands = 0, upF = 0, upR = 0, big 
       const w2 = front ? back(w) : w;
       let h, rows, ok;
       if (mode === 'stack') {
-        const a = lines(front, W, w), b = lines(rest, W, w2) + lines(lands, W, w2);
+        const a = lines(front, W, w), b = lines(rest, W, w2) + lines(lands, W - FOLD, w2);
         rows = a + b; h = a * (w + upF) + b * (w2 + upR) + LINE * Math.max(0, rows - 1); ok = h <= H;
       } else {
         if (!front || !rest || lands || W < H * 1.6) break;   // (upright the boards are about as high as wide: one under the other)
@@ -51,7 +52,7 @@ export function bestField({ W, H, front, rest, lands = 0, upF = 0, upR = 0, big 
     }
   }
   if (best) return best;
-  const w = LEAST, a = lines(front, W, w), b = lines(rest, W, w) + lines(lands, W, w);
+  const w = LEAST, a = lines(front, W, w), b = lines(rest, W, w) + lines(lands, W - FOLD, w);
   return { w, w2: w, mode: 'stack', rows: a + b, score: 0, over: true, short: Math.max(1, a * (w + upF) + b * (w + upR) + LINE * (a + b - 1) - H) };
 }
 
@@ -92,6 +93,6 @@ export function countField(field, lst) {
   const n = r => field.querySelector(`[data-row="${r}"]`).children.length;
   const up = rs => { let m = 0; for (const r of rs) for (const e of field.querySelectorAll(`[data-row="${r}"] > .tw-hosting`)) m = Math.max(m, Math.min(4, e.querySelectorAll(':scope > .tw-tuck > .tw-card').length)); return m * 12; };
   const open = !lst && field.querySelector('[data-row="land"]').classList.contains('tw-p2-lopen');
-  return { front: n('cre') + n('pw'), rest: n('oth') + (lst ? Math.min(1, n('land')) : open ? 0 : n('land')), lands: open ? n('land') + 2 : 0,   // (+ 2: the Fold button's room)
+  return { front: n('cre') + n('pw'), rest: n('oth') + (lst ? Math.min(1, n('land')) : open ? 0 : n('land')), lands: open ? n('land') : 0,
     upF: up(['cre', 'pw']), upR: up(['oth', 'land']) };
 }
