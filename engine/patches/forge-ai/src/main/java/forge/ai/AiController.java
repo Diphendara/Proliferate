@@ -2901,7 +2901,7 @@ public class AiController {
             return null; // not planning to copy the spell and not marked as something the AI would respond to
         }
 
-        return chosenSa;
+        return chosenSa != null || mustRespond ? chosenSa : SmartBending.spend(player, saList); // Proliferate (fb-0408)
     }
 
     /**

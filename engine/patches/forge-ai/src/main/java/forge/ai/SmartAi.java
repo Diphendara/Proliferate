@@ -69,6 +69,9 @@ public final class SmartAi {
     /** Cards marked "not for the AI" that it plays well enough: {@link SmartCasts}. */
     public static final String CASTS = "casts";
 
+    /** Firebending's mana is spent before combat ends: {@link SmartBending}. */
+    public static final String BENDING = "bending";
+
     /** Built and tested, but not better in games of the new AI against the old one: off in the app. */
     private static final java.util.Set<String> OFF = java.util.Set.of(TARGET, BLOCK_TRADE);
 

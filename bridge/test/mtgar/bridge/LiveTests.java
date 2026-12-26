@@ -584,6 +584,7 @@ public class LiveTests {
         run("aiCommanderTax", only, () -> CommanderTaxTests.run("aiCommanderTax"));   // fb-0417
         if (!only.isEmpty()) run("aiCommanderTaxPods", only, () -> CommanderTaxTests.run("aiCommanderTaxPods"));
         for (String[] t : AiPlanTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> AiPlanTests.run(t[0]));
+        for (String[] t : AiBendingTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> AiBendingTests.run(t[0]));
         for (String[] t : AiCastTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> AiCastTests.run(t[0]));
         for (String[] t : AiTimingTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> AiTimingTests.run(t[0]));
         for (String[] t : AiTargetTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> AiTargetTests.run(t[0]));
