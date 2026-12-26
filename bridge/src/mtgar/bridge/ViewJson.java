@@ -179,6 +179,8 @@ public final class ViewJson {
             s.addProperty("text", faceHidden ? "Face-down spell" : Decider.cleanText(si.getStackDescription(), null));   // QA #29: no "(208)" ids
             s.add("source", card(si.getSourceCard(), pv));
             s.addProperty("controller", si.getActivatingPlayer().getName());
+            JsonObject by = si.isSpell() ? null : Granted.json(game, si.getSpellAbility(), pv, false);   // fb-0380: "from Bob's Grothama"
+            if (by != null) s.add("grantedBy", by);
             // What it targets (card ids / player names), for the /play client's targeting arrows
             JsonArray targetCards = new JsonArray(), targetPlayers = new JsonArray();
             int gone = 0;   // fb-0276: a card that changed zones since is another object (CR 400.7), no longer the target. Not while the spell itself moves it

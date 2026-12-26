@@ -155,6 +155,9 @@ function unpackList(list) {
   }).filter(Boolean);
 }
 
+/** fb-0380: the card that gives this ability to the one that has it, and whose it is ("Bob's Grothama, All-Devouring"), '' when it is its own. */
+export const grantedFrom = (o, me) => !o?.grantedBy?.name ? '' : `${o.grantedBy.controller ? o.grantedBy.controller === me ? 'your ' : `${o.grantedBy.controller}\u2019s ` : ''}${o.grantedBy.name}`;
+
 /**
  * 0.3.6 (Discord, 2,762 Scute Swarm triggers): neighbours on the stack that read exactly alike and target nothing are one
  * entry with a number. In: state.stack; out: [{ item: the one that resolves first, n }], in the same order.
@@ -162,7 +165,7 @@ function unpackList(list) {
 export const FOLD_FROM = 4;
 export function foldStack(items) {
   const alike = it => it.spell || it.targetCards || it.targetPlayers || it.targetStack ? null
-    : [it.controller, it.source?.name, !!it.noTargetLeft, it.text].join('|');
+    : [it.controller, it.source?.name, it.grantedBy?.id, !!it.noTargetLeft, it.text].join('|');
   const out = [];
   for (let i = 0; i < items.length;) {
     const k = alike(items[i]);

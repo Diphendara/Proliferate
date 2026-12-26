@@ -11,7 +11,7 @@ import com.google.gson.JsonObject;
 final class Reports036Tests {
     private Reports036Tests() {}
 
-    static final String[][] TESTS = { { "attackSaysWhyNot", "always" }, { "payNumberNotKnownYet", "always" }, { "sameCardTwoGraveyards", "always" }, { "deckForeignNames", "always" }, { "noIsNotCancel", "always" }, { "builderCommanderBan", "always" }, { "optimizeRoles", "always" } };
+    static final String[][] TESTS = { { "attackSaysWhyNot", "always" }, { "payNumberNotKnownYet", "always" }, { "sameCardTwoGraveyards", "always" }, { "deckForeignNames", "always" }, { "noIsNotCancel", "always" }, { "builderCommanderBan", "always" }, { "optimizeRoles", "always" }, { "grantedAbilityNamed", "always" } };
 
     static void run(String name) throws Exception {
         switch (name) {
@@ -22,6 +22,7 @@ final class Reports036Tests {
             case "noIsNotCancel" -> noIsNotCancel();
             case "builderCommanderBan" -> builderCommanderBan();
             case "optimizeRoles" -> optimizeRoles();
+            case "grantedAbilityNamed" -> grantedAbilityNamed();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
@@ -106,6 +107,51 @@ final class Reports036Tests {
         LiveTests.check(bolt.contains("Lightning Bolt deals 3 damage to Opponent. Pay Mana Cost"), "a plain number stays: " + bolt);
         String x = pay(cast("Blaze", mine("Blaze", BoardsQaTests.many("Mountain", 4))));
         LiveTests.check(x.contains("deals 2 damage to Opponent"), "a chosen X stays: " + x);
+    }
+
+    /** fb-0380: what another card gives a creature names that card and its player: in the question, on the stack and in the trigger order; a copy's own abilities don't. */
+    static void grantedAbilityNamed() throws Exception {
+        List<String> bad = new ArrayList<>();
+        String[][] boards = {   // yours, the opponents' creatures, the attacker(s), what the questions, the stack and the order say
+            { "Feather, the Redeemed", "Grothama, All-Devouring", "Feather", "[confirm Feather, the Redeemed < Bob's Grothama, All-Devouring 1/2, confirm Feather, the Redeemed < Cas's Grothama, All-Devouring 2/2]", "[Bob's Grothama, All-Devouring, Cas's Grothama, All-Devouring]" },
+            { "Predatory Sliver;Thorncaster Sliver", "Craw Wurm", "Sliver", "[order Predatory Sliver < You's Thorncaster Sliver, order Thorncaster Sliver < none]", null },
+            { "Phyrexian Metamorph;Hero of Bladehold", "Craw Wurm", "Hero of Bladehold", "[order Hero of Bladehold < none]", "[none]" } };
+        for (String[] b : boards) {
+            java.util.Set<String> asked = new java.util.TreeSet<>(), stack = new java.util.TreeSet<>();
+            java.util.Set<Integer> sent = new java.util.HashSet<>();
+            BoardsQaTests.Bot you = new BoardsQaTests.Bot(d -> {
+                if (BoardsQaTests.turn(d) >= 2) return BoardsQaTests.concede();
+                for (JsonElement e : d.getAsJsonObject("state").getAsJsonArray("stack")) stack.add(from(e.getAsJsonObject()));
+                String kind = ScriptPolicy.str(d, "kind");
+                if (kind.equals("order")) for (JsonElement e : d.getAsJsonArray("options")) {
+                    JsonObject o = e.getAsJsonObject();
+                    if (o.has("card")) asked.add("order " + ScriptPolicy.str(o.getAsJsonObject("card"), "name") + " < " + from(o));
+                }
+                if (kind.equals("confirm") && BoardsQaTests.sourceName(d).equals("Phyrexian Metamorph")) return BoardsQaTests.pick(d, 0);
+                if (kind.equals("confirm")) { asked.add("confirm " + BoardsQaTests.sourceName(d) + " < " + from(d) + " " + d.get("grantN") + "/" + d.get("grantOf")); return BoardsQaTests.pick(d, 1); }
+                if (kind.equals("select") && BoardsQaTests.opt(d, "Hero of Bladehold") >= 0 && !b[2].isEmpty() && !d.toString().contains("attack")) return BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Hero of Bladehold"));
+                if (kind.equals("attack")) {
+                    List<Integer> ids = new ArrayList<>();
+                    for (JsonElement e : d.getAsJsonArray("options")) {
+                        JsonObject o = e.getAsJsonObject();
+                        if (o.has("card") && ScriptPolicy.str(o, "label").contains(b[2]) && sent.add(o.getAsJsonObject("card").get("id").getAsInt())) ids.add(o.get("id").getAsInt());
+                    }
+                    if (!ids.isEmpty()) return BoardsQaTests.pick(d, ids.stream().mapToInt(i -> i).toArray());
+                }
+                return null;
+            });
+            BoardsQaTests.play(BigNumberTests.board("p0life=40", "p1life=40", "p2life=40", "p0battlefield=" + b[0], "p1battlefield=" + b[1], "p2battlefield=" + b[1]), 40,
+                    new BoardsQaTests.S("You", you), new BoardsQaTests.S("Bob", new BoardsQaTests.Bot(d -> null)), new BoardsQaTests.S("Cas", new BoardsQaTests.Bot(d -> null)));
+            System.out.println("  GRANTED " + b[0] + ": " + asked + " | " + stack);
+            if (!asked.toString().equals(b[3]) || b[4] != null && !stack.toString().equals(b[4])) bad.add(b[0] + ": " + asked + " | " + stack);
+        }
+        LiveTests.check(bad.isEmpty(), "the card an ability comes from: " + bad);
+    }
+
+    private static String from(JsonObject o) {
+        if (!o.has("grantedBy")) return "none";
+        JsonObject g = o.getAsJsonObject("grantedBy");
+        return ScriptPolicy.str(g, "controller") + "'s " + ScriptPolicy.str(g, "name");
     }
 
     /** fb-0372: a card that protects only itself, or only when something was exiled first, is no protection card; a land drop is no card draw. */

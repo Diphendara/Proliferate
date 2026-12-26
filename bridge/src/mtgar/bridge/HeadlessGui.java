@@ -140,8 +140,13 @@ public final class HeadlessGui implements InvocationHandler {
         Card c = now != null ? now : host;
         if (!castingByMe(sa, c) && !CardView.get(c).canBeShownTo(me())) return null;
         String text = AbilityText.of(sa);
-        if (text == null) return null;
-        JsonObject j = new JsonObject();
+        JsonObject j = new JsonObject(), by = Granted.json(game(), sa, me(), true);   // fb-0380: the card another card's ability comes from
+        if (by != null) {
+            j.add("grantedBy", by);
+            int[] n = controller.grantCount();
+            if (n != null) { j.addProperty("grantN", n[0]); j.addProperty("grantOf", n[1]); }
+        }
+        if (text == null) return by == null ? null : j;
         j.addProperty("abilityText", text);
         String trig = AbilityText.triggerOf(sa);
         if (trig != null && !trig.equals(text)) j.addProperty("abilityTrigger", trig);
@@ -679,6 +684,8 @@ public final class HeadlessGui implements InvocationHandler {
                 // 0.3.3 (H-11: Luminous Broodmoth with two creatures: nothing said which trigger brings back which)
                 if ("trigger".equals(kindOf)) for (SpellAbility sa : controller.ordering()) {
                     if (sa.getView() != x) continue;
+                    JsonObject by = Granted.json(game(), sa, me(), false);   // fb-0380
+                    if (by != null) opt.add("grantedBy", by);
                     if (OrderAbout.asksTarget(sa, controller.getPlayer())) opt.addProperty("asksTarget", true);   // fb-0097
                     com.google.gson.JsonArray about = OrderAbout.of(game(), sa, me());
                     if (about.isEmpty()) break;

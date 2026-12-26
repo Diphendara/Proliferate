@@ -2,7 +2,7 @@
 // One consistent frame: title, prompt, cards or options, a footer with the buttons. Ordering works by
 // click-sequence and by dragging. Cards inside dialogs can be hovered and right-clicked like table cards.
 
-import { el, esc, icon, shortLabel, isLand, cleanForge, saveOrder, offerVerb, manaPips, richText, promptKey, appDialogOpen, questionHasTab, aboutCards } from './util.js';
+import { el, esc, icon, grantedFrom, shortLabel, isLand, cleanForge, saveOrder, offerVerb, manaPips, richText, promptKey, appDialogOpen, questionHasTab, aboutCards } from './util.js';
 import { goalOf, okWaits, costWords, assistOf, cantPay, autoCosts, handPay } from './casting.js';
 import { capFirst, noRemember, rememberKey, unlessSkippable } from './decide.js';   // R15 table-prompts2: noRemember; R15 table-polish: unlessSkippable
 
@@ -80,8 +80,12 @@ const isExert = d => d.kind === 'order' && /^\s*(exert|enlist) attackers\?/i.tes
 const exertWord = d => /^\s*enlist/i.test(String(d.prompt || '')) ? 'enlist' : 'exert';
 const isCompanionAsk = d => /^\s*choose a companion\b/i.test(String(d.prompt || ''));
 
+/** fb-0380: "Whenever Feather, the Redeemed attacks, you may have it fight Grothama, All-Devouring.": a granted "you may", with the card that has it in place of "this creature". */
+const grantedText = d => d.kind !== 'confirm' || !d.grantedBy?.name || !d.source?.name || !/^\s*use triggered ability of\b/i.test(String(d.prompt || '')) ? ''
+  : cleanForge(d.abilityTrigger || d.abilityText || '').replace(/\bthis (?:creature|permanent|artifact|land|enchantment|planeswalker|token)\b(?!['\u2019])/i, () => d.source.name);
+
 /** R2-22: a title that says what the question is about ("Discard", "Sacrifice") instead of "Select". */
-function titleFor(d) {
+function titleFor(d, me) {
   let p = String(d.prompt || '');
   // R15 live-practice: a target question's prompt can carry the whole card text (Reconstruct History: "... Exile Reconstruct
   // History. Select up to one target artifact card ..."): the title follows Forge's closing instruction, not the rules text
@@ -99,6 +103,8 @@ function titleFor(d) {
   if (/who would you like to start|who goes first|play first/i.test(p)) return 'Who goes first?';
   if (/play or draw/i.test(p)) return 'Play or draw?';   // R15 live-practice: the coin toss (no longer a card offer)
   if (d.kind === 'confirm' && /top of (?:your )?library or (?:your )?graveyard/i.test(p)) return 'Surveil 1';   // R15 live-practice
+  // fb-0380: "Use Feather, the Redeemed's ability?" for what Bob's Grothama lets her do: the card that gives it, and which one of several
+  if (grantedText(d)) return `${capFirst(grantedFrom(d, me))}: use it for ${d.source.name.split(',')[0]}?${d.grantOf > 1 ? ` (${d.grantN} of ${d.grantOf})` : ''}`;
   if (d.kind === 'confirm' && /^\s*use triggered ability of\b/i.test(String(d.prompt || '')) && d.source?.name) return `Use ${d.source.name}'s ability?`;   // R30: it said "Question"
   // R15 table-polish (boards-c): "Do you want to pay 3 life?" said nothing about what for
   if (d.kind === 'confirm' && /\bpay (\d+) life\b/i.test(p) && d.source && d.source.name) return `Pay ${/\bpay (\d+) life\b/i.exec(p)[1]} life for ${d.source.name}?`;
@@ -254,6 +260,7 @@ export function createDialogs(ctx) {
   function sourceCard(d) {
     if (/^mulligan/.test(d.kind)) return null;
     const md = manaDivider(d); if (md) return md;   // R17 finish: the window showed the spell being paid for (d.source), not the land that asks
+    if (grantedText(d)) return d.grantedBy;   // fb-0380
     if (d.source && d.source.name) return d.source;
     if (d.card && d.card.name) return d.card;
     const last = ctx.lastSourceCard;
@@ -265,6 +272,7 @@ export function createDialogs(ctx) {
   /** "You activated Destroy Evil - Choose a mode" -> "Choose a mode" when the card is shown anyway. */
   const reEsc = t => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const promptText = (d, src) => {
+    if (grantedText(d)) return grantedText(d);
     let full = cleanForge(d.prompt || '').replace(/^\s*You (?:cast|activated) /, '');   // N22
     if (OR_ELSE.test(full)) full = full.replace(OR_ELSE, '').replace(/([^.!?])$/, '$1.') + " If you don't: " + (/^\s*Counter\b/i.test(OR_ELSE.exec(cleanForge(d.prompt || ''))?.[1] || '') && wardCounters(d) && capFirst(wardCounters(d)) + '.' || orElseText(d, src));   // R15 table-polish (LO-20)
     if (d.searchStop) return full.replace(/^[^?]*\?\s*/, '');   // (its question is the title)
@@ -295,7 +303,7 @@ export function createDialogs(ctx) {
     // R17 finish: a mana source's "divide N mana": the tile and prompt show the land; this line names the spell being paid for
     const md = !(over && 'src' in over) && manaDivider(d);
     if (md) return d.source && d.source.name && d.source.id !== md.id ? `<div class="tw-dlg-what">Paying for ${esc(d.source.name)}</div>` : '';
-    const t = String(d.abilityText || '').replace(/\s+/g, ' ').trim();
+    const t = grantedText(d) ? '' : String(d.abilityText || '').replace(/\s+/g, ' ').trim();
     // 0.3.3 (split B #65): "Use this triggered ability?" says nothing when the card has two: its text goes above the question
     const bareTrigger = d.kind === 'confirm' && /\b(?:triggered|optional) ability\b/i.test(d.prompt || '');
     if (!t || (over && 'src' in over) || !(bareTrigger || ['target', 'select', 'choose', 'number', 'divide'].includes(d.kind))) return '';
@@ -565,7 +573,7 @@ export function createDialogs(ctx) {
     const offer = offerOf(d);   // R14 table: "Cast Lightning Bolt?" (Chandra's +1, cascade, "you may cast that card")
     if (offer) { const f = frame(d, offer.title, { src: offer.src, prompt: offer.prompt }); offerConfirm(d, f, offer); hints(f); return; }
     if (d.kind === 'order') d._team = itemOwners(d).size > 1 && !!ctx.state?.variant?.teams;   // 0.3.3 (hunt): an ally's triggers are ordered with yours
-    let title = titleFor(d) || TITLES[d.kind] || (d.kind.startsWith('input:') ? d.kind.slice(6).replace(/^Input/, '').replace(/([a-z])([A-Z])/g, '$1 $2').trim() : d.kind);
+    let title = titleFor(d, ctx.me) || TITLES[d.kind] || (d.kind.startsWith('input:') ? d.kind.slice(6).replace(/^Input/, '').replace(/([a-z])([A-Z])/g, '$1 $2').trim() : d.kind);
     // R15 table-prompts: no "Choose / Choose": a prompt that only repeats the title is left out, and a generic title
     // ("Choose", "Question") takes a short one-line prompt ("Choose optional costs", "Do you want to pay 2 life?")
     let over;
@@ -1448,7 +1456,7 @@ export function createDialogs(ctx) {
       if (rows) {
         const th = el('div', 'tw-othumb');
         if (o.card) th.append(ctx.cards.copy(o.card));
-        const eff = effectOf(o);
+        const eff = [effectOf(o), o.grantedBy ? `(from ${grantedFrom(o, ctx.me)})` : ''].filter(Boolean).join(' ');   // fb-0380
         r.append(badge, th, el('div', 'tw-otext', `<b>${esc(nameOf(o))}${whose(o)}${nth[i] ? ` <small class="tw-dim tw-onth">${nth[i]}${apart[i] ? ` \u00b7 ${esc(apart[i])}` : ''}</small>` : ''}</b>${eff ? `<span>${esc(capFirst(eff))}</span>` : ''}${o.life ? `<span class="tw-olife${/ loses? |not known| may /.test(` ${lifeOf(o)}`) ? '' : ' tw-dim'}">${esc(capFirst(lifeOf(o)))}</span>` : ''}`));
         if (i < 9) r.append(el('kbd', 'tw-okey', String(i + 1)));
         r.title = `${nameOf(o)}${eff ? ': ' + eff : ''}`;
