@@ -1076,7 +1076,36 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
         if (sa != null && sa.getApi() == forge.game.ability.ApiType.ChoosePlayer) onlyChoiceFor = !isOptional && optionList.size() == 1 ? sa : null;   // 0.3.3 (row CA-26)
         forge.util.collect.FCollectionView<T> playable = withoutExtraLands(optionList, sa);
         if (playable.isEmpty() && !optionList.isEmpty()) return null;   // Forge's "nothing (more) to play"
+        if (!isOptional && sa != null && sa.getHostCard() != null && playable.size() > 1 && params != null && params.get("Attacker") instanceof Card) {   // fb-0392
+            T same = restAttacks(playable, sa);
+            if (same != null) return same;
+            T t = withSource(sa, () -> super.chooseSingleEntityForEffect(playable, delayedReveal, sa, ChoiceWords.title(sa, title), isOptional, targetedPlayer, params));
+            attacked = t;
+            attackAsked++;
+            return t;
+        }
         return withSource(sa, () -> super.chooseSingleEntityForEffect(playable, delayedReveal, sa, ChoiceWords.title(sa, title), isOptional, targetedPlayer, params));
+    }
+
+    // fb-0392 (Redoubled Stormsinger, several opponents): hundreds of tokens enter attacking, and each asked whom it attacks
+    private forge.game.combat.Combat attackCombat;
+    private String attackSource;
+    private GameEntity attacked;
+    private boolean attackAll;
+    private int attackAsked;
+
+    /** After four tokens of one card in a combat: may all that still come attack the same one? Yes: that one. No: null, asked for each, and again after ten. */
+    @SuppressWarnings("unchecked")
+    private <T extends GameEntity> T restAttacks(forge.util.collect.FCollectionView<T> defenders, SpellAbility sa) {
+        forge.game.combat.Combat now = getGame().getCombat();
+        String source = sa.getHostCard().getName();
+        if (now != attackCombat || !source.equals(attackSource)) { attackCombat = now; attackSource = source; attacked = null; attackAll = false; attackAsked = 0; }
+        if (attacked == null || !defenders.contains((T) attacked)) { attackAll = false; return null; }
+        if (!attackAll && attackAsked % 10 == 4) {
+            attackAsked++;
+            attackAll = confirmAction(sa, null, "Should this token and all the others that " + source + " still makes in this combat attack " + attacked.getName() + " too? No: you choose for each one.", List.of(), null, null);
+        }
+        return attackAll ? (T) attacked : null;
     }
 
     /**

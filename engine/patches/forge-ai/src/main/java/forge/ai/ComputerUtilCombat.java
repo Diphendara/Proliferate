@@ -2707,7 +2707,28 @@ public class ComputerUtilCombat {
         return poison;
     }
 
+    // Proliferate (fb-0392: Redoubled Stormsinger): hundreds of equal tokens of one effect, and every block was thought through for each
+    private record SameAttack(java.lang.ref.WeakReference<SpellAbility> sa, String like, java.lang.ref.WeakReference<GameEntity> defender) {}
+    private static final ThreadLocal<SameAttack> LAST_ATTACK = new ThreadLocal<>();
+
     public static GameEntity addAttackerToCombat(SpellAbility sa, Card attacker, Iterable<? extends GameEntity> defenders) {
+        if (Iterables.size(defenders) == 1) {
+            return Iterables.getFirst(defenders, null);
+        }
+        final String like = attacker.getGame().getPhaseHandler().getTurn() + "|" + attacker.getName() + "|" + attacker.getNetPower() + "|" + attacker.getNetToughness() + "|" + attacker.getKeywords().size();
+        final SameAttack last = LAST_ATTACK.get();
+        if (last != null && last.sa().get() == sa && last.like().equals(like)) {
+            final GameEntity same = last.defender().get();
+            if (same != null && Iterables.contains(defenders, same)) {
+                return same;
+            }
+        }
+        final GameEntity chosen = newAttackerInCombat(sa, attacker, defenders);
+        LAST_ATTACK.set(chosen == null ? null : new SameAttack(new java.lang.ref.WeakReference<>(sa), like, new java.lang.ref.WeakReference<>(chosen)));
+        return chosen;
+    }
+
+    private static GameEntity newAttackerInCombat(SpellAbility sa, Card attacker, Iterable<? extends GameEntity> defenders) {
         Combat combat = sa.getHostCard().getGame().getCombat();
         if (combat != null) {
             GameEntity def = combat.getDefenderByAttacker(sa.getHostCard());
