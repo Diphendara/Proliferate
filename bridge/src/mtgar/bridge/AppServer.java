@@ -80,6 +80,7 @@ public final class AppServer {
     static final int DEFAULT_WS_PORT = 7779;
 
     private final File myDecks;
+    private final PhoneDecks phoneDecks;
     private final Path appDir, windowPage;
     private final List<Path> picDirs = new ArrayList<>(), tokenDirs = new ArrayList<>();
     private final int wsPort;
@@ -96,6 +97,7 @@ public final class AppServer {
     /** wsPort = the game WebSocket's port (TesterServer --ws-port, default 7779). */
     AppServer(File myDecks, Path webDir, int wsPort) {
         this.myDecks = myDecks;
+        this.phoneDecks = new PhoneDecks(myDecks);
         this.wsPort = wsPort;
         File parent = myDecks.getAbsoluteFile().getParentFile();
         this.prefs = new Prefs((parent == null ? myDecks.getAbsoluteFile() : parent).toPath().resolve("prefs.json"));
@@ -215,6 +217,15 @@ public final class AppServer {
                 out = path.equals("/api/online/link") ? joinLink(method.equals("POST") ? body(ex) : null) : online().api(ex, path, method);
             } catch (Exception e) {
                 out = error(e.getMessage() == null ? e.toString() : e.getMessage());
+            }
+            if (out == null) return false;
+            json(ex, out);
+        } else if (path.startsWith("/api/phone/")) {   // decks from the PC to the phone: PhoneDecks
+            JsonObject out;
+            try {
+                out = phoneDecks.api(ex, path, method, method.equals("POST") ? body(ex) : null);
+            } catch (Exception e) {
+                out = error(Notices.words(e, myDecks));
             }
             if (out == null) return false;
             json(ex, out);
