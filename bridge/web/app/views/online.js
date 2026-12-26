@@ -127,8 +127,9 @@ export async function render(view, params = {}) {
   const tabs = view.querySelectorAll('[data-tab]');
   // R18 lab (owner: screens reopen at the start): the same tab first on every visit, your friends (0.3.6; without online rooms: Host);
   // a room you are in still opens its own tab
-  let tab = relay() ? 'friends' : 'host', F = null;
-  if (['friends', 'find', 'host', 'join'].includes(params?.tab)) tab = params.tab;
+  const lite = document.documentElement.classList.contains('lite');   // the light version for phones only joins
+  let tab = lite ? 'join' : relay() ? 'friends' : 'host', F = null;
+  if (!lite && ['friends', 'find', 'host', 'join'].includes(params?.tab)) tab = params.tab;
   if (opts.tab) { delete opts.tab; saveOpts(opts); }
   const saved = (() => { try { return JSON.parse(sessionStorage.getItem(SESSION) || 'null'); } catch { return null; } })();
   if (saved && saved.url) tab = 'join';

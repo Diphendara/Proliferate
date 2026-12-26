@@ -148,6 +148,7 @@ export function render(view, params = {}) {
             <button class="btn" id="resetAll">Reset</button></div>
           <div id="joinLinks" hidden></div>
         </section>
+        ${document.documentElement.classList.contains('lite') ? `<a class="btn lg" href="#/about" style="justify-content:center">${icon('info', 'sm')} About Proliferate</a>` : ''}
       </div>
     </div>`;
   const $ = s => view.querySelector(s);

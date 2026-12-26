@@ -248,6 +248,7 @@ export function importText(text, name = '') {
 // history rules stay in shell.js), the screen's name, and a thin progress line while a screen loads. The page's own
 // eyebrow / big heading / Back button are hidden on a phone (mobile.css), so nothing is said twice.
 const TITLES = { home: '', play: 'Play', online: 'Play with friends', decks: 'Deck Library', collection: 'My Collection', builder: 'Deck Builder', numbers: 'Your numbers', lab: 'Deck Lab', settings: 'Settings', support: 'Support', about: 'About & Help' };
+if (document.documentElement.classList.contains('lite')) TITLES.online = 'Join friends';
 let bar = null, loadTimer = 0;
 const routeName = () => (location.hash.replace(/^#\/?/, '').split(/[?/]/)[0] || 'home').toLowerCase();
 function buildBar() {

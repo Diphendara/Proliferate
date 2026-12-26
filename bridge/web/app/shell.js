@@ -8,6 +8,7 @@ import { scene as musicScene } from './common/audio.js';   // R6 audio: menu mus
 import { startUpdateNotices, noticesRestart } from './common/updates.js';   // quiet notices: new cards from Forge, new app versions
 import { markPlatform } from './common/platform.js';   // R21 android: <html class="android"> in the Android app
 import { friendNews } from './common/friendnews.js';   // 0.3.6: invites and friend requests, on every page
+import { lite, LITE_ROUTES, LITE_ALSO } from './common/lite.js';   // the light version for phones: four screens
 import { markFeatures } from './common/features.js';   // 2026-12-17: <html class="online-off"> in a build without online play (Coming soon)
 
 const ROUTES = {
@@ -24,6 +25,7 @@ const ROUTES = {
   about: () => import('./views/about.js'),
   tournament: () => import('./views/tournament.js'),   // 0.3.2: AI tournaments; only from the quiet link under Test vs AI
 };
+if (lite) { for (const r of Object.keys(ROUTES)) if (!LITE_ROUTES[r] && !LITE_ALSO.includes(r)) delete ROUTES[r]; Object.assign(ROUTES, LITE_ROUTES); }
 const ORDER = ['home', 'play', 'decks', 'lab', 'settings', 'support', 'about', 'collection', 'builder', 'online'];   // Alt+1 ... Alt+9, Alt+0: the newer screens got the free numbers, nobody has to learn an old one again
 
 // ------------------------------------------------------------------ preferences -> CSS
@@ -68,7 +70,7 @@ async function loadView(name, token) {
   for (const wait of [800, 2000, 4000]) {
     await new Promise(r => setTimeout(r, wait));
     if (token !== navToken) throw last;
-    try { return (retriedViews[name] = await import(`./views/${name === 'decks' ? 'library' : name}.js?retry=${Date.now()}`)); } catch (e) { console.warn(e); last = e; }
+    try { return (retriedViews[name] = await import(`./views/${lite && LITE_ROUTES[name] ? 'lite' + name : name === 'decks' ? 'library' : name}.js?retry=${Date.now()}`)); } catch (e) { console.warn(e); last = e; }
   }
   throw last;
 }
@@ -146,7 +148,7 @@ async function route() {
   main.replaceChildren(view);
   main.scrollTop = 0;
   current = name;
-  const titles = { home: 'Home', play: 'Play', online: 'Play with friends', decks: 'Deck Library', collection: 'My Collection', builder: 'Deck Builder', numbers: 'Your numbers', lab: 'Deck Lab', settings: 'Settings', support: 'Support', about: 'About & Help', tournament: 'Tournament' };
+  const titles = { getdecks: 'Bring decks', home: 'Home', play: 'Play', online: 'Play with friends', decks: 'Deck Library', collection: 'My Collection', builder: 'Deck Builder', numbers: 'Your numbers', lab: 'Deck Lab', settings: 'Settings', support: 'Support', about: 'About & Help', tournament: 'Tournament' };
   document.title = `${titles[name]} · Proliferate`;
   try {
     cleanup = await mod.render(view, params) || null;
@@ -162,7 +164,7 @@ async function route() {
 // ------------------------------------------------------------------ R9: back navigation
 // Every in-app history entry carries its depth (history.state.appIdx), so Back knows whether there is an app screen
 // to return to; with none (a fresh start, a reload at depth 0) it goes to the screen's parent instead.
-const PARENT = { lab: '#/decks', play: '#/home', online: '#/home', decks: '#/home', collection: '#/home', builder: '#/home', numbers: '#/home', settings: '#/home', support: '#/home', about: '#/home', tournament: '#/lab?tab=test&pick=1' };
+const PARENT = { getdecks: '#/decks', lab: '#/decks', play: '#/home', online: '#/home', decks: '#/home', collection: '#/home', builder: '#/home', numbers: '#/home', settings: '#/home', support: '#/home', about: '#/home', tournament: '#/lab?tab=test&pick=1' };
 let appIdx = 0, navClicked = null;
 /** Records the entry's depth (and whether it was opened from the left menu); returns that menu flag. */
 function noteHistory() {
