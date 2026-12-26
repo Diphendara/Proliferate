@@ -14,7 +14,7 @@ export async function sendDecks() {
   if (!mine.length) { await dialog({ title: 'Send decks to your phone', body: '<p>You have no decks yet. Build or import one first.</p>' }); return; }
   const picked = await dialog({ title: 'Send decks to your phone', wide: true,
     body: `<p class="dim">Proliferate on your phone gets a copy. Your decks stay here too.</p>
-      <label class="sp-row"><input type="checkbox" data-all checked> <b>All ${mine.length} decks</b></label>
+      <label class="sp-row"${mine.length < 2 ? ' hidden style="display:none"' : ''}><input type="checkbox" data-all checked> <b>All ${mine.length} decks</b></label>
       <div class="sp-list">${mine.map(f => `<label class="sp-row"><input type="checkbox" value="${esc(f)}" checked> <span>${esc(deckTitle(f))}</span></label>`).join('')}</div>`,
     buttons: [{ label: 'Cancel', value: null }, { label: 'Next', value: true, kind: 'primary' }],
     onOpen: d => {

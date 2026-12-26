@@ -309,3 +309,11 @@ html.phone .ol-sizes > span { display: none; }
 #door > div { flex: 1 1 200px; }
 html:not(.phone) #olMyDeckF select { max-width: 270px; }   /* a long ready-made deck name pushed "Close the room" to a second line */
 #gameOn > * { margin-bottom: 14px; }
+
+/* Send decks to your phone (common/decklink.js) */
+.sp-row { display: flex; align-items: center; gap: 8px; padding: 6px 4px; }
+.sp-list { max-height: min(46vh, 420px); overflow-y: auto; border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.sp-go { display: flex; gap: 24px; align-items: center; flex-wrap: wrap; } .sp-go > div:last-child { flex: 1; min-width: 220px; }
+.sp-qr { background: #fff; padding: 10px; border-radius: 14px; line-height: 0; }
+.sp-code { font: 700 34px/1.1 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: 0.16em; color: var(--accent); user-select: all; margin: 6px 0 10px; }
+.sp-state { font-weight: 600; }
