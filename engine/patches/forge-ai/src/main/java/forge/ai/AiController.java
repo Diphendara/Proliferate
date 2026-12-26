@@ -2182,6 +2182,9 @@ public class AiController {
         if (waitsForMainPhase()) {
             return null; // nothing to do before the first main phase
         }
+        if (waitsToPayWard()) {
+            return null; // the mana is for the ward of what it just targeted
+        }
 
         if (usesFullSimulation()) {
             return singleSpellAbilityList(simPicker.chooseSpellAbilityToPlay(null));
@@ -2258,6 +2261,26 @@ public class AiController {
         }
 
         return singleSpellAbilityList(getSpellAbilityToPlay());
+    }
+
+    /**
+     * Proliferate (fb-0351): the AI's own spell waits for "counter it unless you pay" (ward) on top of the stack and the AI can pay and
+     * would. A second removal spell at the same creature took the mana for it: that one paid its own ward and the first was countered.
+     */
+    private boolean waitsToPayWard() {
+        final SpellAbility top = game.getStack().isEmpty() ? null : game.getStack().peekAbility();
+        if (top == null || !top.isTrigger() || top.getApi() != ApiType.Counter || !top.hasParam("UnlessCost") || top.hasParam("UnlessUpTo")
+                || !top.getActivatingPlayer().isOpponentOf(player)) {
+            return false;
+        }
+        final List<SpellAbility> countered = AbilityUtils.getDefinedSpellAbilities(top.getHostCard(), top.getParamOrDefault("Defined", "Targeted"), top);
+        if (countered.isEmpty() || countered.stream().anyMatch(sa -> !player.equals(sa.getActivatingPlayer()))) {
+            return false;
+        }
+        final forge.game.cost.Cost cost = AbilityUtils.calculateUnlessCost(top, top.getParam("UnlessCost").trim(), true);
+        return cost != null && cost.hasManaCost()
+                && SpellApiToAi.Converter.get(top).willPayUnlessCost(player, top, cost, false, new forge.util.collect.FCollection<>(player))
+                && ComputerUtilCost.canPayCost(cost, top, player, true);
     }
 
     /**
