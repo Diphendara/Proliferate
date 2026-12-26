@@ -4,7 +4,7 @@
 // table shows the game and picks among the options Forge offers. Messages apply instantly; animations
 // catch up on their own queue and never hold a reply back.
 
-import { el, esc, icon, foldStack, fightNoteGoes, linesFor, grantedFrom, extraTurnWords, sameCard, seenHidden, veil, nameOrBack, clamp, isLand, isCreature, isType, initials, loadSettings, saveSettings, PHASES, phaseIndex, reasonText, roundWords, readyWords, chanceWords, outHow, wonLine, drawText, cleanStackText, cleanForge, tidyDecision, fmtNum, poolHtml, appDialogOpen, windowKey, topWindow as findTop, taxTag, taxNext, unpackStack, sameGame } from './util.js';   // R14 table: fmtNum
+import { el, esc, icon, foldStack, fightNoteGoes, linesFor, grantedFrom, extraTurnWords, sameCard, seenHidden, veil, nameOrBack, clamp, isLand, isCreature, isType, initials, loadSettings, saveSettings, PHASES, phaseIndex, reasonText, roundWords, readyWords, chanceWords, outHow, wonLine, drawText, cleanStackText, cleanForge, tidyDecision, fmtNum, shortNum, poolHtml, appDialogOpen, windowKey, topWindow as findTop, taxTag, taxNext, unpackStack, sameGame } from './util.js';   // R14 table: fmtNum
 import { setGameServer } from './images.js';
 import { createAnimator } from './anim.js';
 import { createArrows } from './arrows.js';
@@ -2961,6 +2961,34 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const { s } = bestShare({ ...b, was: stage._pfShare || 0 });
     if (stage._pfShare !== s) { stage._pfShare = s; stage.style.setProperty('--pf-opp', s + 'fr'); stage.style.setProperty('--pf-me', (100 - s) + 'fr'); }
   }
+  /**
+   * fb-0396: a power badge wider than what its card has in its row (9,999/9,999 on a crowded board) covered the next one: there it says
+   * 9.9K/9.9K (and 999M/999M when 999.9M is still too wide, then in slightly smaller letters); the tooltip has the whole number. Rows with room are left as they are.
+   */
+  const badgeW = new Map();   // "text|card width" -> px
+  function fitBadges(jobs, small) {
+    const list = [];
+    for (const [r] of jobs) for (const e of r.children) {
+      const b = e._pt && e.querySelector(':scope > .tw-ov > .tw-stats > .tw-st-pt'); if (!b) continue;
+      const [p, t] = e._pt, forms = [...new Set([`${fmtNum(p)}/${fmtNum(t)}`, `${shortNum(p)}/${shortNum(t)}`, `${shortNum(p, true)}/${shortNum(t, true)}`])];
+      const cw = parseFloat(r.style.getPropertyValue('--cw')) || r._cw;   // (a tight or two-line row has smaller cards than r._cw)
+      const wide = e.classList.contains('tw-tapped') && !r.classList.contains('tw-tight') ? cw * CH : cw;
+      list.push({ b, forms, at: '|' + cw + small, i: 0, room: wide + (small || !r.closest('.tw-oppfield') ? 6 : 4) - (parseFloat(r.style.getPropertyValue('--ov')) || 0) });
+    }
+    if (!list.length) return;
+    if (badgeW.size > 500) badgeW.clear();
+    for (let k = 0; k < 3; k++) {   // all of one length are written, then read together (one layout), and kept by text
+      const ask = list.filter(x => x.i === k && x.forms[k]), fresh = ask.filter(x => !badgeW.has(x.forms[k] + x.at));
+      for (const x of fresh) { if (x.b.textContent !== x.forms[k]) x.b.textContent = x.forms[k]; if (x.b.style.fontSize) x.b.style.fontSize = ''; }
+      for (const x of fresh) { const w = x.b.offsetWidth; if (w) badgeW.set(x.forms[k] + x.at, w); }
+      for (const x of ask) if (badgeW.get(x.forms[k] + x.at) > x.room && x.forms[k + 1]) x.i++;
+    }
+    for (const x of list) {
+      if (x.b.textContent !== x.forms[x.i]) x.b.textContent = x.forms[x.i];
+      const w = badgeW.get(x.forms[x.i] + x.at), fs = !small && w > x.room ? (1.08 * Math.max(0.78, (x.room - 2) / (w - 2))).toFixed(3) + 'em' : '';   // (1.08em: .tw-st-pt; 2: its border)
+      if (x.b.style.fontSize !== fs) x.b.style.fontSize = fs;
+    }
+  }
   function fitRows() {
     const paying = isPaying();
     const n = Number($('.tw-opps').dataset.n) || 1;
@@ -3066,6 +3094,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       r.classList.toggle('tw-squeezed', over > 0);
       slim(r, over > 0 && r._cw ? r._cw + gap - parseFloat(v) : Infinity);
     }
+    fitBadges(jobs, small);
     // R23 table2: on a phone, a board whose cards are hard to read offers its overview (the magnifier chip, table.css)
     if (small) for (const f of [myF, ...oppFs]) {
       if (!f) continue;

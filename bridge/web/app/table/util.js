@@ -22,10 +22,14 @@ export function poolHtml(pool) {
 /** R14 table (extreme boards): 12,345 up to a million, then 1.2M / 3.4B; anything not a number is shown as it is. */
 export function fmtNum(n) {
   if (typeof n !== 'number' || !Number.isFinite(n)) return String(n ?? '');
+  return Math.abs(n) < 1e6 ? Math.round(n).toLocaleString('en-US') : shortNum(n);
+}
+/** From 1,000 up: 9.9K / 12.3K / 2.5M / 1B, always rounded down, so 1B only ever means the limit. whole: no tenths from 100 up (999M). */
+export function shortNum(n, whole = false) {
   const a = Math.abs(n);
-  if (a < 1e6) return Math.round(n).toLocaleString('en-US');
-  const [d, u] = a < 999.5e6 ? [1e6, 'M'] : a < 999.5e9 ? [1e9, 'B'] : [1e12, 'T'];
-  return (n / d).toFixed(Math.abs(n / d) < 100 ? 1 : 0).replace(/\.0$/, '') + u;
+  if (!(a >= 1e3)) return fmtNum(n);
+  const [d, u] = a < 1e6 ? [1e3, 'K'] : a < 1e9 ? [1e6, 'M'] : a < 1e12 ? [1e9, 'B'] : [1e12, 'T'];
+  return (whole && a >= 100 * d ? Math.trunc(n / d) : Math.trunc(n / (d / 10)) / 10) + u;
 }
 /** The whole number, with commas: 1,000,000,000 (tooltips and the detail panel; the cards themselves say fmtNum's 1B). */
 export const fullNum = n => typeof n === 'number' ? n.toLocaleString('en-US') : n;

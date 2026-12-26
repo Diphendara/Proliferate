@@ -200,10 +200,11 @@ export function createCards(ctx) {
     if (c.loyalty != null) s += `<span class="tw-st tw-st-loy" title="Loyalty">${c.loyalty}</span>`;
     if (c.damage) s += `<span class="tw-st tw-st-dmg" title="Damage marked${c.damage >= 1e4 ? `: ${fullNum(c.damage)}` : ''}">−${fmtNum(c.damage)}</span>`;
     { const ls = chosenLines(c); if (ls.length) s += `<span class="tw-st tw-st-chosen" title="${esc(ls.map(l => l.full).join('\n'))}">${ls.map(l => `<i class="${l.cls || ''}">${esc(l.short)}</i>`).join('')}</span>`; }   // R15 table-prompts2
+    e._pt = c.power != null && creature && (Math.abs(c.power) >= 1e3 || Math.abs(c.toughness) >= 1e3) ? [c.power, c.toughness] : null;   // table.js fitBadges
     if (c.power != null && creature) {
       const up = c.power > (c.basePower ?? c.power) || c.toughness > (c.baseToughness ?? c.toughness);
       const down = c.power < (c.basePower ?? c.power) || c.toughness < (c.baseToughness ?? c.toughness);
-      s += `<span class="tw-st tw-st-pt ${up ? 'tw-pt-up' : down ? 'tw-pt-down' : ''}" title="Power / toughness${up ? ' (raised)' : down ? ' (lowered)' : ''}${Math.abs(c.power) >= 1e4 || Math.abs(c.toughness) >= 1e4 ? `: ${fullNum(c.power)}/${fullNum(c.toughness)}` : ''}${atLimit(c.power, c.toughness) ? '. ' + LIMIT_WORDS : ''}">${fmtNum(c.power)}/${fmtNum(c.toughness)}</span>`;   // R14 table: 2.0M/2.0M
+      s += `<span class="tw-st tw-st-pt ${up ? 'tw-pt-up' : down ? 'tw-pt-down' : ''}" title="Power / toughness${up ? ' (raised)' : down ? ' (lowered)' : ''}${e._pt ? `: ${fullNum(c.power)}/${fullNum(c.toughness)}` : ''}${atLimit(c.power, c.toughness) ? '. ' + LIMIT_WORDS : ''}">${fmtNum(c.power)}/${fmtNum(c.toughness)}</span>`;   // R14 table: 2.0M/2.0M
     }
     e.querySelector(':scope > .tw-ov > .tw-stats').innerHTML = s;
     return e;
