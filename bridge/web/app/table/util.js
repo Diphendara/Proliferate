@@ -653,3 +653,28 @@ export function windowKey(win, key, inside, card = false) {
   if (k === 's' && win === 'tw-settings') return '';
   return k.length === 1 ? 'none' : '';
 }
+
+/** "Your creatures are all tapped, so none of them can block" goes when that combat is over (it lay over your untapped creatures on
+ *  your own turn); at least 1.2 s to read it when everything goes fast. The log and "What just happened" keep it. */
+export function fightNoteGoes(ctx, s) {
+  const n = ctx.fightNote;
+  if (!n || n.turn === s.turn && /^COMBAT_(?!END)/.test(s.phase || '')) return;
+  ctx.fightNote = null;
+  setTimeout(() => n.t?.remove(), Math.max(0, 1200 - (Date.now() - n.at)));
+}
+
+/**
+ * One or two lines for a crowded row: units = each card's width in card widths (a tapped one lies on its side, 1.396), room = the row's width,
+ * high = the height for its lines, most = the biggest card. {lines, c: card width, ov: how much each card goes under the next}; null: not even so.
+ */
+export function linesFor(units, most, room, high, start = most) {
+  const G = 4, H = 1.396, least = Math.min(most, Math.max(40, Math.round(most * 0.42)));
+  const count = (c, ov) => { let n = 1, x = 0; for (const u of units) { const w = u * c - ov; if (x && x + G + w > room - ov) { n++; x = w; } else x += (x ? G : 0) + w; } return n; };
+  const even = x => Math.floor(x / 2) * 2, sum = units.reduce((a, b) => a + b, 0), one = even((room - G * (units.length - 1)) / sum), tall = even((high - 6) / (2 * H));
+  if (units.length < 4) return one >= least ? { lines: 1, c: Math.min(one, start), ov: 0 } : null;   // two or three never go on two lines
+  let two = 0; for (let c = Math.min(most, tall); c >= least && !two; c -= 2) if (count(c, 0) <= 2) two = c;
+  if (Math.max(one, two) >= least) return one >= two ? { lines: 1, c: Math.min(one, start), ov: 0 } : { lines: 2, c: Math.min(two, start), ov: 0 };
+  if (tall < least) return null;
+  for (let ov = 1; ov <= least * Math.min(...units) - 12; ov++) if (count(least, ov) <= 2) return { lines: 2, c: least, ov };
+  return null;
+}

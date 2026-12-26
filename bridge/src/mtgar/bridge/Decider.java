@@ -1263,6 +1263,16 @@ public class Decider {
 
     private void say(String type, String text) { say(type, text, null, null); }
 
+    /** Why nothing of yours can block (fb-0324): with "combat", so the page takes it away once that combat is over. */
+    private void noBlock(String text) {
+        tellFlips();
+        JsonObject msg = new JsonObject();
+        msg.addProperty("type", "notice");
+        msg.addProperty("text", SmartStops.cap(ViewJson.plain(text)));
+        msg.addProperty("combat", true);
+        send(msg);
+    }
+
     /** chance ("die" / "coin"), card: what the dice or the coins said and for which card (a message everybody gets anyway). */
     private void say(String type, String text, String chance, String card) {
         JsonObject msg = new JsonObject();
@@ -1330,7 +1340,7 @@ public class Decider {
             turnsTaken++;
         }
         if (event instanceof GameEventTurnPhase tp && tp.phase() == forge.game.phase.PhaseType.COMBAT_DECLARE_BLOCKERS && game != null && watch == null && !hasConceded()) {
-            try { String why = NoBlock.why(game, player); if (why != null) note("notice", why); } catch (RuntimeException e) { /* only a hint */ }   // fb-0324
+            try { String why = NoBlock.why(game, player); if (why != null) noBlock(why); } catch (RuntimeException e) { /* only a hint */ }   // fb-0324
         }
         // Simple updates (just "event" + state + log) and detailed ones for animations (see ViewJson.eventDetails).
         JsonObject details = ViewJson.eventDetails(game, event, player.getView());

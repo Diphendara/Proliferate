@@ -4,7 +4,7 @@
 // table shows the game and picks among the options Forge offers. Messages apply instantly; animations
 // catch up on their own queue and never hold a reply back.
 
-import { el, esc, icon, foldStack, grantedFrom, extraTurnWords, sameCard, seenHidden, veil, nameOrBack, clamp, isLand, isCreature, isType, initials, loadSettings, saveSettings, PHASES, phaseIndex, reasonText, roundWords, readyWords, chanceWords, outHow, wonLine, drawText, cleanStackText, cleanForge, tidyDecision, fmtNum, poolHtml, appDialogOpen, windowKey, topWindow as findTop, taxTag, taxNext, unpackStack, sameGame } from './util.js';   // R14 table: fmtNum
+import { el, esc, icon, foldStack, fightNoteGoes, linesFor, grantedFrom, extraTurnWords, sameCard, seenHidden, veil, nameOrBack, clamp, isLand, isCreature, isType, initials, loadSettings, saveSettings, PHASES, phaseIndex, reasonText, roundWords, readyWords, chanceWords, outHow, wonLine, drawText, cleanStackText, cleanForge, tidyDecision, fmtNum, poolHtml, appDialogOpen, windowKey, topWindow as findTop, taxTag, taxNext, unpackStack, sameGame } from './util.js';   // R14 table: fmtNum
 import { setGameServer } from './images.js';
 import { createAnimator } from './anim.js';
 import { createArrows } from './arrows.js';
@@ -1266,7 +1266,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (!s) return;
     if (gameOver && update?.event !== 'GameOutcome' && update?.event !== 'PlayerEliminated') { /* keep the final board */ }
     dropResolved(s);   // R19 finish (#3)
-    ctx.prevState = ctx.state; ctx.state = s; ctx.me = s.you || ctx.me; veil(veiled, s);
+    ctx.prevState = ctx.state; ctx.state = s; ctx.me = s.you || ctx.me; veil(veiled, s); if (ctx.fightNote) fightNoteGoes(ctx, s);
     if (ctx.prevState && (ctx.prevState.subgame || 0) !== (s.subgame || 0)) {
       inAgain();   // 0.3.3 (SG-1): also when "subgameOver" was missed, the connection was down
       awayBase = null; ctx.prevState = null;   // another game's board: nothing on it is lost or gained against the one before ("You lost 3 permanents")
@@ -1653,7 +1653,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   function showNotice(m) {
     sfx.notice(m);   // R6 audio
     const text = m.text || 'Something targets you';
-    toast(text, 'bad tw-notice', /^This looks like a loop/.test(text) ? 15000 : 5000);   // three lines to read, and how to end it
+    const t = toast(text, 'bad tw-notice', /^This looks like a loop/.test(text) ? 15000 : 5000);   // three lines to read, and how to end it
+    if (m.combat) ctx.fightNote = { t, turn: ctx.state?.turn, at: Date.now() };   // why nothing can block: only while that combat lasts
     addLog([{ text, alert: true, hidden: true }], ctx.state);
     pushFeed(text, 'bad', { notice: true });
     // pulse your permanent(s) the notice names
@@ -2913,6 +2914,29 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       if (oc._cw !== cw) { oc._cw = cw; oc.style.setProperty('--cw', cw + 'px'); }
     }
   }
+  /**
+   * An opponent's creatures on a desktop, before they cover each other's names (six players, "All": eight tapped creatures as unreadable
+   * strips beside an empty half of the panel): two lines in the room their panel has, or one line of smaller cards, whichever shows them
+   * bigger. A tapped card carries its name at the end the next card covers, so it may hardly overlap. False: they fit as they are, or not even so.
+   */
+  function twoLines(r, total, count, avail, d) {
+    const base = r._cw, kids = [...r.children], any = kids.some(k => k.classList.contains('tw-tapped')), over = (total + 4 * (count - 1) - avail) / (count - 1);
+    const had = r._two && r._two.at === `${d?.W}x${d?.H}/${base}` ? r._two : null;   // (tapping one more, or untapping one, doesn't switch back and forth)
+    const crowded = d && count > 1 && over > (had ? 0 : base * (any ? 0.08 : 0.3)), top = had && count >= had.n ? had.c : base;
+    const units = kids.map(k => k.classList.contains('tw-tapped') ? CH : 1), high = crowded && d.H - 12 - (r.closest('.tw-oppfield').querySelector('[data-row="land"]')?._cw || 0) * CH - 10 - (kids.some(k => k.classList.contains('tw-hosting')) ? 36 : 0);
+    // two lines reach under the commander's box when they end below it
+    let fit = crowded ? linesFor(units, base, avail, high, top) : null, under = 0;
+    if (crowded && d.cmdW) { const w = linesFor(units, base, avail + d.cmdW, high, top); if (w && w.lines > 1 && d.H - 2 * w.c * CH - 17 > d.cmdH && (!fit || w.c > fit.c || w.ov < fit.ov)) { fit = w; under = d.cmdW; } }
+    const band = r.parentElement, mr = under ? -under + 'px' : '';
+    if (band.style.marginRight !== mr) band.style.marginRight = mr;
+    if (r.classList.contains('tw-two') !== !!(fit && fit.lines > 1)) r.classList.toggle('tw-two', !!(fit && fit.lines > 1));
+    r._two = fit && { ...fit, n: count, at: `${d.W}x${d.H}/${base}` };
+    if (!fit) return false;
+    const v = fit.ov.toFixed(1) + 'px', key = `two${fit.lines}/${fit.c}/${base}/${v}`;
+    if (r._cwK !== key) { r.style.setProperty('--cw', fit.c + 'px'); r.style.height = Math.round(fit.lines > 1 ? 2 * fit.c * CH + 13 : base * CH + 8) + 'px'; r.style.setProperty('--ov', v); r._ov = v; r._cwK = key; }
+    r.classList.remove('tw-tight', 'tw-slim'); r.classList.toggle('tw-squeezed', fit.ov > 0);
+    return true;
+  }
   function fitRows() {
     const paying = isPaying();
     const n = Number($('.tw-opps').dataset.n) || 1;
@@ -2923,7 +2947,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     // one layout pass, then write. Each field used to read its size right after the previous field's style writes.
     const myF = $('.tw-myfield');
     const oppFs = [...root.querySelectorAll('.tw-opp:not(.tw-out):not([hidden]) .tw-oppfield')];
-    const dims = new Map([myF, ...oppFs].filter(Boolean).map(f => [f, { W: f.clientWidth, H: f.clientHeight }]));
+    const dims = new Map([myF, ...oppFs].filter(Boolean).map(f => { const oc = f === myF ? null : f.parentElement.querySelector('.tw-opp-cmd'); return [f, { W: f.clientWidth, H: f.clientHeight, cmdW: oc?.offsetWidth ? oc.offsetWidth + 14 : 0, cmdH: oc?.offsetHeight || 0 }]; }));
     // R19 layout (owner: the lands / artifacts row must never reach under your life / commander box or the decision
     // panel; "it narrows instead"): your back band sits between them, centred under your creatures (equal margins)
     // 0.3.6: on a desktop the row always ends above those boxes (placeBack), so it has the board's whole width
@@ -2989,6 +3013,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       // stays inside the panel. Your own board never shrinks (R33 layout); rows that fit are unchanged.
       if (!small && count > 1 && r._cw && r.closest('.tw-oppfield')) {
         const base = r._cw, g = 4;   // .tw-oppfield .tw-row gap
+        if (r.dataset.row === 'cre' && twoLines(r, total, count, avail, dims.get(r.closest('.tw-oppfield')))) continue;
         const tight = total * (1 - 0.82 * (count - 1) / count) + g * (count - 1) > avail + 0.5;
         let key = '';
         if (tight) {
@@ -4568,6 +4593,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     // 0.3.3 (hunt): two at most over your creatures; a red or yellow one is never dropped for a plain one
     const live = [...box.children].filter(x => !x.classList.contains('tw-out'));
     while (live.length > 2) { const i = Math.max(0, live.findIndex(x => !/\b(?:bad|warn|tw-notice)\b/.test(x.className))); live.splice(i, 1)[0].remove(); }
+    return t;
   }
   /** fb-0336: a die or a coin on the table for a moment: who, what it showed, for which card (the log keeps the line). */
   function showChance(m) {
