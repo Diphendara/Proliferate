@@ -62,7 +62,7 @@ export function createFriends(o) {
   function waiting(m) {
     let w = root.querySelector('.tw-waiting');
     clearInterval(timer); timer = 0;
-    if (!m || !m.name) { now = null; root.classList.remove('tw-waitdock'); if (w) w.hidden = true; return; }
+    if (!m || !m.name) { now = null; root.classList.remove('tw-waitdock'); if (w) { w.hidden = true; w.textContent = ''; } return; }
     if (!w) { w = el('div', 'tw-waiting'); w.setAttribute('role', 'status'); root.appendChild(w); }
     if (!now || now.seat !== m.seat || (Number(m.for) || 0) < 4) keep = 0;
     now = m;

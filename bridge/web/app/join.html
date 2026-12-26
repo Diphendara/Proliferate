@@ -135,7 +135,7 @@ function paint(m) {
   const missed = m.started && me && !me.inGame;
   note('#gameOn', '', missed ? `The game started without you. You can play in the next one: press "I'm ready". ${m.host} starts it when this game is over.` : '');
   const others = m.seats.filter(s => s.kind === 'friend' && !s.you && !s.ready).length;
-  $('#readyNote').textContent = deckBad === 'ask' ? 'Choose your commander above.' : deckBad ? 'You have no deck for this game yet.' : !me || !me.deck ? 'Getting a deck for you…' : missed && me.ready ? 'You are ready for the next game.' : !me.ready ? '' : others ? 'You are ready. Waiting for the others.' : `You are ready. ${m.host} starts the game.`;
+  $('#readyNote').textContent = deckBad === 'ask' ? 'Choose your commander above.' : deckBad ? 'You have no deck for this game yet.' : !me || !me.deck ? 'Getting a deck for you…' : missed && me.ready ? 'You are ready for the next game.' : m.started ? 'The game is still being played. When it is over, you can play in the next one.' : !me.ready ? '' : others ? 'You are ready. Waiting for the others.' : `You are ready. ${m.host} starts the game.`;
   note('#house', 'warn', m.houseRules ? "House rules: banned cards allowed. The host allows cards from the banned list in everyone's own deck for this game. Ready up only if that is fine with you." : '');   // 2026-12-17
   $('#ready').textContent = me && me.ready ? 'Wait, not ready' : "I'm ready";
   $('#ready').classList.toggle('primary', !!(me && me.deck && !me.ready && !deckBad));   // (done: the next step is the host's)
