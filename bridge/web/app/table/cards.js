@@ -1,7 +1,7 @@
 // Card elements: one keyed element per card id for the whole game. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 // The image is never altered; every highlight is drawn around or over it (ring, corner ticks, badges).
 
-import { el, esc, icon, manaPips, isCreature, fmtNum } from './util.js';
+import { el, esc, icon, manaPips, isCreature, fmtNum, fullNum, atLimit, LIMIT_WORDS } from './util.js';
 import { imageUrl, cachedUrl, isScriptToken, noPicture, LOAD_AGAIN } from './images.js';
 import { cardWords } from './spoken.js';
 
@@ -194,16 +194,16 @@ export function createCards(ctx) {
     if (c.counters) {
       // loyalty already has its own badge (QA #33)
       const list = Object.entries(c.counters).filter(([k, v]) => v && !(c.loyalty != null && /^loyalty$/i.test(k)));
-      if (list.length) s += `<span class="tw-st tw-st-ctr">${list.map(([k, v]) => `<i title="${esc(k)} counters">${esc(k.replace('P1P1', '+1/+1').replace('M1M1', '-1/-1'))}${v > 1 ? ' ×' + v : ''}</i>`).join('')}</span>`;
+      if (list.length) s += `<span class="tw-st tw-st-ctr">${list.map(([k, v]) => [esc(k.replace('P1P1', '+1/+1').replace('M1M1', '-1/-1')), v]).map(([k, v]) => `<i title="${v >= 1e4 ? fullNum(v) + ' ' : ''}${k} counters${atLimit(v) ? '. ' + LIMIT_WORDS : ''}">${k}${v > 1 ? ' ×' + fmtNum(v) : ''}</i>`).join('')}</span>`;
     }
     if (c.attachments?.length) s += `<span class="tw-st tw-st-att" title="${esc(c.attachments.map(a => a.name).join(', '))}">${icon('link')}${c.attachments.length}</span>`;
     if (c.loyalty != null) s += `<span class="tw-st tw-st-loy" title="Loyalty">${c.loyalty}</span>`;
-    if (c.damage) s += `<span class="tw-st tw-st-dmg" title="Damage marked">−${c.damage}</span>`;
+    if (c.damage) s += `<span class="tw-st tw-st-dmg" title="Damage marked${c.damage >= 1e4 ? `: ${fullNum(c.damage)}` : ''}">−${fmtNum(c.damage)}</span>`;
     { const ls = chosenLines(c); if (ls.length) s += `<span class="tw-st tw-st-chosen" title="${esc(ls.map(l => l.full).join('\n'))}">${ls.map(l => `<i class="${l.cls || ''}">${esc(l.short)}</i>`).join('')}</span>`; }   // R15 table-prompts2
     if (c.power != null && creature) {
       const up = c.power > (c.basePower ?? c.power) || c.toughness > (c.baseToughness ?? c.toughness);
       const down = c.power < (c.basePower ?? c.power) || c.toughness < (c.baseToughness ?? c.toughness);
-      s += `<span class="tw-st tw-st-pt ${up ? 'tw-pt-up' : down ? 'tw-pt-down' : ''}" title="Power / toughness${up ? ' (raised)' : down ? ' (lowered)' : ''}${Math.abs(c.power) >= 1e4 || Math.abs(c.toughness) >= 1e4 ? `: ${c.power}/${c.toughness}` : ''}">${fmtNum(c.power)}/${fmtNum(c.toughness)}</span>`;   // R14 table: 2.0M/2.0M
+      s += `<span class="tw-st tw-st-pt ${up ? 'tw-pt-up' : down ? 'tw-pt-down' : ''}" title="Power / toughness${up ? ' (raised)' : down ? ' (lowered)' : ''}${Math.abs(c.power) >= 1e4 || Math.abs(c.toughness) >= 1e4 ? `: ${fullNum(c.power)}/${fullNum(c.toughness)}` : ''}${atLimit(c.power, c.toughness) ? '. ' + LIMIT_WORDS : ''}">${fmtNum(c.power)}/${fmtNum(c.toughness)}</span>`;   // R14 table: 2.0M/2.0M
     }
     e.querySelector(':scope > .tw-ov > .tw-stats').innerHTML = s;
     return e;

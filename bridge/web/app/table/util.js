@@ -24,9 +24,13 @@ export function fmtNum(n) {
   if (typeof n !== 'number' || !Number.isFinite(n)) return String(n ?? '');
   const a = Math.abs(n);
   if (a < 1e6) return Math.round(n).toLocaleString('en-US');
-  const [d, u] = a < 1e9 ? [1e6, 'M'] : a < 1e12 ? [1e9, 'B'] : [1e12, 'T'];
+  const [d, u] = a < 999.5e6 ? [1e6, 'M'] : a < 999.5e9 ? [1e9, 'B'] : [1e12, 'T'];
   return (n / d).toFixed(Math.abs(n / d) < 100 ? 1 : 0).replace(/\.0$/, '') + u;
 }
+/** The whole number, with commas: 1,000,000,000 (tooltips and the detail panel; the cards themselves say fmtNum's 1B). */
+export const fullNum = n => typeof n === 'number' ? n.toLocaleString('en-US') : n;
+/** Numbers stop here (engine: forge.util.BigNum.LIMIT). */
+export const atLimit = (...n) => n.some(v => Math.abs(v) >= 1e9), LIMIT_WORDS = 'Numbers stop at 1 billion.';
 
 /** Create an element: el('div', 'cls other', '<b>html</b>') */
 export function el(tag, cls, html) {

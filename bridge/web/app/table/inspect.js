@@ -1,7 +1,7 @@
 // Card inspection in three tiers: hover preview, pinned detail panel, zone viewers. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 // Reading a card never pauses or blocks the game.
 
-import { el, esc, icon, manaPips, richText, isCreature, shortLabel, priceHtml, readableTypes, taxWords, extraWords, taxTag } from './util.js';
+import { el, esc, icon, manaPips, richText, isCreature, shortLabel, priceHtml, readableTypes, taxWords, extraWords, taxTag, fullNum, atLimit, LIMIT_WORDS } from './util.js';
 import { grantWords, whyCant } from './casting.js';
 import { cachedUrl, imageUrl, largeUrl } from './images.js';
 import { chosenLines } from './cards.js';   // R15 table-prompts2
@@ -63,11 +63,11 @@ export function createInspector(ctx) {
     const stats = [];
     if (creature && c.power != null) {
       const bp = c.basePower ?? c.power, bt = c.baseToughness ?? c.toughness;
-      stats.push(`<span class="tw-chip">${icon('sword')} ${c.power}/${c.toughness}${(bp !== c.power || bt !== c.toughness) ? ` <i class="tw-dim">(printed ${bp}/${bt})</i>` : ''}</span>`);
+      stats.push(`<span class="tw-chip">${icon('sword')} ${fullNum(c.power)}/${fullNum(c.toughness)}${(bp !== c.power || bt !== c.toughness) ? ` <i class="tw-dim">(printed ${bp}/${bt})</i>` : ''}</span>`);
     }
     if (c.loyalty != null) stats.push(`<span class="tw-chip">${icon('shield')} Loyalty ${c.loyalty}</span>`);
-    if (c.damage) stats.push(`<span class="tw-chip tw-chip-bad">${c.damage} damage marked</span>`);
-    for (const [k, v] of Object.entries(c.counters || {})) if (v) stats.push(`<span class="tw-chip">${esc(k.replace('P1P1', '+1/+1').replace('M1M1', '-1/-1'))} counter ×${v}</span>`);
+    if (c.damage) stats.push(`<span class="tw-chip tw-chip-bad">${fullNum(c.damage)} damage marked</span>`);
+    for (const [k, v] of Object.entries(c.counters || {})) if (v) stats.push(`<span class="tw-chip">${esc(k.replace('P1P1', '+1/+1').replace('M1M1', '-1/-1'))} counter ×${fullNum(v)}</span>`);
     if (c.tapped) stats.push(`<span class="tw-chip">Tapped</span>`);
     if (c.summoningSick && creature) stats.push(`<span class="tw-chip">${icon('sleep')} Summoning sick</span>`);
     if (c.token) stats.push(`<span class="tw-chip">Token</span>`);
@@ -77,6 +77,7 @@ export function createInspector(ctx) {
     }
     for (const l of chosenLines(c)) stats.push(`<span class="tw-chip tw-chip-acc" title="${esc(l.full)}">${esc(l.full)}</span>`);   // R15 table-prompts2: chosen / merged / face down
     if (stats.length) parts.push(`<div class="tw-ins-stats">${stats.join('')}</div>`);
+    if (atLimit(creature ? c.power : 0, creature ? c.toughness : 0, ...Object.values(c.counters || {}))) parts.push(`<div class="tw-ins-sub tw-dim">${LIMIT_WORDS}</div>`);
     // R9: what is attached, by kind ("Equipped: Sword of X"); in the detail panel the chips preview on hover, open on click
     if (c.attachments?.length) {
       const groups = new Map();
