@@ -466,7 +466,7 @@ public final class ViewJson {
      */
     static void faceDownLooks(JsonObject j, Card c, PlayerView viewer) {
         j.addProperty("faceDown", true);
-        for (String k : new String[] {"set", "collectorNumber", "art", "tokenSet", "tokenNumber", "imageKey", "tokenText", "tokenPT"}) j.remove(k);
+        for (String k : new String[] {"set", "collectorNumber", "art", "melded", "tokenSet", "tokenNumber", "imageKey", "tokenText", "tokenPT"}) j.remove(k);
         try {
             if (!CardView.get(c).canFaceDownBeShownTo(viewer)) return;
             forge.game.card.CardState face = c.getState(forge.card.CardStateName.Original);
@@ -523,6 +523,7 @@ public final class ViewJson {
                 // no script data: the client matches on the live card instead
             }
         } else if (paper != null) {
+            if (c.getCurrentStateName() == forge.card.CardStateName.Meld) j.addProperty("melded", true);   // fb-0428: the set and number below are one half's
             j.addProperty("set", paper.getEdition());
             j.addProperty("collectorNumber", paper.getCollectorNumber());
             j.addProperty("art", paper.getArtIndex());

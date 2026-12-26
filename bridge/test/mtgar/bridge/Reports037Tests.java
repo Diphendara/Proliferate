@@ -19,6 +19,7 @@ import static mtgar.bridge.LiveTests.check;
  *   modesOnAFullTable  fb-0421 the text of a modal card beside 1,000 tokens is read at once, with the same modes as before
  *   leftTheGraveyard   fb-0424 Athreos and the like leave a card alone that is no longer in the graveyard
  *   sylvanLibrary      fb-0423 Sylvan Library asks about each of the two cards, and shows it
+ *   meldedLooks        fb-0428 a melded permanent is marked, so the page takes the melded card's picture
  *   xIsZero            fb-0426 no mana left: an X ability says "X can only be 0", and X = 0 works
  *   targetAndSacrifice fb-0425 the question for the target says so when a sacrifice follows, and the sacrifice names the target
  *   landfallPile       fb-0421 (named) thousands of landfall triggers: seconds, questions, messages
@@ -35,6 +36,7 @@ final class Reports037Tests {
             case "sylvanLibrary" -> sylvan();
             case "targetAndSacrifice" -> targetAndSacrifice();
             case "xIsZero" -> xIsZero();
+            case "meldedLooks" -> melded();
             case "modesOnAFullTable" -> modes();
             case "landfallPile" -> pile();
             default -> throw new IllegalArgumentException("no such test " + name);
@@ -346,6 +348,27 @@ final class Reports037Tests {
 
     /** The order of the cards that go back: the first one named ends on top. */
     private static JsonObject order(JsonObject d, int first, int second) { return pick(d, first, second); }
+
+    /** fb-0428 (Ragnarok with Vanille's picture): the set and number of a melded permanent are one half's, and "melded" says so; the halves aren't marked. */
+    private static void melded() throws Exception {
+        JsonObject[] seen = { null, null };
+        boolean[] used = { false };
+        Bot you = new Bot(d -> {
+            for (JsonElement e : player(d.getAsJsonObject("state"), "You").getAsJsonArray("battlefield")) {
+                String n = ScriptPolicy.str(e.getAsJsonObject(), "name");
+                if (n.equals("Hanweir Battlements")) seen[0] = e.getAsJsonObject().deepCopy();
+                if (n.startsWith("Hanweir, the")) seen[1] = e.getAsJsonObject().deepCopy();
+            }
+            if (!is(d, "priority")) return null;
+            if (!used[0]) { used[0] = true; return pick(d, opt(d, "then meld them")); }
+            return stackEmpty(d) ? concede() : null;
+        });
+        play(BigNumberTests.board("p0life=20", "p0hand=", "p0battlefield=Hanweir Battlements;Hanweir Garrison;" + many("Mountain", 5), "p1life=20", "p1hand=", "p1battlefield=Island"), 60, new S("You", you), new S("Opponent", null));
+        check(seen[0] != null && !seen[0].has("melded"), "a half isn't marked: " + seen[0]);
+        check(seen[1] != null, "they melded");
+        check(seen[1].has("melded") && seen[1].has("set") && seen[1].has("collectorNumber"), "the melded land creature is marked and has its half's printing: " + seen[1]);
+        System.out.println("  " + ScriptPolicy.str(seen[1], "name") + ": " + seen[1].get("set") + " " + seen[1].get("collectorNumber") + " melded " + seen[1].get("melded"));
+    }
 
     /**
      * fb-0426 (Mirror Entity for X = 0 as a board wipe of your own: "Not enough mana"): with no mana left the button says that X can only
