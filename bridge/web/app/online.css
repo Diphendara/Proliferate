@@ -59,7 +59,7 @@
 /* join.html (a friend's plain browser) */
 /* fb-0322: app.css locks the page (the app scrolls inside .main), so below the window's edge nothing could be reached: "I'm ready" with a pasted list. Not while the table is open. */
 body:has(> .ol-join-page:not([hidden])) { overflow-x: hidden; overflow-y: auto; }
-.ol-join-page { max-width: 760px; margin: 0 auto; padding: 32px 20px; }
+.ol-join-page { max-width: 760px; margin: 0 auto; padding: 32px max(20px, env(safe-area-inset-right, 0px)) 32px max(20px, env(safe-area-inset-left, 0px)); }
 .ol-join-page.ol-in :is(#ownApp, #ownAppNo) { display: none; }
 .ol-join-page textarea { width: 100%; min-height: 160px; font: 13px/1.4 ui-monospace, Consolas, monospace; }
 
@@ -79,8 +79,8 @@ body:has(> .ol-join-page:not([hidden])) { overflow-x: hidden; overflow-y: auto; 
    (quick chat was 30 px, Join / Ready 38 px) and a full-height name box */
 @media (pointer: coarse) {
   .ol-join-page .btn { min-height: 44px; }
-  .ol-join-page .btn.sm { min-height: 40px; padding: 7px 12px; }
-  .ol-join-page input[type="text"], .ol-join-page textarea { font-size: 16px; }
+  .ol-join-page .btn.sm { min-height: 44px; padding: 7px 12px; }
+  .ol-join-page input[type="text"], .ol-join-page textarea, .ol-join-page select { font-size: 16px; min-height: 44px; }   /* (smaller letters: an iPhone zooms in and stays there) */
 }
 /* a narrow phone: "Use this list" and "Let the host pick a random precon" were two widths on two ragged lines */
 @media (pointer: coarse) and (max-width: 520px) {
@@ -116,11 +116,11 @@ html.online-off .nav-item[data-route="online"] .label::after { content: "Soon"; 
 .ol-row .btn[data-mute] { flex: none; }
 .btn[data-mute][aria-pressed="true"] { opacity: 0.7; }
 @media (max-width: 520px) {
-  .ol-join-page { padding: 18px 12px 90px; }
+  .ol-join-page { padding: calc(18px + env(safe-area-inset-top, 0px)) 12px calc(90px + env(safe-area-inset-bottom, 0px)); }
   .ol-join-page .ol-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 0; padding-block: 8px; }
   .ol-join-page .ol-row > .ol-num, .ol-join-page .ol-row > .ol-main { grid-row: 1 / span 2; }
   .ol-join-page .ol-row > .ol-badges { grid-column: 3; }
-  .ol-join-page .ol-row > .btn[data-mute] { grid-column: 3; justify-self: end; min-height: 40px; }
+  .ol-join-page .ol-row > .btn[data-mute] { grid-column: 3; justify-self: end; min-height: 44px; }
   .ol-join-page.ol-in .page-head p { display: none; }
   .ol-join-page #nameRow .btn, .ol-join-page #codeRow .btn, .ol-join-page #sendDeck { flex: 1 1 100%; }
   .ol-join-ready { display: contents; }   /* the button stays in sight while the page scrolls */

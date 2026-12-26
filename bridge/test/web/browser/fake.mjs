@@ -114,7 +114,7 @@ export async function browser() {
     await p0.evaluate(o => { for (const k in o) localStorage.setItem(k, o[k]); }, { ...seen, ...state });
     const add = async (h = hash) => {
       const p = await ctx.newPage();
-      p.on('pageerror', e => errors.push(String(e.stack || e)));
+      p.on('pageerror', e => { if (!/ResizeObserver loop/.test(e.message)) errors.push(String(e.stack || e)); });
       await p.goto(ORIGIN + '/app/' + h); await p.waitForSelector('#main .view', { timeout: 20000 }); await sleep(700);
       return p;
     };

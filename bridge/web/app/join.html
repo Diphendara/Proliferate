@@ -5,7 +5,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <base href="/app/">
 <title>Join a game · Proliferate</title>
@@ -207,12 +207,22 @@ offerBack();
 if ((pass || sessionStorage.getItem('join.key.' + code)) && localStorage.getItem('join.name')) $('#go').click();
 $('#ownDeck').onclick = () => { const w = $('#ownList'); w.hidden = !w.hidden; $('#ownDeck').setAttribute('aria-expanded', String(!w.hidden)); if (!w.hidden) $('#deckText').focus(); };
 // a pasted list goes in by itself (with an AI to lend it to, the two buttons ask which it is)
-$('#deckText').addEventListener('paste', () => setTimeout(() => { if (lobby && $('#offerDeck').hidden && /\n/.test($('#deckText').value.trim())) $('#sendDeck').click(); }, 0));
-$('#sendDeck').onclick = () => { const text = $('#deckText').value; if (!text.trim()) { note('#deckNote', 'bad', 'Paste a deck list first.'); return; } sentForAi = false; note('#deckNote', '', 'The host is checking your deck…'); lobby.deck({ name: 'My deck', text }); };
+// (an Android keyboard that offers the copied list puts it in without a "paste": then several lines are there at once)
+let listWas = '', listSent = '';
+const takeList = () => { const t = $('#deckText').value.trim(); if (lobby && $('#offerDeck').hidden && t !== listSent && /\n/.test(t)) $('#sendDeck').click(); };
+$('#deckText').addEventListener('paste', () => setTimeout(takeList, 0));
+$('#deckText').addEventListener('input', e => { const t = $('#deckText').value, lines = x => x.split('\n').length; if (/^insertFrom(Paste|Drop)|^insertReplacementText/.test(e.inputType || '') || lines(t) - lines(listWas) > 2) setTimeout(takeList, 0); listWas = t; });
+$('#sendDeck').onclick = () => { const text = $('#deckText').value; if (!text.trim()) { note('#deckNote', 'bad', 'Paste a deck list first.'); return; } sentForAi = false; listSent = text.trim(); note('#deckNote', '', 'The host is checking your deck…'); lobby.deck({ name: 'My deck', text }); };
 $('#offerDeck').onclick = () => { const text = $('#deckText').value; if (!text.trim()) { note('#deckNote', 'bad', 'Paste a deck list first.'); return; } sentForAi = true; note('#deckNote', '', 'The host is checking that deck…'); lobby.offer({ name: 'A second deck', text }); };
-$('#randomDeck').onclick = () => { sentForAi = false; $('#precon').value = ''; note('#deckNote', '', 'Getting a deck for you…'); lobby.deck({ random: true }); };
+$('#randomDeck').onclick = () => { sentForAi = false; listSent = $('#deckText').value.trim(); $('#precon').value = ''; note('#deckNote', '', 'Getting a deck for you…'); lobby.deck({ random: true }); };
 $('#precon').onchange = () => { const precon = $('#precon').value; if (!precon || !lobby) return; sentForAi = false; note('#deckNote', '', 'Getting that deck…'); lobby.deck({ precon }); };
-$('#ready').onclick = () => lobby && lobby.ready(!(me && me.ready));
+$('#ready').onclick = () => {
+  if (!lobby) return;
+  // a list stands in the box and was never sent: that is the deck they mean, not the ready-made one
+  const t = $('#ownList').hidden ? '' : $('#deckText').value.trim();
+  if (!(me && me.ready) && /\n/.test(t) && t !== listSent) { $('#sendDeck').click(); return; }
+  lobby.ready(!(me && me.ready));
+};
 // two clicks, no question in a window of its own; the host reads it at once and can let an AI play
 $('#leave').onclick = () => {
   const b = $('#leave');
