@@ -67,6 +67,7 @@ if (want('lite')) await crew(sizes, async (o, [w, h]) => {
   await p.goto(`${ORIGIN}/app/?lite=1#/home`); await p.waitForSelector('.lt-menu'); await look('home');
   eq(`${w}x${h}: Home has its three ways and Settings, nothing else`, await p.evaluate(() => [...document.querySelectorAll('#app a, #app button')].filter(e => e.checkVisibility()).map(e => e.getAttribute('aria-label') || e.querySelector('b')?.textContent)), ['Settings', 'Play vs AI', 'Join friends', 'My decks']);
   eq(`${w}x${h}: Home needs no scrolling`, await p.evaluate(() => { const m = document.getElementById('main'); return m.scrollHeight - m.clientHeight <= 1; }), true);
+  await p.goto('about:blank'); await p.goto(`${ORIGIN}/app/?lite=1#/settings`); await p.waitForSelector('.m-back:not([hidden])'); await p.tap('.m-back'); await p.waitForSelector('.lt-menu'); eq(`${w}x${h}: Settings opened straight away lead Home`, await p.evaluate(() => location.hash), '#/home');
   await p.tap('.lt-go[href="#/play"]'); await p.waitForSelector('.lt-start:not(:disabled)'); await look('play');
   eq(`${w}x${h}: Start is in sight without scrolling`, await p.evaluate(() => document.querySelector('.lt-start').getBoundingClientRect().bottom <= innerHeight), true);
   await p.tap('.lt-mydeck .lt-deck'); await look('choose'); await p.fill('.lt-page input', 'gold'); await look('choose-search');

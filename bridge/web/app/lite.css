@@ -120,3 +120,4 @@ html.lite .lt-code input[type="text"] { width: 100%; box-sizing: border-box; min
 .lt-code .btn { width: 100%; justify-content: center; }
 .lt-get .lt-steps { font-size: 16px; }
 .lt-left { display: block; margin: 0 0 14px; font-size: 15px; } .lt-left p { margin: 0 0 12px; } .lt-left .row { display: flex; gap: 10px; } .lt-left .btn { flex: 1; min-height: 44px; justify-content: center; }
+html.lite #s-data .set-row > .lbl { flex: none; }   /* (in the narrow column its width became a height: empty space) */

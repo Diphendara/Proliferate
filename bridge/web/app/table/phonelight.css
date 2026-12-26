@@ -81,7 +81,7 @@
 
 /* ------------------------------------------------------------------ 5. choosing attackers and blockers: the board stays in sight */
 /* who blocks whom and who dies is on the cards themselves (lines, skulls): said again in words it hid your own creatures */
-.tw-table.tw-pf .tw-actions > .tw-chips:has(> .tw-chip-blk) > :is(.tw-chip-blk, .tw-unclamp) { display: none !important; }
+.tw-table.tw-pf .tw-actions > .tw-chips > :is(.tw-chip-blk, .tw-chip-open) { display: none !important; }
 /* "clear" stands beside the main button, not in a line of its own */
 .tw-table.tw-pf .tw-actions > .tw-dyn:has(> .tw-btn-clear:only-child) { position: absolute; right: calc(var(--p2-act-w, 163px) + 5px); bottom: 0; width: 44px; max-width: 44px; padding: 0; overflow: visible; }
 .tw-table.tw-pf .tw-actions > .tw-dyn:has(> .tw-btn-clear:only-child) > .tw-btn { width: 44px; min-width: 44px; height: 44px; margin: 0; padding: 0 !important; display: grid; place-items: center; border-radius: 12px; }
@@ -122,3 +122,9 @@
 .tw-table.tw-pf .tw-lift.tw-lift-narrow { width: var(--lift-w) !important; }
 .tw-table.tw-pf .tw-lift.tw-lift-narrow .tw-lift-side { flex: 1 1 0 !important; width: auto !important; justify-content: flex-end; }
 .tw-table.tw-pf .tw-lift.tw-lift-narrow .tw-lift-why { font-size: 13px; }
+.tw-table.tw-pf .tw-look-box .tw-look-ok { color: var(--t-accent-ink, #1a1408) !important; }
+.tw-table.tw-pf .tw-pc-in { padding: 4px 9px; gap: 5px; font-size: 13px; }
+.tw-table.tw-pf .tw-pc-in b { letter-spacing: 0; }
+/* why a card can't be played stands on the sheet that opens with the tap: not once more across the hand */
+.tw-table.tw-pf .tw-hand > .tw-card[data-why]::after { content: none !important; }
+.tw-table.tw-pf.tw-pf.tw-p2 :is(.tw-tile-apart, .tw-reveal-txt p) { font-size: 12px !important; }

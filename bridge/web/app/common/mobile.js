@@ -258,7 +258,7 @@ function buildBar() {
     + '<div class="m-title" role="heading" aria-level="1"></div><div class="m-bar-acts"></div><div class="m-progress" aria-hidden="true"></div>';
   bar.querySelector('.m-back').addEventListener('click', () => {
     const b = document.querySelector('#main .back-btn');
-    if (b) b.click(); else history.back();
+    if (b) b.click(); else if (document.documentElement.classList.contains('lite')) location.hash = '#/home'; else history.back();
   });
   const main = document.getElementById('main');
   main.parentNode.insertBefore(bar, main);
@@ -273,7 +273,7 @@ function syncBar() {
   root.dataset.route = TITLES[cur] !== undefined ? cur : 'home';
   const testOnly = cur === 'lab' && (shown ? shown.classList.contains('lab-testonly') : /[?&]pick=1/.test(location.hash));
   const t = bar.querySelector('.m-title');
-  const back = bar.querySelector('.m-back'), hasBack = !!document.querySelector('#main .back-btn');
+  const back = bar.querySelector('.m-back'), hasBack = !!document.querySelector('#main .back-btn') || root.classList.contains('lite') && cur !== 'home';   // (the light app has no bar of tabs: a screen opened straight away must lead Home, an iPhone has no Back button)
   if (back.hidden === hasBack) back.hidden = !hasBack;
   const key = root.dataset.route + (testOnly ? ':t' : '');
   if (t.dataset.key === key) return;

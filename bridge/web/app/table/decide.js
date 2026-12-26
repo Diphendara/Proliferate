@@ -2320,7 +2320,7 @@ export function createDecider(ctx) {
       const names = new Map();
       for (const c of ctx.state?.combat || []) if (!blockersOf.has(c.id) && !(c.blockedBy || []).length && !c.blocked && (c.attacking === ctx.me || attackers.includes(c.id))) names.set(c.name, (names.get(c.name) || 0) + 1);
       const list = [...names].map(([x, n]) => n > 1 ? `${x} ×${n}` : x);
-      if (list.length) chip(`${icon('sword')} Not blocked: ${esc(list.slice(0, 4).join(', '))}${list.length > 4 ? ` and ${list.length - 4} more` : ''}`, 'tw-chip-warn tw-chip-long tw-unclamp');
+      if (list.length) chip(`${icon('sword')} Not blocked: ${esc(list.slice(0, 4).join(', '))}${list.length > 4 ? ` and ${list.length - 4} more` : ''}`, 'tw-chip-warn tw-chip-long tw-unclamp tw-chip-open');
     }
     // fb-0324: one blocker on a creature with menace was refused, and every block of the answer was gone: said before it is sent
     const short = (d.needs || []).filter(x => blockersOf.has(x.attacker) && blockersOf.get(x.attacker).length < x.need);
