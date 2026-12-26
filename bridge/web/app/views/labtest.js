@@ -7,7 +7,9 @@ import { lineChart } from '../common/charts.js';
 import { deckTile, keepTiles } from '../common/decktile.js';   // R14 final: the deck choice before a test
 import { fillDeckMeta } from '../common/decksave.js';
 import { makePicker } from '../common/picker.js';
-import { deckItems, goneLine, skipsLine, savedDeckView } from '../common/saveddeck.js';
+import { preconItems, preconOptions, preconTitle } from '../common/precons.js';
+import { colourFilter, wireColourFilter } from '../common/deckfilters.js';
+import { deckItems, goneLine, savedDeckView } from '../common/saveddeck.js';
 import * as nudge from '../common/supportnudge.js';   // 2026-12-17: a finished test counts as using the app (Home's quiet support line)
 import { bindWatchButton, noCommanderText } from './labwatch.js';   // R18 watch: "Watch a game" next to Run test
 // R15 final-shell: "1 games ended early" and friends
@@ -42,9 +44,10 @@ export function renderTestChooser(body, { openName = '', onPick }) {
     const tile = f => deckTile(f, { manage: false, label: x => `Test ${x.name}`, onOpen: x => onPick({ spec: f, label: x.name }) });
     if (!files.length) grid.innerHTML = '<div class="empty small" style="grid-column:1/-1">No decks of your own yet: pick a precon, or import a list in the Deck Library.</div>';
     else { keepTiles(grid, files, tile); fillDeckMeta(files, f => { const old = [...grid.children].find(t => t.dataset && t.dataset.file === f); if (old) old.replaceWith(tile(f)); }, () => alive); }
-    const items = (d.precons || []).map(p => ({ value: p.name, label: p.name, colors: p.colors || '' }));
-    makePicker($('[data-pane="precon"]'), items, { placeholder: `Search ${items.length} precons…`, label: 'Precons', maxHeight: 360,
-      onPick: v => onPick({ spec: 'precon:' + v, label: v }) });
+    const items = preconItems(d.precons || []);
+    const pick = makePicker($('[data-pane="precon"]'), items, { placeholder: 'Name, commander, set or year…', label: 'Precons', tiles: true, beside: colourFilter(), total: items.length,
+      onPick: v => onPick({ spec: 'precon:' + v, label: preconTitle(v) }) });
+    wireColourFilter($('[data-pane="precon"]'), want => pick.setItems(items.filter(p => [...want].every(c => p.colors.includes(c)))));
     if (!files.length) body.querySelector('[data-src="precon"]').click();
   }).catch(e => { if (alive) $('.tchoose-grid').innerHTML = `<p class="small" style="color:var(--bad)">${esc(e.message)}</p>`; });
   return () => { alive = false; };
@@ -52,7 +55,7 @@ export function renderTestChooser(body, { openName = '', onPick }) {
 
 const MAX_GAMES = 10000;   // the most the server runs in one test (TesterServer)
 const OPTS_KEY = 'stackwise.testOpts';
-const QUICK_GAMES = [1, 5, 10, 25];   // 0.3.2 (Savon): quick game counts next to "Games to run"
+const QUICK_GAMES = [1, 5, 10, 20, 25];   // 0.3.2 (Savon): quick game counts next to "Games to run"
 // QA3 N5: a round cap this low stops nearly every game as a draw before anyone can win (a saved cap of 2 gave 4
 // "instant draws" that looked like a real result). 0 = no cap. Commander games need more rounds than 1v1.
 const MIN_ROUNDS = { commander: 8, constructed: 6 };
@@ -161,32 +164,25 @@ export function renderTest(body, ctx) {
       // 0.3.2: your own decks can sit in any seat too, mirrors included
       const sel = h(`<select aria-label="Opponent ${i + 1} (seat ${i + 2})"><option value="random">Random precon (new each game)</option>
         ${mine.length ? `<optgroup label="My decks">${deckItems(mine).map(f => `<option value="${esc(f.value)}">${esc(f.label)}</option>`).join('')}</optgroup>` : ''}
-        <optgroup label="Precons">${precons.map(p => `<option value="precon:${esc(p.name)}">${esc(p.name)}${p.colors ? ' · ' + esc(p.colors) : ''}</option>`).join('')}</optgroup></select>`);
+        ${preconOptions(precons, esc)}</select>`);
       sel.value = o.opps[i] || 'random';
       // 0.3.3 (hunt): a deck that is gone showed "Random precon" while the test still asked for the old file
-      const gone = sel.value || !(String(o.opps[i]).startsWith('precon:') ? precons.length : loaded) ? '' : deckTitle(String(o.opps[i]).replace(/^precon:/, ''));
+      const gone = sel.value || !(String(o.opps[i]).startsWith('precon:') ? precons.length : loaded) ? '' : preconTitle(deckTitle(String(o.opps[i]).replace(/^precon:/, '')));
       if (!sel.value) sel.value = 'random';
       if (gone) { sel.value = 'random'; o.opps[i] = 'random'; save(); }
-      // 0.2.4 import audit: under a chosen precon, the cards Forge's AI never plays (AI:RemoveDeck:All), as Play setup shows
-      const skipNote = document.createElement('div');
-      skipNote.className = 'small dim ai-skips';
+      const goneNote = document.createElement('div');
+      goneNote.className = 'small dim';
       const noteBox = document.createElement('div'), notes = savedDeckView(noteBox, { format: ctx.format, notesOnly: true });
-      const showSkips = () => {
+      const showNotes = () => {
         const v = sel.value;
         notes.show(mine.includes(v) ? v : null);
-        skipNote.textContent = gone && v === 'random' ? goneLine(gone) : ''; skipNote.hidden = !skipNote.textContent;
-        if (!v.startsWith('precon:')) return;
-        api.deckFile(v).then(f => {
-          if (!alive || sel.value !== v || !f || !Array.isArray(f.aiSkips) || !f.aiSkips.length) return;
-          skipNote.textContent = skipsLine(`Opponent ${i + 1}`, f.aiSkips);
-          skipNote.hidden = false;
-        }).catch(() => {});
+        goneNote.textContent = gone && v === 'random' ? goneLine(gone) : ''; goneNote.hidden = !goneNote.textContent;
       };
-      sel.onchange = () => { o.opps[i] = sel.value; save(); showSkips(); };
+      sel.onchange = () => { o.opps[i] = sel.value; save(); showNotes(); };
       box.appendChild(sel);
-      box.appendChild(skipNote);
+      box.appendChild(goneNote);
       box.appendChild(noteBox);
-      showSkips();
+      showNotes();
     }
   }
   body.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { o.oppCount = +b.dataset.n; save(); drawOpps(); });
@@ -542,7 +538,7 @@ function failWords(m) {
   if (/TimeoutException/.test(r)) return 'it reached the time limit and the AI did not stop within a minute after it, so it was abandoned';
   if (/StackOverflowError/.test(r)) return 'the rules engine went into an endless chain of effects';
   if (/OutOfMemoryError/.test(r)) return 'the app ran out of memory (fewer threads helps)';
-  if (/no precon has the colors/.test(r)) return 'no precon has the colours that opponent asked for';
+  if (/no precon has the colors/.test(r)) return 'no precon has the colors that opponent asked for';
   const cls = (/([A-Za-z]+(?:Exception|Error))/.exec(r) || [])[1];
   return `Forge's rules engine hit an internal error${cls ? ` (${cls})` : ''}, a rare engine bug rather than anything in your deck`;
 }
@@ -662,13 +658,13 @@ function resultsView(s, opt = {}) {
     <div class="tres-sec" data-m-fold><h3 style="margin:24px 0 12px">Lands and mana per turn <span class="dim small">(${nGames(x.games || 0)}, end of your turns)</span></h3>
     <div id="manaChart"></div>
     <details style="margin-top:10px"><summary class="small dim" style="cursor:pointer">Show as table</summary><div style="margin-top:10px">
-      ${table(['Turn', 'Games', 'Avg lands', 'Avg mana sources', '% played land', `% all colours (${esc(x.deckColors || '')})`, '% commander out'],
+      ${table(['Turn', 'Games', 'Avg lands', 'Avg mana sources', '% played land', `% all colors (${esc(x.deckColors || '')})`, '% commander out'],
         (x.byTurn || []).map(t => [t.turn, t.games, t.avgLands, t.avgManaSources, n1(t.pctLandPlayed), n1(t.pctAllColors), n1(t.pctCommanderOut)]), [0, 1, 2, 3, 4, 5, 6])}</div></details>
     <div class="grid c3" style="margin-top:16px">
       <div class="stat"><div class="k">Missed land drops (turns 1–5)</div><div class="v">${n1(x.pctEarlyTurnsMissed)}<small>%</small></div><div class="tiny dim">${n1(x.missedLandDropsPerGame)} per game</div></div>
       <div class="stat"><div class="k">Stuck on ≤3 lands, turn 5</div><div class="v">${n1(x.pctStuckOn3OrFewerLandsTurn5)}<small>%</small></div><div class="tiny dim">of ${nGames(n1(x.gamesReachingTurn5))}</div></div>
       <div class="stat"><div class="k">Flooded at turn 8</div><div class="v">${n1(x.pctFloodedTurn8)}<small>%</small></div><div class="tiny dim">7+ lands, ≤1 spell in hand</div></div>
-      <div class="stat"><div class="k">All colours by turn 3 / 5</div><div class="v">${n1(x.pctAllColorsTurn3)}<small>%</small> / ${n1(x.pctAllColorsTurn5)}<small>%</small></div></div>
+      <div class="stat"><div class="k">All colors by turn 3 / 5</div><div class="v">${n1(x.pctAllColorsTurn3)}<small>%</small> / ${n1(x.pctAllColorsTurn5)}<small>%</small></div></div>
       <div class="stat"><div class="k">Mulliganed</div><div class="v">${n1(x.pctMulliganed)}<small>%</small></div><div class="tiny dim">of games</div></div>
       <div class="stat"><div class="k">Cards drawn per game</div><div class="v">${n1(x.avgCardsDrawn)}</div><div class="tiny dim">After the opening hand</div></div>
     </div></div>

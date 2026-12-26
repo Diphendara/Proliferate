@@ -7,20 +7,24 @@ import { gameMounted, unmountGame, gameState, mountGame, lastWs } from './common
 import { scene as musicScene } from './common/audio.js';   // R6 audio: menu music (starts after the first click/key)
 import { startUpdateNotices, noticesRestart } from './common/updates.js';   // quiet notices: new cards from Forge, new app versions
 import { markPlatform } from './common/platform.js';   // R21 android: <html class="android"> in the Android app
-import { markFeatures } from './common/features.js';   // 2026-12-17: <html class="online-off"> in the public build (Coming soon)
+import { friendNews } from './common/friendnews.js';   // 0.3.6: invites and friend requests, on every page
+import { markFeatures } from './common/features.js';   // 2026-12-17: <html class="online-off"> in a build without online play (Coming soon)
 
 const ROUTES = {
   home: () => import('./views/home.js'),
   play: () => import('./views/play.js'),
-  online: () => import('./views/online.js'),   // R10: Play with friends (docs/MULTIPLAYER.md); no Alt+number shortcut
+  online: () => import('./views/online.js'),   // R10: Play with friends (docs/MULTIPLAYER.md)
   decks: () => import('./views/library.js'),
+  collection: () => import('./views/collection.js'),   // 0.3.6: My Collection
+  builder: () => import('./views/builder.js'),   // 0.3.6: the Deck Builder
+  numbers: () => import('./views/numbers.js'),   // 0.3.6: Your numbers; from Home, the Deck Lab and the result screen
   lab: () => import('./views/lab.js'),
   settings: () => import('./views/settings.js'),
   support: () => import('./views/support.js'),
   about: () => import('./views/about.js'),
   tournament: () => import('./views/tournament.js'),   // 0.3.2: AI tournaments; only from the quiet link under Test vs AI
 };
-const ORDER = ['home', 'play', 'decks', 'lab', 'settings', 'support', 'about'];
+const ORDER = ['home', 'play', 'decks', 'lab', 'settings', 'support', 'about', 'collection', 'builder', 'online'];   // Alt+1 ... Alt+9, Alt+0: the newer screens got the free numbers, nobody has to learn an old one again
 
 // ------------------------------------------------------------------ preferences -> CSS
 const SPEED_BASE = { fast: 120, med: 240, slow: 400 };
@@ -114,7 +118,7 @@ async function route() {
   if (typeof cleanup === 'function') { try { cleanup(); } catch (e) { console.warn(e); } }
   cleanup = null;
   document.querySelectorAll('.nav-item').forEach(a => {
-    if (a.dataset.route === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    if (a.dataset.route === (name === 'numbers' ? 'home' : name)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   let mod;
   try {
@@ -142,7 +146,7 @@ async function route() {
   main.replaceChildren(view);
   main.scrollTop = 0;
   current = name;
-  const titles = { home: 'Home', play: 'Play', online: 'Play with friends', decks: 'Deck Library', lab: 'Deck Lab', settings: 'Settings', support: 'Support', about: 'About & Help', tournament: 'Tournament' };
+  const titles = { home: 'Home', play: 'Play', online: 'Play with friends', decks: 'Deck Library', collection: 'My Collection', builder: 'Deck Builder', numbers: 'Your numbers', lab: 'Deck Lab', settings: 'Settings', support: 'Support', about: 'About & Help', tournament: 'Tournament' };
   document.title = `${titles[name]} · Proliferate`;
   try {
     cleanup = await mod.render(view, params) || null;
@@ -158,7 +162,7 @@ async function route() {
 // ------------------------------------------------------------------ R9: back navigation
 // Every in-app history entry carries its depth (history.state.appIdx), so Back knows whether there is an app screen
 // to return to; with none (a fresh start, a reload at depth 0) it goes to the screen's parent instead.
-const PARENT = { lab: '#/decks', play: '#/home', online: '#/home', decks: '#/home', settings: '#/home', support: '#/home', about: '#/home', tournament: '#/lab?tab=test&pick=1' };
+const PARENT = { lab: '#/decks', play: '#/home', online: '#/home', decks: '#/home', collection: '#/home', builder: '#/home', numbers: '#/home', settings: '#/home', support: '#/home', about: '#/home', tournament: '#/lab?tab=test&pick=1' };
 let appIdx = 0, navClicked = null;
 /** Records the entry's depth (and whether it was opened from the left menu); returns that menu flag. */
 function noteHistory() {
@@ -178,6 +182,8 @@ export function canGoBack() { return appIdx > 0 || !!PARENT[current]; }
 /** Back: the previous app screen, else the sensible parent (Lab -> Deck Library, Play -> Home). */
 export function goBack() {
   if (gameMounted()) return false;
+  const inner = main.querySelector('[data-back-here]');   // a step inside a screen (My Collection: the check of a list, a phone's card page)
+  if (inner) { inner.click(); return true; }
   if (appIdx > 0) { history.back(); return true; }
   const p = PARENT[current];
   // no app screen behind this one: swap it for its parent (no new history entry, so Back never loops)
@@ -256,7 +262,8 @@ async function pollServer() {
     // restarted): reload, so every screen reconnects to it
     if (wasOffline) { allowLeave(); noticesRestart(); location.reload(); return; }
     markPlatform(s.platform, s.os);   // R21 android: "android" hides the PC-only items (mobile.css)
-    markFeatures(s);   // 2026-12-17: online play on / off (public build: Play with friends is "Coming soon")
+    markFeatures(s);   // 2026-12-17: online play on / off (off: "Coming soon")
+    friendNews(s.people);
     if (s.ready) { dot.className = 'server-dot ok'; dot.textContent = s.status === 'running' ? `Testing ${s.done}/${s.total}` : 'Server ready'; }
     else { dot.className = 'server-dot loading'; dot.textContent = 'Loading cards…'; }
   } catch {
@@ -267,18 +274,18 @@ async function pollServer() {
 }
 
 // ------------------------------------------------------------------ keyboard
-// Alt+1..7 switch screens; "/" focuses the screen's search box; shortcuts never fire while typing.
+// Alt+1..9 and Alt+0 switch screens; "/" focuses the screen's search box; shortcuts never fire while typing.
 function typing(e) {
   const t = e.target;
   return t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 }
 document.addEventListener('keydown', e => {
   if (gameMounted()) return;   // the table owns the keyboard during a game
-  // 2026-12-20 Mac app: Option+1 types "¡" on a Mac keyboard, so the digit comes from the key's code (Digit1..Digit7)
-  const digit = /^[1-7]$/.test(e.key) ? e.key : (/^Digit([1-7])$/.exec(e.code || '') || [])[1];
+  // 2026-12-20 Mac app: Option+1 types "¡" on a Mac keyboard, so the digit comes from the key's code (Digit0..Digit9)
+  const digit = /^[0-9]$/.test(e.key) ? e.key : (/^Digit([0-9])$/.exec(e.code || '') || [])[1];
   if (e.altKey && !e.ctrlKey && !e.metaKey && digit) {
     e.preventDefault();
-    go('#/' + ORDER[+digit - 1]);
+    go('#/' + ORDER[(+digit + 9) % 10]);
     return;
   }
   // R9: Alt+Left, or Backspace when not typing, = Back (not while a dialog is open)
@@ -382,6 +389,23 @@ document.addEventListener('click', e => {
 const lateModule = (path, run, n = 0) => import(n ? `${path}?retry=${n}` : path).then(
   m => { try { run(m); } catch (e) { console.warn(e); } },
   e => { console.warn(e); if (n < 4) setTimeout(() => lateModule(path, run, n + 1), 1500 * (n + 1)); });
+// 0.3.6: the Deck Builder reads every Magic card once after a start (about 5 seconds). That happens while the app stands idle, so that it
+// opens finished, with the pictures of its first page: 3 seconds after the start, never beside a game; at once when the menu entry is
+// pointed at or touched. Not by itself on a phone: it keeps its memory for the game.
+let builderWarm = false;
+function warmBuilder() {
+  if (builderWarm || gameMounted() || current === 'builder') return;
+  builderWarm = true;
+  ROUTES.builder().then(m => m.warm()).catch(() => { builderWarm = false; });
+}
+(function whenIdle(wait) {
+  setTimeout(async () => {
+    if (builderWarm || document.documentElement.classList.contains('android') || navigator.webdriver && !window.warmBuilderNow) return;
+    if (document.hidden || gameMounted() || (await gameState().catch(() => ({ kind: 'running' }))).kind === 'running') { whenIdle(60000); return; }
+    (window.requestIdleCallback || setTimeout)(warmBuilder);
+  }, wait);
+})(window.warmBuilderNow || 3000);
+document.addEventListener('pointerover', e => { if (e.target.closest?.('a[data-route="builder"], a[href^="#/builder"]')) warmBuilder(); }, { passive: true });
 lateModule('./common/tour.js', m => m.initTour());   // R19 tutorial: the first-run tour question + "Take the tour" buttons (common/tour.js)
 lateModule('./common/whatsnew.js', m => m.initWhatsNew());   // 0.3.2: the one-time "What's new" after an update (common/whatsnew.js)
 lateModule('./common/welcome.js', m => m.initWelcome());   // 2026-12-20: "New here? Watch a quick walkthrough" (common/welcome.js)

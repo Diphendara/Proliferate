@@ -1,13 +1,15 @@
 // Proliferate: Deck Lab for one deck. Editable list with live check on the left; Overview, Sample hand and
 // Test vs AI tabs on the right. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { loadDraft, saveDraft, saveLobby, loadLobby, pushRecent, recentEditSaved, recentCopySaved, goOn, newLine, keepList, sameList, startsOver } from '../common/store.js';
-import { h, esc, icon, glyph, debounce, throttle, pips, deckTitle, cardName, timeAgo, toast } from '../common/ui.js';
+import { h, esc, icon, glyph, debounce, throttle, pips, deckTitle, cardName, manaText, timeAgo, toast } from '../common/ui.js';
+import { preconTitle } from '../common/precons.js';
 import { makeDeckEditor, deckCards, deckCount, markCommanders, textWithCommanders, pickLost } from '../common/deckeditor.js';
 import { lookupMany, primaryType, isLand, typeLine, peekCard } from '../common/cards.js';
 import { cardImage } from '../common/images.js';
 import { barChart, hBars } from '../common/charts.js';
-import { saveDeckFlow, setDeckMeta, fileHolds, keepPlayBox } from '../common/decksave.js';
+import { saveDeckFlow, constructed, setDeckMeta, picsOf, fileHolds, keepPlayBox } from '../common/decksave.js';
 import { renderTest, renderTestChooser, unseenResults } from './labtest.js';   // R14 final: + the deck choice for Test vs AI; R18 lab: + unseenResults
+import { bracketFull } from '../common/bracket.js';
 import { renderCards } from './labcards.js';   // fb-0136: the "Cards" tab
 import { renderCurve } from './labcurve.js';   // R10 real curve: the "Real curve" tab
 import { renderOptimize } from './laboptimize.js';   // R11 optimizer: the "Optimize" tab
@@ -41,6 +43,34 @@ const LAB_CSS = `
 @container labpanel (max-width: 1000px) { .lab .ov-extra { grid-template-columns: minmax(0, 1fr); } }
 @container labpanel (max-width: 520px) { .lab .stat-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .lab .bk-notes li, .lab .bk-list { overflow-wrap: anywhere; }
+/* 0.3.6: a wide window shows the whole overview at once: the deck on the left, its bracket on the right */
+@container labpanel (min-width: 1001px) {
+  .lab .ov-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.9fr); grid-template-rows: auto 1fr; grid-template-areas: "curve types bk" "rg rg bk"; gap: 20px 24px; align-items: start; }
+  .lab .ov-main:has(.ov-cmd) { grid-template-areas: "cmd types bk" "curve rg bk"; }
+  .lab .ov-main:has(.bk-card[hidden]) { grid-template-areas: "curve types rg"; }
+  .lab .ov-main:has(.ov-cmd):has(.bk-card[hidden]) { grid-template-areas: "cmd types rg" "curve curve rg"; }
+  .lab .ov-main > .ov-extra, .lab .ov-main > .ov-row, .lab .ov-main > .ov-row > .grid { display: contents; }
+  .lab .ov-main .ov-cmd { grid-area: cmd; padding: 0; border: 0; }
+  .lab .ov-main > .ov-row > .grid > :first-child { grid-area: curve; }
+  .lab .ov-main > .ov-row > .grid > :last-child { grid-area: types; }
+  .lab .ov-main .bk-card { grid-area: bk; }
+  .lab .ov-main .rg-card { grid-area: rg; }
+}
+@container labpanel (min-width: 1001px) and (max-width: 1239px) {
+  .lab .ov-main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2.1fr); grid-template-areas: "curve types bk" "rg rg bk"; gap: 18px 20px; }
+  .lab .ov-main:has(.ov-cmd) { grid-template-rows: auto auto 1fr; grid-template-areas: "cmd cmd bk" "curve types bk" "rg rg bk"; }
+  .lab .ov-main:has(.bk-card[hidden]) { grid-template-areas: "curve types rg"; }
+  .lab .ov-main:has(.ov-cmd):has(.bk-card[hidden]) { grid-template-rows: auto auto; grid-template-areas: "cmd cmd rg" "curve types rg"; }
+}
+/* 0.3.6: the list ends where the window ends, whatever notes stand above it */
+@container labview (min-width: 901px) {
+  .lab .left { display: flex; flex-direction: column; height: calc(100vh - 150px); min-height: max-content; }
+  .lab .left > :not(#editor) { flex: none; }
+  .lab .left #editor { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+  .lab .left #editor > * { flex: none; }
+  .lab .left #editor > textarea { flex: 1 1 0; min-height: 200px; height: auto; margin: 6px 0 0; padding: 12px 14px; max-height: none; resize: none; }
+  .lab .left .cmd-pick select { max-width: none; }
+}
 /* R17 lab: a narrow analysis panel keeps the five tabs on one row */
 @container labpanel (max-width: 720px) { .lab .tabs button { padding: 10px 9px; gap: 6px; } }
 /* R17 lab: Overview's bracket and recent-games boxes are the same height */
@@ -113,7 +143,7 @@ export async function render(view, params) {
       </section>
       <section class="panel" aria-label="Analysis">
         <div class="tabs" role="tablist">
-          <button role="tab" data-tab="overview" title="Card count, colours, mana curve, card types and the bracket estimate">${icon('decks', 'sm')} Overview</button>
+          <button role="tab" data-tab="overview" title="Card count, colors, mana curve, card types and the bracket estimate">${icon('decks', 'sm')} Overview</button>
           <button role="tab" data-tab="cards" title="The whole deck as card pictures, by type: a grid, or stacks">${glyph('cards', 'sm')} Cards</button>
           <button role="tab" data-tab="curve" title="Printed vs effective mana curve, roles and what the deck really did in test games (estimated)">${icon('bolt', 'sm')} Real curve</button>
           <button role="tab" data-tab="optimize" title="Score rings, cards to cut, what the deck needs and a deck intro (estimated)">${icon('star', 'sm')} Optimize</button>
@@ -139,7 +169,8 @@ export async function render(view, params) {
   const state = { format: FORMATS.some(f => f.id === (params && params.format)) ? params.format : 'commander' };
   $('#editor').addEventListener('beforeinput', e => { if (e.target.matches('textarea.list') && startsOver(e)) Object.assign(draft, goOn()); });   // 0.3.3 (lost data): another list from here on
   let booted = false;   // the editor reports results at once; wait until everything below exists
-  const ed = makeDeckEditor($('#editor'), { format: () => state.format, rows: 22, label: 'Deck list', touchRows: true, onResult: () => booted && onEditor() });   // R29 screens: card rows on a phone
+  const ed = makeDeckEditor($('#editor'), { format: () => state.format, rows: 22, label: 'Deck list', touchRows: true, onResult: () => booted && onEditor(),
+    saved: { file: () => draft.file, base: () => draft.base, rebase: t => { draft.base = t; persist(); } } });   // R29 screens: card rows on a phone
   ed.setText(draft.text, draft.commanders || []);
   // 0.3.3: a draft from before the file's text was kept with it: nothing changed yet = that text
   if (draft.file && draft.base == null) { const file = draft.file; fileHolds(file, draft.text).then(same => { if (same && draft.file === file && draft.base == null) { draft.base = draft.text; persist(); } }); }
@@ -316,7 +347,7 @@ export async function render(view, params) {
   let cardsOff = null;   // fb-0136: stops the last drawing of the Cards tab
   function drawCards() {
     if (cardsOff) cardsOff();
-    cardsOff = renderCards($('#tabBody'), { editor: ed, find: n => overview.cards.get(n) || peekCard(n), loading: () => overview.loading });
+    cardsOff = renderCards($('#tabBody'), { editor: ed, find: n => overview.cards.get(n) || peekCard(n), loading: () => overview.loading, change: ed.changePrinting });
   }
 
   function showTab(t) {
@@ -343,7 +374,7 @@ export async function render(view, params) {
       // R14 final: no deck yet (the focused page without &deck=, or the Lab with an empty list): choose one first
       const labName = () => $('#deckName').value.trim() || 'My deck';
       const pick = d => { location.hash = '#/lab?tab=test&pick=1&deck=' + encodeURIComponent(d.spec); };
-      const deck = testOnly && params.deck ? { spec: params.deck, label: params.deck === 'lab' ? labName() : deckTitle(params.deck.replace(/^precon:/, '')) } : null;
+      const deck = testOnly && params.deck ? { spec: params.deck, label: params.deck === 'lab' ? labName() : params.deck.startsWith('precon:') ? preconTitle(params.deck.slice(7)) : deckTitle(params.deck.replace(/^precon:/, '')) } : null;
       const test = () => {
         const c = renderTest(body, { editor: ed, name: labName, format: () => state.format, deck,
           onChangeDeck: () => location.replace('#/lab?tab=test&pick=1'),
@@ -410,9 +441,10 @@ export async function render(view, params) {
    * the Atraxa deck as having no commander. Other formats leave the known commander as it is.
    */
   function cmdMeta(meta, r) {
+    meta = { ...meta, sixty: !((r && r.commanders) || []).length && constructed(r) };
     if (!hasCommander(state.format)) return meta;
     const c = (r && r.commanders) || [];
-    return { ...meta, commander: c[0] || null, commanders: c };
+    return { ...meta, commander: c[0] || null, commanders: c, pics: picsOf(r, c) };
   }
 
   function identityOf(r) {
@@ -478,7 +510,7 @@ export async function render(view, params) {
   function renderOverview(body) {
     const r = ed.result;
     if (!ed.text().trim()) {
-      body.innerHTML = `<div class="empty">${icon('decks', 'lg')}<h3>Start with a list</h3><p>Paste a deck on the left — Arena, MTGO, Moxfield and Archidekt exports all work.<br>Or open one from the <a href="#/decks">Deck Library</a>.</p></div>`;
+      body.innerHTML = `<div class="empty">${icon('decks', 'lg')}<h3>Start with a list</h3><p>Paste a deck list: Arena, MTGO, Moxfield and Archidekt exports all work.<br>Or open one from the <a href="#/decks">Deck Library</a>.</p></div>`;
       return;
     }
     if (!r) {
@@ -527,12 +559,14 @@ export async function render(view, params) {
         <div class="stat"><div class="k">Cards</div><div class="v">${inDeck}${hasCommander(state.format) ? ` <small>/ ${formatOf(state.format).cards}</small>` : ''}</div></div>
         <div class="stat"><div class="k">Lands</div><div class="v">${ready ? lands : '–'}${ready && inDeck ? ` <small>${Math.round(100 * lands / inDeck)}%</small>` : ''}${ready && alsoLands ? ` <small title="Cards you can also play as a land. Real curve and Optimize count them as lands.">${alsoLands}</small>` : ''}</div></div>
         <div class="stat"><div class="k">Avg mana value</div><div class="v">${ready ? avg.toFixed(2) : '–'} <small>nonland${spells.some(c => cmdSet.has(c.name)) ? ', commander included' : ''}</small></div></div>
-        <div class="stat"><div class="k">Colour identity</div><div class="v" style="padding-top:4px">${ready ? pips(identity, 'lg') : '–'}</div></div>
+        <div class="stat"><div class="k">Color identity</div><div class="v" style="padding-top:4px">${ready ? pips(identity, 'lg') : '–'}</div></div>
       </div>
       <p class="small" id="insLine" style="margin:-6px 0 14px" aria-live="polite" hidden></p>
       ${ready && list.length > known.length ? `<p class="small dim" style="margin:-6px 0 14px">${icon('info', 'sm')} ${list.length - known.length} card name${list.length - known.length > 1 ? 's' : ''} had no details from the server, so the numbers below leave ${list.length - known.length > 1 ? 'them' : 'it'} out.</p>` : ''}
       ${(r.commanders || []).length ? '' :
         hasCommander(state.format) ? `<div class="notice warn" style="margin-bottom:16px">${icon('crown')}<div><b>No ${state.format === 'oathbreaker' ? 'Oathbreaker and Signature Spell' : 'commander'} chosen.</b> Mark ${state.format === 'oathbreaker' ? 'them' : 'one'} in the list (a "Commander" section or *CMDR*), or pick under the list.</div></div>` : ''}
+      ${!r.ok && (unknownLines || !noCmdNotice) ? `<div class="notice bad" style="margin-bottom:16px">${icon('warn')}<div>The list has problems (see ${document.documentElement.classList.contains('phone') ? 'the deck list above: Edit list' : 'the left side'}).${unknownLines ? " Unrecognized names aren't counted here." : ''}</div></div>` : ''}
+      <div class="ov-main">
       <div class="ov-row${(r.commanders || []).length ? ' has-cmd' : ''}">
         ${(r.commanders || []).length ? `<div class="ov-cmd"><h3 style="margin-bottom:12px">Commander${r.commanders.length > 1 ? 's' : ''}</h3><div class="commanders" id="cmds"></div></div>` : ''}
         <div class="grid c2">
@@ -540,10 +574,10 @@ export async function render(view, params) {
           <div><h3 style="margin-bottom:2px">Card types</h3><p class="tiny dim" style="margin:0 0 12px">All ${inDeck} cards</p><div id="types"></div></div>
         </div>
       </div>
-      ${!r.ok && (unknownLines || !noCmdNotice) ? `<div class="notice bad" style="margin-top:18px">${icon('warn')}<div>The list has problems (see ${document.documentElement.classList.contains('phone') ? 'the deck list above: Edit list' : 'the left side'}).${unknownLines ? " Unrecognized names aren't counted here." : ''}</div></div>` : ''}
       <div class="ov-extra">
         <section class="bk-card" id="bracketBox" aria-label="Commander bracket"></section>
         <section class="rg-card" id="recentGames" aria-label="Recent games"></section>
+      </div>
       </div>`;
     drawBracket();
     drawRecent();
@@ -560,8 +594,8 @@ export async function render(view, params) {
     if (cmds) for (const n of r.commanders) {
       const c = overview.cards.get(n) || peekCard(n) || { name: n };
       const box = h(`<div class="commander"></div>`);
-      box.appendChild(cardImage({ name: n, set: c.set, art: c.art, typeLine: c.found ? typeLine(c) : '' }, { width: 170 }));
-      box.insertAdjacentHTML('beforeend', `<div class="meta"><b>${esc(n)}</b>${c.found ? `${pips(c.identity || c.colors)} <span class="dim small">${esc(typeLine(c))}</span><p>${esc(c.oracleText)}</p>` : ''}</div>`);
+      box.appendChild(cardImage({ name: n, set: c.set, art: c.art, ...picsOf(r, [n])[n], typeLine: c.found ? typeLine(c) : '' }, { width: 170 }));   // fb-0271: the printing written in the list
+      box.insertAdjacentHTML('beforeend', `<div class="meta"><b>${esc(n)}</b>${c.found ? `${pips(c.identity || c.colors)} <span class="dim small">${esc(typeLine(c))}</span><p>${manaText(c.oracleText)}</p>` : ''}</div>`);
       cmds.appendChild(box);
     }
   }
@@ -620,7 +654,7 @@ export async function render(view, params) {
     box.innerHTML = `
       <div class="bk-head">
         ${illegal ? `<span class="bk-num bk-illegal" aria-hidden="true">!</span>` : `<span class="bk-num b${b.bracket}" aria-hidden="true">${b.bracket}</span>`}
-        <div><h3 class="bk-title">${illegal ? 'Not Commander-legal (house rules)' : `Bracket ${b.bracket} · ${esc(b.name)} <span class="dim">(estimated)</span>`}</h3>
+        <div><h3 class="bk-title">${illegal ? 'Not Commander-legal (house rules)' : `${esc(bracketFull(b.bracket, b.name))} <span class="dim">(estimated)</span>`}</h3>
           <div class="tiny dim">Wizards' Commander Brackets (beta) · Game Changers list as of ${esc(date)}${list.origin === 'downloaded' ? ' (downloaded)' : ''}${next ? `; next review ${esc(next)}` : ''}</div></div>
       </div>
       ${illegal ? `<p class="small bk-banned">${banned.length} card${banned.length === 1 ? ' is' : 's are'} on the Commander banned list: ${banned.map(n => cardName(n)).join(', ')}. This deck plays only with <b>House rules › Allow banned cards</b> (Play setup), and has no bracket while ${banned.length === 1 ? 'it stays' : 'they stay'} in. The checklist below still shows the other limits.</p>` : ''}
@@ -675,7 +709,7 @@ export async function render(view, params) {
       + ((b.banned || []).length ? `<tr class="bk-banned-row"><th scope="row">Banned cards <span class="dim">(house rules only)</span><div class="tiny dim">${b.banned.map(c => cardName(c)).join(', ')}</div></th>${rows.map(() => `<td class="bad" title="Not allowed in any bracket">${b.banned.length} <span class="dim">/ 0</span> <span class="bk-x">banned</span></td>`).join('')}</tr>` : '');
     return `<details class="bk-check" open><summary class="small">Bracket checklist <span class="dim">(estimated)</span></summary>
       <div class="bk-table-wrap"><table class="bk-table">
-        <thead><tr><th scope="col">Limit</th>${rows.map(r => `<th scope="col" class="${r.bracket === b.bracket && !(b.banned || []).length ? 'here' : ''}" title="Bracket ${r.bracket} · ${esc(r.name)}: ${esc(r.turnsText || '')}">B${r.bracket}<div class="tiny dim">${esc(r.name)}</div></th>`).join('')}</tr></thead>
+        <thead><tr><th scope="col">Limit</th>${rows.map(r => `<th scope="col" class="${r.bracket === b.bracket && !(b.banned || []).length ? 'here' : ''}" title="${esc(bracketFull(r.bracket, r.name))}: ${esc(r.turnsText || '')}">B${r.bracket}<div class="tiny dim">${esc(r.name)}</div></th>`).join('')}</tr></thead>
         <tbody>${body}
           <tr class="bk-fit"><th scope="row">Fits the limits</th>${rows.map(r => { const fits = r.pass && !(b.banned || []).length;   /* 2026-12-18 QA F20: banned cards fit no bracket */
             return `<td class="${fits ? 'ok' : 'bad'}">${fits ? 'Yes' : 'No'}${r.bracket === 1 && fits ? '<span class="tiny dim"> (and theme)</span>' : ''}</td>`; }).join('')}</tr>
@@ -756,7 +790,7 @@ export async function render(view, params) {
           <span class="rg-res ${esc(g.result)}">${RES[g.result] || esc(g.result)}</span>
           <span class="rg-main"><span>${g.houseRules ? '<span class="hr-badge" title="Played with House rules › Allow banned cards: not counted in the win–loss record">House rules</span> ' : ''}${(g.allies || []).length ? `with ${g.allies.map(seat).join(', ')} ` : ''}vs ${(g.opponents || []).map(seat).join(', ')}</span>
             <span class="tiny dim">${esc(g.how || '')}${/\(turn \d+\)/.test(g.how || '') ? '' : ` · turn ${g.turns || '?'}`} · ${esc(g.formatLabel || (g.format === 'constructed' ? 'Constructed' : 'Commander'))}${g.startingLife && !g.formatLabel && g.startingLife !== (g.format === 'constructed' ? 20 : 40) ? ` · ${g.startingLife} life` : ''} · ${g.at ? timeAgo(g.at) : esc(g.date || '')}</span></span>
-        </li>`).join('')}</ol>${recent.data.total > rows.length ? `<p class="tiny dim">The last ${rows.length} of ${recent.data.total} games.</p>` : ''}${t.houseRules ? `<p class="tiny dim">${t.houseRules} house-rules game${t.houseRules === 1 ? '' : 's'} (banned cards allowed) ${t.houseRules === 1 ? 'is' : 'are'} not counted in the record.</p>` : ''}`
+        </li>`).join('')}</ol>${recent.data.total > rows.length ? `<p class="tiny dim">The last ${rows.length} of ${recent.data.total} games.</p>` : ''}<p class="small"><a href="#/numbers">All your numbers ›</a></p>${t.houseRules ? `<p class="tiny dim">${t.houseRules} house-rules game${t.houseRules === 1 ? '' : 's'} (banned cards allowed) ${t.houseRules === 1 ? 'is' : 'are'} not counted in the record.</p>` : ''}`
         : `<p class="small dim">No finished games with this deck yet. Wins, losses and draws are kept for every game you finish (concede counts as a loss).</p>`}`;
   }
   const onRecords = () => { recent.file = undefined; drawRecent(); };
@@ -793,7 +827,7 @@ export async function render(view, params) {
   function renderHand(body) {
     const r = ed.result;
     if (!r && ed.error && ed.text().trim()) { body.innerHTML = `<div class="notice bad">${icon('warn')}<div>${esc(ed.error.message)}</div></div>`; return; }
-    if (!r || !r.cards) { body.innerHTML = `<div class="empty">${icon('hand', 'lg')}<h3>No deck yet</h3><p>Paste a list on the left to draw sample hands.</p></div>`; return; }
+    if (!r || !r.cards) { body.innerHTML = `<div class="empty">${icon('hand', 'lg')}<h3>No deck yet</h3><p>Paste a deck list to draw sample hands.</p></div>`; return; }
     if (hand.key !== handKey(r)) deal(true);   // 0.3.3 (lab audit): the list changed: the old deck's hand and library go
     const need = hand.kept ? 0 : toBottom();
     const landsIn = hand.hand.filter(n => { const c = peekCard(n); return c && c.found && isLand(c); }).length;
@@ -821,7 +855,7 @@ export async function render(view, params) {
     if (hand.fresh) { hb.classList.add('deal'); hand.fresh = false; }
     hand.hand.forEach((n, i) => {
       const c = peekCard(n) || {};
-      const el = cardImage({ name: n, set: c.set, art: c.art, typeLine: c.found ? typeLine(c) : '' });
+      const el = cardImage({ name: n, set: c.set, art: c.art, ...picsOf(ed.result, [n])[n], typeLine: c.found ? typeLine(c) : '' });
       el.style.animationDelay = (i * 45) + 'ms';
       el.tabIndex = 0;
       el.setAttribute('role', 'button');

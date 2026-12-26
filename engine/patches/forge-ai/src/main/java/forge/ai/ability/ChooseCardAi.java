@@ -7,6 +7,7 @@ import forge.game.ability.ApiType;
 import forge.game.card.*;
 import forge.game.combat.Combat;
 import forge.game.keyword.Keyword;
+import forge.game.phase.PhaseHandler;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.player.PlayerPredicates;
@@ -23,9 +24,43 @@ public class ChooseCardAi extends SpellAbilityAi {
     /**
      * The rest of the logic not covered by the canPlayAI template is defined here
      */
+    /**
+     * The creature is already named by an effect this permanent made (Forcefield): paying again for the same creature
+     * protects nothing more, it only empties the lands.
+     */
+    private static boolean alreadyShielded(final Card source, final Card creature) {
+        if (source == null) {
+            return false;
+        }
+        for (final Card e : source.getGame().getCardsIn(ZoneType.Command)) {
+            if (e.getEffectSource() == source && e.getChosenCards().contains(creature)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 0.3.6 (fb-0254): "choose a creature you control, it gains indestructible" is a reason to cast something only when that creature is
+     * about to be destroyed. Beside another reason (the wipe of the same Final Showdown) it is still added, by chkDrawback.
+     */
+    @Override
+    protected boolean checkPhaseRestrictions(final Player ai, final SpellAbility sa, final PhaseHandler ph) {
+        final SpellAbility pump = sa.getSubAbility();
+        if (pump != null && pump.getApi() == ApiType.Pump && pump.getSubAbility() == null && "Indestructible".equals(pump.getParam("KW"))
+                && !pump.hasParam("NumAtt") && !pump.hasParam("NumDef") && "Creature.YouCtrl".equals(sa.getParam("Choices"))) {
+            final Card best = ComputerUtilCard.getBestCreatureAI(ai.getCreaturesInPlay());
+            return best != null && !ai.getGame().getStack().isEmpty() && ComputerUtil.predictThreatenedObjects(ai, sa, true).contains(best);
+        }
+        return super.checkPhaseRestrictions(ai, sa, ph);
+    }
+
     @Override
     protected AiAbilityDecision checkApiLogic(final Player ai, final SpellAbility sa) {
         if (!sa.hasParam("AILogic")) {
+            if (choosesNothing(sa)) {
+                return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+            }
             if (RepeatEachAi.losesMostWhenTheRestGoes(ai, sa)) {
                 return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             }
@@ -45,6 +80,23 @@ public class ChooseCardAi extends SpellAbilityAi {
             sa.getTargets().add(oppList.get(0));
         }
         return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+    }
+
+    /**
+     * 0.3.6 (fb-0254: Final Showdown on an empty board): nothing in play can be chosen, and everything that follows is about the
+     * chosen card.
+     */
+    private static boolean choosesNothing(final SpellAbility sa) {
+        if (!sa.hasParam("Choices") || sa.hasParam("ChoiceZone") || sa.usesTargeting() || sa.costHasManaX() || sa.getSubAbility() == null) {
+            return false;
+        }
+        for (SpellAbility sub = sa.getSubAbility(); sub != null; sub = sub.getSubAbility()) {
+            if (!sub.getParamOrDefault("Defined", "").startsWith("ChosenCard") && sub.getApi() != ApiType.Cleanup) {
+                return false;
+            }
+        }
+        final Card host = sa.getHostCard();
+        return CardLists.getValidCards(host.getGame().getCardsIn(ZoneType.Battlefield), sa.getParam("Choices"), sa.getActivatingPlayer(), host, sa).isEmpty();
     }
 
     /**
@@ -138,7 +190,7 @@ public class ChooseCardAi extends SpellAbilityAi {
             }
             final Combat combat = game.getCombat();
             choices = CardLists.filter(choices, c -> {
-                if (!combat.isAttacking(c, ai) || !combat.isUnblocked(c)) {
+                if (!combat.isAttacking(c, ai) || !combat.isUnblocked(c) || alreadyShielded(host, c)) {
                     return false;
                 }
                 int ref = ComputerUtilAbility.getAbilitySourceName(sa).equals("Forcefield") ? 1 : 0;
@@ -249,7 +301,8 @@ public class ChooseCardAi extends SpellAbilityAi {
             final Game game = ai.getGame();
             final Combat combat = game.getCombat();
             CardCollectionView better = CardLists.filter(options, c -> {
-                if (combat == null || !combat.isAttacking(c, ai) || !combat.isUnblocked(c)) {
+                if (combat == null || !combat.isAttacking(c, ai) || !combat.isUnblocked(c)
+                        || alreadyShielded(sa.getHostCard(), c)) {
                     return false;
                 }
                 int ref = ComputerUtilAbility.getAbilitySourceName(sa).equals("Forcefield") ? 1 : 0;
@@ -312,9 +365,8 @@ public class ChooseCardAi extends SpellAbilityAi {
             Card chosen = ComputerUtilCard.getBestCreatureAI(aiCreatures);
             return chosen;
         } else if ("OrzhovAdvokist".equals(logic)) {
-            if (ai.equals(sa.getActivatingPlayer()) || // who cares if you can't attack yourself
-                    (ai.getOpponents().size() > 1 && // if there is another opponent good to attack, take the counters
-                    !AiAttackController.choosePreferredDefenderPlayer(ai).equals(sa.getActivatingPlayer()))) {
+            // the counters are taken unless the attack they cost is worth making (against the controller of the card)
+            if (forge.ai.AttackRestrictionDeal.worthTaking(ai, sa.getHostCard().getController())) {
                 choice = ComputerUtilCard.getBestAI(options);
                 // TODO: would also be nice to take the counters if not in a good position to attack anyway
                 //  – might also be good to do a separate AI for Noble Heritage

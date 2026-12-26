@@ -39,6 +39,7 @@ import forge.deck.io.DeckSerializer;
  * Cached answers (my decks in memory, precons in precon-brackets.json) are keyed by the list date and
  * BracketAnalyzer.RULES_VERSION, so answers worked out under older bracket rules are redone.
  *   GET  /api/records            ?deck=<key>&limit=<n> -> {"ok","total","records":[newest first],"summary"}
+ *   GET  /api/records/numbers    ?days=30 -> what your games add up to (RecordNumbers)
  *   GET  /api/records/summary    {"ok","decks":{"file:x.txt":{"wins","losses","draws","games","lastAt"}},"total"}
  *   GET  /api/ai/styles          the AI personalities this Forge has (AiStyles)
  * Records live in records.json next to prefs.json (RecordsStore); a --quiet test server keeps none unless --records
@@ -51,9 +52,13 @@ final class ValuePack {
     private volatile Path dataDir;   // where game-changers.json / precon-brackets.json go (null = memory only)
     private volatile BracketAnalyzer.Data data;
     private volatile long dataStamp = -1;
+    final CollectionApi collection;   // My Collection: the folder "collection" beside records.json
 
     ValuePack(File myDecks, Path appDir) {
         this.myDecks = myDecks;
+        this.collection = new CollectionApi(myDecks, null, CollectionCards::forge);
+        collection.same.bracket = this::analyzeRequest;   // My Collection shows the bracket and the plan the library and the Deck Lab show
+        collection.same.study = q -> LiveGame.forgeReady() ? Optimizer.optimize(OptimizerApi.readDeck(q, myDecks).deck(), data()) : null;
         this.bundledData = appDir.resolve("data").resolve("commander-brackets.json");
         CurveStats.appDir = appDir;   // R10 real curve: data/real-curve-baseline.json
         File parent = myDecks.getAbsoluteFile().getParentFile();
@@ -65,6 +70,7 @@ final class ValuePack {
         records = file == null ? null : new RecordsStore(file);
         dataDir = file == null ? null : file.toAbsolutePath().getParent();
         dataStamp = -1;
+        collection.setDir(dataDir);
         CurveStats.setDir(dataDir);   // R10 real curve: real-curve.json next to records.json (null = memory only)
     }
 
@@ -84,6 +90,12 @@ final class ValuePack {
                 if (r == null) return off();
                 return r.summary();
             }
+            case "/api/records/numbers": {   // 0.3.6: Your numbers
+                RecordsStore r = records;
+                if (r == null) return off();
+                String days = AppServer.query(ex, "days");
+                return r.numbers(days.matches("[1-9]\\d{0,3}") ? System.currentTimeMillis() - Long.parseLong(days) * 86_400_000L : 0);
+            }
             case "/api/records": {
                 RecordsStore r = records;
                 if (r == null) return off();
@@ -92,8 +104,14 @@ final class ValuePack {
             }
             default: break;
         }
+        if (path.startsWith("/api/collection")) {
+            OptimizerPrices.setDir(dataDir);   // the saved prices, as the Deck Lab and the Deck Builder read them (no network here)
+            ScryfallBulk.setDir(dataDir);
+            return collection.api(ex, path, method);
+        }
         if (path.equals("/api/bracket") && method.equals("POST")) return analyzeRequest(body(ex));
         if (path.equals("/api/bracket/refresh") && method.equals("POST")) { IoCompat.readAll(ex.getRequestBody()); return refreshList(); }   // R21 android: IoCompat (Android 8-12)
+        if (path.startsWith("/api/builder/")) return BuilderApi.api(ex, path, method, data(), dataDir, collection::now);   // Deck Builder: a deck from zero
         if (path.startsWith("/api/curve/optimize/")) return OptimizerApi.api(ex, path, method, myDecks, data(), dataDir);   // R12 optimizer: plan, prices, styles
         if (path.equals("/api/curve/optimize")) return Optimizer.api(ex, method, myDecks, data());   // R11 optimizer
         if (path.startsWith("/api/curve")) return CurveStats.api(ex, path, method, myDecks);   // R10 real curve
@@ -468,6 +486,14 @@ final class ValuePack {
         }
     }
 
+    /** What a list that is no file here is called: the name it came with, else its commander's, else "". */
+    private static String listName(JsonObject spec) {
+        if (spec.has("name") && spec.get("name").isJsonPrimitive() && !spec.get("name").getAsString().isBlank()) return spec.get("name").getAsString().trim();
+        List<String> cmds = new ArrayList<>();
+        if (spec.has("commanders") && spec.get("commanders").isJsonArray()) for (JsonElement c : spec.getAsJsonArray("commanders")) if (c.isJsonPrimitive() && !c.getAsString().isBlank()) cmds.add(c.getAsString().trim());
+        return String.join(" + ", cmds);
+    }
+
     static JsonObject buildRecord(List<String> names, List<String> deckNames, JsonElement humanSpec, boolean commander,
                                   JsonObject result, long seed, AiStyles.Setup setup, boolean stopped, long startedAt) {
         String you = names.get(0);
@@ -486,7 +512,9 @@ final class ValuePack {
             deck.addProperty("precon", deckNames.get(0));
             deck.addProperty("name", deckNames.get(0));
         } else {
-            deck.addProperty("name", "Pasted list");
+            String called = listName(spec);
+            deck.addProperty("name", called.isEmpty() ? "Pasted list" : called);
+            if (!called.isEmpty()) deck.addProperty("list", called);   // its own record, not one with every other pasted list
         }
         deck.addProperty("key", RecordsStore.deckKey(deck));
 
@@ -549,6 +577,7 @@ final class ValuePack {
             o.addProperty("deck", deckNames.get(i));
             String style = setup == null ? "" : setup.style(names.get(i));
             if (!style.isEmpty()) o.addProperty("style", style);
+            if (result.has("friends") && result.getAsJsonArray("friends").contains(new com.google.gson.JsonPrimitive(names.get(i)))) o.addProperty("friend", true);   // 0.3.6: a person, not an AI
             // 0.3.3 (D224: your ally was listed among your opponents): Team battle and Archenemy say who is on which team
             boolean ally = teams.has(you) && teams.has(names.get(i)) && teams.get(you).equals(teams.get(names.get(i)));
             (ally ? allies : opps).add(o);
@@ -557,6 +586,10 @@ final class ValuePack {
         if (!allies.isEmpty()) rec.add("allies", allies);
         rec.addProperty("result", res);
         rec.addProperty("turns", result.has("turns") ? result.get("turns").getAsInt() : 0);
+        // 0.3.6 (Your numbers): your own turns, and whether you began
+        JsonObject mine = result.has("playerStats") && result.get("playerStats").isJsonObject() ? result.getAsJsonObject("playerStats").getAsJsonObject(you) : null;
+        if (mine != null && mine.has("turns") && mine.get("turns").getAsInt() > 0) rec.add("yourTurns", mine.get("turns"));
+        if (result.has("firstPlayer") && allies.isEmpty()) rec.addProperty("wentFirst", you.equals(result.get("firstPlayer").getAsString()));
         rec.addProperty("how", how);
         // 0.3.3: a game you left after you were out was still being played: Forge names every survivor a winner, so no name
         if (winner != null && (!stopped || winner.equals(you))) rec.addProperty("winner", winner);
@@ -586,6 +619,7 @@ final class ValuePack {
 
     /** A deck file was renamed: its history follows. */
     void renamed(String from, String to) {
+        collection.renamed(from, to);
         RecordsStore r = records;
         if (r == null) return;
         try { r.renameDeck(from, to); } catch (IOException e) { System.err.println("Records: rename " + from + " -> " + to + ": " + e); }

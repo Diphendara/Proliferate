@@ -47,14 +47,19 @@ Forge decides every rule; the client only ever picks from the options Forge offe
 | `reveal` | Forge shows this player cards that need no answer (an opponent reveals, you look at a library) | `text, cards[], source?` |
 | `ended` | the game was ended from outside (app stop / new game / quit); the socket closes next (code 4001) | `reason` |
 | `notice` | smart stops: an opponent's spell/ability targets you or your things while the table is not stopping for you (see "Smart stops") | `text` |
+| `decision` with `search` | choosing from a library you are searching (0.3.6): the button `cancel` is "Find nothing" / "Take only these 2"; it is followed by one `confirm` with `searchStop`, whose first option (`cancel`) goes back to the cards | `search:true`, `searchStop:true` |
+| `message` | a line about something that just happened; with `chance` (`"die"` or `"coin"`) and `card` when it tells what a card's die or coin showed | `text, chance?, card?` |
 | `noDecision` | answer to `{"type":"resend"}` when no decision is open for this seat (QA round 3) | `seq, text` |
 
 `state` is what **this player may see**: their own hand; for the opponent only `handSize`; no library
 contents for anyone (only `librarySize`); battlefield, graveyards, exile, stack and combat for both.
-Cards have a stable `id` for the whole game (use it to track 3D models), plus `name`, and for creatures
+Cards have a stable `id` for the whole game (use it to track 3D models; with several people in the game it is a stand-in number,
+see "Card numbers in a game with friends"), plus `name`, and for creatures
 `power`, `toughness`, `damage`, `summoningSick`, for planeswalkers `loyalty`, and `tapped`. Each player also has
 `manaPool` (floating mana, e.g. `{"G":1}`; `{}` when empty) and `counters` (player counters, e.g. `{"Rad":2}`,
-energy, experience...). Cards on the battlefield with counters have `counters` (e.g. `{"+1/+1":2}`).
+energy, experience...). `state.round` counts how often the table has gone around (`turn` counts every player's turn; an extra turn is
+no new round). Your own entry has `manaReady`: the most mana your untapped permanents can make now with one ability each (a tap, or a
+Treasure given up; nothing that asks for other cards); never sent about other players. Cards on the battlefield with counters have `counters` (e.g. `{"+1/+1":2}`).
 Each player has `command` (cards in the command zone: a commander waiting to be cast, emblems) and
 `commanderDamage` (combat damage this player took from each commander:
 `[{"commander":"The Wise Mothman","id":230,"owner":"You","damage":5}]`; 21 from one commander loses the game).
@@ -126,6 +131,9 @@ Example (real, from a test):
  "combat":[{"id":132,"name":"Grizzly Bears","attacking":"Opponent","blockedBy":[]}]}
 ```
 
+While combat lasts (through the damage), each attacker in `combat` names its blockers in `blockedBy`; `"blocked":true` = it was
+blocked, also when its blocker has left since (0.3.6: the table draws its block lines from this, and no long arrow to the player).
+
 ## Replying to a decision
 ```json
 {"seq":7,"choose":[2]}          // option ids; a single number is fine too: {"choose":2}
@@ -183,10 +191,13 @@ Three decision kinds take a different answer:
   A creature that must attack if able (goad, "attacks each combat if able") has `"mustAttack":true` on each of its
   options, plus (R18 attack) `"mustWhy"` (plain words: `"Goaded by Corvina"`, `"Attacks each combat if able"`,
   `"Must attack Bob if able"`, joined with `; `), `"mustBest"` (true where attacking that defender meets the most of its
-  requirements, by Forge's own weights, with no attack cost) and `"attackCost":true` where attacking costs something
-  (Ghostly Prison). A goaded creature has no option to attack its goader while another player can be attacked (Forge's
-  rule), so a client's "all at X" must send it to one of its `mustBest` defenders instead. Identical tokens are separate
+  requirements, by Forge's own weights, with no attack cost), `"mustNext":true` (0.3.6: goaded by Bob, and only so many
+  creatures can attack Cara (Crawlspace): Bob can be attacked by the ones for whom Cara has no room) and `"attackCost":true` where attacking costs something
+  (Ghostly Prison). A goaded creature has no option to attack its goader while another player can be attacked by
+  any number of creatures (Forge's rule), so a client's "all at X" must send it to one of its `mustBest` defenders instead. Identical tokens are separate
   options (one per token): choosing N of them attacks with exactly N (the same holds for `block`).
+  `"cantAttack":[{"id":122,"name":"Llanowar Elves","defender":"Bob","by":"Bob's Blazing Archon"}]` (0.3.6, absent when empty): creatures
+  that can't attack somebody because of another card's rule, and that card (also a spell of an earlier turn that has left the table).
 - `block`: options like `Runeclaw Bear (You, #133) blocks Hill Giant (Opponent, #147)` with `card` and `attacker` details.
   0.3.3: `hitBlocker` and `hitAttacker`, each `[assigned, shown, sure]` as in `hits` and only when it isn't simply the creature's power:
   what the attacker's full combat damage comes to when dealt to this blocker, and the blocker's when dealt to this attacker (doublers,
@@ -359,6 +370,15 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
   spell on the stack carries `"stackId"` too. Instead of a `None` row such a question has a `"Cancel"` option with
   `"button":"cancel"`, and Forge's `[FINISH TARGETING]` is `"Done choosing targets"` with `"button":"ok"`.
   `state.stack` items also list what they target on the stack: `"targetStack":[stack ids]`.
+  A target that changed zones is another object and is left out of `targetCards`; `"noTargetLeft":true` when none is left (0.3.6).
+- **Card numbers in a game with friends (0.3.6, `Ids.java`):** with more than one person in the game every card number a seat is
+  sent (`id`, `targetCards`, `attackingId`, `attachedTo`, `card` / `source` of an update, `#n` in a label...) is a random stand-in
+  of its own, not the engine's; another seat has another number for the same card. It stays the same while that player could follow
+  the card at a real table: on the battlefield (also when it is turned face down there), to the graveyard, the stack, face-up exile,
+  the command zone, and from and to their own hand. It changes when the card comes from or goes to a library or somebody else's
+  hand, when the library is shuffled, when it is turned face down in exile, and when it leaves exile face down. Numbers sent back
+  (`holdUp`) are the stand-ins; one that is no longer valid is ignored. `firstLands` has no `id`, and a revealed hand and face-down
+  cards in exile come in no particular order. Alone at the table the numbers are the engine's, as before.
 - **Commander zone label:** `commanders[]` entries keep `zone` (Forge's name) and add `zoneLabel` for players:
   `"Command zone"`, `"Battlefield"`, `"Graveyard"`, `"Exile"`, `"Hand"`, `"Library"`, `"On the stack"`, or
   `"Out of the game"` once its owner has lost. A commander Forge reports in no zone is looked up again (a never-cast
@@ -393,6 +413,16 @@ resolves with two or more others like it on the stack (same player, card name an
 only be turned down for all). Reply with one of those and `"same":true`: `{"seq":n,"choose":[1],"same":true}`. The server then answers the
 others itself and sends `{"type":"loop","same":true,"running":true,"source":...,"mode":"count","done":n,"limit":count}`, the last one
 with `"running":false` and a `reason` if it ended early. The table's Stop (as for a repeating loop) ends it. A client may ignore all of this.
+
+**Big piles of the same trigger** (0.3.6): when ten of the same trigger (same player, card name, text and targets) have resolved and
+nobody answered, the rest resolves without asking anybody. Meanwhile each client gets a state a few times a second at most, and
+`{"type":"loop","pile":true,"running":true,"source":"Scute Swarm","mode":"count","done":n,"limit":all}`, at the end one with
+`"running":false`. Stop (`{"type":"settings","smartStops":{"loopStop":true}}`) or `"hold":true` ends it: the player is asked at the next one.
+
+**Short states** (0.3.6): to a client that sends `"packCards":true` (beside `packStack`, in an answer or in `smartStops`) a stack item that
+reads like an earlier one but comes from another card of that name is `{"id":n,"same":<id of the earlier item>,"src":<id of its source card>}`,
+and a card on a battlefield that looks like an earlier one of the same player is `{"id":n,"same":<id of that card>}`. All else is as in the
+earlier one. Other clients get everything in full. (`packStack` alone: only items whose source is the very same card, without `src`.)
 
 **Since 2026-12-10 (QA round 3):**
 - **`{"type":"resend"}` (client -> bridge, WebSocket):** "I have seen nothing for a while; send my open decision
@@ -522,8 +552,8 @@ with `"running":false` and a `reason` if it ended early. The table's Stop (as fo
   checkpoint from just before that action (everything it did is undone: tapped lands untap, mana leaves the pool, a
   played land or a cast spell returns to your hand with its costs refunded), sends
   `{"type":"update","event":"Undo","undone":"Cast Grizzly Bears","state":...,"log":[]}` and asks the same priority again
-  (it is always asked, whatever the smart stops say). The other seats get `{"type":"update","event":"TakenBack","state":...}`:
-  the same restored game as they see it, without what was undone (it can be a face-down card). An undo reply while `can` is false gets an `error`
+  (it is always asked, whatever the smart stops say). The other seats get `{"type":"update","event":"TakenBack","player":"Hana","state":...}`:
+  the same restored game as they see it; `"what":"Cast Grizzly Bears"` only when all of them saw it (0.3.6: never a face-down card or a cancelled cast). An undo reply while `can` is false gets an `error`
   ("Can't undo now: ...") and the same decision. Forge takes a checkpoint right before each priority question it asks
   you; undo goes back one question. The history is cleared (no undo past it) when: a new step or turn begins, a card is
   drawn or milled, anything random happens (shuffle, coin flip, die roll), you see hidden cards (scry, surveil, reveal,
@@ -586,8 +616,9 @@ Change it with `"autoPass":["UPKEEP"]` in any reply, or `"autoPass":[]` to be as
 Any reply may carry `"smartStops":{...}`. With `"enabled":true` the fixed phase stops above are replaced by
 "does this matter to me?" stops (`bridge/src/mtgar/bridge/SmartStops.java`); off by default.
 Fields (all optional): `enabled`, `myStops` / `theirStops` (extra PhaseType names), `stopWhenTargeted`,
-`stopWhenAttacked`, `stopOnMassEffects`, `stopBeforeMyTurn` (end step of the player before you),
-`stopOnEveryOpponentSpell`, `endTurnInterrupts`, `oppPace` (Round 8: `fast`/`normal`/`relaxed`/`off` or a number, see
+`stopWhenAttacked`, `stopOnMassEffects`, `stopBeforeMyTurn` (end step of the player before you,
+and an opponent's upkeep or end step with a new free action: a token to sacrifice, a `{T}` ability that untaps in every turn, also by its own trigger at each end step),
+`stopOnEveryOpponentSpell`, `endTurnInterrupts`, `oppPace` (Round 8: `fast`/`normal`/`relaxed`/`off` or a number; `smart` since 0.3.6; see
 below), `aiPaceMs` (older clients: 0 turns opponent pacing off, anything else = Normal),
 one-shot flags `hold` (stop at your next priority, even for your own spell), `endTurn` (pass until your
 next turn) and `resolveAll` (pass until the stack is empty; still stops if an opponent's item targets you), and
@@ -669,13 +700,23 @@ visible; no beat before it, and nothing waits after your OWN spells and abilitie
 2500 (only if something blocks, also when the AI blocks your attack); combat damage 1800 (once per damage step; on your
 own turn only when an opponent blocked); plus a 400 beat between two consecutive actions of different kinds (not before a
 resolution). Times
-`oppPace` (Fast 0.5, Normal 1, Relaxed 1.6; default Normal), at most 40 s per turn x the factor (`-Dmtgar.paceCapMs`,
+`oppPace` (Fast 0.5, Normal 1; Smart and Relaxed, the top bar's Slow, weigh each action, see below; a client that sends none:
+Normal), at most 40 s per turn x the factor (`-Dmtgar.paceCapMs`,
 default 40000). The update is sent first (held-back updates flushed, so the action is on screen), then the pause is
 owed and paid when the game goes on without asking this seat (its next automatic pass, the next paced action, a new
 step or turn); a decision for this seat drops it, so a question is never delayed. None with smart stops off,
 `"animSpeed":0`, Resolve all, End turn pressed during the current turn, a `yieldTo` card, mulligans/turn 0 or a
 disconnected seat; 0.3x while this seat is out of the game and watching. (Round 8 times were land 350, cast 900/1300,
 trigger 500, resolution 700, attackers 1600-2500, blockers 1200, damage 900, Fast 0.4, cap 12 s.)
+
+**Smart and Slow (0.3.6, `PaceWeight`)**: an action's time also depends on how much it matters to this seat: Smart 0.5 / 0.85 /
+1.8 / 2.5 and Slow 1 / 2.5 / 3.2 / 4 for quick / normal / long / longest, one pause at most 9 s. Quick: combat between other players
+in which nothing dies, lands, mana, ramp, creatures of mana value 2 or less, the same trigger again. Long: attacks on you, what
+targets you or yours, yours leaving the battlefield, damage to you, a commander cast, a counterspell on something of mana
+value 4 or more, an extra turn, a player out of the game (1500 x the weight, only on Smart and Slow). Longest: a board wipe, twice:
+when it is cast (an ability that hits all of a kind, with three or more permanents it could hit) and when it has resolved, there
+by what left the battlefield since the last priority (four or more, or three of yours; 1800 instead of 1000). Long and longest
+may go to twice the cap per turn. An older server ignores `smart` and stays at its last pace (Normal).
 
 **`autoPassed` (optional, Round 6):** with smart stops on, when the table passes priority for this seat without asking,
 the server sends `{"type":"autoPassed","reason":"Nothing you can do","turn":12,"phase":"MAIN1","count":37}` (`reason` =
@@ -776,17 +817,25 @@ its attack does to each opponent (a kill first, then the damage likely to get th
 rematches, and only with three players or more. Nothing in the messages changes. Server: `AiStyles.Setup.spreadAttacks`,
 `SmartAi.turnOn` with `SmartAi.TARGET`.
 
+## Free first mulligan (0.3.6)
+
+`/api/game/start` takes an optional `"freeMulligan":true` (Play setup: "Free first mulligan"; missing or `false` = off): in a
+two-player game the first mulligan costs no card, for both players, in this game and its rematches. With three players or more and in
+Brawl it is free anyway (CR 103.5c). A `mulligan` decision has `"freeFirst":true` whenever the first one is free. The game counts in the
+win-loss record like any other. Server: `AiStyles.Setup.freeMulligan`, `MulliganService.isFirstMulliganFree`.
+
 ## Watch the AI (R18)
 
 A game started with `"watch":true` (APP-API.md `POST /api/game/start`; `WatchMode.java`) has Forge's AI in seat 1 as well.
 The client still joins seat 1 and gets everything a seat gets (`welcome`, `update`s with that seat's `state`, `notice`s,
 `gameOver`, `waiting` for a rematch), but **never a `decision`**: the seat's controller is Forge's own AI. Differences:
 
-- Every `state` carries `"watch":{"seat":"Your AI","paused":false,"speed":"normal","showHands":false}`. The watched
+- Every `state` carries `"watch":{"seat":"Your AI","paused":false,"steps":0,"speed":"normal","showHands":false}`. The watched
   seat's own `hand` is listed face up as for any seat. With Show all hands on, every other player still in the game also
   has `hand` (cards as that player sees them) and `"handRevealed":true`.
 - Every player's actions are paced (casts, targets, attacks, blocks, combat damage, resolutions, the watched seat's own
-  too) with the presentation pauses of "Opponent pace" (Updates), times the watch speed: `slow` 1.6x, `normal` 1x,
+  too) with the presentation pauses of "Opponent pace" (Updates), times the watch speed: `smart` and `slow`
+  (weighed, 0.3.6; the watched seat counts as "you"), `normal` 1x,
   `fast` 0.5x (`instant` = no pauses, for tests). The game thread pauses; the AI still thinks at full speed.
 - After an update, a caption of what the watched AI just decided (optional; old clients ignore it):
   `{"type":"watch","kind":"cast","caption":"Casts Abrade","targets":["Sol Ring"],"why":"Removal: destroys a permanent",
@@ -795,10 +844,19 @@ The client still joins seat 1 and gets everything a seat gets (`welcome`, `updat
   life)"), `block` ("Blocks A with B", why "a trade: both creatures die" / "a chump block, to save life"...). `why` comes
   from the kind of ability Forge is using (ramp, removal, card draw, board wipe, tokens...); it is left out when unknown.
 - Controls: `{"type":"settings","smartStops":{"watch":{"paused":true,"speed":"slow","showHands":true}}}` at any time
-  (any subset of the fields), applied at once and never taken as an answer. Paused = the game waits at its next event (a
-  paced pause in progress finishes first); a change while paused sends a fresh `update` with `"event":"WatchSettings"`
+  (any subset of the fields), applied at once and never taken as an answer. Paused = the game waits at its next event (since 0.3.6 a
+  paced pause in progress ends at once, and what it was waiting for is not shown any more); a change while paused sends a fresh `update` with `"event":"WatchSettings"`
   and the new state (e.g. the hands). `{"watch":{"leave":true}}` (or `POST /api/game/stop`) ends the game as a draw at
   once, paused or not; `gameOver` follows. Other `smartStops` fields are ignored in a watch game.
+- **Next** (0.3.6, `OneStep.java`): `{"watch":{"step":true}}` while paused lets exactly one visible thing happen, by any player,
+  and the game holds again; ignored while it is not paused. One thing = a new turn, a land, a spell / ability / trigger put on
+  the stack, one of them resolving, attackers, blocks, a damage step. No presentation pause is waited. The game holds once the
+  thing is finished (the creatures it kills are dead) and then sends an `update` with `"event":"Step"` and a fresh `state`.
+  Presses are counted, at most 20 (two quick ones = two things); Play and Leave drop what is left. `state.watch.steps` = presses
+  that have not had their thing yet; **a server that sends `steps` knows `step`**, an older one sends none and ignores it, so a
+  client shows its button only when the field is there. The stall watchdog does not count the time held.
+- **Back** in the table (`lookback.js`) is the page's own: it keeps the last states it was sent (60 moments, fewer of big boards)
+  and draws an old one; nothing is asked of the server.
 - Nothing else a watching client sends can change the game (there is no open decision to answer); card `lookup`s work.
 
 ## Pause / Play (R19)
@@ -814,8 +872,12 @@ game (seat 1, the app's own player; in a game with friends, the one hosting it).
   holds at the next event after it). Then every seat gets an `update` with `"event":"Paused"` and a fresh `state`; while
   paused every `state` carries `"pause":{"paused":true,"by":"Ashling"}` (a reload or a friend rejoining sees it). A
   question already open to a person stays open; answering it runs the game to its next event, where it holds again.
+- **Next** (0.3.6): `{"type":"settings","smartStops":{"step":true}}` from the host while paused: one visible thing happens, by any
+  player, then the game holds again and every seat gets another `"Paused"` update (see "Watch the AI", Next). A question that
+  comes up on the way is asked as always; the step goes on after the answer. `"steps"` (presses still to come) is on
+  `state.pause` and on the `pause` message of a server that knows `step`.
 - No timer counts paused time: the stall watchdog treats it like a person deciding, the endless-loop timer leaves it out,
-  and an opponent's presentation pause in progress continues after Play.
+  and an opponent's presentation pause in progress ends when the game is paused (0.3.6; what comes next waits for Play).
 - `POST /api/game/stop` (or the app stopping the game) releases it at once. Conceding from the table plays first.
 
 ## Card lookup (for a card scanner)

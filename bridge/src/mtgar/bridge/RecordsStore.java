@@ -40,6 +40,7 @@ final class RecordsStore {
         if (deck == null) return "pasted";
         if (deck.has("file") && !deck.get("file").isJsonNull()) return "file:" + deck.get("file").getAsString();
         if (deck.has("precon") && !deck.get("precon").isJsonNull()) return "precon:" + deck.get("precon").getAsString();
+        if (deck.has("list")) return "list:" + deck.get("list").getAsString();   // 0.3.6: a list with a name
         return "pasted";
     }
 
@@ -113,6 +114,9 @@ final class RecordsStore {
         return o;
     }
 
+    /** 0.3.6: what the games since that moment (0 = all) add up to (RecordNumbers). */
+    synchronized JsonObject numbers(long from) { return RecordNumbers.of(records(), from); }
+
     /** A deck file was renamed: its records follow (key, file and name). Returns how many moved. */
     synchronized int renameDeck(String fromFile, String toFile) throws IOException {
         JsonArray all = records();
@@ -134,7 +138,7 @@ final class RecordsStore {
 
     // ------------------------------------------------------------------ internals
 
-    private static String keyOf(JsonObject r) {
+    static String keyOf(JsonObject r) {
         if (r.has("deck") && r.get("deck").isJsonObject()) {
             JsonObject d = r.getAsJsonObject("deck");
             if (d.has("key") && !d.get("key").isJsonNull()) return d.get("key").getAsString();

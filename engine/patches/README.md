@@ -11,6 +11,8 @@ Copied over a fresh Forge checkout (the commit in `engine/FORGE_COMMIT`) before 
 - `forge-game/.../ability/effects/SacrificeEffect.java` (copied here 2026-12-12, R22): our earlier local change to the
   sacrifice message, and a form of the code that older Java versions run too. It had
   only been made in the local engine/forge.
+- `forge-game/.../ability/effects/DamageAllEffect.java` (0.3.6): Arcbond on a creature that dies of the damage broke off the whole game (its
+  effect had already forgotten the creature); the trigger still knows it, so the damage is dealt.
 - `forge-game/.../ability/effects/LifeLoseEffect.java` (0.3.3, F-2): the text on the stack uses the card's words only when
   they are about losing life; Exsanguinate said "each lose life equal to the life lost this way" (from its "You gain life
   equal to ...") and now says how much.
@@ -20,6 +22,11 @@ Copied over a fresh Forge checkout (the commit in `engine/FORGE_COMMIT`) before 
   sub-ability now has `StackDescription$ None` (both of them for Their Number Is Legion); nothing else is changed.
 - `cardsfolder/g/gleeful_demolition.txt` (0.3.3): "creature three ... tokens" is "create three ... tokens", in all three texts.
 
+- `forge-ai/.../ability/PumpAi.java`, `ComputerUtilCost.java`, `ability/ChangeZoneAllAi.java`, `forge-game/.../player/Player.java` (0.3.6, from whole games
+  the AI played alone): Slobad's indestructible only for an own artifact in danger (`aiSlobad`), a small token given up for a card (`aiTokenForCard`), Soul-Guide
+  Lantern kept until it answers something (`aiLantern`), the game can be copied after the monarchy changed hands (`aiCopyAfterMonarch`). The attack that kills a
+  rival for sure and mana kept for spells are in `AiAttackController.java`, `AiController.java` and `FlatMonteCarloPicker.java` (`aiFinish`, `aiUpkeepMana`).
+
 Card, token and edition files here are never replaced by a card update (0.3.3, `OurCards.java`): `setup` lists them in
 `forge-run/res/proliferate-cards.json`. When it overwrites such a file it adds the old version's hash to
 `tools/release/card-files-before.txt`; commit that (a card no other text of was ever shipped: `# new: path`; `packed-check` stops
@@ -27,6 +34,60 @@ without one or the other). For 0.3.4: a card repaired in 0.3.3 and changed again
 checkout does not add it (compare with the release tag). To give a card back to Forge, delete its file here.
 
 When `engine-refresh` moves `FORGE_COMMIT` to a newer Forge, check each file still applies cleanly. Forge may have changed the same class, or added the card itself.
+
+## Moved to a newer Forge (2026-12-22 and 23)
+
+From 50b6a8fa (2026-11-15) to f8a2b4f7, then to 59f88f8f (2026-12-23). The entries further down still describe why each change was made; where they
+name one of the files below, this section is what counts now.
+
+Given back to Forge (our file is deleted, Forge has the fix itself):
+- `effects/SacrificeEffect.java`: Forge has the same loop without `Matcher.replaceAll(Function)`.
+- `formats/Casual/Commander.txt`: Forge's list has the unbans of Dec 14 2026. It also no longer lists the un-cards (of those,
+  Enter the Dungeon and Once More with Feeling have scripts) and has a new line `BannedAsCompanion:Lutri`.
+- `effects/DiscoverEffect.java`: a discovered card that isn't cast goes to the hand (Forge #13456).
+- Cards: `shredders_armor`, `leatherhead_swamp_stalker`, `timely_ward`, `revival_of_the_ancestors`, `dyfed_the_guiding_hand`.
+
+Kept, with the part that Forge has now taken from Forge:
+- `ChangeZoneAi` (F-74): the planned Intuition cards are in Forge's `AiCardMemory` (`PLANNED_FETCHES`, per player), not in our map.
+- `PlayerControllerAi` (`TapOrUntap`), `ComputerUtilAbility` (`ValidCard` lists), `Player` (colour chosen for the commander),
+  `HumanCostDecision` (the draw question), `PeekAndRevealEffect` (number of cards per player).
+
+Adapted:
+- `AiAttackController`: our half of the thinking time in `notNeededAsBlockers` is gone, Forge keeps a quarter of it for choosing
+  the attack. Forge now offers creatures that stay home to the other opponents, but only those that could have attacked the
+  chosen player, so our `attackOthersWithLeftOut` stays for the others (Assault Suit).
+  Forge does that at every table; here only with "Spread around" on. In games of four with ready-made decks (two seats Forge's way, two
+  the 0.3.4 AI) it won no more often, and 27 % of its attacks went at the weakest rival instead of 9 % (`tools/ai-duel.py`). Our setting
+  picks once, not again for those extra attacks (`cleared`).
+- `ComputerUtilMana`: Forge now plans payments with sources held back and spends charge counters last (`counterXCaps`). Our
+  chained filters, kept permanents and restored mana conversions go through the same new parameters: the trials for the
+  counters use the same plan (`ChainedFilters`) as the payment that follows. Forge's refusal of a filter whose own cost has no
+  free source is skipped when the chain is allowed, as the chain pays it.
+- `AiController`: our commander exception and Forge's Scapeshift rule both stand; a play from the comparison that is no longer
+  castable falls back to the approved plays, looked at again.
+- `TapOrUntapAi`: Forge's Splinter Twin / Kiki-Jiki engine first, then our own tapped permanents. `DrawAi`: a full hand is no
+  reason to stop for our draw engines, nor for Forge's Aluren plan. `LegalityGuard`: both sets of checks.
+- `MulliganService`: also free for Forge's Rogue Commander. `SpellAbility`: our thread-safe ids, Forge's new parameter lists.
+- `HumanCostDecision`: "exile all cards from your zone" keeps asking with `confirmPayment`; Forge's new
+  `confirmPaymentWithCards` goes past the bridge, and its grid of cards is not shown in the app.
+- Joined with the smarter AI (7fa24f36): `ControlGainAi` and `CounterAi` are Forge's NEW files plus our `STEAL` and `COUNTER` parts.
+  `AiController`: overload and blink rules are asked first, Forge's `WouldBeRecast` still counts when they have no opinion.
+  `ChangeZoneAi`: our blink choice first; its fallback uses Forge's `hasEnabledEtbTrigger`.
+- `CombatUtil` (fb-0203): Forge's `canAttack` now gives a reason; our quick look in `mustBlockAnAttacker` stands. `AiController`: the
+  pile-of-triggers shortcut (fb-0162) comes after Forge's `forgetOldFailedCasts`; `SmartPlan.frees` and Forge's Scapeshift rules both count.
+- `effects/RollDiceEffect.java`: Forge rewrote the changes to a die roll (static abilities `RollDiceIncrement` and others), but a payment
+  that was declined still came back for ever: ours, on the new code, asks once per card and roll. Also: the question says what was
+  rolled, a single die isn't asked for, and "Choose a roll to modify?" is asked where nothing is rerolled.
+- `Card` (big numbers): Forge's new Stronghold Furnace line doubles with `BigNum` like the others.
+- Bridge: `chooseCardsToDiscardFrom` gets a `DelayedReveal`, `CastBack.Refuse` knows `CostRemoveStoredRoll`.
+- Bridge: Forge sends no text any more for an ability's own cost (Riddlesmith only asked "Draw 1 Cards?"); `getCostDecisionMaker` in
+  `BridgeController` puts it back.
+- Bridge: a yes/no question about one card ("put Hill Giant into your hand?") no longer says which card it is about (Forge's new
+  `AFFECTED_CARDS` grid); `BridgeController.confirmAction` keeps the card, so the table shows it and doesn't answer by itself.
+- Bridge (no compile error said so): `IGuiGame.manipulateCardList` has other arguments and now asks surveil too (the questions
+  stay as they were), `showAffectedCards` puts the names back where Forge writes "5 cards", new defaults in `GuiDefaults`.
+- `upcoming/princess_irulan_corrino.txt` stays ours: Forge's new script draws for both with one ability, which the AI never
+  uses on itself with our `DrawAi` rules. `scroll_rack.txt`: Forge has the face-down fix, ours only drops a doubled sentence.
 
 - `forge-gui/res/formats/Casual/Commander.txt` (2026-12-16, Commander banned list of December 14 2026): Griselbrand and
   Sylvan Primordial removed from the `Banned:` line (Wizards unbanned them; no new bans). Everything else is Forge's line
@@ -145,6 +206,9 @@ run don't have the script patches, so those tests put the patched script in plac
   short library no longer cuts the number of cards down for the players after it.
 - `forge-ai/.../ability/EffectAi.java`: the AI never cast a permanent whose own enter trigger makes an effect without `AILogic`
   (Kardur, Doomscourge; Seismic Elemental; 27 scripts). It now sees such a trigger as no reason to hold the card.
+  It also pays "or your creatures can't attack this" (Jace, Multiverse Architect) only when the attack it is about to make goes there.
+- `forge-ai/.../ability/DrawAi.java`: no draws of its own while an opponent's Notion Thief or Hullbreacher takes them (a one-card rider is
+  still fine), and a planeswalker's draw that costs no loyalty is used with a full hand too.
 - `forge-ai/.../AiAttackController.java` (new method `attackOthersWithLeftOut`, called from `AiController.declareAttackers`): the AI
   sends its whole attack at one player; a creature that can't attack that player (Assault Suit, Rite of the Raging Storm) stayed
   home. Those creatures, and only those, now get a second look at the other players.
@@ -306,7 +370,7 @@ run don't have the script patches, so those tests put the patched script in plac
   The log says "was stopped partway" (`resolveStack`), and `ability/effects/PlayEffect.java` cleans up in a finally: the face-down card it asked
   about is face down again, a player controlled for the cast is free again.
 
-- `forge-game/.../ability/effects/RollDiceEffect.java` (0.3.3, E-1): changing a die roll (Night Shift of the Living Dead,
+- `forge-game/.../ability/effects/RollDiceEffect.java` (0.3.3, E-1; rewritten for the newer Forge, see above): changing a die roll (Night Shift of the Living Dead,
   Xenosquirrels): "Pay 1 life?" answered No came back for ever, and when the first payment made the second impossible the game
   looped without a question, also for an AI. A payment that isn't made: not this card for this roll, and each roll is offered once.
 
@@ -428,8 +492,71 @@ run don't have the script patches, so those tests put the patched script in plac
   `SmartPlan` (switch "plan", fb-0149, fb-0109): a small group of the cards marked `AI:RemoveDeck:All` is played without Strong AI, chosen
   by effect: a search of the own library for one card (Vampiric Tutor), a fixed amount of mana for a spell of the same turn (Culling the
   Weak), a creature or artifact put into play from the own hand or graveyard (Through the Breach). Called from `AiController`,
-  `ComputerUtil`, `ComputerUtilAbility` and `ability/ChangeZoneAi`.
+  `ComputerUtil`, `ComputerUtilAbility` and `ability/ChangeZoneAi`. To add a card: screen it, add its name to the list.
 
 - `forge-ai/.../RepeatedTriggers.java` (0.3.4, new; fb-0162, fb-0183): an AI that passed on a trigger doesn't think in full about each of a
   big pile of the same ones, also when two kinds take turns or each one changes life. `ComputerUtil.filterCreaturesThatWillDieThisTurn`
   asks once per player what the stack threatens, not again for every creature. No trigger is dropped.
+- `forge-ai/.../PlayerControllerAi.java` (0.3.5): `commanderComesBack` leaves the AI's commander in exile only if the permanent that
+  exiled it gives it back ("until ~ leaves the battlefield", Oblivion Ring). Exiled for good by a permanent still in play, or by a
+  rival's Valgavoth, Terror Eater when it died, it stayed in exile.
+- `forge-gui/.../gamemodes/match/input/InputSelectCardsForConvokeOrImprovise.java` (0.3.6, fb-0217): with K'rrik out, or a Phyrexian
+  symbol in the cost, a convoking creature of that colour can pay {1} instead, so life can pay the symbol. Asked only when both are left
+  to pay.
+- `forge-game/.../spellability/SpellAbilityRestriction.java` (0.3.6, new copy): a creature chosen for Emerge or Offering can still be tapped
+  for mana before it is sacrificed (CR 601.2g, 601.2h); not by an ability that moves the creature itself.
+- `forge-game/.../Match.java` (`preparePlayerZone`, `setCardNumbers`; 0.3.6): the card numbers of a deck are dealt in random order. They
+  followed the deck list, so in a game with friends a number alone said which card it was. The order comes from its own generator, never
+  from `MyRandom`: draws and dice of a seeded game are what they were.
+- `forge-game/.../combat/AttackRequirement.java` (0.3.6, new copy), `CombatUtil.java`: goad with an attack limit (CR 701.15b, 701.15c,
+  508.1d). Forge bans attacks on the player who goaded while another player can be attacked; with Crawlspace at that other player the
+  third goaded creature could attack nobody. Now such a player doesn't count for the ban, and who attacks whom is counted: one
+  requirement per goading player. Without a limit the ban stays as it was. Goaded by every opponent: a player, not a planeswalker of
+  theirs.
+- `forge-ai/.../PlayerControllerAi.java`, `forge-game/.../trigger/TriggerHandler.java` (`triggeredByGraveyard`), `zone/MagicStack.java`
+  (`getSimultaneousStackEntries`) (0.3.6, fb-0253): the AI's commander stays in the graveyard when an ability of the AI's that has just
+  triggered surely returns it to the battlefield (Marchesa, the Black Rose with a +1/+1 counter).
+- `forge-ai/.../ability/ChooseCardAi.java` (0.3.6, fb-0254): no "choose a creature" when there is none and all that follows is about the
+  chosen one, and indestructible alone only for a creature about to be destroyed (Final Showdown).
+- `forge-ai/.../ability/PermanentAi.java` (`nothingToEscape`; 0.3.6, fb-0231): Underworld Breach is kept until something in the
+  graveyard can be cast with it this turn (enough mana left, enough other cards to exile).
+- `forge-ai/.../ComputerUtilCard.java` (`cantLoseBonus`; 0.3.6, fb-0258): removal takes what keeps its controller from losing (Platinum
+  Angel) before creatures with better numbers, and before all else when that player is at 0 life or less.
+- `forge-game/.../GameRules.java` (0.3.6, new copy; `isFirstMulliganFree`), `mulligan/MulliganService.java` (`isFirstMulliganFree`; fb-0242):
+  a two-player game can be played with a free first mulligan (Play setup). Off by default.
+- `forge-game/.../staticability/StaticAbilityContinuous.java` (0.3.6, new copy; `mayLookAtThis`): "each player may look at the cards they
+  exiled" (Shared Fate) is worked out card by card. Forge kept one list for all cards: whoever exiled the first one could look at every
+  face-down card, and the others not at their own. Found by `FriendsSoak`.
+- `forge-ai/.../AiAttackController.java` (`goesBackAtEndOfTurn`), `ability/UntapAllAi.java` (new copy, `borrowsEverything`; 0.3.6, fb-0326): a
+  creature the AI took until end of turn (Mass Mutiny, Act of Treason, Zealous Conscripts, Hijack) attacks; before, it stayed home. And
+  Insurrection is cast, before combat, when the power of all creatures decides something.
+- `forge-ai/.../AiAttackController.java` (`isDamageEngine`; 0.3.6, fb-0298): a creature that pays off the damage of the AI's other sources
+  (Ghyrson Starn, Kelermorph) doesn't attack into a blocker that kills it, unless the attack wins.
+- **Big token boards (0.3.6, fb-0331).** From 80 cards on the battlefield the AI thinks about kinds of creatures, not about each one; smaller
+  boards take the old path. The aim is the same answer as before, without asking the same question again for each token.
+  `forge-game/.../Game.java` (`beginThought`, `endThought`, `isBigThought`, `inThought`, `forEachReplacingCard`): while one decision is being
+  made nothing on the table changes, so an answer may be remembered for that decision and that thread; only cards with static or replacement
+  abilities are asked for them. `forge-ai/.../Alike.java` (new, ours): what makes two creatures the same for a fight (`answer`, `some`, `many`).
+  `AiBlockController`, `AiAttackController`, `AiController`, `ComputerUtil`, `ComputerUtilCard`, `ComputerUtilCombat`, `ability/PumpAiBase.java`
+  (new copy), `ability/ChangeZoneAi.java`, `ability/PumpAllAi.java`: ask once per kind. `forge-game/.../combat/Combat.java` (`Finder`, lazy
+  `getAttackConstraints`), `combat/AttackConstraints.java` (new copy, lazy "others"), `combat/CombatUtil.java`,
+  `replacement/ReplacementHandler.java`: no walk over every attacker for every attacker. Tests: `bigBoardQuick` (300 against the AI, time and
+  behaviour), `bigBoardTurns` (named; BB_* in the environment, prints times and a profile).
+- **Hundreds of triggers on a token board (0.3.6, fb-0331, The Unbeatable Squirrel Girl).** `forge-game/.../staticability/StaticAbilityContinuous.java`
+  (`affectedBonus`): Coat of Arms counts once for creatures with the same types. `GameEntityCounterTable.java` (`nobodyReplacesCounters`): a pile
+  of counters asks once whether any card replaces them. `Game.java` (`countersAddedByCard`): this turn's counters by card id.
+  `forge-core/.../card/CardType.java` (new copy, `hasCreatureType`): the card's own types are looked at first.
+  `forge-ai/.../ComputerUtilAbility.java` (`getSpellAbilities`): one thought. Tests: `nightCoat`; `nightSquirrels` (named; SQ_N, SQ_CARDS, BB_PROF).
+- **Thousands of the same trigger (0.3.6: 2,762 Scute Swarms).** `forge-game/.../zone/MassTriggers.java` (new, ours): after ten of the same
+  trigger that nobody answered the rest resolves without giving priority (`PhaseHandler.resolvesWithPile`), one item after the other by the
+  usual rules. It ends when anything else comes onto the stack, a player leaves or could be finished by the next one, or a player's
+  controller says no (`MassTriggers.Voice`: Hold, Stop). "Light": between items that only make plain tokens, change life or put +1/+1 counters,
+  on a board whose static abilities can't care, the checks that look at every card are done once per hundred items. (Never with
+  a Glorious Anthem beside a card that asks for power, toughness or a keyword: Trostani would see the token too small.) `Game.java`
+  (`addToLastState`, `freshenLastState`: the last known state grows by the new cards; `whileNothingChanges`: one look at the board for all taps,
+  combat damage and attack constraints), `GameAction.java`, `Zone.java` (new copy, `latestAdded`), `trigger/TriggerChangesZone.java` (new copy),
+  `trigger/TriggerHandler.java` (triggers by mode, ids in a set), `card/CardZoneTable.java` (new copy), `ability/AbilityUtils.java` (`ofType`),
+  `replacement/ReplacementHandler.java`, `zone/MagicStack.java` (many triggers put on the stack: checked once), `combat/Combat.java`,
+  `combat/AttackConstraints.java`. `MassTriggers.enabled = false` plays every item on its own: the tests compare the two.
+  `player/Player.java` (`updateZoneForView`). `forge-ai/.../ability/DamageDealAi.java` (new copy) and `ComputerUtil.java` (`predictNextCombat0`): the
+  AI with a Lightning Bolt looks at one of a kind and at as many attackers as could matter, instead of thinking 5 seconds at every priority.

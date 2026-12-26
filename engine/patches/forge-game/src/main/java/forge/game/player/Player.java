@@ -711,11 +711,12 @@ public class Player extends GameEntity implements Comparable<Player> {
             addPoisonCounters(poisonCounters, source.getController(), counterTable);
         }
 
-        //Oathbreaker, Tiny Leaders, and Brawl ignore commander damage rule
+        //Oathbreaker, Tiny Leaders, Brawl and Duel Commander ignore commander damage rule
         if (source.isCommander() && isCombat
                 && !this.getGame().getRules().hasAppliedVariant(GameType.Oathbreaker)
                 && !this.getGame().getRules().hasAppliedVariant(GameType.TinyLeaders)
-                && !this.getGame().getRules().hasAppliedVariant(GameType.Brawl)) {
+                && !this.getGame().getRules().hasAppliedVariant(GameType.Brawl)
+                && !this.getGame().getRules().hasAppliedVariant(GameType.DuelCommander)) {
             // In case that commander is merged permanent, get the real commander card
             final Card realCommander = source.getRealCommander();
             // not in the CR: the Two-Headed Giant format page counts commander damage per team
@@ -827,6 +828,8 @@ public class Player extends GameEntity implements Comparable<Player> {
                 if (c.getController().equals(source.getController())) {
                     restDamage = forge.util.BigNum.multiply(restDamage, 2);
                 }
+            } else if (c.getName().equals("Stronghold Furnace")) {
+                restDamage *= 2;
             } else if (c.getName().equals("Mishra")) {
                 if (c.isCreature() && c.getController().equals(source.getController())) {
                     restDamage = forge.util.BigNum.multiply(restDamage, 2);
@@ -1353,6 +1356,9 @@ public class Player extends GameEntity implements Comparable<Player> {
         return zones.get(zone);
     }
     public void updateZoneForView(PlayerZone zone) {
+        if (zone.is(ZoneType.Battlefield) && game.getStack() != null && game.getStack().getMassTriggers().isLight()) {
+            return; // Proliferate: 2,762 tokens, one after the other: endLight does it for all
+        }
         view.updateZone(zone);
     }
 
@@ -1681,6 +1687,7 @@ public class Player extends GameEntity implements Comparable<Player> {
         Collections.shuffle(list, MyRandom.getRandom());
 
         getZone(ZoneType.Library).setCards(getController().cheatShuffle(list));
+        knownTopCard = null;
 
         // Always Run triggers (701.20e)
         final Map<AbilityKey, Object> runParams = AbilityKey.mapFromPlayer(this);
@@ -2819,6 +2826,27 @@ public class Player extends GameEntity implements Comparable<Player> {
         return commanders;
     }
 
+    /** A card revealed and then left on top of this library. Shuffling ends the knowledge of where it is. */
+    private Card knownTopCard;
+
+    public void setKnownTopCard(final Card c) {
+        knownTopCard = c;
+    }
+
+    public Card getKnownTopCard() {
+        return knownTopCard;
+    }
+
+    /** Whether that card is still the top card. A card that changes zones is a new object. */
+    public boolean isKnownTopCardStillOnTop() {
+        final CardCollectionView library = getCardsIn(ZoneType.Library);
+        return knownTopCard != null && !library.isEmpty() && library.get(0) == knownTopCard;
+    }
+
+    public void copyKnownTopCardToSnapshot(Player toPlayer, Function<Card, Card> mapper) {
+        toPlayer.knownTopCard = isKnownTopCardStillOnTop() ? mapper.apply(knownTopCard) : null;
+    }
+
     public void copyCommandersToSnapshot(Player toPlayer, Function<Card, Card> mapper) {
         //Seems like the rest of the logic for copying players should be in this class too.
         //For now, doing this here can retain the links between commander effects and commanders.
@@ -2887,7 +2915,9 @@ public class Player extends GameEntity implements Comparable<Player> {
     private static Card mapEffectCard(Card effect, Function<Card, Card> mapper) {
         // An effect card in no zone was not part of the copy; leave the
         // snapshot's field unset so its lazy creation path stays consistent.
-        return effect == null || effect.getZone() == null ? null : mapper.apply(effect);
+        // Proliferate: The Monarch of somebody who isn't the monarch any more was taken out of its zone, but still names it: the copy
+        // failed, and with it every look-ahead of the Strong AI for the rest of the game.
+        return effect == null || effect.getZone() == null || !effect.getZone().contains(effect) ? null : mapper.apply(effect);
     }
 
     public void addCommander(Card commander) {
@@ -2943,12 +2973,8 @@ public class Player extends GameEntity implements Comparable<Player> {
         byte ci = 0;
         for (final Card c : commanders) {
             ci |= c.getRules().getColorIdentity().getColor();
-            // Proliferate (0.3.3): the colour chosen for Clara Oswald, The Prismatic Piper or Faceless One before the game is
-            // part of its identity (CR 903.4), so Command Tower and the like make it. engine/patches/README.md
-            if (c.getRules().getAddsWildCardColor()) {
-                for (String chosen : c.getChosenColors()) {
-                    ci |= MagicColor.fromName(chosen);
-                }
+            if (c.getRules().getAddsWildCardColor() && c.hasChosenColor()) {
+                ci |= MagicColor.fromName(c.getChosenColor());
             }
         }
         ColorSet identity = ColorSet.fromMask(ci);
@@ -2961,6 +2987,7 @@ public class Player extends GameEntity implements Comparable<Player> {
     public void incCommanderCast(Card commander) {
         commanderCast.merge(commander, 1, Integer::sum);
         getView().updateCommanderCast(this, commander);
+        updateCommandZoneLocks();
         getGame().fireEvent(new GameEventPlayerStatsChanged(this));
     }
 
@@ -2972,6 +2999,21 @@ public class Player extends GameEntity implements Comparable<Player> {
     public void updateMergedCommanderInfo(Card target, Card commander) {
         getView().updateMergedCommanderCast(this, target, commander);
         getView().updateMergedCommanderDamage(target, commander);
+    }
+
+    /** Duel Commander 404.1-404.4: another of this player's commanders has been cast from the command zone this game. */
+    public boolean isCommanderLockedInCommandZone(Card commander) {
+        return getTotalCommanderCast() > getCommanderCast(commander);
+    }
+
+    /** A cast can lock the other commanders (Duel Commander), which their card text says. */
+    private void updateCommandZoneLocks() {
+        if (!getGame().getRules().hasAppliedVariant(GameType.DuelCommander)) {
+            return;
+        }
+        for (final Card c : getCommanders()) {
+            c.updateCommanderView();
+        }
     }
 
     public int getTotalCommanderCast() {
@@ -3412,7 +3454,13 @@ public class Player extends GameEntity implements Comparable<Player> {
         re.setOverridingAbility(AbilityFactory.getAbility(effStr, eff));
         eff.addReplacementEffect(re);
 
-        String mayBePlayedAbility = "Mode$ Continuous | EffectZone$ Command | MayPlay$ True | Affected$ Card.IsCommander+YouOwn | AffectedZone$ Command";
+        String castableCommander = "Card.IsCommander+YouOwn";
+        if (game.getRules().hasAppliedVariant(GameType.DuelCommander)) {
+            // Duel Commander 404.1-404.4: once one of your commanders has been cast from the command zone, the others
+            // can't be cast from there this game. They can still be cast from any other zone (Command Beacon).
+            castableCommander += "+NoOtherCommanderCastFromCommandZone";
+        }
+        String mayBePlayedAbility = "Mode$ Continuous | EffectZone$ Command | MayPlay$ True | Affected$ " + castableCommander + " | AffectedZone$ Command";
         if (game.getRules().hasAppliedVariant(GameType.Planeswalker)) { //support paying for Planeswalker with any color mana
             mayBePlayedAbility += " | MayPlayIgnoreColor$ True";
         }
@@ -3434,6 +3482,9 @@ public class Player extends GameEntity implements Comparable<Player> {
 
         String trigger = "Mode$ PlanarDice | Result$ Planeswalk | TriggerZones$ Command | ValidPlayer$ You | Secondary$ True | " +
                 "TriggerDescription$ Whenever you roll the Planeswalker symbol on the planar die, planeswalk.";
+        if (game.getRules().getGameType() == GameType.RogueCommander) {
+            trigger += " | Static$ True";
+        }
         String rolledWalk = "DB$ Planeswalk | Cause$ PlanarDie";
         Trigger planesWalkTrigger = TriggerHandler.parseTrigger(trigger, eff, true);
         planesWalkTrigger.setOverridingAbility(AbilityFactory.getAbility(rolledWalk, eff));

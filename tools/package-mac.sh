@@ -15,7 +15,7 @@
 # Usage (on a Mac, from the project; Forge built and the cards packed: java bridge/Launcher.java test does both):
 #   JDK_ARM64=<Temurin 17 aarch64 JDK> JDK_X64=<Temurin 17 x64 JDK, same version> tools/package-mac.sh
 # JAVA_HOME (this Mac's JDK) builds; each JDK_<arch> gives that runtime's jmods (jlink links for another CPU from its
-# jmods). Leave one out for a single-CPU app. Same build flavour as the public Windows zip (online=off, store=off).
+# jmods). Leave one out for a single-CPU app. The same switches as the public Windows zip (online=on, flavour=public, store=off).
 #
 # Signing (off by default: the app is then ad-hoc signed, and macOS asks once to allow it, see docs/MAC.md):
 #   MAC_SIGN_IDENTITY="Developer ID Application: Name (TEAMID)"   sign with a Developer ID (hardened runtime)
@@ -52,7 +52,7 @@ echo "== 2/6 jars (version.txt and release.properties inside bridge.jar, as tool
 cp "$ROOT/version.txt" "$STAGE/classes/mtgar/bridge/version.txt"
 # 0.3.2: this version's release notes, for the one-time "What's new" panel after an update (Release.notes)
 [ -f "$ROOT/docs/release-notes/$VERSION.md" ] && cp "$ROOT/docs/release-notes/$VERSION.md" "$STAGE/classes/mtgar/bridge/release-notes.md"
-{ grep -vE '^\s*(online|store)\s*=' "$ROOT/release.properties" | tr -d '\r'; echo "online=off"; echo "store=off"; } > "$STAGE/classes/mtgar/bridge/release.properties"
+{ grep -vE '^\s*(online|flavour|store)\s*=' "$ROOT/release.properties" | tr -d '\r'; echo "online=on"; echo "flavour=public"; echo "store=off"; } > "$STAGE/classes/mtgar/bridge/release.properties"
 "$JAVA_HOME/bin/jar" --create --file "$C/app/bridge.jar" -C "$STAGE/classes" .
 cp "$FORGE_JAR" "$C/app/forge.jar"
 
@@ -93,10 +93,13 @@ Proliferate is a free, unofficial fan project. It is not approved or endorsed by
 Portions of the materials used are property of Wizards of the Coast. (c)Wizards of the Coast LLC.
 Card images are loaded from Scryfall at runtime and are not included.
 Licence: GNU GPL v3 (LICENSE-GPL3.txt). Bundled components and their licences: THIRD-PARTY-NOTICES.txt.
+Changing or sharing it is welcome. Keep the line "Original Proliferate by Smiles", say what you changed, use your own name and
+logo, and share your source code too. Calling it your own original work is not allowed (NOTICE.txt).
 Source code of this version (Proliferate and its changes to Forge in engine/patches): https://github.com/$REPO
 (tag v$VERSION). Forge: https://github.com/Card-Forge/forge at commit $FORGE_COMMIT.
 Privacy: no account, no tracking. Network use: card images/prices (Scryfall), update checks (GitHub), optional deck
-insights (Commander Spellbook, only when switched on).
+insights (Commander Spellbook, only when switched on), Play with friends (our online rooms, your home network): only when you
+open it, and at the start once somebody is in your friends list.
 EOF
 
 # the icon: made from the 1024 px master with Apple's own tools when they are there, else the prepared .icns

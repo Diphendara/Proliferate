@@ -52,7 +52,14 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-public class AbilityUtils {
+public class AbilityUtils implements IHasForgeParams {
+    public static final String[] OPTIONAL_PARAMS = {
+        "AbilityCount", "AnnounceMax", "ETB", "ForgetOtherTargets", "GiftAbility",
+        "IncludeAllComponentCards", "LockInText", "RememberCostMana", "RememberTargets",
+        "UnlessColor", "UnlessCost", "UnlessPayer", "UnlessResolveSubs", "UnlessSwitched",
+        "UnlessUpTo", "XMax", "XMin",
+    };
+
     private final static ImmutableList<String> cmpList = ImmutableList.of("LT", "LE", "EQ", "GE", "GT", "NE");
 
     // should the three getDefined functions be merged into one? Or better to
@@ -653,7 +660,7 @@ public class AbilityUtils {
                 val = handlePaid(tgtList, calcX[1], card, ability);
             }
             else if (calcX[0].equals("TriggeredSpellAbility") || calcX[0].equals("SpellTargeted")) {
-                final SpellAbility sat = Iterables.getFirst(getDefinedSpellAbilities(card, calcX[0], sa), null);
+                final SpellAbility sat = getDefinedSpellAbilities(card, calcX[0], sa).getFirst();
                 val = sat == null ? 0 : xCount(sat.getHostCard(), calcX[1], sat);
             }
             else if (calcX[0].startsWith("ReplaceCount")) {
@@ -1437,6 +1444,11 @@ public class AbilityUtils {
             alreadyPaid |= payer.getController().payCostToPreventEffect(cost, sa, alreadyPaid, allPayers);
         }
 
+        if (alreadyPaid) {
+            // paying is an event of its own, so collect what it triggered before the effect changes the last state
+            game.getTriggerHandler().collectTriggerForWaiting(sa.isReplacementAbility());
+        }
+
         if (alreadyPaid == isSwitched) {
             sa.resolve();
         }
@@ -1976,7 +1988,10 @@ public class AbilityUtils {
                     }
                 }
                 if (!usedLastState) {
-                    cardsInZones = game.getCardsIn(zones);
+                    cardsInZones = game.getStack().getMassTriggers().ofType(zones, lparts[1]); // Proliferate
+                    if (cardsInZones == null) {
+                        cardsInZones = game.getCardsIn(zones);
+                    }
                 }
             }
 
@@ -2766,6 +2781,14 @@ public class AbilityUtils {
                 }
             }
             return doXMath(max, expr, c, ctb);
+        }
+
+        if (sq[0].equals("StoredRollsSum")) {
+            List<Integer> storedRolls = c.getStoredRolls();
+            if (storedRolls == null)
+                return 0;
+            int sum = storedRolls.stream().reduce(Integer::sum).get();
+            return doXMath(sum, expr, c, ctb);
         }
 
         //Count$Random.<Min>.<Max>

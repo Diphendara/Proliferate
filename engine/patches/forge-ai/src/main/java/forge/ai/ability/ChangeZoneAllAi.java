@@ -6,6 +6,7 @@ import forge.game.ability.AbilityUtils;
 import forge.game.card.*;
 import forge.game.cost.Cost;
 import forge.game.phase.PhaseType;
+import forge.game.keyword.Keyword;
 import forge.game.player.Player;
 import forge.game.player.PlayerActionConfirmMode;
 import forge.game.player.PlayerCollection;
@@ -18,6 +19,24 @@ import java.util.Collections;
 import java.util.Map;
 
 public class ChangeZoneAllAi extends SpellAbilityAi {
+
+    /** The AI would lose as much life as the number of cards it returns (or more) and would be left at or below this. */
+    private static final int LIFE_LOSS_FLOOR = 1;
+
+    public static boolean losesLifePerReturnedCard(final Player ai, final SpellAbility sa, final Card source, final ZoneType origin) {
+        boolean losesLife = false;
+        for (SpellAbility sub = sa.getSubAbility(); sub != null; sub = sub.getSubAbility()) {
+            if (sub.getApi() == forge.game.ability.ApiType.LoseLife && "You".equals(sub.getParam("Defined"))) {
+                losesLife = true;
+            }
+        }
+        if (!losesLife || ai.cantLoseForZeroOrLessLife() || !ai.canLoseLife()) {
+            return false;
+        }
+        final CardCollectionView moved = CardLists.getValidCards(ai.getCardsIn(origin),
+                sa.getParamOrDefault("ChangeType", "Card"), ai, source, sa);
+        return ai.getLife() - moved.size() < LIFE_LOSS_FLOOR;
+    }
     @Override
     protected AiAbilityDecision canPlay(Player ai, SpellAbility sa) {
         // Change Zone All, can be any type moving from one zone to another
@@ -28,6 +47,11 @@ public class ChangeZoneAllAi extends SpellAbilityAi {
         final ZoneType destination = ZoneType.smartValueOf(sa.getParam("Destination"));
         final ZoneType origin = ZoneType.listValueOf(sa.getParam("Origin")).get(0);
         final String aiLogic = sa.getParamOrDefault("AILogic" ,"");
+
+        // Asmodeus the Archfiend: "return all cards exiled with it and you lose that much life" must not kill the AI
+        if (origin.equals(ZoneType.Exile) && losesLifePerReturnedCard(ai, sa, source, origin)) {
+            return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
+        }
 
         if (abCost != null) {
             // AI currently disabled for these costs
@@ -193,12 +217,18 @@ public class ChangeZoneAllAi extends SpellAbilityAi {
                 Player oppTarget = Collections.max(oppList, AiPlayerPredicates.compareByZoneValue(changeType, origin, sa));
                 int countChangeType = AbilityUtils.filterListByType(oppTarget.getCardsIn(ZoneType.Graveyard), changeType, sa).size();
                 // Assumes the SpellAbility is only useful when 1 or more ChangeType will change zones
-                if (countChangeType > 0) {
+                if (countChangeType > 0 && worthHatingTheYard(ai, sa, oppTarget)) {
                     sa.resetTargets();
                     sa.getTargets().add(oppTarget);
                 } else {
                     return new AiAbilityDecision(0, AiPlayDecision.CantPlaySa);
                 }
+            } else if (destination.equals(ZoneType.Exile) && !sa.isSpell() && sa.getParamOrDefault("ChangeType", "").endsWith("OppOwn")
+                    && abCost != null && abCost.hasSpecificCostType(forge.game.cost.CostSacrifice.class)
+                    && forge.ai.SmartAi.on(ai, forge.ai.SmartAi.YARD)) {
+                // Soul-Guide Lantern: kept until it answers something, or a graveyard has grown worth it
+                final boolean now = answersYardUse(ai) || ai.getOpponents().anyMatch(o -> fullYard(ai, o));
+                return now ? new AiAbilityDecision(100, AiPlayDecision.WillPlay) : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
             } else if (destination.equals(ZoneType.Library) && "Card.YouOwn".equals(sa.getParam("ChangeType"))) {
                 boolean result = (ai.getCardsIn(ZoneType.Graveyard).size() > ai.getCardsIn(ZoneType.Library).size())
                         && !ComputerUtil.isPlayingReanimator(ai);
@@ -350,10 +380,12 @@ public class ChangeZoneAllAi extends SpellAbilityAi {
                 }
                 Player oppTarget = oppList.max(
                         AiPlayerPredicates.compareByZoneValue(sa.getParam("ChangeType"), origin, sa));
-                if (!oppTarget.getCardsIn(ZoneType.Graveyard).isEmpty() || mandatory) {
-                    sa.resetTargets();
+                final boolean worthwhile = worthHatingTheYard(ai, sa, oppTarget);
+                sa.resetTargets();
+                // A mandatory trigger must resolve, but that does not make its optional target mandatory (e.g. Endurance).
+                if (worthwhile || (mandatory && !sa.isTargetNumberValid())) {
                     sa.getTargets().add(oppTarget);
-                } else {
+                } else if (!mandatory) {
                     return new AiAbilityDecision(0, AiPlayDecision.CantPlaySa);
                 }
             }
@@ -381,4 +413,51 @@ public class ChangeZoneAllAi extends SpellAbilityAi {
         return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
     }
 
+
+    /** Proliferate: a rival's spell or ability on the stack is aimed at a card in a rival's graveyard. */
+    private static boolean answersYardUse(final Player ai) {
+        final Game game = ai.getGame();
+        final SpellAbility top = game.getStack().isEmpty() ? null : game.getStack().peekAbility();
+        if (top == null || !top.getActivatingPlayer().isOpponentOf(ai)) {
+            return false;
+        }
+        for (final Card c : top.getTargets().getTargetCards()) {
+            if (c.isInZone(ZoneType.Graveyard) && c.getOwner().isOpponentOf(ai)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Proliferate: at least six cards that aren't lands, three of them creatures or castable from there. */
+    private static boolean fullYard(final Player ai, final Player opp) {
+        final CardCollection yard = CardLists.filter(opp.getCardsIn(ZoneType.Graveyard), c -> !c.isLand());
+        return yard.size() >= 6 && CardLists.count(yard, c -> c.isCreature() || c.isPlaneswalker() || c.hasKeyword(Keyword.FLASHBACK)
+                || c.hasKeyword(Keyword.ESCAPE) || c.hasKeyword(Keyword.UNEARTH) || c.hasKeyword(Keyword.DREDGE)
+                || c.hasKeyword(Keyword.JUMP_START) || c.hasKeyword(Keyword.RETRACE) || c.hasKeyword(Keyword.DISTURB)) >= 3;
+    }
+
+    /**
+     * Exiling (or shuffling away) an opponent's graveyard is a card or a mana spent for nothing while it holds only a
+     * fetch land or a spent spell: the hate is held for a graveyard that is used (creatures to reanimate, flashback and
+     * the like, or a pile that feeds threshold / delirium).
+     */
+    private static boolean worthHatingTheYard(final Player ai, final SpellAbility sa, final Player opp) {
+        final CardCollection yard = CardLists.filter(AbilityUtils.filterListByType(opp.getCardsIn(ZoneType.Graveyard),
+                sa.getParamOrDefault("ChangeType", "Card"), sa), c -> !c.isLand());
+        if (yard.isEmpty()) {
+            return false;
+        }
+        if (opp.hasDelirium() || opp.hasThreshold() || yard.size() >= 5) {
+            return true;
+        }
+        for (final Card c : yard) {
+            if (c.isCreature() || c.isPlaneswalker() || c.hasKeyword(Keyword.FLASHBACK) || c.hasKeyword(Keyword.ESCAPE)
+                    || c.hasKeyword(Keyword.UNEARTH) || c.hasKeyword(Keyword.DREDGE) || c.hasKeyword(Keyword.JUMP_START)
+                    || c.hasKeyword(Keyword.RETRACE) || c.hasKeyword(Keyword.DISTURB)) {
+                return true;
+            }
+        }
+        return false;
+    }
 }

@@ -5,9 +5,12 @@ import { loadLobby, saveLobby, pushRecent, editedName, goOn, sameList, newLine, 
 import { EMBLEMS, rivalPic, setRivalPic, picHtml, shrink } from '../common/rivalpics.js';   // fb-0153
 import { h, esc, icon, deckTitle, isDeckFile, errorNotice, toast, confirmDialog, promptDialog, dialog, glyph } from '../common/ui.js';
 import { deckMeta, fillDeckMeta, belongsTo, keepPlayBox } from '../common/decksave.js';
-import { deckTile, keepTiles, tileBracket } from '../common/decktile.js';
+import { deckTile, keepTiles, tileBracket, tileShort, deckInfo, ensureExtras } from '../common/decktile.js';
 import { makePicker } from '../common/picker.js';
-import { savedDeckView, deckItems, goneLine, skipsLine, isGone } from '../common/saveddeck.js';
+import { colourFilter, wireColourFilter, kindFilter, wireDeckFilters } from '../common/deckfilters.js';
+import { preconItems as preconList, preconTitle } from '../common/precons.js';
+import { bracketFull } from '../common/bracket.js';
+import { savedDeckView, deckItems, goneLine, isGone } from '../common/saveddeck.js';
 import { makeDeckEditor } from '../common/deckeditor.js';
 import { startGame, gameState } from '../common/game.js';
 import { resumeButton } from './home.js';
@@ -24,7 +27,7 @@ const STYLE_FALLBACK = [
   { id: 'Cautious', about: 'Careful: trades and counters less, holds back tricks, rarely attacks into open mana.' },
   { id: 'Reckless', about: 'Aggressive: attacks into trades, counters cheap spells, takes risks.' },
 ];
-const LIFE_CHOICES = [['', 'Format'], ['40', '40'], ['30', '30'], ['20', '20'], ['custom', 'Custom']];
+const LIFE_CHOICES = [['', 'Usual'], ['40', '40'], ['30', '30'], ['20', '20'], ['custom', 'Custom']];
 
 export async function render(view, params = {}) {
   let alive = true;
@@ -87,6 +90,7 @@ export async function render(view, params = {}) {
     matchBracket: !!saved.matchBracket,
     tableBracket: [2, 3].includes(saved.tableBracket) ? saved.tableBracket : 0,   // 0.3.4 (fb-0124): the bracket picked for the table (0 = none)
     spreadAttacks: saved.spreadAttacks === true,   // 0.3.4 (fb-0119, fb-0186): "AI attacks: Spread around"
+    freeMulligan: saved.freeMulligan === true,   // 0.3.6 (fb-0242): two players, the first mulligan costs no card
     // R10 formats: variant (planechase / archenemy / team), the Archenemy's seat, planar and scheme decks
     variant: typeof saved.variant === 'string' ? saved.variant : '',
     archenemySeat: Number(saved.archenemySeat) || 0,
@@ -134,12 +138,12 @@ export async function render(view, params = {}) {
         <section class="panel" aria-labelledby="h-opt">
           <div class="panel-title"><h2 id="h-opt"><span class="step-num">3</span>Options</h2></div>
           <div class="opt-grid">
-            <div class="opt-line"><span class="opt-label" id="lifeLbl" title="Every player starts with this much life. Format = 40 in Commander, 20 in Constructed.">Starting life</span>
+            <div class="opt-line"><span class="opt-label" id="lifeLbl" title="Every player starts with this much life. Usual = what the format says: 40 in Commander, 20 in Constructed.">Starting life</span>
               <div class="seg" role="group" aria-labelledby="lifeLbl" id="lifeSeg">${LIFE_CHOICES.map(([v, l]) => `<button type="button" data-life="${v}">${l}</button>`).join('')}</div>
               <input type="number" id="customLife" min="1" max="999" value="${esc(st.customLife)}" aria-label="Custom starting life" style="width:70px" hidden></div>
             <div class="opt-line opt-sw">
               <button type="button" class="btn sm" id="duelPreset" title="One rival, 20 life each: the Duel Commander setup">Duel Commander (20 life)</button><span class="sr-only" id="lifeNote" aria-live="polite"></span>
-              <label class="small" id="matchWrap" style="display:inline-flex;align-items:center;gap:8px"><span class="opt-label">Bracket of random AI decks</span><select id="tableBracket"><option value="">Any</option><option value="mine">Same as my deck</option><option value="2">Bracket 2</option><option value="3">Bracket 3</option></select></label><!-- 0.3.4 (fb-0124): was the switch "Match AI decks to my bracket". 2 and 3 only: one precon reads as 4 and one as 5 -->
+              <label class="small" id="matchWrap" style="display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:100%"><span class="opt-label">Bracket of random AI decks</span><select id="tableBracket" style="min-width:0;max-width:100%"><option value="">Any</option><option value="mine">Same as my deck</option>${[2, 3].map(n => `<option value="${n}">${bracketFull(n)}</option>`).join('')}</select></label><!-- 0.3.4 (fb-0124): was the switch "Match AI decks to my bracket". 2 and 3 only: one precon reads as 4 and one as 5 -->
             </div>
             <p class="small dim opt-help" id="matchNote" hidden></p>
             <div class="opt-line" id="spreadLine" hidden><span class="opt-label" id="spreadLbl">AI attacks</span><div class="seg" role="group" aria-labelledby="spreadLbl"><button type="button" data-spread="0">Strongest player</button><button type="button" data-spread="1">Spread around</button></div></div><!-- 0.3.4 (fb-0119, fb-0186) -->
@@ -151,6 +155,10 @@ export async function render(view, params = {}) {
                 <label class="opt-seedf" title="The same seed and decks give the same shuffles, so a game can be replayed."><span class="opt-label">Seed</span><input type="number" id="seed" placeholder="Random" value="${esc(st.seed)}" style="width:96px"></label><span class="small" id="seedNote" hidden>Same shuffles each time you use this number: empty the box for a random hand</span>
                 <label class="switch small" title="Off: the AI always keeps its opening hand (an easier game)."><input type="checkbox" id="aiMull"><span class="track"></span><span>AI mulligans</span></label>
               </div></details>
+            <div class="opt-house" id="mullBox" hidden><!-- 0.3.6 (fb-0242): two players only; remembered -->
+              <div class="opt-line opt-sw"><label class="switch small"><input type="checkbox" id="freeMull" aria-describedby="mullNote"><span class="track"></span><span>Free first mulligan</span></label></div>
+              <p class="small dim opt-help" id="mullNote">Your first new hand costs no card, for both players. By the rules it costs one in a two-player game.</p>
+            </div>
             <div class="opt-house" id="houseBox" role="group" aria-labelledby="hrLbl"><!-- 2026-12-17: house rules, per game, never remembered -->
               <div class="opt-line opt-sw"><span class="opt-label" id="hrLbl">House rules</span>
                 <label class="switch small" title="Rule 0: play cards from the format's banned list in YOUR deck, by agreement. AI rivals keep legal decks. Off again for every new setup."><input type="checkbox" id="houseRules"><span class="track"></span><span>Allow banned cards</span></label></div>
@@ -219,7 +227,7 @@ export async function render(view, params = {}) {
   try { const r = await get('/api/ai/styles'); if (r && r.ok && Array.isArray(r.styles) && r.styles.length) styles = r.styles; } catch { /* older server: the three basic styles */ }
   if (!view.isConnected) return;
   st.styles = st.styles.map(x => (styles.some(y => y.id === x) ? x : 'Default'));
-  const preconItems = precons.map(p => ({ value: p.name, label: p.name, colors: p.colors || '' }));
+  const preconItems = preconList(precons);
   const fmt = () => st.format;
   // 2026-12-17 house rules: "Allow banned cards" for this game only: OFF on every new Play setup, never saved with the lobby
   let houseRules = false;
@@ -312,11 +320,11 @@ export async function render(view, params = {}) {
   youEd.setText(st.text, st.textCommanders);
   if (st.text) youEd.check();
   const preconPane = view.querySelector('[data-pane="precon"]');
-  preconPane.innerHTML = `<div class="deck-filters">${colourFilter()}</div><div class="precon-list"></div>`;
+  preconPane.innerHTML = '<div class="precon-list"></div>';
   const youPrecon = makePicker(preconPane.querySelector('.precon-list'), preconItems,
-    { selected: st.precon, placeholder: `Search ${precons.length} precons…`, label: 'Precons', maxHeight: 360, choose: `Choose a precon (${precons.length})`,
+    { selected: st.precon, placeholder: 'Name, commander, set or year…', label: 'Precons', tiles: true, beside: colourFilter(), total: precons.length, choose: `Choose a precon (${precons.length})`,
       onPick: v => { st.precon = v; persist(); summary(); } });
-  wireColourFilter(preconPane, want => youPrecon.setItems(preconItems.filter(p => [...want].every(c => (p.colors || '').includes(c)))));
+  wireColourFilter(preconPane, want => { youPrecon.setItems(preconItems.filter(p => [...want].every(c => (p.colors || '').includes(c)))); youPrecon.open(); });
 
   const youMine = mineGrid.input;
   function setYouMode(m, focus = false) {
@@ -327,6 +335,7 @@ export async function render(view, params = {}) {
     persist(); summary();
     // QA #32: picking "Precon" (or "My decks") puts the cursor in its search box, so typing filters at once
     // R23 shell: not on a touch screen: the focus would pop the phone's keyboard up over the list just to switch tabs
+    if (m === 'precon') youPrecon.show();
     if (focus && !document.documentElement.classList.contains('touch')) (m === 'precon' ? youPrecon.input : m === 'mine' ? youMine : null)?.focus();
   }
   view.querySelectorAll('[data-you]').forEach(b => b.onclick = () => setYouMode(b.dataset.you, true));
@@ -406,24 +415,11 @@ export async function render(view, params = {}) {
           <div data-o="paste" hidden></div>
         </div>`);
       box.appendChild(el);
-      // 0.2.4 import audit: one line under the picked precon naming the cards Forge's AI never plays (AI:RemoveDeck:All)
       el.querySelector('[data-rename]').onclick = () => renameOpp(i);
       el.querySelector('[data-pic]').onclick = () => pickPic(i);
-      const skipNote = document.createElement('div');
-      skipNote.className = 'small dim ai-skips';
-      skipNote.dataset.o = 'precon';   // shown with the precon picker only (setMode)
-      el.querySelector('[data-o="precon"]').after(skipNote);
-      const showSkips = v => {
-        skipNote.textContent = '';
-        if (!v) return;
-        api.deckFile('precon:' + v).then(f => {
-          if (o.precon !== v || !f) return;
-          skipNote.textContent = skipsLine(AI_NAMES[i], f.aiSkips);
-        }).catch(() => {});
-      };
-      const oppPicker = makePicker(el.querySelector('[data-o="precon"]'), preconItems, { selected: o.precon, placeholder: 'Search precons…', label: `Precon for ${AI_NAMES[i]}`, maxHeight: 190, choose: `Choose a precon for ${AI_NAMES[i]}`,
-        onPick: v => { o.precon = v; persist(); summary(); showSkips(v); } });
-      if (o.mode === 'precon') showSkips(o.precon);
+      const oppPicker = makePicker(el.querySelector('[data-o="precon"]'), preconItems, { selected: o.precon, placeholder: 'Name, commander, set or year…', label: `Precon for ${AI_NAMES[i]}`, maxHeight: 190, choose: `Choose a precon for ${AI_NAMES[i]}`,
+        onPick: v => { o.precon = v; persist(); summary(); } });
+      ensureExtras().then(() => { if (el.isConnected) oppPicker.redraw(); }).catch(() => {});   // the brackets behind the names
       const sel = el.querySelector('[data-style]');
       const about = () => { sel.title = `AI personality: ${(styles.find(x => x.id === sel.value) || {}).about || ''}`; };
       sel.onchange = () => { st.styles[i] = sel.value; about(); persist(); summary(); };
@@ -451,7 +447,7 @@ export async function render(view, params = {}) {
         line.hidden = false;
       };
       const drawMine = () => {
-        const box = el.querySelector('.opp-mine'), items = deckItems(myFiles);
+        const box = el.querySelector('.opp-mine'), items = deckItems(myFiles).map(x => ({ ...x, colors: deckInfo(x.value).colors ?? null, sub: tileShort('file:' + x.value) }));
         drawLost();
         if (!items.length) { minePick = null; box.innerHTML = '<p class="small dim" style="margin:6px 0 0">You have no saved decks yet. <a href="#/decks?new=1">Import a list</a> in the Deck Library, or choose Paste.</p>'; return; }
         if (!minePick) minePick = makePicker(box, items, { selected: o.file, placeholder: `Search ${items.length} of your decks…`, label: `Your deck for ${AI_NAMES[i]}`, maxHeight: 190, choose: `Choose one of your decks for ${AI_NAMES[i]}`,
@@ -538,6 +534,9 @@ export async function render(view, params = {}) {
     $('#lifeNote').textContent = !life && st.variant === 'archenemy' && arch !== each
       ? `${st.archenemySeat ? `${(practice && practice.on && practice.on()) ? 'The dummy' : AI_NAMES[st.archenemySeat - 1]} starts` : 'You start'} at ${arch} life as the Archenemy, everyone else at ${each}.`
       : st.variant === 'team' ? `Each team starts at ${life || each} life.` : `Everyone starts at ${life || each} life.`;   // R10 formats
+    const usual = $('#lifeSeg [data-life=""]');   // "Format" next to 40, 30, 20 said nothing: the format's number
+    usual.textContent = `Usual: ${st.variant === 'archenemy' && arch !== each ? `${each} and ${arch}` : each}`;
+    usual.title = $('#lifeNote').textContent;
     $('#duelPreset').hidden = st.format !== 'commander';
     $('#duelPreset').setAttribute('aria-pressed', String(st.format === 'commander' && st.oppCount === 1 && life === 20));
   }
@@ -557,6 +556,10 @@ export async function render(view, params = {}) {
   $('#aiMull').checked = st.aiMulligans;
   if (!st.aiMulligans || st.seed !== '') $('#optMore').open = true;   // R14 final: a changed hidden option stays in view
   $('#aiMull').onchange = e => { st.aiMulligans = e.target.checked; persist(); summary(); };
+  // 0.3.6 (fb-0242): only where the rules make it cost a card: two players, not Brawl
+  const canFreeMull = () => st.oppCount === 1 && !(practice && practice.on()) && !/^brawl/.test(st.format);
+  function drawFreeMull() { $('#mullBox').hidden = !canFreeMull(); $('#freeMull').checked = st.freeMulligan; }
+  $('#freeMull').onchange = e => { st.freeMulligan = e.target.checked; persist(); };
   // 0.3.4 (fb-0119, fb-0186): whom the AIs attack. Only where an AI rival has two players or more to choose from (not with you as the Archenemy)
   const canSpread = () => st.oppCount > 1 && !(practice && practice.on()) && !(st.variant === 'archenemy' && !st.archenemySeat);
   function drawSpread() {
@@ -640,7 +643,7 @@ export async function render(view, params = {}) {
   };
   function youLabel() {
     if (st.youMode === 'mine') return st.file ? deckTitle(st.file) : null;
-    if (st.youMode === 'precon') return st.precon;
+    if (st.youMode === 'precon') return st.precon && preconTitle(st.precon);
     return youEd.text().trim() ? (editedFrom() ? editedName(deckTitle(editedFrom())) : 'Pasted list') : null;
   }
   // R15 live-modes: a start error ("Team battle ... not Standard Brawl") stayed on screen after the setup was changed to one
@@ -665,7 +668,7 @@ export async function render(view, params = {}) {
     drawSavedNotes();
     if (errSig != null && errSig !== setupSig()) { errSig = null; const e = $('#startErr'); if (e) e.textContent = ''; }
     const y = youLabel();
-    const opp = st.opps.slice(0, st.oppCount).map((o, i) => o.mode === 'random' ? 'random' : o.mode === 'precon' ? (o.precon || 'pick a precon') : o.mode === 'mine' ? (o.file ? deckTitle(o.file) : 'pick a deck') : (oppEds[i] && oppEds[i].text().trim() ? 'pasted' : 'paste a list'));
+    const opp = st.opps.slice(0, st.oppCount).map((o, i) => o.mode === 'random' ? 'random' : o.mode === 'precon' ? (o.precon ? preconTitle(o.precon) : 'pick a precon') : o.mode === 'mine' ? (o.file ? deckTitle(o.file) : 'pick a deck') : (oppEds[i] && oppEds[i].text().trim() ? 'pasted' : 'paste a list'));
     // R30 screens: on a phone the one-row bar says it short ("vs 3 random"); the full line is the desktop's
     const short = document.documentElement.classList.contains('phone');
     const vs = list => short && list.length > 1 && list.every(x => x === list[0]) ? `${list.length} ${esc(list[0])}` : list.map(esc).join(', ');
@@ -680,6 +683,7 @@ export async function render(view, params = {}) {
     if (note) note.textContent = `${st.oppCount + 1} players`;   // R14 final: the count sits right here (it was "change the number below")
     drawMatchNote();
     drawSpread();
+    drawFreeMull();
     $('#start').disabled = !y;
     { const wb = $('#watchAi'); if (wb) { const pr = !!(practice && practice.on && practice.on()); wb.disabled = !y || pr; wb.title = pr ? 'A Practice game cannot be watched: switch Practice off' : wb.title.replace(/^A Practice.*$/, "Forge's AI plays this deck while you watch from behind its seat (its hand face up), against the same opponents."); } }   // R18 watch
     if (practice) practice.summary($('#summary'));   // R10 goldfish
@@ -879,7 +883,7 @@ export async function render(view, params = {}) {
     if (from && !st.textFrom.here && !sameList(youEd.text(), st.textFrom.text)) st.textFrom = { ...st.textFrom, here: true, ...goOn(st.textFrom, true) };
     if (from) return { line: st.textFrom.line, over: st.textFrom.over, deck: { name: editedName(deckTitle(from)), text: youEd.text(), commanders: youEd.commanders }, name: editedName(deckTitle(from)), from, base: st.textFrom.base, text: youEd.text(), commander: cmds[0], shown: cmds };
     if (given && given !== boxNow() && !st.textLine.here) st.textLine = { here: true, ...goOn(st.textLine, true) };   // as above, for a list of no saved deck
-    return { line: st.textLine.line, over: st.textLine.over, deck: { text: youEd.text(), commanders: youEd.commanders }, name: cmds.length ? cmds.join(' + ') : 'Pasted list', text: youEd.text(), commander: cmds[0], shown: cmds };
+    return { line: st.textLine.line, over: st.textLine.over, deck: { ...(cmds.length ? { name: cmds.join(' + ') } : {}), text: youEd.text(), commanders: youEd.commanders }, name: cmds.length ? cmds.join(' + ') : 'Pasted list', text: youEd.text(), commander: cmds[0], shown: cmds };
   }
 
   /**
@@ -1006,6 +1010,7 @@ export async function render(view, params = {}) {
       const body = { format: st.format, ...variantBody(st), you: { name: watchRun ? 'Your AI' : 'You', deck: you.deck }, opponents, seed, strongAi: st.strongAi, aiMulligans: st.aiMulligans };   // R10 formats: variant fields
       if (houseRules && st.format !== 'constructed') body.houseRules = true;   // 2026-12-17: banned cards allowed in your deck, this game only
       if (st.spreadAttacks && canSpread()) body.spreadAttacks = true;   // 0.3.4 (fb-0119, fb-0186)
+      if (st.freeMulligan && canFreeMull()) body.freeMulligan = true;   // 0.3.6 (fb-0242)
       if (startingLife()) body.startingLife = startingLife();
       if (watchRun) body.watch = true;   // R18 watch: Forge's AI plays your deck; you watch
       else practice.apply(body);   // R10 goldfish: practice = one dummy seat, never recorded
@@ -1086,42 +1091,24 @@ export async function render(view, params = {}) {
 }
 
 // ---------------------------------------------------------------- Round 6: deck tiles with commander art
-const COLOURS = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
-
-/** Colour pip toggles (W U B R G): a deck shows when it has every colour that is switched on. */
-function colourFilter() {
-  return `<div class="pip-filter" role="group" aria-label="Filter by colour">${Object.entries(COLOURS).map(([c, n]) =>
-    `<button type="button" class="pip ${c}" data-col="${c}" aria-pressed="false" title="${n}">${c}</button>`).join('')}</div>`;
-}
-function wireColourFilter(root, onChange) {
-  const want = new Set();
-  root.querySelectorAll('[data-col]').forEach(b => b.onclick = () => {
-    const c = b.dataset.col;
-    if (want.has(c)) want.delete(c); else want.add(c);
-    b.setAttribute('aria-pressed', String(want.has(c)));
-    onChange(want);
-  });
-  return want;
-}
-
 /**
  * Your decks as tiles (R8: common/decktile.js): the commander's full card with the deck name and colours underneath,
  * Rename / Delete on hover or in the tile's menu. Filters: colour pips, deck kind, search. Pictures load only when a
  * tile is scrolled into view. Returns {input, refresh(file), setFiles(files, selected)}.
  */
 function makeDeckGrid(root, files, { selected, onPick }) {
-  let sel = selected, kind = 'all', q = '';
+  let sel = selected, q = '';
   root.innerHTML = `
     <div class="deck-filters">
       <div class="search">${icon('search', 'sm')}<input type="search" placeholder="${document.documentElement.classList.contains('phone') ? 'Search decks…' : 'Search my decks or commanders…'}" aria-label="Search my decks"></div><!-- R29 screens (m07): the long text was cut on a phone -->
       ${colourFilter()}
-      <div class="seg" role="group" aria-label="Deck kind"><button type="button" data-kind="all" aria-pressed="true">All</button><button type="button" data-kind="cmd">Commander</button><button type="button" data-kind="other">Other</button></div>
+      ${kindFilter()}
       <span class="dim small nowrap" data-count></span>
     </div>
     <div class="cmd-grid dgrid" role="listbox" aria-label="My decks"></div>`;
   const input = root.querySelector('input');
   const grid = root.querySelector('.cmd-grid');
-  const want = wireColourFilter(root, () => draw());
+  const passes = wireDeckFilters(root, () => draw());
 
   function tile(f) {
     return deckTile(f, {
@@ -1141,10 +1128,7 @@ function makeDeckGrid(root, files, { selected, onPick }) {
   function matches(f) {
     const m = deckMeta(f) || {};
     if (q && !f.toLowerCase().includes(q) && ![m.commander, ...(m.commanders || [])].some(n => n && n.toLowerCase().includes(q))) return false;
-    if (kind === 'cmd' && !m.commander) return false;
-    if (kind === 'other' && m.commander) return false;
-    if (want.size && (m.colors == null || ![...want].every(c => m.colors.includes(c)))) return false;
-    return true;
+    return passes(f);
   }
   function draw() {
     const shown = files.filter(matches);
@@ -1171,11 +1155,6 @@ function makeDeckGrid(root, files, { selected, onPick }) {
     const cols = Math.max(1, Math.round(grid.clientWidth / (tiles[0].closest('.dtile').offsetWidth || 150)));
     const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols }[e.key];
     if (step) { e.preventDefault(); const t = tiles[i + step]; if (t) t.focus(); else if (step < 0) input.focus(); }
-  });
-  root.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => {
-    kind = b.dataset.kind;
-    root.querySelectorAll('[data-kind]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-    draw();
   });
   draw();
   scrollToSel();

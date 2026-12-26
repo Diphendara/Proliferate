@@ -9,7 +9,7 @@ import { get, post, askAgainIn } from '../common/api.js';
 import { mountAudioControls } from '../common/audioui.js';
 import { resetAudio } from '../common/audio.js';
 import { mountAppUpdates, mountAutoCards, restartApp } from '../common/updates.js';
-import { cardFailText, failedCardsKey } from '../common/cardfail.js';
+import { cardFailText, cardsWaitText, failedCardsKey } from '../common/cardfail.js';
 import { insightsOn, setInsights } from '../common/insights.js';   // R13 online deck insights
 import { reenable as reenableNudge } from '../common/supportnudge.js';   // R15 screens-settings
 import { beginnerTipsOn, setBeginnerTips } from '../table/tips.js';   // R15 newcomer
@@ -57,7 +57,7 @@ export function render(view, params = {}) {
           ${sw('stopsEnabled', 'Smart stops', 'Skip moments where you have nothing useful to do; stop when something needs your attention. Off: you are asked at every chance to act, and End turn, Resolve all, Hold, your ticked steps and Opponent pace do nothing.', play.stops.enabled)}
           ${sw('stopWhenTargeted', 'Stop when something targets me or my stuff', '', play.stops.stopWhenTargeted)}
           ${sw('stopWhenAttacked', 'Stop when I am attacked', 'So you can block or respond.', play.stops.stopWhenAttacked)}
-          ${sw('stopOnMassEffects', 'Stop on board wipes and mass effects', '', play.stops.stopOnMassEffects)}
+          ${sw('stopOnMassEffects', 'Stop on board wipes and mass effects', 'Only when you hold something you could answer with. To see every action, turn on "Show each action in the middle of the table" in the table\'s Settings (S).', play.stops.stopOnMassEffects)}
           ${sw('stopBeforeMyTurn', 'Stop at the end of the turn before mine', 'Your last chance to cast instants before your turn.', play.stops.stopBeforeMyTurn)}
           ${sw('stopOnEveryOpponentSpell', 'Stop on every opponent spell', 'Slower, but you see everything as it is cast.', play.stops.stopOnEveryOpponentSpell)}
           ${sw('endTurnInterrupts', '"End turn" still stops for threats', 'When you skip to the end of the turn, a targeted spell or an attack still stops you.', play.stops.endTurnInterrupts)}
@@ -67,8 +67,8 @@ export function render(view, params = {}) {
             <div><div class="small dim" style="margin-bottom:6px">My turn</div><div class="step-grid">${STEPS.map(([k, l]) => `<label><input type="checkbox" data-step="${k}" data-which="myStops" ${play.stops.myStops.includes(k) ? 'checked' : ''}>${l}</label>`).join('')}</div></div>
             <div><div class="small dim" style="margin-bottom:6px">Opponents' turns</div><div class="step-grid">${STEPS.map(([k, l]) => `<label><input type="checkbox" data-step="${k}" data-which="theirStops" ${play.stops.theirStops.includes(k) ? 'checked' : ''}>${l}</label>`).join('')}</div></div>
           </div>
-          <div class="set-row"><div class="lbl"><b>Opponent pace</b><span>How long each opponent action (attack, target, spell resolving) stays on screen. The AI still thinks at full speed.</span></div>
-            <div class="seg" role="group" aria-label="Opponent pace" id="oppPace">${[['fast', 'Fast'], ['normal', 'Normal'], ['relaxed', 'Relaxed']].map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${(play.stops.oppPace || 'normal') === v}">${l}</button>`).join('')}</div></div><!-- R19 screens: the same segmented control as every other choice on this page (was the page's only drop-down) -->
+          <div class="set-row"><div class="lbl"><b>Opponent pace</b><span>How long each opponent action (attack, target, spell resolving) stays on screen. Smart: quick when it doesn't concern you, slower for big plays and attacks on you. Slow: more time for everything.</span></div>
+            <div class="seg" role="group" aria-label="Opponent pace" id="oppPace">${[['smart', 'Smart'], ['relaxed', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']].map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${(play.stops.oppPace || 'normal') === v}">${l}</button>`).join('')}</div></div><!-- R19 screens: the same segmented control as every other choice on this page (was the page's only drop-down) -->
         </section>
 
         <section class="panel" data-m-fold id="s-auto" aria-labelledby="h-auto">
@@ -81,7 +81,7 @@ export function render(view, params = {}) {
         <section class="panel" data-m-fold id="s-display" aria-labelledby="h-display">
           <h2 id="h-display">Display</h2>
           ${seg('animSpeed', 'Animation speed', 'How fast cards move and panels slide.', [[0.5, '0.5×'], [1, '1×'], [2, '2×'], [0, 'Instant']], app.animSpeed)}
-          ${seg('cmdEntrance', 'Commander entrance', "When anyone's commander is cast, its card is shown large for a moment, wrapped in a swirl of its colours.", [['full', 'Full'], ['short', 'Short'], ['off', 'Off']], app.cmdEntrance || 'full')}<!-- R19 commander -->
+          ${seg('cmdEntrance', 'Commander entrance', "When anyone's commander is cast, its card is shown large for a moment, wrapped in a swirl of its colors.", [['full', 'Full'], ['short', 'Short'], ['off', 'Off']], app.cmdEntrance || 'full')}<!-- R19 commander -->
           ${seg('cardSize', 'Card size', 'Hand, previews and sample hands.', [['sm', 'Small'], ['md', 'Medium'], ['lg', 'Large']], app.cardSize)}
           ${seg('textSize', 'Text size', 'Bigger words everywhere: menus, the game log, dialogs and the labels at the table.', [['100', '100%'], ['115', '115%'], ['130', '130%']], String(app.textSize || '100'))}
           ${sw('highContrast', 'High contrast', 'Solid dark panels, brighter text and clear outlines, in the menus and at the table.', !!app.highContrast)}
@@ -90,7 +90,7 @@ export function render(view, params = {}) {
         <section class="panel" data-m-fold id="s-access" aria-labelledby="h-access">
           <h2 id="h-access">Accessibility</h2>
           ${seg('reducedMotion', 'Reduced motion', `Replaces movement with short fades. "System" follows your ${document.documentElement.classList.contains('android') ? 'phone' : document.documentElement.classList.contains('mac') ? 'Mac' : 'Windows'} setting.`, [['system', 'System'], ['on', 'On'], ['off', 'Off']], app.reducedMotion)}
-          ${sw('palette', 'Colour-blind-safe palette', 'Blue/orange status and combat colours that stay distinct with red-green colour blindness. Shapes and labels always back up colour.', app.palette === 'cb')}
+          ${sw('palette', 'Color-blind-safe palette', 'Blue/orange status and combat colors that stay distinct with red-green color blindness. Shapes and labels always back up color.', app.palette === 'cb')}
         </section>
 
         <section class="panel" data-m-fold id="s-sound" aria-labelledby="h-sound">
@@ -106,7 +106,7 @@ export function render(view, params = {}) {
           <div class="set-row"><div class="lbl"><b>Your card scripts</b><span id="cuInstalled">Loading…</span></div>
             <button class="btn" id="cuCheck">${icon('search', 'sm')} Check for updates</button></div>
           <div id="cuCheckOut" aria-live="polite"></div>
-          <div class="set-row"><div class="lbl"><b>Install updates</b><span>Cards that need a newer engine are left out and listed.</span></div>
+          <div class="set-row"><div class="lbl"><b>Install updates</b><span>Cards this version can't use yet are left out and listed.</span></div>
             <button class="btn primary" id="cuInstall">${icon('import', 'sm')} Install updates</button></div>
           <div id="cuProgress" hidden style="padding:6px 0 14px"><div class="progress" role="progressbar" aria-label="Card update progress"><div class="fill"></div></div>
             <div class="small dim" id="cuPhase" style="margin-top:6px"></div></div>
@@ -146,6 +146,7 @@ export function render(view, params = {}) {
             <button class="btn danger" id="forget" ${remembered ? '' : 'disabled'}>${icon('trash', 'sm')} Forget all</button></div>
           <div class="set-row"><div class="lbl"><b>Reset all settings</b><span>Back to the defaults (your decks are not touched).</span></div>
             <button class="btn" id="resetAll">Reset</button></div>
+          <div id="joinLinks" hidden></div>
         </section>
       </div>
     </div>`;
@@ -233,6 +234,7 @@ export function render(view, params = {}) {
     toast('Settings reset.', 'good');
     render(view, params);
   };
+  joinLinks($('#joinLinks'));
   cardUpdates(view);
   mountAutoCards($('#autoCards'));
   mountAppUpdates($('#appUpdates'));
@@ -261,7 +263,7 @@ export function render(view, params = {}) {
 }
 
 // R9: three hand-balanced columns of panels on wide windows (CSS turns them into one flow on narrower ones).
-const SET_COLS = [['s-stops', 's-auto'], ['s-display', 's-access', 's-sound', 's-support', 's-data'], ['s-cards', 's-insights', 's-updates']];
+const SET_COLS = [['s-stops', 's-auto'], ['s-display', 's-access', 's-sound'], ['s-cards', 's-insights', 's-updates', 's-support', 's-data']];
 function arrangeColumns(stack) {
   if (!stack) return;
   const wrap = document.createElement('div');
@@ -274,6 +276,32 @@ function arrangeColumns(stack) {
   }
   for (const c of [...stack.children]) wrap.lastChild.append(c);   // anything not listed: end of the last column
   stack.append(wrap);
+}
+
+/** 0.3.6: a friend's link opens this app (JoinLink.java). Only where there is something to switch: Windows, not from the Store, online play on. */
+async function joinLinks(box) {
+  let s;
+  try { s = await get('/api/online/link'); } catch { return; }   // no online play in this build
+  const paint = () => {
+    box.hidden = !s.ok || !s.state;
+    const also = s.state === 'copy' ? 'Now they open another copy of Proliferate on this PC. Switch this on to use this copy.'
+      : s.state === 'other' ? 'Another program on this PC uses these links, so they stay with it.' : 'You still press Join yourself. Switch this off before you delete Proliferate.';
+    box.innerHTML = sw('joinLinksOn', "Friends' links open Proliferate", `"Open in Proliferate" on a friend's page brings you here with the room code filled in. ${also}`, s.state === 'here');
+    const c = box.querySelector('#joinLinksOn');
+    c.disabled = s.state === 'other';
+    c.onchange = async () => {
+      const on = c.checked;
+      c.disabled = true;
+      try {
+        const r = await post('/api/online/link', { on });
+        if (r.ok === false) throw new Error(r.error);
+        s = r;
+        if ((s.state === 'here') !== on) throw new Error('Windows did not take the change.');
+      } catch (e) { toast(`Could not change it: ${e.message}`, 'bad'); }
+      paint();
+    };
+  };
+  paint();
 }
 
 // ------------------------------------------------------------------ card updates (GET/POST /api/cards/..., see docs/APP-API.md)
@@ -308,11 +336,15 @@ function cardUpdates(view) {
     // engine; installing again would only leave them out again. Say so instead of offering a pointless install.
     const lu = lastStatus && ((lastStatus.staged && lastStatus.staged.lastUpdate) || lastStatus.lastUpdate);
     const newerNames = new Set(((lu && lu.failed) || []).filter(f => f.newerEngine).map(f => f.name));
+    // fb-0215: the server knows which files wait for a newer version, new cards too (usable: how many do not)
+    if (c.usable === 0) return `<div class="notice info" style="margin:4px 0 10px">${icon('info')}<div><b>Nothing new to install.</b>
+        ${cardsWaitText(c.new + c.changed)}
+        <span class="dim">· Forge ${esc(shortSha(c.upstreamCommit))} (${esc(day(c.upstreamDate))}), checked ${esc(day(c.checkedAt))}</span></div></div>`;
     const sample = c.sampleChanged || [];
     if (!cards.new && cards.changed && newerNames.size && cards.changed <= newerNames.size && sample.every(n => newerNames.has(n))
         && !eds.new && !tok.new) {
       return `<div class="notice info" style="margin:4px 0 10px">${icon('info')}<div><b>Nothing new to install.</b>
-        ${plural(cards.changed, 'changed script')} ${cards.changed === 1 ? 'needs' : 'need'} a newer engine (left out by the last update, and still not usable).
+        ${cardsWaitText(cards.changed)}
         <span class="dim">· Forge ${esc(shortSha(c.upstreamCommit))} (${esc(day(c.upstreamDate))}), checked ${esc(day(c.checkedAt))}</span>${autoLine(cards)}</div></div>`;
     }
     return `<div class="notice info" style="margin:4px 0 10px">${icon('info')}<div><b>${plural(cards.new, 'new card')}, ${plural(cards.changed, 'changed card')}</b>
@@ -331,11 +363,15 @@ function cardUpdates(view) {
     const failed = r.failed || [];
     const newer = failed.filter(f => f.newerEngine), broken = failed.filter(f => !f.newerEngine);
     const list = arr => arr.map(f => `<li><b>${esc(f.name)}</b> <span class="dim">— ${esc(f.error)}</span></li>`).join('');
-    return `<div class="notice ${failed.length ? 'warn' : 'good'}" style="margin:4px 0 10px">${icon(failed.length ? 'warn' : 'check')}<div>
+    // fb-0215: nothing went in, and all of it only waits for a newer version: no failure (it said "failed" and "Installed 0 cards")
+    if (newer.length && !broken.length && !(inst.cards + inst.tokens + inst.editions)) return `<div class="notice info" style="margin:4px 0 10px">${icon('info')}<div>
+      <b>Nothing new to install.</b> ${cardsWaitText(newer.length)}
+      <details style="margin-top:6px"><summary>Which ones</summary><ul class="small" style="margin:6px 0 0 18px">${list(newer)}</ul></details></div></div>`;
+    return `<div class="notice ${broken.length ? 'warn' : 'good'}" style="margin:4px 0 10px">${icon(broken.length ? 'warn' : 'check')}<div>
       <b>Installed ${plural(inst.cards, 'card')}${inst.editions ? ', ' + plural(inst.editions, 'set file') : ''}${inst.tokens ? ', ' + plural(inst.tokens, 'token') : ''}.</b>
-      ${newer.length ? `<details style="margin-top:6px"><summary>${newer.length} ${newer.length === 1 ? 'card needs' : 'cards need'} a newer engine (not installed)</summary><ul class="small" style="margin:6px 0 0 18px">${list(newer)}</ul></details>` : ''}
+      ${newer.length ? `<details style="margin-top:6px"><summary>${broken.length ? `${newer.length} ${newer.length === 1 ? 'newer card waits' : 'newer cards wait'} for the next update` : cardsWaitText(newer.length)}</summary><ul class="small" style="margin:6px 0 0 18px">${list(newer)}</ul></details>` : ''}
       ${broken.length ? `<details style="margin-top:6px"><summary>${plural(broken.length, 'script')} could not be used</summary><ul class="small" style="margin:6px 0 0 18px">${list(broken)}</ul></details>` : ''}
-      ${failed.length ? '<div class="small dim" style="margin-top:4px">A changed card that fails keeps its current version.</div>' : ''}</div></div>`;
+      ${failed.length ? '<div class="small dim" style="margin-top:4px">A changed card that was left out keeps its current version.</div>' : ''}</div></div>`;
   };
 
   const render = st => {

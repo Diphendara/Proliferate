@@ -8,7 +8,7 @@ Started 2026-12-20. One app, `Proliferate.app`, for Apple silicon and Intel Macs
 `tools/package-mac.sh` (runs on a Mac):
 
 - the same `bridge.jar` / `forge.jar` / web pages / card database as the Windows build (same leave-outs, same public
-  flavour: `online=off`, `store=off`);
+  switches: `online=on`, `flavour=public`, `store=off`);
 - two jlink'd Java 17 runtimes inside the app, `runtime-arm64` and `runtime-x64` (jlink links the Intel one from the
   Intel JDK's jmods, so one Apple silicon runner builds both);
 - `Contents/MacOS/Proliferate` is a small script (`tools/mac/launcher.sh`) that picks the runtime for this Mac and
@@ -34,6 +34,10 @@ Started 2026-12-20. One app, `Proliferate.app`, for Apple silicon and Intel Macs
   (an app bundle changed in place fails macOS's checks). `latest.json` itself is unchanged (it still describes the
   Windows zip the Windows updater installs); the Mac only reads its version.
 - Option+1..7 switch screens on Mac keyboards (the key code is used, Option+1 types "¡").
+- A friend's link (`proliferate://join/<CODE>`, 0.3.6): `Info.plist` names the address, macOS hands it to the launcher as an event
+  (`ProliferateMain.macDock`, `Desktop.setOpenURIHandler`), which opens a window on the join screen. **Does not work yet** (tried on GitHub's Mac,
+  Dec 25, 2026: no window opened; perhaps because Java's main bundle is its runtime folder, not the app). So join.html and seek.html
+  show "Copy this link" for the app's Join there, in place of "Open in Proliferate". To check once it works: the app running and not running (then Home and the join screen both open), and Safari as the asking browser.
 - Decks: `~/Documents/Proliferate` (macOS asks once whether Proliferate may use the Documents folder).
 
 ## Rosetta

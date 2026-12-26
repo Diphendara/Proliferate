@@ -59,7 +59,7 @@
 .tw-stage {
   position: absolute; inset: 0;
   display: grid;
-  grid-template-rows: 46px minmax(150px, var(--opp-h, 31%)) 1fr clamp(150px, 25%, 230px);   /* --opp-h: table.js splitBoard (QA3 N24) */
+  grid-template-rows: 46px minmax(150px, var(--opp-h, 31%)) 1fr clamp(150px, 24%, 330px);   /* --opp-h: table.js splitBoard (QA3 N24) */
   transition: grid-template-rows var(--t-slow) var(--t-ease);
   gap: 6px;
   padding: 0 8px 6px;
@@ -76,7 +76,11 @@
 .tw-turn { display: flex; align-items: center; gap: 8px; min-width: 150px; }
 .tw-turn-txt { display: flex; flex-direction: column; line-height: 1.1; }
 .tw-turn-who { font-size: 14px; }
-.tw-turn-num { color: var(--t-dim); font-size: 11px; }
+.tw-turn-num { color: var(--t-dim); font-size: 11px; white-space: nowrap; }
+.tw-xturn { color: var(--t-accent); font-weight: 700; }   /* fb-0224: "Your extra turn" says it above; a phone has only this line */
+.tw-table:not(.tw-p2) .tw-xnow { display: none; }
+.tw-xnext { display: inline-block; max-width: 170px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.tw-xnext i { font-style: normal; white-space: pre; }
 .tw-av { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--t-bg2); border: 2px solid var(--t-line); font-weight: 700; font-size: 12px; flex: none; position: relative; }
 .tw-av svg.rv-pic { display: block; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }   /* fb-0153: an AI opponent's picture */
 .tw-av img.rv-pic { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
@@ -256,6 +260,7 @@
   line-height: 1; white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, .55); pointer-events: auto; cursor: pointer; }
 .tw-stackn b { font-weight: inherit; }
 .tw-stackn-blk { background: color-mix(in srgb, var(--t-block) 86%, #000); }
+.tw-stackn-open { background: color-mix(in srgb, var(--t-attack) 82%, #000); white-space: nowrap; }   /* fb-0261: "3 unblocked" on an attacking pile */
 .tw-stackn-minus { display: grid; place-items: center; width: 1.08em; height: 1.08em; padding: 0; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .38);
   color: #fff; font: inherit; font-size: .95em; line-height: 1; cursor: pointer; }
 .tw-stackn-minus:hover, .tw-stackn-minus:focus-visible { background: #fff; color: var(--t-bg0); }
@@ -310,6 +315,12 @@
    look is unchanged; badges that sit on top (sword, xN, -) keep their own clicks. Desktop rows (no wrapping there). */
 .tw-table:not(.tw-m) .tw-row.tw-squeezed > .tw-card { pointer-events: none; }
 .tw-table:not(.tw-m) .tw-row.tw-squeezed > .tw-card > .tw-countb { pointer-events: auto; }
+/* fb-0303 (a pile of attacking Tribbles looked like one): cards that overlap hide the middle of the one before, and its ×N with it.
+   There the number is small and starts at the left edge, the strip that stays in sight. */
+.tw-table:not(.tw-m) .tw-row.tw-squeezed > .tw-card:not(:last-child) > .tw-countb { left: -2px; translate: none; min-width: 0; padding: 0 .2em; border-width: 1px; line-height: calc(1.65em - 2px); font-size: clamp(10.5px, calc(var(--cw, 80px) * .16), 14px); letter-spacing: -.02em; }
+.tw-countb i { font-style: normal; }
+.tw-table:not(.tw-m) .tw-row.tw-squeezed.tw-slim > .tw-card:not(:last-child) > .tw-countb { font-size: 10.5px; padding: 0 1px; border-width: 0; line-height: 1.65em; letter-spacing: -.07em; }
+.tw-table:not(.tw-m) .tw-row.tw-squeezed.tw-slim > .tw-card:not(:last-child) > .tw-countb i { display: none; }
 .tw-table:not(.tw-m) .tw-row.tw-squeezed > .tw-card::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 100%; pointer-events: auto; }
 .tw-table:not(.tw-m) .tw-row.tw-squeezed > .tw-card:not(:last-child)::before { width: calc(100% + 6px - var(--ov, 0px)); }
 .tw-table:not(.tw-m) .tw-oppfield .tw-row.tw-squeezed > .tw-card:not(:last-child)::before { width: calc(100% + 4px - var(--ov, 0px)); }
@@ -447,6 +458,9 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-sitem { display: flex; gap: 8px; align-items: flex-start; padding: 6px; border-radius: 8px; background: var(--t-bg1); border: 1px solid var(--t-line); --cw: 46px; }
 .tw-sitem.tw-top-item { --cw: 68px; border-color: color-mix(in srgb, var(--t-accent) 55%, var(--t-line)); box-shadow: 0 0 18px color-mix(in srgb, var(--t-accent) 15%, transparent); }
 .tw-sitem.tw-mine { border-left: 3px solid var(--t-good); }
+/* 0.3.6: a run of the same trigger: one entry, its number, and the edges of the ones behind it */
+.tw-sitem-n { display: inline-block; padding: 0 7px; border-radius: 9px; background: color-mix(in srgb, var(--t-accent) 18%, transparent); color: var(--t-accent); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tw-sitem.tw-srun { margin-bottom: 7px; box-shadow: 0 4px 0 -1px var(--t-bg1), 0 4px 0 0 var(--t-line), 0 8px 0 -2px var(--t-bg1), 0 8px 0 -1px var(--t-line); }
 .tw-sitem-txt { min-width: 0; font-size: 11.5px; }
 .tw-sitem-txt p { margin: 2px 0 0; color: var(--t-dim); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 /* R14 final: on short windows (1366x768) the stack showed one item at a time: smaller thumbnails and two text lines */
@@ -480,7 +494,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-me-cmd { display: flex; gap: 6px; align-items: flex-start; justify-content: center; align-self: start; --cw: 72px; min-height: 0; }
 .tw-me-cmd.tw-cmd-none { display: none; }
 
-.tw-hand { --cw: clamp(82px, 7.4vw, 136px); position: relative; display: flex; justify-content: center; align-items: flex-end; min-width: 0; padding: 0 30px; }
+.tw-hand { --cw: clamp(82px, 7.4vw, 190px); position: relative; display: flex; justify-content: center; align-items: flex-end; min-width: 0; padding: 0 30px; }
 .tw-hand > .tw-card { margin-left: calc(-1 * max(var(--ov, 0px), var(--cw) * .14)); transform-origin: 50% 130%; transform: translateY(calc(var(--fan-y, 0px) + 3%)) rotate(var(--fan-r, 0deg)); transition: transform var(--t-med) var(--t-ease), margin var(--t-med); cursor: pointer; }
 .tw-hand > .tw-card:first-child { margin-left: 0; }
 /* R14 final: a huge hand scrolls sideways (22 px per card) instead of shrinking to slivers; room above for the hover lift */
@@ -583,8 +597,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-actions .tw-dyn.tw-dyn:has(> .tw-btn-atk + .tw-btn-atk + .tw-btn-atk) { flex-wrap: wrap; padding-top: 5px; overflow: visible; max-height: none; min-height: 0; }
 .tw-dyn:has(> .tw-btn-atk + .tw-btn-atk + .tw-btn-atk) > .tw-btn { flex: 1 1 74px; min-width: min(74px, 100%);   /* 0.3.3: with planeswalkers out, six buttons shared one line at 40 px each */ padding: 0 6px; position: relative; }
 .tw-dyn:has(> .tw-btn-atk + .tw-btn-atk + .tw-btn-atk) > .tw-btn:not(.tw-btn-atk) { flex: none; padding: 0 9px; }
-.tw-dyn:has(> .tw-btn-atk + .tw-btn-atk + .tw-btn-atk) > .tw-btn-atk > .tw-ic,
-.tw-dyn:has(> .tw-btn-atk + .tw-btn-atk + .tw-btn-atk) .tw-all-l { display: none; }
+.tw-dyn:has(> .tw-btn-atk + .tw-btn-atk + .tw-btn-atk) > .tw-btn-atk > .tw-ic { display: none; }
 .tw-dyn:has(> .tw-btn-atk + .tw-btn-atk + .tw-btn-atk) .tw-atk-n { display: inline-grid; }
 .tw-actions:has(.tw-btn-atk + .tw-btn-atk + .tw-btn-atk) .tw-chips > .tw-chip-atk { display: none; }
 @media (max-height: 820px) {
@@ -603,8 +616,11 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-pips { display: inline-flex; gap: 1px; flex-wrap: nowrap; }
 .tw-pip { --pc: var(--m-c); display: inline-grid; place-items: center; width: 1.35em; height: 1.35em; border-radius: 50%; font-style: normal; font-weight: 800; font-size: .82em; line-height: 1; background: var(--pc); color: #111; box-shadow: 0 1px 1px rgba(0, 0, 0, .5); flex: none; }
 .tw-pip-W { --pc: var(--m-w); } .tw-pip-U { --pc: var(--m-u); color: #fff; } .tw-pip-B { --pc: var(--m-b); color: #fff; } .tw-pip-R { --pc: var(--m-r); color: #fff; } .tw-pip-G { --pc: var(--m-g); color: #fff; } .tw-pip-C, .tw-pip-N { --pc: var(--m-c); } .tw-pip-H { --pc: linear-gradient(135deg, var(--m-w), var(--m-r)); background: var(--pc); } .tw-pip-T { --pc: var(--t-ink); }
-.tw-pool .tw-pip { font-size: 13px; }
-.tw-poolx { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tw-pool:has(.tw-poolx) { gap: 1px 9px; padding: 2px 7px; border-radius: 8px; background: color-mix(in srgb, var(--t-accent) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--t-accent) 55%, transparent); }
+.tw-pool .tw-pip { font-size: 15px; }
+.tw-poolx { display: inline-flex; align-items: center; gap: 3px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.tw-table:not(.tw-m) .tw-pool:has(> :nth-child(5)) { column-gap: 6px; }
+.tw-table:not(.tw-m) .tw-pool:has(> :nth-child(5)) :is(.tw-poolx, .tw-pip) { font-size: 12px; }   /* five or six colours stay in the panel */
 /* 0.3.3 (hunt): a question open while the game is paused says so in its own heading (no extra line) */
 .tw-table.tw-paused .tw-actions .tw-prompt:not(.tw-idle) .tw-why::before { content: 'Paused \00b7  '; }
 .tw-pip-pop { animation: tw-pop var(--t-med) var(--t-ease); }
@@ -661,9 +677,16 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-arrow-attack.tw-amany .tw-aflow { stroke-width: 2.4; stroke-opacity: .55; }
 .tw-arrow-attack.tw-aaway .tw-aline { stroke-dasharray: 6 5; }
 .tw-amore text { font-weight: 800; }
+/* 0.3.6: declared blocks stay until the damage is done: dashed blue as while you choose them, thinner, moving slowly */
+.tw-arrow-block.tw-aheld:not(.tw-pending) .tw-aline { stroke-width: 2.4; stroke-dasharray: 5 7; opacity: .9; animation: tw-flow-held 2.2s linear infinite; }
+.tw-arrow-block.tw-aheld .tw-aflow { display: none; }
+.tw-arrow-block.tw-aheld.tw-amany:not(.tw-pending) .tw-aline { stroke-width: 1.7; opacity: .75; filter: none; }
+.tw-arrow-block.tw-aheld.tw-amany:not(.tw-pending) .tw-ashadow { stroke-width: 3.6; }
+.tw-arrow-block.tw-aheld.tw-alead:not(.tw-pending) .tw-aline { stroke-width: 3.4; opacity: 1; }
+@keyframes tw-flow-held { to { stroke-dashoffset: -24; } }
 /* R20 arrows: the one head that several lines to the same target merge into (arrows.js lanes()) carries a slightly bolder stem */
 .tw-arrow-attack.tw-amerge:not(.tw-pending) .tw-aline, .tw-arrow-block.tw-amerge:not(.tw-pending) .tw-aline, .tw-arrow-stack.tw-amerge:not(.tw-asec) .tw-aline { stroke-width: 3.2; }
-@media (prefers-reduced-motion: reduce) { .tw-aflow { display: none; } }
+@media (prefers-reduced-motion: reduce) { .tw-aflow { display: none; } .tw-arrow-block.tw-aheld .tw-aline { animation: none !important; } }
 .tw-aiming, .tw-aiming * { cursor: not-allowed !important; }
 .tw-aiming .tw-choosable, .tw-aiming .tw-choosable *, .tw-aiming .tw-targetable, .tw-aiming .tw-targetable *, .tw-aiming .tw-actions, .tw-aiming .tw-actions *, .tw-aiming .tw-top *, .tw-aiming .tw-modal * { cursor: crosshair !important; }
 .tw-aiming .tw-actions button, .tw-aiming .tw-top button { cursor: pointer !important; }
@@ -834,7 +857,8 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-amt-ctl { display: flex; align-items: center; gap: 6px; }
 .tw-amt-ctl button { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--t-line); background: var(--t-bg2); font-weight: 800; font-size: 16px; }
 .tw-amt-ctl :is(.tw-leth, .tw-rest) { width: auto; padding: 0 10px; font-size: 12px; }
-.tw-amt-v { min-width: 2.2ch; text-align: center; font-weight: 850; font-size: 20px; font-variant-numeric: tabular-nums; }
+.tw-amt-v { width: 4.2ch; height: 34px; padding: 0 2px; border: 1px solid var(--t-line); border-radius: 8px; background: var(--t-bg0); color: var(--t-ink); text-align: center; font: 850 18px var(--t-font); font-variant-numeric: tabular-nums; user-select: text; appearance: textfield; -moz-appearance: textfield; }
+.tw-amt-v::-webkit-inner-spin-button { appearance: none; margin: 0; }
 .tw-amt-skull { display: none; color: var(--t-bad); font-size: 12px; font-weight: 700; gap: 3px; align-items: center; }
 .tw-lethal .tw-amt-skull { display: inline-flex; }
 
@@ -906,9 +930,21 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-over-icon { font-size: 44px; color: var(--t-dim); }
 .tw-won .tw-over-icon { color: var(--t-accent); }
 .tw-over-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 18px 0; }
-.tw-over-stats div { padding: 10px 6px; border-radius: 12px; background: var(--t-bg1); border: 1px solid var(--t-line); display: flex; flex-direction: column; }
-.tw-over-stats b { font-size: 24px; font-variant-numeric: tabular-nums; }
-.tw-over-stats span { color: var(--t-dim); font-size: 11.5px; }
+.tw-over-stats div { padding: var(--os-pad, 10px 6px); border-radius: 12px; background: var(--t-bg1); border: 1px solid var(--t-line); display: flex; flex-direction: column; }
+.tw-over-stats b { font-size: var(--os-num, 24px); font-variant-numeric: tabular-nums; }
+.tw-over-stats span { color: var(--t-dim); font-size: var(--os-txt, 11.5px); }
+.tw-over-deck { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 84px; margin: 12px 0; text-align: left; }   /* 0.3.6: your deck, and its record after this game */
+.tw-over-deck[hidden] { display: none; }
+.tw-over-pic { height: 84px; aspect-ratio: 488 / 680; border-radius: 5px; object-fit: cover; }
+.tw-over-pic + .tw-over-pic { margin-left: -34px; }
+.tw-over-deck b { font: 600 17px/1.25 var(--font-heading); }
+.tw-over-num { margin: 2px 0 0; color: var(--t-ink); font-weight: 600; font-size: 14px; }
+.tw-table .tw-over:not(.tw-peek) .tw-over-box > .tw-over-stats.tw-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-height: 800px) { .tw-table:not(.tw-m) .tw-over-box:has(.tw-recap) .tw-over-icon { display: none; } .tw-over-deck { min-height: 64px; margin: 8px 0; } .tw-over-pic { height: 64px; } }
+.tw-over-more { margin: 0 0 12px; font-size: 12.5px; color: var(--t-dim); }
+.tw-over-more summary { cursor: pointer; width: max-content; margin: 0 auto; }
+.tw-over-more span { display: inline-block; margin: 6px 10px 0; }
+.tw-over-more span b { color: var(--t-ink); }
 .tw-over-elim { list-style: none; padding: 0; margin: 0 0 16px; color: var(--t-dim); font-size: 12.5px; line-height: 1.7; }
 .tw-over-elim-h { margin: 0 0 2px; font-size: 11px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--t-dim); }   /* R15 table-polish (N13) */
 /* R17 mana: one row of equal columns,
@@ -962,6 +998,31 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-b-concede span { font-size: 11.5px; }
 .tw-b-concede:hover:not(:disabled) { color: var(--t-bad); border-color: color-mix(in srgb, var(--t-bad) 60%, var(--t-line)); }
 .tw-b-exit.tw-armed { color: var(--t-bad); border-color: var(--t-bad); }
+/* 0.3.6: cards you look at: big, in the middle, until you close them */
+.tw-look { position: absolute; inset: 0; z-index: 71; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; background: rgba(4, 6, 10, .6); }
+.tw-look[hidden] { display: none; }
+.tw-look-box { width: min(1180px, 94%); max-height: 92%; box-sizing: border-box; display: flex; flex-direction: column; padding: 18px 22px 16px; border-radius: 18px; border: 1px solid var(--t-line); box-shadow: var(--t-shadow); background: linear-gradient(var(--t-panel), var(--t-panel)), var(--t-bg1); animation: tw-dlgin var(--t-med) var(--t-ease); }
+.tw-look-box:has([data-n="1"]), .tw-look-box:has([data-n="2"]) { width: max-content; min-width: min(680px, 94%); max-width: 94%; }
+.tw-look-box header { flex: none; display: flex; gap: 14px; align-items: center; }
+/* 0.3.6: the card that made you look stands beside what you see, two thirds as high */
+.tw-look-box { --lw: clamp(120px, min(15vw, 27vh), 220px); }
+.tw-look-box:has([data-n="1"]), .tw-look-box:has([data-n="2"]) { --lw: clamp(150px, min(38vw, 42vh), 300px); }
+.tw-look-box:has([data-n="9"]) { width: min(1360px, 94%); --lw: clamp(100px, min(11vw, 23vh), 170px); }
+.tw-look-row { flex: 0 1 auto; min-height: 0; display: flex; gap: 22px; align-items: stretch; justify-content: center; margin-top: 10px; }
+.tw-look-src { flex: none; align-self: center; } .tw-look-src:empty { display: none; }
+.tw-look-src .tw-src-tile { --cw: max(calc(var(--lw) * .66), 96px); }
+/* a phone held upright has room beside one card only: else it stands small in the heading (a tap shows it big) */
+.tw-table.tw-p2.tw-m-port .tw-look-box:has(.tw-src-tile):not(:has([data-n="1"])) { position: relative; }
+.tw-table.tw-p2.tw-m-port .tw-look-box:has(.tw-src-tile):not(:has([data-n="1"])) header { padding-left: 68px; min-height: 76px; }
+.tw-table.tw-p2.tw-m-port .tw-look-box:not(:has([data-n="1"])) .tw-look-src { position: absolute; left: 20px; top: 18px; }
+.tw-table.tw-p2.tw-m-port .tw-look-box:not(:has([data-n="1"])) .tw-src-tile { --cw: 54px; }
+.tw-table.tw-p2.tw-m-land .tw-look-box:is(:has([data-n="1"]), :has([data-n="2"])) { --lw: clamp(96px, 31vh, 150px); }
+.tw-table:not(.tw-p2) .tw-look-src .tw-src-tile { --cw: max(calc(var(--lw) * .66), min(150px, 20vh)); }
+.tw-look-box header p { margin: 6px 0 0; font-size: 17px; font-weight: 650; }
+.tw-look-box .tw-why { display: inline-flex; gap: 5px; align-items: center; color: var(--t-info); background: color-mix(in srgb, var(--t-info) 16%, transparent); }
+.tw-look-grid { --cw: var(--lw); flex: 0 1 auto; min-width: 0; min-height: 0; align-content: flex-start; overflow-y: auto; }
+.tw-look-box footer { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; font-size: 13px; }
+.tw-look-ok { min-width: 150px; min-height: 44px; font-size: 15px; font-weight: 700; background: var(--t-accent); color: var(--t-accent-ink); border-color: transparent; }
 .tw-ask { position: absolute; inset: 0; z-index: 97; display: grid; place-items: center; background: rgba(4, 6, 10, .55); }
 .tw-ask-box { width: min(420px, 92%); padding: 20px 22px 16px; border-radius: 16px; border: 1px solid var(--t-line); box-shadow: var(--t-shadow); background: linear-gradient(var(--t-panel), var(--t-panel)), var(--t-bg1); animation: tw-dlgin var(--t-med) var(--t-ease); }
 .tw-ask-box h3 { margin: 0 0 6px; font-size: 18px; display: flex; gap: 8px; align-items: center; }
@@ -1049,7 +1110,9 @@ button.tw-stat:hover { border-color: var(--t-dim); }
      "CombatAttack"): each step keeps to its own box, the current one first */
   .tw-rail li { overflow: hidden; }
   .tw-rail li.tw-now { flex-shrink: 0; }
+  .tw-top:has(.tw-b-friends:not([hidden])) .tw-rail li:not(.tw-now) .tw-rail-l::before { content: attr(data-tiny); }   /* 0.3.6: one button more beside friends */
 }
+@media (max-width: 1320px) { .tw-rail li { padding: 4px 2px 3px; } .tw-rail li:not(.tw-now) .tw-rail-l::before { content: attr(data-tiny); } }   /* 0.3.6: 1280 px: "Damage", "End cmb" were cut */
 @media (max-width: 1180px) {   /* R6 QA: 1024 px wide: step names were drawn over each other */
   .tw-rail li { overflow: hidden; padding: 4px 1px 3px; flex: 0 1 auto; }   /* R17 mana: 1 px (was 2): the twelve names fit at 1024 px */
   .tw-rail li.tw-now .tw-rail-l::before { content: attr(data-short); }   /* 0.3.3: the full name of the step now cut its neighbours down to a letter or two */
@@ -1101,7 +1164,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-aff { color: var(--t-good); display: inline-flex; gap: 3px; align-items: center; }
 .tw-warn-text { color: var(--t-warn, #f4b860); display: inline-flex; gap: 3px; align-items: center; }
 
-/* QA #27: what happened (feed) and "While you were away" */
+/* QA #27: what happened (feed) and "What just happened" */
 .tw-b-feed { position: relative; }
 .tw-feed-n { position: absolute; top: -5px; right: -5px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--t-bad); color: #fff; font-size: 10px; font-weight: 800; line-height: 17px; }
 .tw-feed { position: absolute; right: 8px; top: 50px; z-index: 69; width: min(370px, 42vw); max-height: min(62%, 560px); display: flex; flex-direction: column; border-radius: 14px; border: 1px solid var(--t-line); box-shadow: var(--t-shadow); background: linear-gradient(var(--t-panel), var(--t-panel)), var(--t-bg1); animation: tw-drop var(--t-med) var(--t-ease); }
@@ -1519,15 +1582,33 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-over-box:has(.tw-recap) { padding-top: 18px; }
 .tw-over-box:has(.tw-recap) .tw-over-icon { font-size: 34px; }
 .tw-over-box:has(.tw-recap) h2 { font-size: 28px; }
-.tw-over-box:has(.tw-recap) .tw-over-stats { grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 12px 0; }
-.tw-over-box:has(.tw-recap) .tw-over-stats div { padding: 6px 2px; }
-.tw-over-box:has(.tw-recap) .tw-over-stats b { font-size: 19px; }
-.tw-over-box:has(.tw-recap) .tw-over-stats span { font-size: 10.5px; }
+/* 0.3.6: never end a :has() rule in "div", "span", "*" or ":not(...)": the browser then recomputes the style of EVERY element
+   of the table whenever any :has() in here may have changed (19 times for one question; half a second each on a slow phone) */
+.tw-over-box:has(.tw-recap) .tw-over-stats { grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 12px 0; --os-pad: 6px 2px; --os-num: 19px; --os-txt: 10.5px; }
 
 /* R10 online: whose decision the game is waiting for (another human at the table) */
 .tw-waiting, .tw-conceding { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); z-index: 40; pointer-events: none;
   padding: 5px 14px; border-radius: 999px; font-size: 13px; color: #e9dcc0; background: rgba(12, 18, 34, .88);
   border: 1px solid rgba(244, 184, 96, .35); box-shadow: 0 4px 14px rgba(0, 0, 0, .35); }
+/* 0.3.6: what you can do about it (friends.js); your own seat played by the AI; somebody waits for you */
+.tw-waiting { width: max-content; max-width: min(calc(100% - 16px), 720px); box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px; text-align: center; border-radius: 16px; }
+.tw-waitdock .tw-waiting { transform: none; max-width: none; padding: 0; justify-content: flex-start; gap: 8px; text-align: left; border: 0; border-radius: 0; background: none; box-shadow: none; }   /* in the action panel (friends.js place) */
+.tw-waitdock .tw-waiting > span:first-child { flex: 1 1 100%; padding-right: 84px; }   /* (Undo has the corner) */
+@media (max-height: 820px) { .tw-waitdock .tw-waiting { gap: 5px; } }
+.tw-waitdock .tw-wait-btns { justify-content: flex-start; }
+.tw-waitdock .tw-actions .tw-prompt { visibility: hidden; }
+.tw-waiting[hidden], .tw-wait-btns:empty { display: none; }
+.tw-wait-btns { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.tw-wait-b { pointer-events: auto; font: inherit; font-weight: 600; color: inherit; cursor: pointer; min-height: 28px; padding: 2px 11px; border-radius: 999px; border: 1px solid rgba(244, 184, 96, .45); background: rgba(244, 184, 96, .14); }
+.tw-wait-b:hover:not(:disabled) { background: rgba(244, 184, 96, .3); }
+.tw-wait-b:disabled { opacity: .6; cursor: default; }
+.tw-touch .tw-wait-b { min-height: 38px; }
+.tw-m .tw-aiseat { top: 56%; }   /* the short messages stand above it */
+.tw-aiseat { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); z-index: 45; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; width: max-content; max-width: calc(100% - 16px); box-sizing: border-box;
+  padding: 12px 18px; border-radius: 14px; font-size: 15px; color: #e9dcc0; background: rgba(12, 18, 34, .94); border: 1px solid rgba(244, 184, 96, .5); box-shadow: 0 8px 30px rgba(0, 0, 0, .5); }
+.tw-nudged .tw-actions { animation: tw-nudge 1s ease-in-out 5; border-radius: 12px; }
+@keyframes tw-nudge { 50% { box-shadow: 0 0 0 3px rgba(244, 184, 96, .85), 0 0 26px rgba(244, 184, 96, .55); } }
+@media (prefers-reduced-motion: reduce) { .tw-nudged .tw-actions { animation: none; box-shadow: 0 0 0 3px rgba(244, 184, 96, .85); } }
 .tw-conceding { top: 92px; }   /* 0.3.3 (hunt): a concession waiting for the connection, under "Waiting for Bob" */
 /* R11 "Playable now": cards you may play from exile, a graveyard or the top of a library. The tray shares the hand's
    grid cell (left side); the hand gets that much more left padding, so the tray never covers a hand card, the action
@@ -1563,6 +1644,9 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-playzone .tw-card.tw-playable > .tw-face, .tw-playzone .tw-card:hover > .tw-face { transform: translateY(-3px); }
 .tw-bottom > .tw-hand { grid-column: 2; grid-row: 1; }   /* explicit, so the tray can share its cell */
 .tw-hand.tw-has-pz { padding-left: calc(var(--pz-w, 0px) + 18px); }
+/* no. 48: a hand that scrolls slid under the tray (padding scrolls along): it starts beside the tray instead, as wide as before */
+.tw-table:not(.tw-m) .tw-hand.tw-has-pz.tw-hand-scroll { padding-left: 10px; margin-left: calc(var(--pz-w, 0px) + 8px); }
+.tw-table:not(.tw-m) .tw-hand.tw-has-pz.tw-hand-scroll ~ .tw-handnav-l { margin-left: calc(var(--pz-w, 0px) + 8px); }
 /* ------------------------------------------------------------------ R19 table: consistency sweep (36-inch rule) */
 /* R19 table: an opponent tab's commander thumbnail (27 px) showed its P/T, damage and "?" badges hanging out of the tab */
 .tw-otab-cmd .tw-ov { display: none; }
@@ -1571,7 +1655,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 /* R19 table: your seat box at 720p: marks + two stat rows pushed the mana pool past the box's bottom edge (712 > 705) */
 .tw-me-chip { row-gap: 4px; }
 @media (max-height: 820px) { .tw-me-main { gap: 4px; } .tw-pool { min-height: 18px; } }
-/* R19 table: a "Revealed" / "While you were away" chip at the bottom of the stack column covered the stack's last item and
+/* R19 table: a "Revealed" / "What just happened" chip at the bottom of the stack column covered the stack's last item and
    its border: the stack keeps that room free while a chip shows */
 .tw-mid:has(.tw-dock .tw-chipped:not([hidden])) .tw-stack { padding-bottom: 44px; }
 .tw-mid:has(.tw-dock .tw-away.tw-chipped:not([hidden])):has(.tw-dock .tw-reveal.tw-chipped:not([hidden])) .tw-stack { padding-bottom: 84px; }
@@ -1872,7 +1956,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-table.tw-m-port .tw-dlg:has(.tw-mull-sum, .tw-keepgrid) .tw-tiles-big, .tw-table.tw-m-port .tw-tiles-big, .tw-table.tw-m-port .tw-tiles-big.tw-gallery { --cw: clamp(80px, calc((100vw - 80px) / 3), 150px); }
 .tw-table.tw-m .tw-min { min-height: 40px; padding: 6px 12px; font-size: 13px; }
 .tw-table.tw-m .tw-st { font-size: max(11px, 1em); }
-/* notices (While you were away, revealed cards): on a phone the dock is a full-width strip at the bottom of your board,
+/* notices (What just happened, revealed cards): on a phone the dock is a full-width strip at the bottom of your board,
    not a 170 px column where the text broke after every word */
 .tw-table.tw-m-port .tw-dock { top: 30%; left: 2px; right: 2px; bottom: 2px; width: auto; justify-content: flex-end; }
 .tw-table.tw-m-port .tw-dock .tw-away, .tw-table.tw-m-port .tw-dock .tw-reveal-box { font-size: 13px; padding: 10px 12px; border-radius: 14px; }
@@ -1968,7 +2052,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
    A lone button in the dynamic row (Cancel while paying, aiming or choosing) sits on the button row, in the place of
    the disabled Hold / End turn, so the panel needs one row of buttons instead of two. */
 .tw-table.tw-m .tw-actions:has(> .tw-dyn > .tw-btn:only-child):has(> .tw-btnrow > .tw-hold:disabled) { flex-flow: row wrap; align-items: flex-end; align-content: flex-start; }
-.tw-table.tw-m .tw-actions:has(> .tw-dyn > .tw-btn:only-child):has(> .tw-btnrow > .tw-hold:disabled) > :not(.tw-dyn, .tw-btnrow, .tw-undo) { flex: 1 0 100%; min-width: 0; }
+.tw-table.tw-m .tw-actions:has(> .tw-dyn > .tw-btn:only-child):has(> .tw-btnrow > .tw-hold:disabled) > :is(.tw-prompt, .tw-optrow, .tw-chips, .tw-wcap, .tw-watchbar) { flex: 1 0 100%; min-width: 0; }
 .tw-table.tw-m .tw-actions:has(> .tw-dyn > .tw-btn:only-child):has(> .tw-btnrow > .tw-hold:disabled) > .tw-dyn { flex: none; }
 .tw-table.tw-m .tw-actions:has(> .tw-dyn > .tw-btn:only-child):has(> .tw-btnrow > .tw-hold:disabled) > .tw-dyn > .tw-btn { height: 44px; padding: 0 14px; }
 .tw-table.tw-m .tw-actions:has(> .tw-dyn > .tw-btn:only-child):has(> .tw-btnrow > .tw-hold:disabled) > .tw-btnrow { flex: 1 1 0; min-width: 0; margin-top: 0; }
@@ -2141,7 +2225,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 @media (max-width: 380px) {
   .tw-table.tw-m-port .tw-me-stats .tw-stat { min-width: 0; padding: 0 3px; gap: 1px; }
   .tw-table.tw-m-port .tw-me-stats .tw-stat .tw-ic { width: 1.1em; height: 1.1em; }
-  .tw-table.tw-m-port .tw-pool .tw-pip { font-size: 11px; }
+  .tw-table.tw-m-port .tw-pool .tw-pip { font-size: 14px; }
 }
 /* R23 table2: upright, the turn banner ("Corvina's turn / Turn 5") sat exactly where the toasts start, so "Nothing to
    play: turn passed" was written across it on every passed turn: the banner sits a little lower, over your board */
@@ -2183,7 +2267,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-table:not(.tw-m) .tw-field .tw-row { box-sizing: border-box; height: calc(var(--cw) * 1.396 + 8px); min-height: 0; }
 .tw-table.tw-dock-grow:not(.tw-m) .tw-actions { position: absolute; right: 0; bottom: 0; width: clamp(250px, 23vw, 340px); height: var(--dock-row);
   z-index: 40; box-shadow: 0 -12px 28px rgba(0, 0, 0, .5); }
-/* 2026-12-18 (QA: the "While you were away" chip covered the grown dock's heading): the notices column ends above it */
+/* 2026-12-18 (QA: the "What just happened" chip covered the grown dock's heading): the notices column ends above it */
 .tw-table.tw-dock-grow:not(.tw-m) .tw-dock { bottom: var(--dock-lift, 0px); }
 .tw-table:not(.tw-m) .tw-loop-offer .tw-loop-what { white-space: normal; overflow: visible; text-overflow: clip; }
 .tw-table:not(.tw-m) .tw-actions > .tw-optrow:has(.tw-loop-offer) { flex: none; overflow: visible; }
@@ -2226,3 +2310,39 @@ button.tw-stat[data-tip] { cursor: pointer; }
 /* 0.3.3 (J-36): phone: the arrow at the end of a long row glows when a card you can choose lies behind it */
 .tw-table.tw-p2 .tw-row.tw-p2-rscroll.tw-lit-r:has(.tw-choosable, .tw-targetable)::after,
 .tw-table.tw-p2 .tw-row.tw-p2-rscroll.tw-lit-l:has(.tw-choosable, .tw-targetable)::before { opacity: 1; color: var(--t-target); border-color: var(--t-target); box-shadow: 0 0 10px var(--t-target); }
+
+/* 0.3.6: the friends at your table (friends.js): a quick word, Mute, and for the host Remove. Only there when friends play. */
+.tw-friends { position: absolute; top: 56px; right: 8px; z-index: 97; width: 330px; max-width: calc(100% - 16px); max-height: calc(100% - 64px); overflow-y: auto; box-sizing: border-box; padding: 12px;
+  border-radius: 14px; background: var(--t-bg1); border: 1px solid var(--t-line); box-shadow: 0 14px 40px rgba(0, 0, 0, .5); color: var(--t-ink); }
+.tw-sound-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 42px; gap: 10px; align-items: center; margin-bottom: 10px; font-weight: 650; }
+.tw-sound-row input { width: 100%; accent-color: var(--t-accent); } .tw-sound-row output { text-align: right; font-variant-numeric: tabular-nums; }
+.tw-soundbox .tw-fr-say { width: 100%; } .tw-sound-note { margin: 10px 0 0; font-size: 12px; line-height: 1.4; color: var(--t-dim); }
+.tw-touch .tw-sound-row input { height: 44px; }
+.tw-fr-words { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tw-fr-say, .tw-fr-b { font: inherit; font-size: 13.5px; font-weight: 600; color: inherit; cursor: pointer; min-height: 36px; padding: 4px 10px; border-radius: 9px; border: 1px solid var(--t-line); background: rgba(255, 255, 255, .05); }
+.tw-fr-talk { width: 100%; margin-bottom: 8px; border-color: var(--t-accent); }
+.tw-fr-say:hover, .tw-fr-b:hover:not(:disabled) { background: rgba(255, 255, 255, .12); }
+.tw-fr-row { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--t-line); }
+.tw-fr-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.tw-fr-b[aria-pressed="true"] { color: var(--t-dim); border-style: dashed; }
+.tw-fr-out { color: #ffb4bd; }
+.tw-touch .tw-fr-say, .tw-touch .tw-fr-b { min-height: 44px; font-size: 14.5px; }
+.tw-table.tw-m .tw-friends { top: auto; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); left: 8px; right: 8px; width: auto; max-width: 440px; margin: 0 auto; }   /* where More was */
+
+/* 0.3.6, players' small wishes */
+.tw-toast.tw-chance { display: flex; align-items: center; gap: 12px; padding: 8px 20px 8px 12px; border-radius: 14px; border-color: var(--t-accent); font-size: 17px; text-align: left; }   /* fb-0336 */
+.tw-chance small { display: block; margin-top: 1px; color: var(--t-dim); font-size: 12px; font-weight: 400; }
+.tw-chance-pic { flex: none; width: 46px; height: 46px; fill: color-mix(in srgb, var(--t-accent) 16%, transparent); stroke: var(--t-accent); stroke-width: 2; stroke-linejoin: round; animation: tw-chance .55s var(--t-ease); }
+.tw-chance-pic text { fill: var(--t-ink); stroke: none; font-size: 20px; font-weight: 800; text-anchor: middle; }
+@keyframes tw-chance { from { rotate: -200deg; scale: .5; } }
+.tw-coin { stroke-width: 1.6; }
+@media (prefers-reduced-motion: reduce) { .tw-chance-pic { animation: none; } }
+.tw-table.tw-m .tw-round { display: none; }   /* fb-0339 */
+.tw-landline { display: flex; flex-wrap: wrap; gap: 0 10px; color: var(--t-dim); white-space: nowrap; }   /* fb-0214 */
+@media (max-height: 820px) { .tw-pool:has(.tw-poolx) .tw-landline { display: none; } }   /* floating mana has the room */
+.tw-landline b { color: var(--t-ink); font-size: 14px; }
+.tw-finder { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }   /* fb-0277 */
+.tw-finder .tw-optfilter { flex: 1 1 240px; min-width: 0; }
+.tw-finder :is(.tw-optfilter, select) { box-sizing: border-box; height: 34px; padding: 4px 10px; border-radius: 6px; border: 1px solid rgba(226, 195, 138, .35); background: var(--t-bg1); color: var(--t-ink); font: inherit; }
+.tw-finder select { cursor: pointer; }
+.tw-finder-n { min-width: 62px; }

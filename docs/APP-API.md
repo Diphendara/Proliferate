@@ -64,9 +64,9 @@ The game WebSocket port also serves `/pic` (same card folders), as before.
 ```json
 {"ready": true, "folder": "C:\\Proliferate-source\\my-decks",
  "mine": ["example-mutant-menace.txt", "my-first-deck.txt", "my-deck.txt", ...],
- "precons": [{"name": "Abzan Armor [TDC] [2025]", "colors": "WBG"}, ...]}
+ "precons": [{"name": "Abzan Armor [TDC] [2025]", "colors": "WBG", "commanders": ["Felothar the Steadfast"], "set": "Tarkir: Dragonstorm Commander"}, ...]}
 ```
-`ready:false` (and no lists) while Forge is still loading its cards (about 20-40 s after start); ask again.
+`set` is left out when the code in the name is no known set. `ready:false` (and no lists) while Forge is still loading its cards (about 20-40 s after start); ask again.
 
 ### GET /api/deckfile?name=x.txt  |  name=precon:Name   (unchanged)
 `{"text": "1 Sol Ring\n...", "name": "x"}` or `{"error": "no such deck file: x.txt"}`.
@@ -121,6 +121,24 @@ POST /api/deck/update  {"file":"Elves.txt","text":"...","format":"commander"}
   -> {"ok":true,"file":"Elves.txt","copy":"Elves (before Dec 22).txt"}  or  {"ok":false,"error":"...","problems":["..."]}
 ```
 A card of a 60-card deck's sideboard has `"side":true` in `added` / `removed`.
+
+### GET /api/deck/printings?name=Sol Ring  ·  POST /api/deck/printings/set | all | undo
+
+Which printing of a card a deck uses (Printings.java; the window is common/printings.js). The list comes from the engine's own
+edition files, so it needs no internet. The choice is kept in the deck's text: `1 Sol Ring (C21) 263`.
+
+```
+GET  /api/deck/printings?name=Sol Ring  -> {"ok":true,"name":"Sol Ring","usual":"TRC|499","sets":["10e",...],
+      "prints":[{"set":"C21","code":"C21","scry":"c21","number":"263","art":1,"setName":"Commander 2021","date":"2021-04-23","year":"2021","artist":"...","kind":"Borderless"}, ...]}   newest first
+POST /api/deck/printings/set   {"text":"...","lines":[5],"code":"C21","number":"263","copies":3}  -> {"ok":true,"text":"..."}
+POST /api/deck/printings/all   {"name":"Sol Ring","code":"C21","number":"263"}  -> {"ok":true,"changed":["Elves.txt"],"failed":["x.txt"],"undo":"1"}
+POST /api/deck/printings/undo  {"undo":"1"}  -> {"ok":true,"restored":["Elves.txt"],"kept":["changed since.txt"]}
+```
+
+- `set` = the engine's set code, `code` = the one to write into a list, `scry` = Scryfall's. `sets` = Scryfall's codes of all sets this version knows.
+- `lines` count from 1. `copies` 0 or missing = all; fewer splits the line. Nothing is saved: the page has the text.
+- A number this version doesn't list, in a set it knows, is kept (`art` 99): the rules are the card's own, the picture is Scryfall's.
+- Every readable line of `/api/check` says the printing it gets: `set`, `number`, `art`.
 
 ### POST /api/deck/rename · /api/deck/delete · /api/deck/restore   (Round 8)
 Deck files are **never deleted for good**. "Delete" moves the file into the `.trash` subfolder of the decks folder
@@ -188,6 +206,7 @@ One game at a time. The human is always seat 1 on the game WebSocket; the other 
 - `seed`: number or null (random). Game n of a rematch uses seed + n - 1.
 - `strongAi`: Forge's lookahead AI, the same switch as the deck tester's `--strong-ai`.
 - `spreadAttacks` (0.3.4): `true` = Play setup's "AI attacks: Spread around", see PROTOCOL.md "Whom the AIs attack". Missing = off.
+- `freeMulligan` (0.3.6): `true` = no card for the first mulligan in a two-player game, see PROTOCOL.md "Free first mulligan". Missing = off.
 - R10 formats (bridge `Formats.java`): `format` may also be `"brawl"` (Standard Brawl: 60 cards with the commander,
   Standard-legal; Forge's GameType.Brawl: 25 life 1v1, 30 multiplayer), `"brawl100"` (Brawl, formerly Historic Brawl:
   100 cards, Forge's Brawl pool) or `"oathbreaker"` (Oathbreaker + Signature Spell, 20 life). In these three formats a
@@ -617,6 +636,70 @@ deck cache) carry the rules version and are worked out again under new rules.
 Game start also accepts `opponents[i].style`, `startingLife`, `aiMulligans` and `{random:true, bracket:n}` decks.
 Records live in `records.json` next to `prefs.json`; a `--quiet` test server keeps none unless `--records FILE` is given.
 
+### My Collection (CollectionApi.java, hooked in ValuePack.api)
+What the player owns on paper. Kept on this computer only, in the folder `collection` of the data folder (`collection.json.gz`,
+undo files, `backups/`: the newest 30). The rule behind all of it: a physical card is in exactly ONE place, free (a binder or
+the bulk) or in one owned deck; "owned" is always counted from the places, so owned = free + inDecks. Every change is checked, then saved
+in one move; when anything fails, nothing changed and `{"ok":false,"error":"<plain words>"}` comes back. Reads take GET (query) or
+POST (JSON), changes only POST. The limit of 16 MB per request holds here too (40,000 cards are about 3 MB as a CSV).
+
+| Route | What it does |
+|---|---|
+| `GET /api/collection` | `{"owned","free","inDecks","names","notSure","ownedDecks","questions","notRecognised","tokens","addedByHand","binders":[{"name","cards"}],"imports":[newest first],"undoImport","undoLast","text","notice"?}`. `questions` = owned decks that wait for an answer; `notice` = the saved file was damaged and a backup is in use |
+| `GET /api/collection/names?q=sol r` | card names while typing: `{"names":[{"name","owned"}]}`, at most 8, those that begin so first |
+| `POST /api/collection/preview` | the same as import, but nothing is saved. Show its answer before the player says yes |
+| `POST /api/collection/import` | `{"text"}` or `{"files":[{"name","text" \| "base64"}]}` plus the choices below. Any layout: it finds out by itself what the file is |
+| `GET /api/collection/card?name=` | `{"name","owned","free","inDecks","inOpenDecks","text":"You own 7. In decks: 5 (Atraxa 1, Krenko 4). Free: 2.","places":[{"set","setName","scryfallSet","number","finish","condition","language","notes","notSure"?,"count","binder","deck"?,"deckName"?,"locked"?}],"missingIn":[{"deck","deckName","count"}]}`. `inOpenDecks` = copies in decks that may be broken down |
+| `GET /api/collection/cards` | `?q=&place=&f=&sort=&dir=back&group=&facets=1&offset=&limit=` (at most 500) -> `{"names","copies","rows","value"?,"offset","cards":[as above without places, plus "count" (copies here), "usd","colors","type","mv","lead","decks":[{"name","count"}]],"groups"?,"facets"?,"prices"?}`; see "Finding cards". `only=names` -> `{"all":[every name of this view]}` |
+| `POST /api/collection/group` | `{"names":[..],"to":"Trade" ("" = in no group),"each":"one"?,"place"?,"f"?}` or `{"parts":[{"names","place","f"}],"to","each"?}`: many cards into one group (a binder) in one step that Undo takes back; only free copies that fit `place` and the set, rarity and foil of `f` move |
+| `POST /api/collection/group/rename` | `{"from","to"}`; `to` `""` = the group goes, its cards stay |
+| `GET /api/collection/have` | `{"any","decks":{"x.txt":{"of","have","free","value"?}}}`: how much of every saved deck the player owns; basic lands always count; `value` as in the Deck Lab (`OptimizerOnline.value`, saved prices only). `any` false = no cards in My Collection |
+| `GET /api/collection/about` | `?deck=<id>` \| `file=` \| `precon=` -> `{"name","file"?,"precon"?,"deck"?,"of","have","free","value"?,"any","commanders","colors"?,"bracket":<short form of the tiles>,"plays":{"plan","about","strong":[],"low":[],"text"},"places"?:[{"binder" \| "deck","name" \| "missing":true,"count","cards"}]}`: the Optimize tab's style and its Strong/Low rings in plain words; `places` when it is no paper deck |
+| `GET /api/collection/decks` | `{"decks":[deck]}`, see below |
+| `GET /api/collection/deck?deck=<id>` | one deck with its `cards`, its `list` as text, and `listChanged`: the file in My Decks isn't the deck on paper any more (offer `deck/update`) |
+| `POST /api/collection/deck/own` | "I own this deck": `{"file" \| "precon", "locked":true, "answer":"in"\|"out"?, "again"?}` -> the deck. The app finds out by itself if the list has it already, or asks (`how: "ask"`) |
+| `POST /api/collection/deck/answer` | `{"deck","answer":"in"\|"out"}`: in = my list already has this deck, out = it is on top. Can be changed at any time |
+| `POST /api/collection/deck/lock` | `{"deck","locked"}`; locked (the default) = never take a card out of it |
+| `POST /api/collection/deck/update` | `{"deck","text"?}`: the paper deck is the saved list (or this text) now. Cards that left it are free; new ones come from the free cards first |
+| `POST /api/collection/deck/fill` | `{"deck"}`: "I do have these": its missing cards are added |
+| `POST /api/collection/deck/release` | `{"deck","cards":"free"\|"gone"}`: free = taken apart, all its cards are free; gone = sold or marked by mistake, the cards it had brought itself go |
+| `POST /api/collection/add` | `{"name","count","set"?,"number"?,"finish"?,"condition"?,"language"?,"binder"?}` |
+| `POST /api/collection/remove`, `move` | `{"name","count","from"?,"set"?,"number"?,"finish"?,...}`, move also `"to":"<binder>"`. Only free copies; a deck is never touched |
+| `GET /api/collection/problems` | `?offset=&limit=` -> `{"lines","copies","problems":[{"id","file","line","text","count","kind":"unknown"\|"token"\|"count"\|"empty","reason","name"?}]}`: lines not recognised, kept until fixed; tokens last |
+| `POST /api/collection/problems/fix`, `dismiss` | `{"id","name","set"?,"number"?,"count"?}`; `{"id"}` or `{"all":true}` |
+| `GET /api/collection/export?format=csv\|text` | `{"name","text","cards"}`: everything, also the decks and what was set aside. Reads back in without loss |
+| `GET /api/collection/undo?last=` | what Undo would take back: `{"ok","what","at","alsoUndoes":[changes made since]}` |
+| `POST /api/collection/undo` | `{"confirm":true}` = everything exactly as before the last import (also after a restart); with `"last":true` = before the last change of any kind |
+| `GET /api/collection/backups`, `POST .../restore` | `{"backups":[{"name","at",...}]}`; `{"name"}` |
+
+**Finding cards** (CollectionFind.java). `f` = JSON, all of it together, inside one list any value is enough: `lead:true` (may lead a deck, partners
+and Backgrounds too), `colors:"WU"` (color identity fits within; `""` = colorless) with `exact:true`, `types:["Creature"]`, `subs:["Goblin"]`, `mv:["0".."6","7"]`
+(7 = 7 or more; lands have none), `roles:["ramp"\|"draw"\|"removal"\|"wipes"\|"protection"\|"win"]` (the Deck Builder's piles), `rarity:["C","U","R","M","S","L"]`, `sets:["CMR"]`,
+`from`, `to` (dollars, one copy), `copies:2\|5` (at least), `foil:true`. Set, rarity, foil and `place` must fit the same copy. `place` = `free`, `decks`, `open`, `notsure`,
+`binder:<name>`, `deck:<id>`. `q` looks at the name (first), the type line and the rules text. `sort` = `name`, `count`, `price`, `value` (all copies), `mv`, `color`, `set`,
+`rarity`, `new` (newest added). `group` = `color`, `type`, `set`, `rarity`, `deck`, `place`, `lead`: the rows come group after group, a card can stand in several;
+`groups:[{"key","label","names","copies","value"?}]` with the first page. `facets:{"types":[["Creature",120]],"sets":[["CMR",3,"Commander Legends"]],...}` = how many cards every value would leave,
+its own filter set aside. Facts come from Forge's rules (null while it loads), prices from the saved card data; nothing is looked up online. The collection file has
+an extra `added:{"<seconds>":[names]}` for `new`; a file without it loads as before, and an older version ignores it.
+
+**Import choices** (all optional): `mode` `"add"` (default) or `"replace"` (this is the newer list: the old list goes, owned decks and their
+copies stay, nothing is doubled), `added` = the cards added by hand that a list
+doesn't have: `""` (default) keep them, `"drop"` they go, `"more"` (first list only) they are other copies than the ones in the list, `as` `"collection"` | `"deck"` when the guess is wrong,
+`countLists:["name"]` = these lists/wish lists are owned after all, `foldersAsDecks:["name"]`, `answers:{"<deck>":"in"|"out"}`, `again:true`.
+
+**Import answer**: `{"ok","text":"1,204 cards in your file, 1,199 imported, 5 not recognised.","app","cards","imported","notRecognised","tokens","leftOut",
+"leftOutLists":{},"bulk","inDeckLists","notSure","before","after","notes":[sentences],"lists":[{"name","cards"}],"folderDecks":[{"name","cards"}],
+"sameDecks":[{"name","like"}],"decks":[deck],"problems":[first 200]}`. Always cards = imported + notRecognised + tokens + leftOut.
+`added` (only when it matters) = `{"cards","inList","others","first","answer"}`: cards added by hand, how many of them the new list has too (counted once), how many it doesn't have. Ask about `lists` ("Is this a
+wish list or do you own these cards?"), `folderDecks` ("This folder looks like a deck. Is it one?") and `sameDecks` ("Do you own two of them?").
+With `ok:false`: `why` = `"sameFile"` (this list was added already) | `"newer"` (most of it is there already: offer replace, or
+`again:true`) | `"empty"`.
+
+**deck**: `{"id","name","file","precon","locked","size","how":"in"|"out"|"ask","decidedBy":"app"|"you"|"file","fromList","brought","commanders","inListCards",
+"ofCards","sameVersion","missing","match"? (the file in My Decks with this list: marked from it or 95% the same cards; only worked out, never saved),"colors"?,"value"?,"bracket"? (when no file and no precon),"text","missingCards"?:[{"name","count","free","alsoIn":[decks]}],"question"?:{"likely","in":"<text of the yes button>","out":"<text of the no button>"},"fileGone"?}`.
+While a deck asks, only copies that are in the list are set aside for it and nothing is added, so nothing is ever counted twice in the meantime. The limits
+for deciding alone were measured.
+
 ### R10 real curve routes (CurveStats.java + RealCurve.java; Deck Lab "Real curve" tab)
 | Route | What it does |
 |---|---|
@@ -676,7 +759,7 @@ include cheap on-plan cards. Styles and their bands: OptimizerStyles.java (Proli
 | Route | What it does |
 |---|---|
 | `GET /api/curve/optimize/styles` | `{ok, styles:[{id,label,blurb}]}` (all 18 profiles) |
-| `POST /api/curve/optimize/plan` | deck body + `style?`, `bracket?` (2-5, default: the deck's own), `budget?` (USD, null = no limit), `keep?` (card names never to cut, whatever the reason), `lands?` (true = swap lands for lands only, at the deck's own bracket; `ladder` is empty) -> one plan (no network) |
+| `POST /api/curve/optimize/plan` | deck body + `style?`, `bracket?` (2-5, default: the deck's own), `budget?` (USD, null = no limit), `keep?` (card names never to cut, whatever the reason), `added?` (cards an earlier plan put in: only the bracket or the colours take one out again), `lands?` (true = swap lands for lands only, at the deck's own bracket; `ladder` is empty) -> one plan (no network) |
 | `POST /api/curve/optimize/prices` | deck body + `style?` -> fetches missing Scryfall prices for the deck and the best candidates. **User action only** (the "Load prices" button) -> `{ok, fetched, requests, asked, offline?, error?}` |
 
 Plan answer: `{ok, estimated, style, goal{style,bracket,budget}, data{source,commanderKnown,sampleDecks,error?},
@@ -686,9 +769,12 @@ cost,unknown,note}], prices{loaded,known,oldest,deckTotal}}`; `card = {name, act
 effective, ring?, ringLabel?, gain? (ring points), price? (USD, absent = unknown), why, gameChanger, onPlan,
 synergy?{with,lift,label,onPlan} (adds)}`.
 - Candidates (OptimizerPool): Commander-legal (Forge's Commander format), inside the colour identity, not in the deck,
-  seen in Forge's bundled deck data `res/deckgendecks/Commander.dat`. `with` = share of Forge's sample decks with this
-  commander that run the card; `lift` = with minus the card's usual share across commanders that could run it.
-  Labelled "Forge deck data", never EDHREC (EDHREC's Terms forbid automated queries: docs/NEXT-UP section 0.1).
+  seen in Forge's bundled deck data `res/deckgendecks/Commander.dat`. `with` = the card's weight with this
+  commander against its most-played card (0-1, not a share of decks; the page says it in words since 0.3.6); `lift` = with minus the card's usual share across commanders that could run it.
+  Labelled "Forge deck data". Forge made that file from EDHREC pages (forge-gui/tools/README-edhrec_to_forge.md); the app
+  itself never queries EDHREC (its Terms forbid automated queries: docs/NEXT-UP section 0.1).
+  Since 0.3.6 (OptimizerNeeds) a card counts only for the abilities that work in this deck: one whose job or whole text needs a
+  creature type, colour or kind of card the deck has fewer than 8 of (or "the chosen type" without a tribe) is no candidate.
 - Picks (OptimizerPlan): bracket cuts (Dec 2026 rules: MLD below 5, Permanent Fast Mana Game Changers past the target's
   allowance, a piece of each two-card combo below 4, Game Changers past the allowance, a second extra-turn card below 4;
   a Game Changer land goes out for a basic land), the style cuts, then one add per missing point of each ring
@@ -769,3 +855,65 @@ The Play with friends routes are documented in `docs/MULTIPLAYER.md` ("Host API"
   address?, invite?, link?, error?}`; seats may have `"via": "internet"`.
 - Environment (tests only): `PROLIFERATE_UPNP_GATEWAY=http://127.0.0.1:<port>/<path>` uses that device description
   instead of SSDP (loopback URLs only; NAT-PMP then only asks that host).
+
+## Deck Builder
+
+A whole Commander deck from zero (`BuilderApi`, `DeckBuilder`, `BuilderPool`, `LandBuilder`, `BuilderAnswer`, `CommanderPick`, `CommanderList`, `BuilderMore`).
+No call here uses the network; prices are the last ones the app has. While the cards load: `{ok:false, loading:true}`.
+There is always a deck when the commander is one: a wish that can't be met exactly (bracket, budget, too few own cards, sliders, `keep`)
+is met as closely as possible, and `changed[]` says in one plain sentence each what is different and why; show it above the deck.
+Refused, `{ok:false, cant:true, error:"plain words why"}`: no, an unknown, a banned or two unfitting commanders; a style, creature type
+or number nobody understands. `{ok:false, stopped:true}`: a newer build of the same page or a cancel; show nothing.
+
+| Route | Body -> answer |
+|---|---|
+| `GET /api/builder/options` | -> `{ok, ready, styles:[{id,label,blurb, name, known?, says, group, words}], prices}` (`name`/`says` = plain words for a new player, `known` = the word players use, `group` = its place on the page, in that order, `words` = for a search). Also gets everything ready in the background: call it when the screen opens. `POST` with `{"online": true}` (only while "Online deck insights" is on) also fetches the price list when it is older than a day; `asked: true` = somebody pressed the button, so a failed try is repeated at once. `pricesComing` = it is on its way, `pricesFailed` = the last try failed |
+| `POST /api/builder/suggest` | wishes + `colours` (`"WU"`, `"C"` colourless, absent = any), `beginner?` -> `{ok, commanders:[{name, colours, cost, why, style, styleLabel, tribe?, owned?, level, levelWhy?, easy, price?}]}`, at most five; `changed[]` when none fitted exactly |
+| `POST /api/builder/commanders` | every commander that fits, page by page: `style`, `style2`, `tribe` (all of them must suit), `colours` (exactly these; when nobody has them, those with more and `exact:false`), `level?` (1 very easy ... 5 expert, 0 or absent = any; exactly that level, and the ones a step away after them only when fewer than 12 fit), `text?` (a name, creature type or plan), `never[]`, `mine?` (with a collection: the best of every colour first), `page` (0 ...), `size` (20, at most 100) -> `{ok, total, exact, page, pages, levels[5] (how many there are at each level with the other choices), atLevel?, commanders:[{name, colours, cost, why, level, levelWhy? (from 3 on: what makes it hard), easy (= level 1 or 2), price?, owned?, yours?{have, of, exact}}], next{W,U,B,R,G,C: how many when that colour button is pressed or let go}, also?{style: how many with this second plan}}` |
+| `POST /api/builder/yours` | `commanders[]` (at most 24, those on the screen) + collection wishes -> `{ok, yours:[{name, have, of}]}`: the exact numbers of the 100 cards, with the strength, budget, `keep` and `never` of the wishes (each deck is built once, about 0.3 s, then kept); `yours.have` in the list is a quick count until then (`exact:false`, off by about 3 with `budget:0`, 7 to 13 without). Basic lands count only when the collection has them |
+| `POST /api/builder/types` | the wishes of `commanders` without `tribe` -> `{ok, counts:{type id: n}}`: how many commanders a click on that creature type gives |
+| `POST /api/builder/counts` | wishes + `ways ["style\|tribe\|also", ...]` -> `{ok, counts:{way: {yours, ticked, basics, buy, cost, noPrice, piles{}, cards[3]}}}`: what the deck for each way is made of, counted from the built deck itself, so it is what `build` then gives. `yours + ticked + basics + buy` = 100 |
+| `POST /api/builder/ways` | wishes -> `{ok, commander, ways:[{id, label, name, known?, says, blurb, tribe?, also?, best, why, cards:[3 cards], count (as in `counts`)}]}`: two to five plans that make really different decks, the best (or the wished one) first. About a second |
+| `POST /api/builder/build` | wishes -> the deck (below) |
+| `POST /api/builder/swap` | wishes + `deck {name: count}` (as it is now, without the commander) + `out` -> `{ok, out, instead:[card]}`, at most three |
+| `POST /api/builder/cuts` | wishes + `deck` + `add` (a card) -> `{ok, add: card, full, cuts:[card + because]}`: three cards that could go for it, the best cut first, one of them does the same job; `full:false` = still under 100, nothing has to go |
+| `POST /api/builder/compare` | wishes of the new deck + `before {name: count}` + `after` -> `{ok, changed, pairs:[{out: card, in: card, why}], in[], out[] (without a partner), basics{Forest: +2}}` |
+| `POST /api/builder/cancel` | `{job}` -> `{ok, stopped}`: nobody waits for that build any more |
+| `POST /api/builder/adjust` | wishes + `deck {name: count}` (a finished deck, also one changed by hand) -> the whole deck answer again, changed as little as possible: exactly the `slots` numbers, `keep` in, `never` / over `cap` / refused Game Changers out, 100 cards. With nothing asked the same deck comes back with its bracket, prices and reasons worked out anew |
+| `POST /api/builder/cards` | `text` (first letters or any words of a name) + `commander(s)` + collection wishes, `size?` (8) -> `{ok, cards:[card], none?}`: only cards this commander allows; `none` = one sentence why a card with exactly this name isn't there |
+| `POST /api/builder/partners` | `commander`, `text?`, `page?`, `size?` -> `{ok, commander, all, total, pages, kind "partner"\|"background"\|"", partners:[card + colours of the whole deck]}`: who can lead together with it. `all` 0 = nobody |
+| `POST /api/builder/trim` | wishes + `deck {name: count}` with too many cards -> `{ok, cut:[{name,count,why}], deck{name: count}, total}`: what goes, the least useful first, until 100 are left (never a card in `keep`) |
+
+**My Collection**: `collection: true` = use the cards in it (the page never sends them). Free copies always count; `decks: [id, ...]`
+(ids of `GET /api/collection/decks`) or `"open"` = also take cards out of these owned decks. A locked deck is never used, even when
+it is ticked (`changed` says so). Own cards go first, free ones before those in a deck. Then every card has `from[{place: bulk|binder|
+deck|buy|any, count, binder?, deck?, deckName?, set?, number?, finish?}]` and `where` (the same in words; `any` = basic lands beyond
+the counted ones), and the answer has `takes[{deck, deckName, count, left, cards[], text}]`. Nothing is moved or set aside by any call here.
+
+**Wishes** (all optional but the commander): `commander` or `commanders[]` (two partners), `style` (id or `"auto"`), `style2`
+(mixed in), `tribe` (with another style: both, so Vampires + Lifegain), `name`, `bracket` 1-5 (default 2; 1 is built with the limits of 2), `budget` (dollars for cards not owned;
+0 = only my cards; absent = no limit), `cap` (the most one card to buy may cost), `gameChangers:false` (none of them, whatever the bracket allows), `slots {lands, ramp, draw, removal, wipes, protection}` (a number = exactly that many,
+absent or null = auto; `removal` counts the wipes too), `owned {name: free copies}` (absent = the collection isn't used),
+`keep[]` (always in), `never[]` (never in), `job` (any name of the page's own: a newer build with the same name stops the older one),
+`version` (0, 1, 2 ...: another deck for the same wishes; the same wishes and
+version always give the same deck).
+
+**The deck**: `{ok, estimated, name, commanders:[card], colours, style{id,label,name,known?,says,blurb,also?,tribe?,why?}, bracket{bracket,asked,...},
+cards:[card + instead:[card]], total (100), slots:[{id,label,have,target,auto,note?}], money{owned,missing,cost,noPrice,budget?,
+pricesFrom?,text,list (what is missing, one a line, for a shop's "paste your list")}, plan{wins,finishers[],finisherCount,openingHand}, mana{average,sources{W:{have,aim}},tapped,hardToCast,
+notOnTime}, notes[], changed[], takes?[], like[], version, text (the list, for saving), ms}`.
+`card = {name, count, pile (plan|win|draw|ramp|removal|wipes|protection|lands), job, group (plan|mana|draw|answers|lands), why, cost, owned?,
+mark? (yours|deck|get), price? (to get; null = unknown), worth? (its price when it is owned),
+gameChanger?, kept?, aiSkips? (computer players don't play it well)}`.
+
+What the page draws with: every card also has `mana` ("{2}{G}"), `type`, `colors` (its own), `ci` (what a commander must allow), `tcg` (TCGplayer
+product number of the version the price is for), `pair:true` (this commander may have a second one). `options` has `types [{id,name,n,in[],face?}]` as soon as it is
+`ready` (n = commanders that suit; in = its groups, the main one first; face = a card whose picture stands for it) and `typeGroups [{id,name,line,face}]` and `pricesFrom`. `commanders` takes `have:true` (only commanders the player owns), gives `mine` (how many those are) and `mineFit` (how many of them fit the other choices)
+and `mark`, `from`, `where` for them. `ways` has `good[]`: up to nine style ids that suit this commander, the best first.
+`tcg` and the price belong to ONE printing: `priceSet`, `priceNumber` (and `borderless:true`) name it, so that picture, price and shop link show the same
+card. They are missing while the price list on this PC is from before 0.3.6.
+
+### POST /api/app/open-store
+The Deck Builder's shopping list. `{store:"tcgplayer", url}` (only TCGplayer's mass entry page) or `{store:"cardkingdom", c}` (the list; their page takes it
+as a form). Opens a one-time page of this server (`GET /api/app/out?id=`) in the default browser, which goes on to the shop with the list filled in.
+`{ok:false}` = not a PC window or not allowed: the page opens it itself. Only the card names and counts leave the PC, when the player presses the button.

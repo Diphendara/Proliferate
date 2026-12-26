@@ -30,6 +30,7 @@ import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 import forge.game.staticability.StaticAbility;
+import forge.game.staticability.StaticAbilityAttackRestrict;
 import forge.game.staticability.StaticAbilityBlockRestrict;
 import forge.game.staticability.StaticAbilityCantAttackBlock;
 import forge.game.staticability.StaticAbilityMustBlock;
@@ -56,6 +57,10 @@ import java.util.Map;
 public class CombatUtil {
 
     public static FCollectionView<GameEntity> getAllPossibleDefenders(final Player playerWhoAttacks) {
+        return playerWhoAttacks.getGame().inThought("defenders " + playerWhoAttacks.getId(), () -> possibleDefenders(playerWhoAttacks)); // fb-0331
+    }
+
+    private static FCollectionView<GameEntity> possibleDefenders(final Player playerWhoAttacks) {
         // Opponents, opposing planeswalkers, and any battle you don't protect
         final FCollection<GameEntity> defenders = new FCollection<>();
         for (final Player defender : playerWhoAttacks.getOpponents()) {
@@ -189,50 +194,116 @@ public class CombatUtil {
      * @return a boolean.
      */
     public static boolean canAttack(final Card attacker, final GameEntity defender) {
-        return canAttack(attacker, defender, false);
+        return getCantAttackReason(attacker, defender, false) == null;
     }
     public static boolean canAttackNextTurn(final Card attacker, final GameEntity defender) {
-        return canAttack(attacker, defender, true);
+        return getCantAttackReason(attacker, defender, true) == null;
     }
 
-    private static boolean canAttack(final Card attacker, final GameEntity defender, final boolean forNextTurn) {
+    public enum CantAttackReason {
+        NOT_CREATURE,
+        TAPPED,
+        PHASED_OUT,
+        SUMMONING_SICK,
+        WRONG_PHASE,
+        GOADED,
+        KEYWORD,
+        DETAINED,
+        STATIC_ABILITY
+    }
+
+    /**
+     * @return the first attacking restriction stopping attacker from attacking defender, or null if it can attack
+     * @see #canAttack(Card, GameEntity)
+     */
+    public static CantAttackReason getCantAttackReason(final Card attacker, final GameEntity defender) {
+        return getCantAttackReason(attacker, defender, false);
+    }
+
+    private static CantAttackReason getCantAttackReason(final Card attacker, final GameEntity defender, final boolean forNextTurn) {
         final Game game = attacker.getGame();
 
         if (attacker.isBattle()) {
-            return false;
+            return CantAttackReason.NOT_CREATURE;
         }
 
         // Basic checks (unless is for next turn)
-        if (!forNextTurn &&
-                (!attacker.isCreature()
-                || attacker.isTapped() || attacker.isPhasedOut()
-                || isAttackerSick(attacker, defender)
-                || game.getPhaseHandler().getPhase().isAfter(PhaseType.COMBAT_DECLARE_ATTACKERS))) {
-            return false;
-        }
-
-        // Goad logic
-        // a goaded creature does need to attack a player which does not goaded her
-        // or if not possible a planeswalker or a player which does goaded her
-        if (attacker.isGoaded()) {
-            final boolean goadedByDefender = defender instanceof Player && attacker.isGoadedBy((Player) defender);
-            if (goadedByDefender || !(defender instanceof Player)) {
-                for (GameEntity ge : getAllPossibleDefenders(attacker.getController())) {
-                    if (!ge.equals(defender) && ge instanceof Player && !attacker.isGoadedBy((Player) ge) && canAttack(attacker, ge) && getAttackCost(game, attacker, ge) == null) {
-                        // found a player which does not goad that creature
-                        // without a cost, which nobody is required to pay (CR 508.1d)
-                        return false;
-                    }
-                }
+        if (!forNextTurn) {
+            if (!attacker.isCreature()) {
+                return CantAttackReason.NOT_CREATURE;
+            }
+            if (attacker.isTapped()) {
+                return CantAttackReason.TAPPED;
+            }
+            if (attacker.isPhasedOut()) {
+                return CantAttackReason.PHASED_OUT;
+            }
+            if (isAttackerSick(attacker, defender)) {
+                return CantAttackReason.SUMMONING_SICK;
+            }
+            if (game.getPhaseHandler().getPhase().isAfter(PhaseType.COMBAT_DECLARE_ATTACKERS)) {
+                return CantAttackReason.WRONG_PHASE;
             }
         }
 
-        // CantAttack static abilities
-        if (StaticAbilityCantAttackBlock.cantAttack(attacker, defender)) {
-            return false;
+        if (attacker.isGoaded() && !getGoadedAlternatives(attacker, defender).isEmpty()) {
+            return CantAttackReason.GOADED;
         }
 
-        return true;
+        // Keywords
+        // replace with Static Ability if able
+        if (StaticAbilityCantAttackBlock.getCantAttackKeyword(attacker) != null) {
+            return CantAttackReason.KEYWORD;
+        }
+
+        if (attacker.isDetained()) {
+            return CantAttackReason.DETAINED;
+        }
+
+        // CantAttack static abilities
+        if (StaticAbilityCantAttackBlock.findCantAttackAbility(attacker, defender) != null) {
+            return CantAttackReason.STATIC_ABILITY;
+        }
+
+        return null;
+    }
+
+    /**
+     * Goad logic:
+     * a goaded creature does need to attack a player which does not goaded her
+     * or if not possible a planeswalker or a player which does goaded her
+     * Proliferate: a player only so many creatures can attack (Crawlspace) is no such player: there may be no room left. Who
+     * attacks whom is counted then (AttackRequirement).
+     *
+     * @return the players the goaded attacker has to attack rather than defender
+     */
+    public static List<Player> getGoadedAlternatives(final Card attacker, final GameEntity defender) {
+        final List<Player> result = Lists.newArrayList();
+        final int obeyed = goadsObeyed(attacker, defender);
+        // attacker got goaded by defender or defender is not player
+        if (obeyed < attacker.getGoaded().size()) {
+            for (GameEntity ge : getAllPossibleDefenders(attacker.getController())) {
+                if (goadsObeyed(attacker, ge) > obeyed && canAttack(attacker, ge)
+                        && getAttackCost(attacker.getGame(), attacker, ge) == null
+                        && StaticAbilityAttackRestrict.attackRestrictNum(ge) == null) {
+                    // found a player which does not goad that creature
+                    // without a cost, which nobody is required to pay (CR 508.1d)
+                    result.add((Player) ge);
+                }
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Proliferate: how many players who goaded attacker have their "attacks a player other than that player" obeyed when it
+     * attacks defender (CR 701.15b, 701.15c)
+     */
+    static int goadsObeyed(final Card attacker, final GameEntity defender) {
+        if (!attacker.isGoaded() || !(defender instanceof Player)) {
+            return 0;
+        }
+        return attacker.getGoaded().size() - (attacker.isGoadedBy((Player) defender) ? 1 : 0);
     }
 
     public static boolean isAttackerSick(final Card attacker, final GameEntity defender) {
@@ -485,8 +556,7 @@ public class CombatUtil {
 
         boolean cantBlockAlone = blocker.hasKeyword("CARDNAME can't attack or block alone.") || blocker.hasKeyword("CARDNAME can't block alone.");
 
-        final List<Card> list = blocker.getController().getCreaturesInPlay();
-        return list.size() >= 2 || !cantBlockAlone;
+        return !cantBlockAlone || blocker.getController().getCreaturesInPlay().size() >= 2;
     }
 
     public static boolean canBlockMoreCreatures(final Card blocker, final CardCollectionView blockedBy) {
@@ -764,7 +834,10 @@ public class CombatUtil {
             return false;
         }
 
-        final CardCollectionView attackers = combat.getAttackers();
+        // Proliferate (fb-0331): while the AI thinks about a big board, only the few creatures that have to be blocked are looked at
+        final Game game = blocker.getGame();
+        final CardCollectionView attackers = !game.isBigThought() ? combat.getAttackers()
+                : CardLists.filter(game.inThought("lures", () -> CardLists.filter(game.getCardsIn(ZoneType.Battlefield), CombatUtil::hasLure)), combat::isAttacking);
 
         final CardCollection requirementCards = new CardCollection();
         final Player defender = blocker.getController();
@@ -820,7 +893,7 @@ public class CombatUtil {
 
         // a creature that can't block alone is not required to block if no other creature can block with it
         if ((blocker.hasKeyword("CARDNAME can't attack or block alone.") || blocker.hasKeyword("CARDNAME can't block alone."))
-                && blocker.getController().getCreaturesInPlay().stream().noneMatch(c -> c != blocker && canBlockAtLeastOne(c, attackers))) {
+                && blocker.getController().getCreaturesInPlay().stream().noneMatch(c -> c != blocker && canBlockAtLeastOne(c, combat.getAttackers()))) {
             return false;
         }
 

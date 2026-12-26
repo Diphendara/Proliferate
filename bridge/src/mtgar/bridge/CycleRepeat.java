@@ -28,6 +28,7 @@ import forge.game.player.Player;
  *    with at least one of your own activated abilities in it, or a spell cast from the very same card each round (Sprout
  *    Swarm bought back; three Lightning Bolts are three cards and no combo), and something resolving in each round. A
  *    repeating question with neither is LoopRepeat's (not offered here).
+ *    The order lands are tapped or untapped in within a round doesn't matter (fb-0325, see sameRound).
  * 3. Offer. When the next question is the first of the cycle, it carries "cycleOffer" ({source, steps, rounds, cap,
  *    answer, summary}). The reply {"choose":[answer], "cycle":{"n":N}} starts it (the player types N); {"cycle":{"decline":
  *    true}} stops offering until the step ends.
@@ -36,7 +37,7 @@ import forge.game.player.Player;
  *    player, on: Stop (Decider.stopLoop, also the memory warning), any question that isn't the next one of the cycle (a
  *    new choice, a different prompt), an answer that is no longer possible or not clear, an opponent's spell or ability,
  *    a new step, N rounds done, the game ending, before your library runs out (LibraryGuard), and before a round that could cost your last life (the recorded rounds
- *    cost life, or a step pays life you don't have). Progress and the end are {"type":"loop"} messages, so the dock's
+ *    cost life, or a step pays life you don't have), and when a round changed a board that the round before had left alone (RoundGuard). Progress and the end are {"type":"loop"} messages, so the dock's
  *    counter and Stop work as for LoopRepeat. Any three rounds by hand after that are offered again (not after "No thanks").
  *
  * Reminders (fb-0197): a question asked only to remind you of something you could do while your own spell or ability waits
@@ -48,6 +49,12 @@ final class CycleRepeat {
     static final int CAP = Integer.getInteger("mtgar.cycleCap", 500);
     /** 0.3.3 (A135: Kiki-Jiki to 400 copies ran out of memory and the game was a draw): most permanents one repeat may add. */
     static final int GROW_CAP = Integer.getInteger("mtgar.growCap", 200);
+
+    /**
+     * fb-0245 (eleven Nyxbloom Ancients and a Basalt Monolith: 531,000 mana a round, twenty rounds took two minutes and 1.4 GB): floating mana at
+     * which a repeat ends and none is offered. Forge keeps one entry per mana, and every question goes through all of them.
+     */
+    static final int MANA_CAP = Integer.getInteger("mtgar.manaCap", 100_000);
 
     /** The most rounds one repeat may run when each adds this many permanents. */
     static int capFor(int growth) { return growth <= 0 ? CAP : Math.max(1, Math.min(CAP, GROW_CAP / growth)); }
@@ -87,6 +94,7 @@ final class CycleRepeat {
         int pos, rounds, limit, lifeCost, cap = CAP, growth;
         String source;
         LibraryGuard library = new LibraryGuard();   // 0.3.3 (E-2)
+        final RoundGuard guard = new RoundGuard();   // a round that costs more life than the recorded ones, or changes the board
         long lastProgress;
         final List<String> passed = new ArrayList<>();   // the same as CycleRepeat.passed, for the round running now
         int alone = -1;   // what waited alone at the start of the round running now (see alone())
@@ -120,6 +128,7 @@ final class CycleRepeat {
     // ---------------------------------------------------------------- hooks
     void onEvent(GameEvent event, Game game, Player me) {
         if (event instanceof GameEventSpellResolved) resolvedTick++;
+        if (plan != null) plan.guard.seen(RoundGuard.life(me));
         if (event instanceof GameEventGameOutcome) { end("The game is over"); return; }
         if (event instanceof forge.game.event.GameEventSpellAbilityCast e && e.si() != null && !e.si().isTrigger()) {
             forge.game.player.PlayerView who = e.si().getActivatingPlayer();
@@ -148,6 +157,9 @@ final class CycleRepeat {
             if (p.rounds >= p.limit) { end(p.rounds >= p.cap ? "Safety cap reached (" + p.cap + " rounds" + (p.growth > 0 ? ", as each adds permanents" : "") + ")" : "Repeated " + p.rounds + " times"); return null; }
             int life = me == null ? Integer.MAX_VALUE : me.getLife();
             if (p.lifeCost > 0 && life <= p.lifeCost) { end("Another round could cost your last life (" + p.lifeCost + " a round, you have " + life + ")"); return null; }
+            if (me != null && me.getManaPool().totalMana() >= MANA_CAP) { end("You have " + me.getManaPool().totalMana() + " mana now, and much more would freeze the game"); return null; }
+            if (!p.guard.round(game, me)) { end(p.guard.changed()); return null; }
+            if (p.guard.couldKill(life)) { end(p.guard.stopped(life)); return null; }
         }
         // 0.3.3 (E-2: Kiki-Jiki + Zealous Conscripts + Elemental Bond drew the whole library): never your last cards
         int cards = LibraryGuard.size(me);
@@ -234,6 +246,7 @@ final class CycleRepeat {
         if (!first.q.equals(questionSig(kind, q))) return q;
         JsonObject r = replay(first, q);
         if (r == null || !r.has("choose")) return q;
+        if (decider.player() != null && decider.player().getManaPool().totalMana() >= MANA_CAP) return q;
         int cards = LibraryGuard.size(decider.player());
         if (!LibraryGuard.room(cards, libraryCost(cards))) { heldBack = true; return q; }   // 0.3.3 (E-2): too few cards for a repeat
         if (LibraryGuard.beneath(game) > 0 && !newTrigger(first.alone, alone(game, decider.player()))) return q;   // (maybe at another question of the round)
@@ -334,10 +347,7 @@ final class CycleRepeat {
         int n = steps.size();
         for (int len = 1; len <= MAX_LEN && ROUNDS * len <= n; len++) {
             boolean same = true;
-            for (int i = n - (ROUNDS - 1) * len; i < n && same; i++) {
-                Step a = steps.get(i), b = steps.get(i - len);
-                if (!a.q.equals(b.q) || !a.a.equals(b.a)) same = false;
-            }
+            for (int r = 0; r < ROUNDS - 1 && same; r++) same = sameRound(n - (r + 1) * len, n - (r + 2) * len, len);
             if (!same) continue;
             boolean act = false;
             for (int i = n - len; i < n; i++) if (steps.get(i).act || recast(i, len)) act = true;
@@ -351,6 +361,35 @@ final class CycleRepeat {
             if (resolved) return len;
         }
         return 0;
+    }
+
+    /**
+     * Are the `len` answers from here and from there the same round? fb-0325 (Lilysplash Mentor and Peregrine Drake, five lands tapped by
+     * hand in every round): the same lands tapped in another order, or untapped in another order, are the same round to a person. The
+     * repeat plays the last round again, in the order it was really played.
+     */
+    private boolean sameRound(int from, int to, int len) {
+        boolean same = true;
+        for (int i = 0; i < len && same; i++) same = steps.get(from + i).q.equals(steps.get(to + i).q) && steps.get(from + i).a.equals(steps.get(to + i).a);
+        return same || played(from, len).equals(played(to, len));
+    }
+
+    /** These answers with each run of mana taps (and the colour chosen for each) in one fixed order, and the cards of a selection too. */
+    private List<String> played(int from, int len) {
+        List<String> out = new ArrayList<>(), taps = new ArrayList<>();
+        for (int i = from; i < from + len; i++) {
+            Step s = steps.get(i);
+            String one = s.q + "\n" + (s.q.startsWith("select|") && s.split == null && s.labels.size() > 1 ? s.labels.stream().sorted().toList().toString() : s.a);
+            if (s.q.startsWith("priority|") && s.raw.size() == 1 && s.raw.get(0).startsWith("Tap for mana")) { taps.add(one); continue; }
+            if (!taps.isEmpty() && s.q.startsWith("choose|") && s.q.contains("Mana to Produce")) { taps.set(taps.size() - 1, taps.get(taps.size() - 1) + "\n" + one); continue; }
+            java.util.Collections.sort(taps);
+            out.addAll(taps);
+            taps.clear();
+            out.add(one);
+        }
+        java.util.Collections.sort(taps);
+        out.addAll(taps);
+        return out;
     }
 
     /** fb-0131, fb-0138 (Sprout Swarm with buyback, all convoked, was never offered): this answer casts the card it cast in the rounds before, so it came back. */
@@ -368,12 +407,7 @@ final class CycleRepeat {
     private int roundsSoFar() {
         int n = steps.size(), r = 1;
         while ((r + 1) * cycleLen <= n) {
-            boolean same = true;
-            for (int i = n - (r + 1) * cycleLen; i < n - r * cycleLen && same; i++) {
-                Step a = steps.get(i), b = steps.get(i + cycleLen);
-                if (!a.q.equals(b.q) || !a.a.equals(b.a)) same = false;
-            }
-            if (!same) break;
+            if (!sameRound(n - (r + 1) * cycleLen, n - r * cycleLen, cycleLen)) break;
             r++;
         }
         return r;

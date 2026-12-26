@@ -1,3 +1,4 @@
+// Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 // Proliferate: Deck Lab "Optimize" tab. R11 phase 1 (rings, cuts, needs, deck intro); R12 the full optimizer:
 // scores relative to a PLAY STYLE the user picks (default: the deck's own plan), goal chips (style, bracket, budget),
 // ONE plan for that goal (cards out / in, what each does, the ring it helps, synergy, price, why), the projected rings,
@@ -12,6 +13,7 @@
 import { esc, icon, cardName, toast, dialog, promptDialog } from '../common/ui.js';
 import { api, post, askAgainIn } from '../common/api.js';
 import { readJson, writeJson } from '../common/store.js';
+import { bracketFull } from '../common/bracket.js';
 import { insights, insightsOn, setInsights, buyLink, valueText, STORES } from '../common/insights.js';   // R13 online deck insights
 
 const STYLE_ID = 'op-style-r12';
@@ -34,7 +36,8 @@ const CSS = `
 .op-goals .gl { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-dim); margin-right: 2px; }
 .op-chip { font: inherit; font-size: 12.5px; color: var(--ink); background: rgba(255,255,255,.04); border: 1px solid var(--line); border-radius: 999px; padding: 3px 11px; cursor: pointer; }
 .op-chip:hover { border-color: rgba(244, 184, 96, .6); }
-.op-chip.on { background: #f4b860; color: #1b1204; border-color: #f4b860; font-weight: 650; }
+.op-chip.on { background: var(--panel-hi); color: #ffe0ab; border-color: #e2c38a; font-weight: 650; box-shadow: inset 0 0 0 1px rgba(226, 195, 138, .35); }
+.op-says { font-size: 12.5px; color: var(--ink-dim); margin-left: 4px; }
 .op-chip:disabled { opacity: .55; cursor: default; }
 .op-chip .cur { font-size: 10px; opacity: .8; margin-left: 4px; }
 .op-goals select, .op-goals input[type=number] { font: inherit; font-size: 12.5px; background: #121a2e; color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 3px 8px; }
@@ -141,7 +144,6 @@ function edhrecSlug(name) {
 // ladder says "Bracket 5 · <name>" (it read "cEDH · cEDH") and the plan's price date reads "10 Dec" like the summary.
 // Brackets 2026-12 (Wizards' Dec 14 2026 update): Bracket 5 is "Unlimited" (old 4 Optimized and 5 cEDH merged), so the
 // goal chips say 5, not cEDH; the names come from the server (BracketAnalyzer).
-const BRACKET_NAME = { 1: 'Exhibition', 2: 'Battlecruiser', 3: 'Clash', 4: 'High-Power', 5: 'Unlimited' };
 const ROLE_NAME = { proactive: 'Proactive', wincon: 'Finisher', reactive: 'Reactive', wipe: 'Board wipe', ramp: 'Ramp', draw: 'Card draw', tutor: 'Tutor', land: 'Land' };
 const drop = n => `${/^(8|11|18)$/.test(String(n)) || /^8\d$/.test(String(n)) ? 'an' : 'a'} ${n}-drop`;
 
@@ -160,6 +162,10 @@ export function renderOptimize(body, ctx) {
   const allKept = () => { const v = readJson('stackwise.labKeep', {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
   // the commanders the list itself names count too (ed.commanders holds only picked ones); a deck without one goes by its name
   const keepKey = () => { const c = (ed.result && ed.result.commanders) || ed.commanders || []; return c.length ? JSON.stringify([...c].sort()) : 'deck:' + ctx.name(); };
+  // 0.3.6 (fb-0229, "it cuts the card it just added"): the cards of the versions saved from here, for each commander and style (the newest 40)
+  const addedKey = () => keepKey() + ' ' + (goal.style || 'auto');
+  const allAdded = () => { const v = readJson('stackwise.labAdded', {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
+  const saveAdded = (key, names) => { const { [key]: old, ...rest } = allAdded(); writeJson('stackwise.labAdded', Object.fromEntries([...Object.entries(rest), [key, [...new Set([...[].concat(old || []), ...names])].slice(-200)]].slice(-40))); };
   const goal = { ...lastGoal, keep: [].concat(allKept()[keepKey()] || []) };
   const saveKept = names => { const { [keepKey()]: _, ...rest } = allKept(); writeJson('stackwise.labKeep', Object.fromEntries([...Object.entries(rest), ...(names.length ? [[keepKey(), names]] : [])].slice(-40))); setGoal({ keep: names }); };
   if (!document.getElementById(STYLE_ID)) {
@@ -183,7 +189,7 @@ export function renderOptimize(body, ctx) {
   let waiting = 0;   // the server said its cards are still loading (1), plus the answers missed since
   async function load() {
     const my = ++seq;
-    if (!ed.text().trim()) { body.innerHTML = `<div class="empty">${icon('decks', 'lg')}<h3>No deck yet</h3><p>Paste a list on the left to see its scores.</p></div>`; return; }
+    if (!ed.text().trim()) { body.innerHTML = `<div class="empty">${icon('decks', 'lg')}<h3>No deck yet</h3><p>Paste a deck list to see its scores.</p></div>`; return; }
     // R14 lab: the scores, bands and suggestions are built for 100-card Commander; other formats got Commander advice
     if (ctx.format() !== 'commander') { body.innerHTML = `<div class="empty">${icon('star', 'lg')}<h3>Optimize is for Commander decks</h3><p>Its scores and suggestions are tuned for 100-card Commander. Switch the format to Commander (above the list) to use it; Real curve and Test vs AI work for every format.</p></div>`; return; }
     if (!sum) body.innerHTML = `<div class="row small dim"><span class="spinner"></span> Scoring the deck…</div>`;
@@ -239,7 +245,7 @@ export function renderOptimize(body, ctx) {
     draw();
     let r;
     try {
-      r = await post('/api/curve/optimize/plan', { ...deckBody(), style: goal.style || 'auto', bracket: goal.bracket, budget: goal.budget, keep: goal.keep, ...(goal.lands ? { lands: true } : {}) });
+      r = await post('/api/curve/optimize/plan', { ...deckBody(), style: goal.style || 'auto', bracket: goal.bracket, budget: goal.budget, keep: goal.keep, added: [].concat(allAdded()[addedKey()] || []), ...(goal.lands ? { lands: true } : {}) });
     } catch (e) { r = { ok: false, error: e.message }; }
     if (!alive || my !== seq) return;
     planBusy = false;
@@ -290,10 +296,10 @@ export function renderOptimize(body, ctx) {
     const leftOut = r.leftOut || [], needs = r.needs || [];   // 0.3.3 (lab + optimize audits): both were worked out and never shown
     body.innerHTML = `
       <div class="op">
-        ${leftOut.length ? `<div class="notice warn">${icon('warn')}<div>Not counted: ${leftOut.length} line${leftOut.length === 1 ? '' : 's'} the game does not recognise (${leftOut.slice(0, 5).map(n => esc(n)).join(', ')}${leftOut.length > 5 ? '…' : ''}). Every number here leaves ${leftOut.length === 1 ? 'it' : 'them'} out.</div></div>` : ''}
+        ${leftOut.length ? `<div class="notice warn">${icon('warn')}<div>Not counted: ${leftOut.length} line${leftOut.length === 1 ? '' : 's'} the game does not recognize (${leftOut.slice(0, 5).map(n => esc(n)).join(', ')}${leftOut.length > 5 ? '…' : ''}). Every number here leaves ${leftOut.length === 1 ? 'it' : 'them'} out.</div></div>` : ''}
         <section class="op-sum" aria-label="Summary">
           <div>
-            <div class="k">Bracket</div><div class="v">${esc(b.label ? b.label.replace(' (estimated)', '') : intro.bracket || '–')} <span class="tiny dim">(our estimate)</span>${spellbookLine()}</div>
+            <div class="k">Bracket</div><div class="v">${esc(b.bracket && b.name && !(b.banned || []).length ? bracketFull(b.bracket, b.name) : b.label ? b.label.replace(' (estimated)', '') : intro.bracket || '–')} <span class="tiny dim">(our estimate)</span>${spellbookLine()}</div>
             <div class="k">Scored as</div><div class="v" title="${esc((r.style && r.style.blurb) || '')}">${esc(r.style ? r.style.label : '–')}${r.style && r.style.mode === 'auto' ? ' <span class="tiny dim">(your plan)</span>' : ''}</div>
           </div>
           <div>
@@ -317,7 +323,8 @@ export function renderOptimize(body, ctx) {
             ${others.length ? `<select id="opMoreStyles" aria-label="Other styles"><option value="">More styles…</option>${others.map(s => `<option value="${esc(s.id)}"${goal.style === s.id ? ' selected' : ''}>${esc(s.label)}</option>`).join('')}</select>` : ''}
           </div>
           <div class="grp" role="group" aria-label="Bracket"><span class="gl">Bracket</span>
-            ${[2, 3, 4, 5].map(n => `<button type="button" class="op-chip${tgt === n ? ' on' : ''}" data-bracket="${n}"${goal.lands ? ' disabled' : ''} title="${goal.lands ? 'Lands only keeps your deck\u2019s bracket. ' : ''}Bracket ${n} · ${BRACKET_NAME[n]}: ${n === curBracket ? 'where your deck is now' : n > curBracket ? 'step up' : 'step down'} (estimated)">${n}${n === curBracket ? '<span class="cur">now</span>' : ''}</button>`).join('')}
+            ${[2, 3, 4, 5].map(n => `<button type="button" class="op-chip${tgt === n ? ' on' : ''}" data-bracket="${n}"${goal.lands ? ' disabled' : ''} title="${goal.lands ? 'Lands only keeps your deck\u2019s bracket. ' : ''}${bracketFull(n)}: ${n === curBracket ? 'where your deck is now' : n > curBracket ? 'step up' : 'step down'} (estimated)">${n}${n === curBracket ? '<span class="cur">now</span>' : ''}</button>`).join('')}
+            <span class="op-says">${esc(bracketFull(tgt).replace(/^Bracket \d · /, ''))}</span>
           </div>
           <label class="switch small" title="Only swaps lands for lands, basic and special: your spells, the number of lands and the bracket stay as they are"><input type="checkbox" id="opLands"${goal.lands ? ' checked' : ''}><span class="track"></span><span>Lands only</span></label><!-- 0.3.4 (fb-0106) -->
           <div class="grp" role="group" aria-label="Budget"><span class="gl">Budget</span>
@@ -393,9 +400,9 @@ export function renderOptimize(body, ctx) {
   function cardRow(c) {
     const gain = c.gain ? `<span class="op-gain ${c.gain > 0 ? 'up' : 'down'}" title="${esc(c.ringLabel)} ring, points">${c.gain > 0 ? '+' + c.gain : '−' + (-c.gain)} ${esc(shortRing(c.ringLabel))}</span>` : '';   // R19 screens: a real minus, as in the score table below
     const syn = c.synergy ? `<div>Synergy: ${esc(c.synergy.label)}</div>` : (c.onPlan ? '<div>Part of this style\'s plan.</div>' : '');
-    const buy = c.action === 'add' ? `<a class="op-buy" href="${esc(buyLink(c))}" target="_blank" rel="noopener" title="Open the card's store page (${esc(STORES[c.buy && c.buy.tcgplayer ? 'tcgplayer' : c.buy && c.buy.cardkingdom ? 'cardkingdom' : 'cardmarket'] || 'Scryfall')})">Buy</a>` : '';
+    const buy = c.action === 'add' ? `<a class="op-buy" href="${esc(buyLink(c))}" target="_blank" rel="noopener" title="Shops set their own prices: this one can be dearer or cheaper than the estimate here. Opens the card's store page (${esc(STORES[c.buy && c.buy.tcgplayer ? 'tcgplayer' : c.buy && c.buy.cardkingdom ? 'cardkingdom' : 'cardmarket'] || 'Scryfall')})">Buy</a>` : '';
     // R17 lab: no "what it does" line under each card any more (it was cut off; hovering the name shows the card)
-    return `<details class="op-card"><summary><span class="nm">${cardName(c.name)}${c.gameChanger ? ' <span class="op-gc" title="Game Changer">GC</span>' : ''}</span>${gain}${c.action === 'add' ? `<span class="pr">${c.price != null ? money(c.price) : ''}${buy ? ' ' + buy : ''}</span>` : ''}</summary>
+    return `<details class="op-card"><summary><span class="nm">${cardName(c.name)}${c.gameChanger ? ' <span class="op-gc" title="Game Changer">GC</span>' : ''}</span>${gain}${c.action === 'add' ? `<span class="pr">${c.price != null ? `<span title="Scryfall's estimate for the day, for one printing">about ${money(c.price)}</span>` : ''}${buy ? ' ' + buy : ''}</span>` : ''}</summary>
       <div class="more"><div><b>Why:</b> ${esc(c.why)}</div>${syn}<div class="tiny dim">Plays like ${drop(c.effective)} · role: ${esc(c.roleLabel || ROLE_NAME[c.role] || c.role)}</div>${c.action === 'cut' ? `<button type="button" class="btn sm" data-keep="${esc(c.name)}" style="margin-top:6px" title="Plans for this deck leave it in">Keep this card</button>` : ''}</div></details>`;
   }
 
@@ -435,7 +442,7 @@ export function renderOptimize(body, ctx) {
     if (planErr) return `<div class="notice bad">${icon('warn')}<div>${esc(planErr)}</div></div>`;
     if (!plan) return `<section class="op-panel"><div class="row small dim"><span class="spinner"></span> Building a plan for this goal…</div></section>`;
     const p = plan, cost = p.cost || {}, pr = p.prices || {};
-    const goalName = `${esc(p.style ? p.style.label : '')}${p.goal.lands ? ' · Lands only' : ''} · Bracket ${p.goal.bracket} · ${BRACKET_NAME[p.goal.bracket] || ''} · ${p.goal.budget == null ? 'no budget limit' : budgetApplied(p) ? 'up to $' + p.goal.budget : 'budget not applied'}`;   // 0.3.3 (optimize audit): a "$25" plan cost $588 with no prices
+    const goalName = `${esc(p.style ? p.style.label : '')}${p.goal.lands ? ' · Lands only' : ''} · ${bracketFull(p.goal.bracket)} · ${p.goal.budget == null ? 'no budget limit' : budgetApplied(p) ? 'up to $' + p.goal.budget : 'budget not applied'}`;   // 0.3.3 (optimize audit): a "$25" plan cost $588 with no prices
     const before = p.before || {}, after = p.after || {};
     const n = (p.adds || []).length;
     const ringRows = RING_IDS.map(id => {
@@ -465,7 +472,7 @@ export function renderOptimize(body, ctx) {
       </div>
       ${keptHtml()}
       ${p.note ? `<div class="notice" style="margin-top:8px">${icon('info', 'sm')}<div class="small">${esc(p.note)}</div></div>` : ''}
-      <p class="tiny dim" style="margin:8px 0 0">${document.documentElement.classList.contains('touch') ? 'Tap' : 'Click'} a card for why it is suggested, or to keep it. Fit is <b>our estimate</b>: ${esc(ds.source || "Forge's deck data")}${ds.commanderKnown ? ' (decks with this commander vs. same-colour decks)' : ' (this commander is not in it, so picks lean on your style, its text, combos and popularity)'}. ${pr.loaded ? `Prices: <a href="https://scryfall.com" target="_blank" rel="noopener">Scryfall</a> daily estimates${pr.oldest ? ' from ' + esc(new Date(pr.oldest).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })) : ''}${insightsOn() ? '' : ' (offline estimate)'}.` : ''}</p>
+      <p class="tiny dim" style="margin:8px 0 0">${document.documentElement.classList.contains('touch') ? 'Tap' : 'Click'} a card for why it is suggested, or to keep it. Fit is <b>our estimate</b>: ${esc(ds.source || "Forge's deck data")}${ds.commanderKnown ? ' (decks with this commander vs. same-color decks)' : ' (this commander is not in it, so picks lean on your style, its text, combos and popularity)'}. ${pr.loaded ? `Prices: <a href="https://scryfall.com" target="_blank" rel="noopener">Scryfall</a> daily estimates${pr.oldest ? ' from ' + esc(new Date(pr.oldest).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })) : ''}${insightsOn() ? '' : ' (offline estimate)'}.` : ''}</p>
     </section>`;
   }
 
@@ -476,7 +483,7 @@ export function renderOptimize(body, ctx) {
       <h4 style="margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-dim)">After this plan</h4>
       <div class="op-proj-in"><div class="op-proj-scores">
       <div class="row2"><span class="hd">Score <span style="text-transform:none;letter-spacing:0">(of 100)</span></span><span class="hd num">Now</span><span></span><span class="hd num">After</span><span class="hd" style="text-align:center">Change</span>${ringRows}</div>
-      <p class="key tiny dim">Score colour = level (red low, orange OK, green strong). Change: <span style="color:#5fd49a">green = better</span>, <span style="color:#ff9a8f">red = worse</span>.</p>
+      <p class="key tiny dim">Score color = level (red low, orange OK, green strong). Change: <span style="color:#5fd49a">green = better</span>, <span style="color:#ff9a8f">red = worse</span>.</p>
       </div><div class="op-proj-side">
       <div style="margin-top:8px;font-size:12.5px">Bracket ${esc(String(bb.bracket ?? '–'))} → <b>${esc(String(ab.bracket ?? '–'))}</b> <span class="dim">${esc(ab.name || '')}</span> · ${ab.gameChangers ?? 0} Game Changer${ab.gameChangers === 1 ? '' : 's'}${ab.fastMana ? ` (${ab.fastMana} fast mana)` : ''}${ab.turnsText ? ` · ${esc(ab.turnsText)}` : ''}</div>
       <div style="margin-top:6px"><span class="big">${pr.loaded ? money(cost.total) : '$ –'}</span> <span class="small dim">${pr.loaded ? `for the new cards${cost.unknown ? ` (+${cost.unknown} unpriced)` : ''}${cost.budget != null && budgetApplied(p) ? (!cost.within ? ' · over budget' : cost.unknown ? ` · within budget for the priced cards; ${cost.unknown === 1 ? 'one card has' : `${cost.unknown} cards have`} no known price` : ' · within budget') : ''}` : insightsOn() ? 'prices not loaded' : 'prices need online insights (Settings)'}</span></div>
@@ -630,11 +637,11 @@ export function renderOptimize(body, ctx) {
     // name box is open can't change it
     const p = shownPlan();
     if (!p) return;
-    const text = upgradedText(p);
+    const text = upgradedText(p), addedTo = addedKey();
     // 0.3.3 (optimize audit): a card the app doesn't recognise was dropped from the saved version (100 typed, 99 saved);
     // "Test it" already refuses such a list, Save now does too
     const r0 = ed.ok() ? ed.result : await ed.check();
-    if (!r0 || !r0.ok) { toast(ed.whyNot('Fix the problems in the list first (left side): a card that isn\u2019t recognised would be left out of the new version.'), 'warn', 7000); return; }
+    if (!r0 || !r0.ok) { toast(ed.whyNot('Fix the problems in the list first (left side): a card that isn\u2019t recognized would be left out of the new version.'), 'warn', 7000); return; }
     const g = p.goal || {};
     const suggested = `${ctx.name()} - ${(p.style ? p.style.label : 'upgrade').replace(/[+-]?\d+\/[+-]?\d+\s*/g, '').replace(/[^\w +-]/g, '').trim() || 'upgrade'}${g.lands ? ' lands' : ''} B${landsAt(p)}${budgetApplied(p) ? ' under ' + g.budget + ' USD' : ''}`;   // 0.3.3: no budget claim without prices
     let name = await promptDialog('Save as a new deck version', 'Deck name', suggested, 'Save', document.documentElement.classList.contains('android') ? 'A new deck in your Deck Library. Your current list stays as it is.' : 'A new file in your My decks folder. Your current list stays as it is.');   // R15 shell-polish: same wording as the Library (R23 shell2: no folder in the phone app)
@@ -645,7 +652,7 @@ export function renderOptimize(body, ctx) {
       const n = i === 1 ? name : `${name} (${i})`;
       let r;
       try { r = await api.saveDeck(n, text, false); } catch (e) { toast(e.message, 'bad', 7000); return; }
-      if (r && r.ok !== false && !r.error) { toast(`Saved as “${n}”, a new deck. The original is unchanged.`, 'good', 6000); return; }
+      if (r && r.ok !== false && !r.error) { saveAdded(addedTo, (p.adds || []).map(c => c.name)); toast(`Saved as “${n}”, a new deck. The original is unchanged.`, 'good', 6000); return; }
       if (!(r && (r.exists || /exist/i.test(r.error || '')))) { toast((r && r.error) || 'Saving failed.', 'bad', 7000); return; }
     }
     toast('Could not find a free name; try another one.', 'warn');

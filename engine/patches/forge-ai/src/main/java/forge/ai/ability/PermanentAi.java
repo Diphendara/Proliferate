@@ -36,6 +36,11 @@ public class PermanentAi extends SpellAbilityAi {
             return false;
         }
 
+        // Temporary evaluation copies can inspect spells held for Main 2.
+        if (sa.isSpell() && ph.is(PhaseType.MAIN1, ai) && "True".equals(sa.getParam("AIIgnoreMain2Preference"))) {
+            return true;
+        }
+
         // Wait for Main2 if possible
         // Proliferate: not the commander from the command zone: by the second main phase the mana had gone to the hand's
         // spells and to combat, and many AI seats never cast their commander in a whole game
@@ -71,6 +76,20 @@ public class PermanentAi extends SpellAbilityAi {
     @Override
     protected AiAbilityDecision checkApiLogic(final Player ai, final SpellAbility sa) {
         final Card source = sa.getHostCard();
+
+        if ("SleeperAgent".equals(sa.getParam("AILogic"))) {
+            final AiAbilityDecision lend = ControlGainAi.lendToOpponent(ai, source);
+            if (!lend.willingToPlay()) {
+                return lend;
+            }
+        }
+
+        if ("SleeperAgent".equals(source.getSVar("AICastLogic"))) {
+            final AiAbilityDecision lend = ControlGainAi.lendToOpponent(ai, source);
+            if (!lend.willingToPlay()) {
+                return lend;
+            }
+        }
 
         // check on legendary
         if (!source.ignoreLegendRule() && ai.isCardInPlay(source.getName())) {
@@ -117,6 +136,8 @@ public class PermanentAi extends SpellAbilityAi {
                     }
                 }
             } else if (xPay <= 0) {
+                return new AiAbilityDecision(0, AiPlayDecision.CantAffordX);
+            } else if (diesAsItEnters(ai, source, xPay)) {
                 return new AiAbilityDecision(0, AiPlayDecision.CantAffordX);
             }
         } else if (mana.isZero()) {
@@ -262,12 +283,40 @@ public class PermanentAi extends SpellAbilityAi {
             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
 
+        if (nothingToEscape(ai, source)) {
+            return new AiAbilityDecision(0, AiPlayDecision.MissingNeededCards);
+        }
+
         // check for specific AI preferences
         if (castPreferenceSaysNo(ai, source)) {
             return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         }
 
         return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
+    }
+
+    private static final java.util.regex.Pattern ESCAPE = java.util.regex.Pattern.compile("^Escape:.*ExileFromGrave<(\\d+)/.*");
+
+    /**
+     * Proliferate 0.3.6 (fb-0231): Underworld Breach gives the graveyard escape and is sacrificed at the end of the turn, so it is
+     * kept until something there can be cast this turn: a card the mana left over pays for, and enough others to exile.
+     */
+    private static boolean nothingToEscape(final Player ai, final Card source) {
+        int exile = 0;
+        for (final StaticAbility st : source.getStaticAbilities()) {
+            final java.util.regex.Matcher m = "Graveyard".equals(st.getParam("AffectedZone")) && st.hasParam("AddKeyword")
+                    ? ESCAPE.matcher(st.getParam("AddKeyword")) : null;
+            if (m != null && m.matches()) {
+                exile = Integer.parseInt(m.group(1));
+            }
+        }
+        if (exile == 0 || !source.hasSVar("EndOfTurnLeavePlay")) {
+            return false;
+        }
+        final CardCollectionView grave = ai.getCardsIn(ZoneType.Graveyard);
+        final int left = ComputerUtilMana.getAvailableManaEstimate(ai) - source.getCMC();
+        return grave.size() <= exile || !grave.anyMatch(c -> !c.isLand() && c.getCMC() <= left && !c.getName().equals(source.getName())
+                && c.getFirstSpellAbility() != null && c.getFirstSpellAbility().getApi() != ApiType.Counter);
     }
 
     /**
@@ -454,4 +503,39 @@ public class PermanentAi extends SpellAbilityAi {
         }
         return checkApiLogic(ai, sa);
      }
+
+    /**
+     * A creature that enters with X +1/+1 counters on a base toughness of 0 (Omarthis, Ghostfire Initiate) and is made too
+     * small by what is on the battlefield (Elesh Norn, Grand Cenobite's -2/-2): it dies as it enters, whatever X the
+     * mana allows, and the cast only costs mana and (for a commander) tax.
+     */
+    static boolean diesAsItEnters(final Player ai, final Card source, final int x) {
+        if (!source.isCreature()) {
+            return false;
+        }
+        boolean xCounters = false;
+        for (final KeywordInterface k : source.getKeywords()) {
+            if (k.getOriginal().startsWith("etbCounter:P1P1:X")) {
+                xCounters = true;
+            }
+        }
+        if (!xCounters) {
+            return false;
+        }
+        int toughness = source.getState(CardStateName.Original).getBaseToughness() + x;
+        for (final Card c : ai.getGame().getCardsIn(ZoneType.Battlefield)) {
+            for (final StaticAbility st : c.getStaticAbilities()) {
+                if (!st.checkMode(StaticAbilityMode.Continuous) || !st.hasParam("AddToughness") || !st.hasParam("Affected")
+                        || !source.isValid(st.getParam("Affected"), c.getController(), c, st)) {
+                    continue;
+                }
+                try {
+                    toughness += Integer.parseInt(st.getParam("AddToughness").trim());
+                } catch (final NumberFormatException e) {
+                    // a count: not known here
+                }
+            }
+        }
+        return toughness <= 0;
+    }
 }

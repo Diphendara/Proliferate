@@ -85,12 +85,12 @@ public final class HeadlessGui implements InvocationHandler {
     /** The revealed cards as card JSON (Forge has made them visible to us for the reveal). */
     private com.google.gson.JsonArray revealedJson(List<CardView> views) {
         com.google.gson.JsonArray a = new com.google.gson.JsonArray();
-        for (CardView cv : views) {
+        for (CardView cv : (List<CardView>) Ids.fair(views, me())) {   // 0.3.6
             Card c = game().findById(cv.getId());
             if (c != null) a.add(ViewJson.card(c, me()));
             else {
                 JsonObject j = new JsonObject();
-                j.addProperty("id", cv.getId());
+                j.addProperty("id", Ids.of(cv, me()));
                 j.addProperty("name", cv.getName());
                 a.add(j);
             }
@@ -174,7 +174,9 @@ public final class HeadlessGui implements InvocationHandler {
 
     /**
      * Forge's reveal dialog ("Alice reveals ...", "Looking at cards in Bob's library"): no answer is needed, so the
-     * client just gets {"type":"reveal","text":"...","cards":[card json...],"source":{card}?} to show the cards.
+     * client just gets {"type":"reveal","text":"...","cards":[card json...],"source":{card}?,"look":true?} to show the cards.
+     * look = this player looks at them because of an effect (only they see them, or their own spell reveals them): the table
+     * shows those in the middle and waits for a click. Without it: something others may see too, a note at the side.
      */
     private void sendReveal(String message, List<?> items) {
         if (decider.hasConceded()) return;
@@ -203,7 +205,21 @@ public final class HeadlessGui implements InvocationHandler {
         msg.add("cards", revealedJson(views));
         JsonObject src = currentSource();
         if (src != null && src.has("name")) msg.add("source", src);
+        if (looking(message)) {
+            msg.addProperty("look", true);
+            int people = 0;
+            for (Player p : game().getPlayers()) if (p.getController() instanceof BridgeController) people++;
+            if (people == 1) msg.addProperty("alone", true);   // only the AI is waiting: the table may hold the game meanwhile
+        }
         decider.send(msg);
+    }
+
+    /** Forge's own words, before they are made nicer: a look is always "Looking at cards ..."; a reveal counts when it is my own spell's. */
+    private boolean looking(String message) {
+        if (message == null) return false;
+        if (message.contains("Looking at cards")) return true;
+        SpellAbility sa = currentSa();
+        return message.contains("Revealing cards from") && sa != null && sa.getActivatingPlayer() == controller.getPlayer();
     }
 
     private static JsonObject merge(JsonObject a, JsonObject b) {
@@ -220,6 +236,7 @@ public final class HeadlessGui implements InvocationHandler {
     // ------------------------------------------------------------------ the one entry point
 
     @Override
+    @SuppressWarnings("unchecked")
     public Object invoke(Object proxy, Method m, Object[] a) throws Throwable {
         String name = m.getName();
         switch (name) {
@@ -253,6 +270,12 @@ public final class HeadlessGui implements InvocationHandler {
             case "hideRevealedCards":
                 revealed = null;
                 return null;
+            case "showAffectedCards": {   // (owner, host, affected, question): Forge shows more than 3 in a grid and says only "5 cards"; there is no grid here: name them
+                List<CardView> cards = (List<CardView>) a[2];
+                String few = forge.util.Localizer.getInstance().getMessage("lblNAffectedCards", String.valueOf(cards.size())), now = prompt;
+                if (cards.size() > 3 && now.contains(few)) prompt = now.replace(few, forge.util.Lang.joinHomogenous(cards));
+                return null;
+            }
             case "reveal":   // (message, items): Forge's "look at these" dialog. Tell the client (no answer needed).
                 if (a.length == 2) { sendReveal(str(a[0]), (List<?>) a[1]); return null; }
                 return null;
@@ -280,6 +303,9 @@ public final class HeadlessGui implements InvocationHandler {
 
     @SuppressWarnings({ "unchecked", "rawtypes" })
     private Object dialog(String name, Object[] a, Class<?> returnType) {
+        // 0.3.6: no list says in which order somebody else drew their cards (Ids.fair); not where the order itself is the question
+        if (a != null && !name.equals("insertInList") && !name.equals("manipulateCardList") && !name.equals("order"))
+            for (int i = 0; i < a.length; i++) if (a[i] instanceof List<?> l) a[i] = Ids.fair(l, me());
         switch (name) {
             case "getChoices": {   // (message, min, max, choices, selected, display)
                 List choices = withoutHeaders((List) a[3]);   // R14 sweep (G-6): Forge's group headers are not choices
@@ -447,14 +473,15 @@ public final class HeadlessGui implements InvocationHandler {
             case "chooseSingleEntityForEffect": {   // (title, options, delayedReveal, isOptional)
                 List choices = withoutHeaders((List) a[1]);   // R14 sweep (G-6): "--PERMANENTS:--" (Deflecting Palm)
                 Decider.Options o = options(choices, null);
-                int none = (Boolean) a[3] ? o.add("None") : -1;
+                LibrarySearch search = controller.search;   // 0.3.6: "Find nothing"
+                int none = (Boolean) a[3] ? search != null ? o.add(search.stopLabel(), button("cancel")) : o.add("None") : -1;
                 JsonObject few = controller.allOrNothing;   // fb-0198
-                int id = decider.askOne("choose", str(a[0]), o, few != null ? few : sourceChoice(choices, o));   // R17 choices
+                int id = decider.askOne("choose", str(a[0]), o, LibrarySearch.mark(search, few != null ? few : sourceChoice(choices, o)));   // R17 choices
                 return id == none ? null : choices.get(id);
             }
             case "chooseEntitiesForEffect": {       // (title, options, min, max, delayedReveal)
                 List choices = withoutHeaders((List) a[1]);   // R14 sweep (G-6)
-                List<Integer> ids = decider.ask("choose", str(a[0]), options(choices, null), (Integer) a[2], (Integer) a[3], false, controller.allOrNothing);
+                List<Integer> ids = decider.ask("choose", str(a[0]), options(choices, null), (Integer) a[2], (Integer) a[3], false, LibrarySearch.mark(controller.search, controller.allOrNothing));
                 return pick(choices, ids);
             }
             case "getAbilityToPlay": {   // (card, abilities, triggerEvent)
@@ -482,9 +509,8 @@ public final class HeadlessGui implements InvocationHandler {
                 result.add(id, a[1]);
                 return result;
             }
-            case "manipulateCardList":     // (title, cards, manipulable, toTop, toBottom, toAnywhere): scry etc.
-                return manipulateCardList(str(a[0]), (Iterable<CardView>) a[1], (Iterable<CardView>) a[2],
-                        (Boolean) a[3], (Boolean) a[4], (Boolean) a[5]);
+            case "manipulateCardList":     // (title, cards, manipulable, secondPile): scry (Library: its bottom), surveil (Graveyard)
+                return manipulateCardList(str(a[0]), (Iterable<CardView>) a[1], (Iterable<CardView>) a[2], (ZoneType) a[3]);
             default:
                 decider.autoDecided("gui:" + name, "Not handled by the bridge; returned a default");
                 return defaultValue(returnType);
@@ -779,40 +805,63 @@ public final class HeadlessGui implements InvocationHandler {
 
     /**
      * Scry-style "move these cards to the top or bottom of the library" (Forge's manipulateCardList).
-     * cards = the whole library in order; manipulable = the cards we may move.
+     * cards = the whole library in order; manipulable = the cards we may move; second = where the second pile goes
+     * (Library: its bottom). Returns the top pile, the rest of the library, the second pile.
      */
-    private List<CardView> manipulateCardList(String title, Iterable<CardView> cards, Iterable<CardView> manipulable,
-                                              boolean toTop, boolean toBottom, boolean toAnywhere) {
+    private List<CardView> manipulateCardList(String title, Iterable<CardView> cards, Iterable<CardView> manipulable, ZoneType second) {
         List<CardView> library = new ArrayList<>();
         cards.forEach(library::add);
         List<CardView> movable = new ArrayList<>();
         manipulable.forEach(movable::add);
-        if (toAnywhere || (!toTop && !toBottom)) {
-            decider.autoDecided("manipulateCardList", title + ": 'anywhere in the library' is not asked yet; kept the order");
-            return library;
-        }
-        List<CardView> bottom = new ArrayList<>();
+        List<CardView> bottom;
         List<CardView> top = new ArrayList<>(movable);
-        if (toTop && toBottom) {   // 1) which go to the bottom (in the order chosen)
+        if (second == ZoneType.Library) {
+            // 1) which go to the bottom (in the order chosen)
             bottom = pick(movable, chooseSome("libraryBottom", title + ": choose the cards to put on the BOTTOM"
                     + " (in order; the rest stay on top)", movable, null, 0, movable.size(), true));
             top.removeAll(bottom);
-        } else if (toBottom) {
-            bottom = new ArrayList<>(movable);
-            top.clear();
-        }
-        if (top.size() > 1) {      // 2) order the ones staying on top
-            top = pick(top, chooseSome("libraryTop", title + ": put these in order (first = top card)", top, null,
-                    top.size(), top.size(), true));
-        }
-        if (bottom.size() > 1 && !(toTop && toBottom)) {
-            bottom = pick(bottom, chooseSome("libraryBottom", title + ": put these in order (first = highest)", bottom, null,
-                    bottom.size(), bottom.size(), true));
+            if (top.size() > 1) {      // 2) order the ones staying on top
+                top = pick(top, chooseSome("libraryTop", title + ": put these in order (first = top card)", top, null,
+                        top.size(), top.size(), true));
+            }
+        } else {
+            bottom = surveil(movable, top);
         }
         List<CardView> result = new ArrayList<>(top);
         for (CardView c : library) if (!movable.contains(c)) result.add(c);
         result.addAll(bottom);
         return result;
+    }
+
+    /**
+     * Surveil. Forge asks this with manipulateCardList since 2026-12; the questions stay the ones it asked before (and still
+     * asks when the library holds nothing else): one card "library or graveyard?", more "which go to the graveyard", then
+     * the order of the rest. top = all the cards; those for the graveyard are taken out and the rest put in order.
+     * Returns the graveyard pile, last chosen first: Forge turns it around and moves the first chosen first.
+     */
+    private List<CardView> surveil(List<CardView> movable, List<CardView> top) {
+        forge.util.Localizer words = forge.util.Localizer.getInstance();
+        IGuiGame gui = controller.getGui();
+        List<CardView> grave = new ArrayList<>();
+        if (movable.size() == 1) {
+            CardView card = movable.get(0);
+            if (!InputConfirm.confirm(controller, card, words.getMessage("lblPutCardsOnTheTopLibraryOrGraveyard",
+                    forge.util.CardTranslation.getTranslatedName(card.getName())), true,
+                    List.of(words.getMessage("lblLibrary"), words.getMessage("lblGraveyard")))) grave.add(card);
+        } else if (!movable.isEmpty()) {
+            List<CardView> chosen = gui.many(words.getMessage("lblSelectCardsToBePutIntoTheGraveyard"),
+                    words.getMessage("lblCardsToPutInTheGraveyard"), -1, movable, null);
+            if (chosen != null) grave.addAll(chosen);
+        }
+        top.removeAll(grave);
+        if (top.size() > 1) {
+            List<CardView> ordered = gui.order(words.getMessage("lblArrangeCardsToBePutOnTopOfYourLibrary"),
+                    words.getMessage("lblTopOfLibrary"), new ArrayList<>(top), null);
+            top.clear();
+            top.addAll(ordered);
+        }
+        java.util.Collections.reverse(grave);
+        return grave;
     }
 
     // ------------------------------------------------------------------ dividing amounts
@@ -832,15 +881,17 @@ public final class HeadlessGui implements InvocationHandler {
 
         List<CardView> targets = new ArrayList<>(blockers);   // null = the defending player/planeswalker
         if (defenderGetsDamage) targets.add(null);
+        String attacked = defender instanceof CardView pw ? pw.getName() : String.valueOf(defender);   // 0.3.6: a planeswalker without the engine's number
         int[] lethal = new int[targets.size()];
         Decider.Options o = new Decider.Options();
         for (int i = 0; i < targets.size(); i++) {
             CardView t = targets.get(i);
             lethal[i] = damageToKill(t, defender, deathtouch, infect);
             JsonObject extra = t == null ? new JsonObject() : extraOf(t);
-            if (t == null) extra.addProperty("defender", String.valueOf(defender));
+            if (t == null) extra.addProperty("defender", attacked);
             extra.addProperty("lethal", lethal[i]);
-            o.add((t == null ? defender + " (defending)" : labelOf(t, null)) + ", lethal " + lethal[i], extra);
+            if (i > 0 && !(divide && overrideOrder) && (!overrideOrder || t == null)) extra.addProperty("after", true);   // 0.3.6: gets nothing before all above it have lethal (the check below)
+            o.add((t == null ? attacked + " (defending)" : labelOf(t, null)) + ", lethal " + lethal[i], extra);
         }
         int auto = o.add("Auto", button("ok"));
         int skip = maySkip ? o.add("Assign another attacker's damage first", button("cancel")) : -1;
@@ -1008,7 +1059,11 @@ public final class HeadlessGui implements InvocationHandler {
             if (c == null || c.isInZone(ZoneType.Battlefield) || c.isInZone(ZoneType.Stack)) continue;
             CardView view = c.getView();
             if (view != null && !view.canBeShownTo(me())) continue;
-            keys[i] = "g:" + c.getName();
+            // fb-0226 (Scarlet Witch, Chaotic Avenger): face-down cards have no name of their own, so different ones became one tile.
+            // Those you may look at go by their real name; the others stay apart, one tile each
+            String name = c.isFaceDown() ? ViewJson.downName(c, me()) : c.getName();
+            if (name == null || name.isBlank()) continue;
+            keys[i] = "g:" + name + (c.isFaceDown() ? " (face down)" : "");
             count.merge(keys[i], 1, Integer::sum);
         }
         for (int i = 0; i < keys.length && i < o.json.size(); i++) {
@@ -1068,7 +1123,7 @@ public final class HeadlessGui implements InvocationHandler {
         if (display != null) return knownHost(o, display.apply(o));
         if (o instanceof CardView cv) {
             String name = cv.canBeShownTo(me()) ? cv.getName() : "(hidden card)";
-            return name + " (#" + cv.getId() + ")";
+            return name + " (#" + Ids.of(cv, me()) + ")";
         }
         if (o instanceof PlayerView pv) return pv.getName();
         // 0.3.3 (row CA-11b): "Promise Gift - Gift something" says what the opponent gets
@@ -1362,7 +1417,7 @@ public final class HeadlessGui implements InvocationHandler {
                 extra.addProperty("canPay", auto);
                 boolean allBack = input instanceof InputPayMana ip && field(ip, "saPaidFor") instanceof SpellAbility psa && controller.cancelTakesAllBack(psa);   // 0.3.3 (E-8): Cancel goes back to before the cast
                 if (allBack) paidWith = ManaUntap.cancelInstead(paidWith);
-                ManaUntap.describe(paidWith, extra);   // R17 mana: what was tapped for this payment, and what can untap
+                ManaUntap.describe(paidWith, extra, me());   // R17 mana: what was tapped for this payment, and what can untap
                 if (allBack) extra.addProperty("cancelTakesAllBack", true);
                 else {
                     cancelWarning(paidWith, options);   // soak B5: what Cancel can't give back
@@ -2311,7 +2366,7 @@ public final class HeadlessGui implements InvocationHandler {
         // 0.3.3 (undo audit #6: Z at a sacrifice or discard cost while casting said "Answer this question first"): Cancel there
         // takes the cast back, so it is marked as the way back (castBack) Undo uses
         boolean castCost = controller.castBack.active() && !controller.castBack.pending();
-        String cancelName = controller.cancelLabel != null ? controller.cancelLabel : button2;   // 0.3.3 (row PC-21): "Back"
+        String cancelName = controller.search != null ? controller.search.stopLabel() : controller.cancelLabel != null ? controller.cancelLabel : button2;   // 0.3.3 (row PC-21): "Back"
         int cancel = canCancel ? options.add(cancelName, castCost ? controller.castBack.option(button("cancel")) : button("cancel")) : -1;
         String range = min == max ? String.valueOf(min) : min + " to " + max;
         // QA #9: "max" is the real limit (Land Tax: up to 3). The Cancel button is chosen on its own, so it never
@@ -2330,6 +2385,7 @@ public final class HeadlessGui implements InvocationHandler {
         if (canCancel && min > 1) pickExtra.addProperty("pickMin", min);
         JsonObject few = controller.allOrNothing;   // fb-0198
         if (few != null) for (var e : few.entrySet()) pickExtra.add(e.getKey(), e.getValue());
+        LibrarySearch.mark(controller.search, pickExtra);
         try {   // 0.3.3 (row A29): the goal of a total cost and each card's part of it
             CastQuestions.goal(field(list, "sa") instanceof SpellAbility gsa ? gsa : null, field(list, "tallyType") instanceof String ts ? ts : null,
                     field(list, "tally") instanceof Integer tn ? tn : 0, choices, options.json, pickExtra);
@@ -2437,7 +2493,7 @@ public final class HeadlessGui implements InvocationHandler {
         // tapped only at the end); the next question listed them like the others, and choosing one again untaps it
         java.util.Set<?> convoked = field(input, "chosenCards") instanceof Map<?, ?> m ? m.keySet() : java.util.Set.of();
         Collection<?> targeted = input instanceof InputSelectTargets && field(input, "targets") instanceof Collection<?> t ? t : List.of();
-        for (Card c : cards) {
+        for (Card c : (List<Card>) Ids.fair(new ArrayList<>(cards), me())) {   // 0.3.6
             JsonObject extra = new JsonObject();
             extra.add("card", ViewJson.card(c, me()));
             if (convoked.contains(c)) extra.addProperty("selected", true);
@@ -2547,7 +2603,7 @@ public final class HeadlessGui implements InvocationHandler {
         for (Object o : sa.getTargets()) {
             if (!now.contains(o)) continue;
             JsonObject t = new JsonObject();
-            if (o instanceof Card c) { t.addProperty("card", c.getId()); t.addProperty("label", ViewJson.label(c, me())); }
+            if (o instanceof Card c) { t.addProperty("card", Ids.of(c, me())); t.addProperty("label", ViewJson.label(c, me())); }
             else if (o instanceof Player p) { t.addProperty("player", p.getName()); t.addProperty("label", p.getName()); }
             else continue;
             out.add(t);

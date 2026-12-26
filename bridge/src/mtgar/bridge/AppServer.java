@@ -31,6 +31,7 @@ import forge.game.GameType;
  *   POST /api/deck/save      {"name","text","overwrite"} -> my-decks/<name>.txt
  *   POST /api/deck/rename    {"from","to"} (never overwrites)   POST /api/deck/delete {"file"} (moves it to my-decks/.trash)
  *   POST /api/deck/restore   {"trashed"} (back from .trash)
+ *   GET  /api/deck/printings?name=   POST /api/deck/printings/set | all | undo   a card's printings (Printings)
  *   GET  /api/card?name=     CardLookup's answer (Oracle text, types, cost, did-you-mean)
  *   POST /api/game/start     one live game: you (WebSocket seat 1, ws://127.0.0.1:7779/) against Forge's AI
  *   GET  /api/game/status    {running, status, players, startedAt, ...}
@@ -156,12 +157,10 @@ public final class AppServer {
             out.addProperty("ok", true);
             out.addProperty("restarting", true);
             json(ex, out);
+            ending = true;
             Thread q = new Thread(() -> {
                 try {
-                    OnlineHost o = online;
-                    if (o != null) {
-                        try { o.stopHosting("The host restarted Proliferate."); } catch (RuntimeException e) { System.err.println("restart: " + e); }
-                    }
+                    closeRoom("The host restarted Proliferate.");
                     stop("Proliferate is restarting.");
                 } finally {
                     endTests();
@@ -175,14 +174,12 @@ public final class AppServer {
             out.addProperty("ok", true);
             out.addProperty("quitting", true);
             json(ex, out);
+            ending = !Platform.ANDROID;
             Thread q = new Thread(() -> {
                 try {
                     // R22 p2p: close an open room first (friends are told, the friends' port, Wi-Fi discovery and a router
                     // forward end). On Android Quit only closes the window and the process lives on, so it must not stay open.
-                    OnlineHost o = online;
-                    if (o != null) {
-                        try { o.stopHosting("The host closed Proliferate."); } catch (RuntimeException e) { System.err.println("quit: " + e); }
-                    }
+                    closeRoom("The host closed Proliferate.");
                     stop("The app was closed.");
                 } finally {
                     endTests();
@@ -195,18 +192,19 @@ public final class AppServer {
             // R21 android: no self-update or card download on the phone (a new APK brings both; plan A13, 3.5)
             json(ex, error("On the phone, updates come with a new version of the app."));
         } else if (path.startsWith("/api/update/")) {   // automatic updates: AppUpdate (docs/APP-API.md "Automatic updates")
-            JsonObject out = AppUpdate.api(ex, path, method, () -> { try { stop("Proliferate is restarting to update."); } finally { endTests(); } });
+            JsonObject out = AppUpdate.api(ex, path, method, () -> { try { closeRoom("The host is updating Proliferate."); stop("Proliferate is restarting to update."); } finally { endTests(); } });
             if (out == null) return false;
             json(ex, out);
         } else if (path.startsWith("/api/online/") && !Release.onlineEnabled()) {
-            // 2026-12-17 public build (release.properties online=off): no online play at all. 404 + "disabled", and no
+            // a build without online play (release.properties online=off): none at all. 404 + "disabled", and no
             // OnlineHost is ever made, so no friends' port, relay link, Wi-Fi discovery or router forward can start.
             JsonObject out = onlineDisabled();
             send(ex, 404, "application/json; charset=utf-8", DeckTester.GSON.toJson(out).getBytes(StandardCharsets.UTF_8), "no-store");
         } else if (path.startsWith("/api/online/")) {   // R10 play with friends: OnlineHost (docs/MULTIPLAYER.md)
             JsonObject out;
             try {
-                out = online().api(ex, path, method);
+                if (path.equals("/api/online/info")) JoinLink.registerOnce(AppUpdate.packagedRoot());   // 0.3.6: Play with friends was opened
+                out = path.equals("/api/online/link") ? joinLink(method.equals("POST") ? body(ex) : null) : online().api(ex, path, method);
             } catch (Exception e) {
                 out = error(e.getMessage() == null ? e.toString() : e.getMessage());
             }
@@ -218,7 +216,8 @@ public final class AppServer {
             json(ex, out);
         } else if (path.equals("/api/bracket") || path.startsWith("/api/bracket/") || path.equals("/api/records")
                 || path.startsWith("/api/records/") || path.startsWith("/api/ai/")
-                || path.equals("/api/formats")
+                || path.equals("/api/formats") || path.equals("/api/collection") || path.startsWith("/api/collection/")   // My Collection: CollectionApi
+                || path.startsWith("/api/builder/")   // Deck Builder: BuilderApi
                 || path.equals("/api/curve") || path.startsWith("/api/curve/")) {   // R10 value pack: ValuePack; R10 formats: /api/formats; R10 real curve: /api/curve
             JsonObject out;
             try {
@@ -244,6 +243,15 @@ public final class AppServer {
         return true;
     }
 
+    /** 0.3.6: /api/online/link, the switch in Settings for links that open the app (JoinLink.settings). */
+    private static JsonObject joinLink(JsonObject b) throws IOException {
+        Boolean on = b != null && b.has("on") && b.get("on").isJsonPrimitive() ? b.get("on").getAsBoolean() : null;
+        JsonObject o = new JsonObject();
+        o.addProperty("ok", true);
+        o.addProperty("state", JoinLink.settings(AppUpdate.packagedRoot(), on));
+        return o;
+    }
+
     /** The JSON routes; null = not one of them. */
     private JsonObject api(HttpCall ex, String path, String method) throws Exception {
         if (path.equals("/api/deck/save") && method.equals("POST")) {
@@ -256,6 +264,14 @@ public final class AppServer {
             return DeckUpdate.compare(myDecks, body(ex));
         } else if (path.equals("/api/deck/update") && method.equals("POST")) {
             return updateDeck(body(ex));
+        } else if (path.equals("/api/deck/printings")) {   // which printing of a card a deck uses: Printings
+            return Printings.list(query(ex, "name"));
+        } else if (path.equals("/api/deck/printings/set") && method.equals("POST")) {
+            return Printings.set(body(ex));
+        } else if (path.equals("/api/deck/printings/all") && method.equals("POST")) {
+            return Printings.all(myDecks, body(ex));
+        } else if (path.equals("/api/deck/printings/undo") && method.equals("POST")) {
+            return Printings.undo(body(ex));
         } else if (path.equals("/api/deck/delete") && method.equals("POST")) {
             return deleteDeck(body(ex));
         } else if (path.equals("/api/deck/restore") && method.equals("POST")) {
@@ -292,6 +308,14 @@ public final class AppServer {
         return TYPES.getOrDefault(ext, "application/octet-stream");
     }
 
+    /**
+     * fb-0246: this server is on its way out (Quit, restart, no window left). It answers for some seconds more, and a click on the icon
+     * in that time opened a window on it that then showed the browser's own error page: TesterServer.handle turns the launcher away.
+     */
+    static volatile boolean ending;
+    /** How often a window has loaded the app (the launcher waits for its own: ProliferateMain.showRunning). */
+    static final java.util.concurrent.atomic.AtomicInteger pageLoads = new java.util.concurrent.atomic.AtomicInteger();
+
     /** bridge/web/app/<rel> (index.html for a folder); nothing outside that folder. */
     private void serveApp(HttpCall ex, String rel) throws IOException {
         if (rel.contains("..") || rel.contains("\\") || rel.contains(":") || rel.contains("\0")) {
@@ -299,7 +323,7 @@ public final class AppServer {
             return;
         }
         if (!Release.onlineEnabled() && (rel.equals("join.html") || rel.startsWith("join.html?"))) {
-            // 2026-12-17 public build: the friends' join page (invite links) shows "Coming soon" instead of a Join form
+            // a build without online play: the friends' join page (invite links) shows "Coming soon" instead of a Join form
             send(ex, 200, "text/html; charset=utf-8", COMING_SOON_PAGE.getBytes(StandardCharsets.UTF_8), "no-store");
             return;
         }
@@ -309,13 +333,14 @@ public final class AppServer {
             send(ex, 404, "text/plain", "not found".getBytes(), null);
             return;
         }
+        if (rel.equals("shell.js")) pageLoads.incrementAndGet();
         // R6 audio: the app's own sounds and music (assets/sfx, assets/music; made by tools/audio) may be cached
         String t = type(f.getFileName().toString());
         boolean audio = t.startsWith("audio/") && (rel.startsWith("assets/sfx/") || rel.startsWith("assets/music/"));
         send(ex, 200, t, Files.readAllBytes(f), audio ? "max-age=3600" : "no-store");
     }
 
-    /** 2026-12-17: join.html in the public build (online=off): the same words as the app's Play with friends screen. */
+    /** join.html in a build without online play (online=off): the same words as the app's Play with friends screen. */
     static final String COMING_SOON_PAGE = """
             <!doctype html>
             <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -350,7 +375,8 @@ public final class AppServer {
         }
         Path file = null;
         if (!name.isEmpty()) {
-            List<String> names = List.of(name + art, name, name + "1");
+            // the second, third ... picture of a set is only that file: it used to be shown as the first one
+            List<String> names = art.isEmpty() || Integer.parseInt("0" + art.substring(0, Math.min(6, art.length()))) < 2 ? List.of(name + art, name, name + "1") : List.of(name + art);
             List<Path> dirs = new ArrayList<>(picDirs);
             dirs.addAll(tokenDirs);
             outer:
@@ -425,7 +451,8 @@ public final class AppServer {
                 .append(java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a", java.util.Locale.ENGLISH))).append(nl);
         b.append("Format: ").append(s.format == null ? "?" : s.format.name()).append(" - ").append(s.names.size()).append(" players")
                 .append(s.watch ? " - watched: Forge's AI played seat 1" : "").append(s.practice ? " - practice" : "")
-                .append(s.houseRules ? " - house rules: banned cards allowed" : "").append(nl);
+                .append(s.houseRules ? " - house rules: banned cards allowed" : "")
+                .append(s.setup.freeMulligan() && s.names.size() == 2 ? " - first mulligan free" : "").append(nl);
         if (r != null) {
             int turns = r.has("turns") ? r.get("turns").getAsInt() : turn;
             List<String> won = winners(r);   // 0.3.3 (D219: a team win was "Ally won")
@@ -502,7 +529,7 @@ public final class AppServer {
                 if (!e.isJsonObject()) continue;
                 JsonObject o = e.getAsJsonObject();
                 b.append("- ").append(str(o, "player")).append(" on turn ").append(str(o, "turn"));
-                String why = str(o, "reason"), how = str(o, "how");
+                String why = LogWords.outReason(str(o, "reason")), how = str(o, "how");
                 if (!why.isEmpty()) b.append(": ").append(why);
                 String mate = str(o, "teammate");   // 0.3.3 (D218)
                 if (!mate.isEmpty()) b.append(" (").append(mate).append(how.equals("conceded") ? " conceded" : " drew from an empty library").append(")");
@@ -1238,7 +1265,8 @@ public final class AppServer {
             if (startingLife < 0 || startingLife > 999) return error("starting life must be between 1 and 999");
             boolean aiMulligans = !req.has("aiMulligans") || req.get("aiMulligans").isJsonNull() || req.get("aiMulligans").getAsBoolean();
             boolean spreadAttacks = req.has("spreadAttacks") && req.get("spreadAttacks").isJsonPrimitive() && req.get("spreadAttacks").getAsBoolean();   // 0.3.4 (fb-0119, fb-0186)
-            AiStyles.Setup setup = new AiStyles.Setup(styles, startingLife, aiMulligans, houseRules, spreadAttacks);
+            boolean freeMulligan = req.has("freeMulligan") && req.get("freeMulligan").isJsonPrimitive() && req.get("freeMulligan").getAsBoolean();   // 0.3.6 (fb-0242)
+            AiStyles.Setup setup = new AiStyles.Setup(styles, startingLife, aiMulligans, houseRules, spreadAttacks, freeMulligan);
             long t0 = System.currentTimeMillis();
             java.util.Set<String> taken = new java.util.HashSet<>();   // 2026-12-18 QA M2: no precon twice at one table
             if (!practice) for (int i = 1; i < specs.size(); i++) {   // 0.3.3: P-6 for a rival's saved copy of a precon too
@@ -1354,6 +1382,8 @@ public final class AppServer {
     JsonObject status() {
         JsonObject o = new JsonObject();
         o.addProperty("ready", LiveGame.forgeReady());
+        OnlineHost room = online;
+        if (room != null && room.friendsHere() > 0) o.addProperty("friends", room.friendsHere());   // 0.3.6: common/leaveguard.js asks before the window closes
         GameSession s = game;
         // QA #10/#25: "running" = a game is in progress (waiting for you to join, or being played). A finished game
         // (status "over": the result is shown, a rematch is possible) is NOT running; "over" + "winner" say how it
@@ -1438,7 +1468,7 @@ public final class AppServer {
         onlineRelay = relay;
     }
 
-    /** 2026-12-17: the answer of every /api/online/ route in the public build (online=off). */
+    /** 2026-12-17: the answer of every /api/online/ route in a build without online play (online=off). */
     static JsonObject onlineDisabled() {
         JsonObject o = error("Play with friends is not in this version of Proliferate yet: it is being tested and will come in a free update.");
         o.addProperty("disabled", true);
@@ -1447,13 +1477,27 @@ public final class AppServer {
     }
 
     synchronized OnlineHost online() {
-        // 2026-12-17: never in the public build (the route above answers "disabled"; this guards any other caller)
+        // never in a build without online play (the route above answers "disabled"; this guards any other caller)
         if (!Release.onlineEnabled()) throw new IllegalStateException("online play is off in this build");
         if (online == null) online = new OnlineHost(this, onlinePort > 0 ? onlinePort : wsPort + 1, onlineBind, onlineRelay);
         return online;
     }
 
     int wsPort() { return wsPort; }
+
+    private Boolean hasFriends;   // was the friends list used before? (one look at the disk)
+
+    /** The friends line opens with the app when there is somebody in the list. Null = nothing of it is in use. */
+    JsonObject friendsNews() {
+        if (!Release.onlineEnabled()) return null;
+        OnlineHost o = online;
+        if (o == null) {
+            if (hasFriends == null) hasFriends = Friends.used(Friends.folder());
+            if (!hasFriends) return null;
+            o = online();
+        }
+        return o.friendsNews();
+    }
 
     /** bridge/web/app (OnlineHost serves a few static table files from it to friends' plain browsers). */
     Path appDir() { return appDir; }
@@ -1471,12 +1515,18 @@ public final class AppServer {
     /** 2026-12-17: houseRules = the host's "Allow banned cards" (OnlineHost checked every human deck already). */
     synchronized JsonObject startOnline(List<String> names, List<Deck> decks, List<String> tokens, boolean commander,
                                         boolean strongAi, int aiThink, boolean houseRules) {
+        return startOnline(names, decks, tokens, commander, strongAi, aiThink, houseRules, Map.of());
+    }
+
+    /** 0.3.6: styles = how the AI in a seat plays (its name -> AiStyles). */
+    synchronized JsonObject startOnline(List<String> names, List<Deck> decks, List<String> tokens, boolean commander,
+                                        boolean strongAi, int aiThink, boolean houseRules, Map<String, String> styles) {
         try {
             LiveGame.initForge();
             long seed = new Random().nextLong();
             stopCurrent("A new game was started.");
             GameSession s = new GameSession(names, decks, commander ? GameType.Commander : GameType.Constructed, seed, strongAi, aiThink, tokens);
-            if (houseRules) s.setup = AiStyles.Setup.NONE.withHouseRules(true);   // log line, chip, records tagged
+            if (houseRules || !styles.isEmpty()) s.setup = new AiStyles.Setup(styles, 0, true).withHouseRules(houseRules);   // log line, chip, records tagged
             s.houseRules = houseRules;
             s.open();
             game = s;
@@ -1494,6 +1544,12 @@ public final class AppServer {
     }
 
     /** R10: true while the current game is still the one these seat tokens belong to (OnlineHost's guests). */
+    /** 0.3.6: the result is on the screen (or was); nobody is playing any more. */
+    boolean gameFinished() {
+        GameSession s = game;
+        return s == null || !s.running() || "over".equals(s.status);
+    }
+
     boolean gameHasToken(String token) {
         GameSession s = game;
         return s != null && s.running() && s.tokens != null && token != null && s.tokens.contains(token);
@@ -1504,6 +1560,53 @@ public final class AppServer {
         GameSession s = game;
         WebSocketServer w = s == null ? null : s.ws;
         return gameHasToken(token) && w != null && w.forfeit(token, reason);
+    }
+
+    /** 0.3.6: the app ends: an open room says so to the friends first (every way out comes here). */
+    void closeRoom(String reason) {
+        OnlineHost o = online;
+        if (o == null || !o.hosting()) return;
+        try {
+            o.stopHosting(reason);
+            Thread.sleep(300);   // (their last message is on its way)
+        } catch (InterruptedException | RuntimeException e) {
+            System.err.println("closing the room: " + e);
+        }
+    }
+
+    /** 0.3.6: a friend who is away gets their whole time to come back once more (the host made them a return code). */
+    void moreTime(String token) {
+        GameSession s = game;
+        WebSocketServer w = s == null ? null : s.ws;
+        if (gameHasToken(token) && w != null) w.moreTime(token);
+    }
+
+    /** 0.3.6: the host passes for a friend this once ("pass"), or the AI plays their seat ("ai") or not any more ("back"). Null = done, else why not. */
+    String friendSeat(String token, String what) {
+        GameSession s = game;
+        WebSocketServer w = s == null ? null : s.ws;
+        if (!gameHasToken(token) || w == null) return "That player is not in a running game.";
+        return what.equals("pass") ? w.passFor(token) : w.aiSeat(token, what.equals("ai"));
+    }
+
+    boolean aiPlays(String token) {
+        GameSession s = game;
+        WebSocketServer w = s == null || s.tokens == null ? null : s.ws;
+        return w != null && w.aiPlays(token);
+    }
+
+    /** 0.3.6: something for the host's own table: what a friend says. */
+    void tellHost(JsonObject m) {
+        GameSession s = game;
+        WebSocketServer w = s == null || s.tokens == null ? null : s.ws;
+        if (w != null) w.tellHost(m);
+    }
+
+    /** 0.3.6: the online link of the friends' game is down or up again (OnlineHost). */
+    void linkDown(boolean down) {
+        GameSession s = game;
+        WebSocketServer w = s == null || s.tokens == null ? null : s.ws;
+        if (w != null) w.linkDown(down);
     }
 
     /** reason = what connected clients are told ({"type":"ended","reason":...}) before the game socket closes. */
@@ -1628,6 +1731,7 @@ public final class AppServer {
                     }
                     // 0.3.3: alone against the AI nobody is waiting, so the game waits for you (10 years = no limit; it conceded after 5 minutes away)
                     s.setGraceSeconds(tokens != null ? OnlineHost.GRACE_SECONDS : 10L * 365 * 24 * 3600);
+                    s.setAiTakesOver(tokens != null);   // 0.3.6: friends who stay away: the AI plays for them
                     try {
                         s.start();
                         ws = s;
@@ -1660,6 +1764,7 @@ public final class AppServer {
                 else ws.awaitSeats(1, OnlineHost.JOIN_WAIT_MS);
                 for (int n = 1; !stopped; n++) {
                     status = "playing";
+                    if (!practice && !watch) Notices.gameRuns(true);
                     lastResult = null;   // 0.3.3: the last game's result is not this one's (a rematch that is stopped or fails); after the status, so "over" always has one
                     gameStartedAt = System.currentTimeMillis();
                     List<LiveGame.Seat> seats = new ArrayList<>();
@@ -1668,12 +1773,16 @@ public final class AppServer {
                     JsonObject result = LiveGame.play(myDecks.getPath(), seats, seed + n - 1, null, format, 0, 0,
                             new Shortcuts.Options(false, false, aiThink, strongAi), setup, fspec);   // R10 formats: fspec
                     gamesPlayed = n;
+                    if (!stopped) Notices.gameRuns(false);
                     JsonObject shown = result.deepCopy();
                     shown.remove("stats");
                     lastResult = shown;
                     List<String> deckNames = new ArrayList<>();   // R10 value pack: file the game in records.json
                     for (Deck dk : decks) deckNames.add(dk.getName());
                     // R18 watch: a watched game is not yours: never recorded
+                    com.google.gson.JsonArray friends = new com.google.gson.JsonArray();   // 0.3.6: which seats were people
+                    for (int i = 1; i < names.size() && i < remotes.size(); i++) if (remotes.get(i) != null) friends.add(names.get(i));
+                    if (!friends.isEmpty()) result.add("friends", friends);
                     if (!practice && !watch) value.recordGame(names, deckNames, humanSpec, fspec != null ? fspec.commanderDecks() : format == GameType.Commander, result, seed + n - 1, setup,
                             stopped, outBeforeStop, gameStartedAt);
                     endedAt = System.currentTimeMillis();
@@ -1691,6 +1800,7 @@ public final class AppServer {
                     System.err.println("App game failed: " + error);
                 }
             } finally {
+                if (!stopped) Notices.gameRuns(false);
                 if (!"failed".equals(status)) status = stopped ? "stopped" : "over";
                 if (!stopped) {   // the game thread ended by itself (failure): release the port
                     stopped = true;
@@ -1842,6 +1952,7 @@ public final class AppServer {
                 try { runner.join(3000); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
                 if (runner.isAlive()) System.err.println("App game: the old game is still ending after 3 s; it finishes in the background");
             }
+            Notices.gameRuns(false);   // you left it, or the app was quit: nothing to tell at the next start
             ws.stop(reason);   // QA R2-12: connected clients get {"type":"ended","reason":...} before the socket closes
             status = "stopped";
             if (runner != null && runner.isAlive()) {   // still ending (see above): make sure Forge ends it soon
@@ -1912,6 +2023,9 @@ public final class AppServer {
             if (g != null && !g.isGameOver()) end(g);
             return CONCEDE.deepCopy();
         }
+
+        @Override
+        public boolean aiPlays() { return !stopped && inner.aiPlays(); }   // 0.3.6
 
         @Override
         public JsonObject takeConcede() { return stopped ? left() : inner.takeConcede(); }   // 0.3.3 (J-2)

@@ -45,12 +45,12 @@ function labTab(tab) {
   };
 }
 
-// 2026-12-17: <html class="online-off"> = the public build (common/features.js): Play with friends is "Coming soon"
+// 2026-12-17: <html class="online-off"> = a build without online play (common/features.js): Play with friends is "Coming soon"
 const onlineOff = () => document.documentElement.classList.contains('online-off');
 const SOON = 'Coming soon: playing with friends online is being tested and will come in a free update. Until then, every seat but yours is Forge\'s AI.';
 const STEPS = [
   { route: 'home', hash: '#/home', title: 'Home',
-    text: 'Your starting point: start a game, run a test or open a deck in one click. The menu on the left reaches every screen.',
+    text: 'Your starting point: start a game, run a test or open a deck in one click. The menu on the left reaches every screen: My Collection knows the paper cards you own, the Deck Builder makes a deck around a commander.',
     phoneText: 'Your starting point: start a game, run a test or open a deck in one tap. The bar at the bottom reaches every screen (a deck opens in the Deck Lab; Settings and Help are under More).',
     landText: 'Your starting point: start a game, run a test or open a deck in one tap. The icons on the left reach every screen (Settings and Help are under More, the last icon).',   // R29 screens (m13): a phone on its side has the rail, not the bottom bar   // R21 mscreens; R22 mobileux: the Lab is no longer a tab on a phone
     // R21 mscreens: on a phone the six game modes fill the screen: ring the Play buttons and the tab bar instead
@@ -60,8 +60,8 @@ const STEPS = [
     phoneText: '<b>Import list</b> takes a deck pasted from Moxfield, Archidekt, Arena, MTGO or plain text and saves it in your library. Your decks show up here; tap one to open it in the Deck Lab.',   // R23 shell2: no decks folder on a phone
     targets: () => { const a = $('#import'); return device.phone ? [a && a.closest('.actions')] : [a && a.closest('.actions'), a && $('#grid')]; } },   // R21 mscreens: phone = the buttons only (the grid fills the screen)
   { ...labTab('overview'), title: 'Deck Lab: Overview', exampleNote: true,
-    text: 'Analyses the deck at a glance: curve, colours, card types and an estimated power bracket. The list on the left checks every card as you type.',
-    phoneText: 'Analyses the deck at a glance: curve, colours, card types and an estimated power bracket. The deck list above checks every card as you type (Edit list opens it).' },   // R21 mscreens
+    text: 'Analyses the deck at a glance: curve, colors, card types and an estimated power bracket. The list on the left checks every card as you type.',
+    phoneText: 'Analyses the deck at a glance: curve, colors, card types and an estimated power bracket. The deck list above checks every card as you type (Edit list opens it).' },   // R21 mscreens
   { ...labTab('curve'), title: 'Real curve',
     text: 'How your mana really behaves: the printed curve next to the effective one, what each card does, and how the deck did in test games.' },
   { ...labTab('optimize'), title: 'Optimize',

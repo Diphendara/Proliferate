@@ -2,7 +2,7 @@
 // Everything else goes to dialogs.js. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 
 import { damageToYou, mateMayBlock, bandsOf } from './combatmath.js';
-import { splitOf, setSplit, splitEven, canAttack, aimLabel } from './split.js';
+import { splitOf, sendTo, attackRules, tooMany, trimAttack, goadRoom, sendRest, limitSaid, setSplit, splitEven, canAttack, aimLabel, whoGoes } from './split.js';
 import { el, esc, icon, manaPips, shortLabel, priceHtml, isCreature, isLand, isType, promptKey, taxWords, extraWords, cleanForge, readableTypes, joinGeneric, applySavedOrder, aboutCards, movesCard, gainLifeFirst, orderSaid, offerVerb, commanderHomeText, PHASES } from './util.js';
 import { grantWords, cancelWords, whyCant, cardWhy, targetText, askSingle, keepButton, stepTargets, someTargeted, autoLimit, cantPay, autoCosts, handPay } from './casting.js';
 
@@ -12,8 +12,10 @@ export const capFirst = s => { const t = String(s ?? ''); const i = t.search(/\S
 /** R15 table-prompts2 (coordinator, live-practice report): questions whose answer is never remembered nor replayed. A remembered
  *  answer is keyed with every number blanked (promptKey), so "Pay 3 life?" (Toxic Deluge) would later also answer "Pay 20
  *  life?": no remember for anything that pays (mana, life, a cost), carries a number, or that the server marks important,
- *  unless / optional (pay-or-else), an offer to cast a card, a commander move, or a reveal. */
+ *  unless / optional (pay-or-else), an offer to cast a card, a commander move, or a reveal. 0.3.6: nor for turning a card over
+ *  (Ajani, Nacatl Pariah): a kept No was silent in every later game, and he never became a planeswalker again. */
 export const noRemember = d => !!(d && (d.important || d.commanderMove || d.unless || d.optional || d.reveal || offerVerb(d)
+  || /\b(?:transform|convert)(?:s|ed)?\b/i.test(`${d.prompt} ${d.abilityTrigger || d.abilityText}`)
   || /\bpay|\blife\b|\{[^}]*\}|\d/i.test(String(d.prompt || '').replace(/\(\s*#?\d+\s*\)|#\d+/g, ''))));
 
 /**
@@ -378,7 +380,7 @@ export function createDecider(ctx) {
     els.primary.disabled = !fn;
     // 0.3.3 (table audit: a double-click on "To combat" also answered the attack question 6 ms later with "No attacks";
     // Space twice on "To main 2" ended the turn): the big button ignores a press within 350 ms of a new question
-    els.primary.onclick = fn ? () => { if (ctx.decisionAt && performance.now() - ctx.decisionAt < 350) return; fn(); } : null;
+    els.primary.onclick = fn ? () => { if (ctx.decisionAt && performance.now() - ctx.decisionAt < (opts.wait || 350)) return; fn(); } : null;
     els.primary.classList.toggle('tw-ready', !!fn && !opts.quiet);
     els.primary.classList.toggle('tw-danger', !!opts.danger);
   }
@@ -413,7 +415,7 @@ export function createDecider(ctx) {
     pending = {};
     // R6 QA: the server skips its AI pace pause while the table's animation speed is Instant (0); any other value turns it back on
     if (ctx.anim && typeof ctx.anim.speed === 'number') msg.animSpeed = ctx.anim.speed;
-    msg.packStack = true;   // 0.3.3 (A-143): see unpackStack (a new game asks anew)
+    msg.packStack = msg.packCards = true;   // 0.3.3 (A-143): see unpackStack (a new game asks anew)
     showHold();
     if (user) ctx.metrics.actions++;
     cancelAutoPick();
@@ -481,7 +483,8 @@ export function createDecider(ctx) {
       // R26 mana: a payment that would leave a card you pinned uncastable ("holdWarning") always waits for you
       // 0.3.3 (payment audit #10): never auto-accept a plan that sacrifices for a Phyrexian Altar ("autoSacrifices")
       // 0.3.3 (hunt batch 1 #3): never pressed for the player when Auto pays life (K'rrik, Phyrexian mana: "autoPaysLife")
-      if (auto && !d.lastError && d.canPay !== false && !preview && !d.unless && !d.optional && !d.holdWarning && !d.autoSacrifices && !d.autoPaysLife && !paidWithoutPlan(d)) { ctx.metrics.autoAnswered++; choose(auto.id, false); return true; }
+      // no. 49: nor while life can pay a symbol instead (K'rrik's second {B} on a phone): that is the player's choice
+      if (auto && !d.lastError && d.canPay !== false && !preview && !d.options.some(o => handPay(o) && /^pay \d+ life\b/i.test(o.label)) && !d.unless && !d.optional && !d.holdWarning && !d.autoSacrifices && !d.autoPaysLife && !paidWithoutPlan(d)) { ctx.metrics.autoAnswered++; choose(auto.id, false); return true; }
     }
     if (d.kind === 'confirm') {
       // R30 (m3): on a phone, "Sacrifice Terramorphic Expanse?" right after you tapped Activate on that very card (its
@@ -849,7 +852,7 @@ export function createDecider(ctx) {
         dyn(`${icon('link')} Reconnect`, () => ctx.resync && ctx.resync(true)).title = 'Ask the server for the open question again (and reconnect if needed)';
       }
       if (loopRun && !ctx.gameIsOver) {   // R26 loops: a loop repeating for you on the server: a counter and Stop
-        setPrompt('Repeating', loopText(loopRun), 'tw-idle tw-thinking tw-loop-run');
+        setPrompt(loopRun.pile ? 'Resolving' : 'Repeating', loopText(loopRun), 'tw-idle tw-thinking tw-loop-run');
         dyn(`${icon('close')} Stop <kbd>Esc</kbd>`, stopLoop, 'tw-btn-cancel tw-loop-stop').title = 'Stop repeating: the next question is yours again';
       }
       primary(st?.stack?.length ? 'Resolve' : 'Pass', null);
@@ -902,14 +905,16 @@ export function createDecider(ctx) {
     if (top) label = top.controller !== ctx.me ? 'Let it resolve' : top.spell === false ? 'Resolve ability' : `Resolve ${shortName(top.source?.name || 'top')}`;
     else if (mine) label = ({ MAIN1: hasAttackers() ? 'To combat' : 'To main 2', COMBAT_DECLARE_ATTACKERS: 'To blocks', COMBAT_DECLARE_BLOCKERS: 'To damage', MAIN2: 'End turn', END_OF_TURN: 'Pass' })[st.phase] || 'Next';
     // R15 newcomer: attacked, with an untapped creature: "Pass" read like giving up; the next step is your block
-    else label = st.phase === 'COMBAT_DECLARE_ATTACKERS' && /attacks you/i.test(d.stop || '') && (ctx.player(ctx.me)?.battlefield || []).some(c => isCreature(c) && !c.tapped) ? 'To blocks' : 'Pass';
+    else label = d.canBlock != null ? (d.canBlock ? 'To blocks' : 'Pass')   // fb-0324: the server knows whether blocks come next
+      : st.phase === 'COMBAT_DECLARE_ATTACKERS' && /attacks you/i.test(d.stop || '') && (ctx.player(ctx.me)?.battlefield || []).some(c => isCreature(c) && !c.tapped) ? 'To blocks' : 'Pass';
     const pass = passOption(d);
     primary(label, pass ? () => choose(pass.id) : null);
     if (label === 'End turn') els.endTurn.style.visibility = 'hidden';   // R15 table-polish (N6): one "End turn" button, not two (E still works)
     const why = capFirst(d.stop || '');
     const can = root.classList.contains('tw-offline') ? '' : playable ? `${playable} card${playable > 1 ? 's' : ''} can be played${maybe ? ` (+${maybe} you may not afford)` : ''}. ` : maybe ? `Nothing affordable (${maybe} marked "?"). ` : cant ? 'Nothing you can afford yet. ' : '';
     const byHand = ctx.settings.autoPay && handMana(d) && d.options.some(o => o.mana) ? `${ctx.phone?.active ? 'Tap' : 'Click'} a land to tap it for mana. ` : '';
-    setPrompt(why, `${can}${byHand}Space: ${label}`);
+    const next = top || d.canBlock == null ? '' : d.canBlock ? 'Next you choose your blockers. ' : d.noBlock ? `${d.noBlock} ` : '';   // fb-0324
+    setPrompt(why, `${next}${can}${byHand}Space: ${label}`);
     // R17 finish: the mid-table banner showed exactly the dock's tag ("Bob attacks you with 3 creatures") a second time;
     // the dock says it (and the arrows show it), so the banner stays hidden here
   }
@@ -985,6 +990,8 @@ export function createDecider(ctx) {
         // first one untapped the last one tapped
         if (tc?.tapped && d.undo?.can && d.undo.label === `Tap ${tc.name} for mana` && (d.undo.cardId == null || d.undo.cardId === id)) { reply({ undo: true }); return; }   // the server's "Undone: ..." toasts
         if (tc?.tapped && d.undo?.can && d.undo.label === `Tap ${tc.name} for mana` && d.undo.cardId !== id) { ctx.anim.shake(cardEl(id), 0.4); ctx.toast(`Undo untaps the last ${tc.name} you tapped first (Z)`); return; }
+        const early = !real.length && earlyBlock(id);
+        if (early) { ctx.anim.shake(cardEl(id), 0.4); ctx.toast(early); return; }
         if (!real.length) { const why = whyNot(id); if (why) { ctx.anim.shake(cardEl(id), 0.5); ctx.toast(why); } return; }
         // #17 / N11: a card Forge thinks you cannot pay for does not open a dead payment screen on a misclick:
         // the first click says why, a second click within 4 s tries anyway (Forge's check can be wrong)
@@ -1113,9 +1120,11 @@ export function createDecider(ctx) {
     const R = root.getBoundingClientRect();
     let cx = ev.clientX, cy = ev.clientY;
     if (!cx && !cy) { const r = cardEl(cardId)?.getBoundingClientRect(); if (r) { cx = r.right; cy = r.top + r.height / 2; } }
-    const x = Math.max(8, Math.min(R.width - m.offsetWidth - 8, cx - R.left + 6));
-    const y = Math.max(8, Math.min(R.height - m.offsetHeight - 8, cy - R.top - m.offsetHeight / 2));
-    m.style.translate = `${x}px ${y}px`;
+    // fb-0300: Settings > Text size zooms the menu (a11y.css), its size and this distance with it: at 115 % and 130 % only a strip was on screen
+    const z = parseFloat(globalThis.getComputedStyle?.(m).zoom) || 1, w = m.offsetWidth * z, h = m.offsetHeight * z;
+    const x = Math.max(8, Math.min(R.width - w - 8, cx - R.left + 6));
+    const y = Math.max(8, Math.min(R.height - h - 8, cy - R.top - h / 2));
+    m.style.translate = `${x / z}px ${y / z}px`;
   }
   function closeMenu() { els.menu.hidden = true; }
 
@@ -1435,8 +1444,8 @@ export function createDecider(ctx) {
     ctx.arrows.stopAim();
     render();
   }
-  // R2-24: exactly one legal target and only one to choose: light it up, say so, and pick it after a short
-  // pause (Esc or right-click cancels in that time). Setting: "Auto-pick a single legal target" (default on).
+  // R2-24: exactly one legal target and only one to choose: it is picked for you. 0.3.6: at once; only what would hurt you or yours is lit up for a short pause first
+  // (Esc or right-click cancels in that time). Setting: "Auto-pick a single legal target" (default on).
   let autoPick = null;                    // {seq, timer, el}
   const AUTOPICK_MS = 900;
   function autoPickSingle(d, targets, ok) {
@@ -1446,6 +1455,12 @@ export function createDecider(ctx) {
     if (real.length !== 1 || others.length || targets.length !== 1) return;
     const t = targets[0], o = real[0];
     const name = o.card ? o.card.name : o.player === ctx.me ? 'you' : o.player;
+    if (!hurtsMine(d, o)) {
+      if (autoPick && autoPick.seq === d.seq) return;
+      cancelAutoPick();
+      autoPick = { seq: d.seq, el: t, timer: setTimeout(() => { autoPick = null; if (ctx.decision === d) picked(); }, 0) };   // (after this drawing)
+      return;
+    }
     t.classList.add('tw-snap', 'tw-autopick');
     setPrompt('Only one legal target', `Targeting ${name}… (Esc cancels)`, 'tw-aim-prompt', whatOf(d));   // R16 prompt
     if (autoPick && autoPick.seq === d.seq) return;          // already counting down (render runs often)
@@ -1453,10 +1468,20 @@ export function createDecider(ctx) {
     autoPick = { seq: d.seq, el: t, timer: setTimeout(() => {
       const ap = autoPick; autoPick = null;
       ap?.el.classList.remove('tw-autopick', 'tw-snap');
-      if (ctx.decision !== d) return;
-      ctx.toast(`Targeted ${name}`); autoTargets.did(d, ctx.state);
-      if (optOf.has(t)) pickTarget(t); else choose(o.id);
+      if (ctx.decision === d) picked();
     }, AUTOPICK_MS) };
+    function picked() {
+      ctx.toast(`Targeted ${name}`); autoTargets.did(d, ctx.state);
+      if (optOf.has(t)) pickTarget(t, true); else choose(o.id);
+    }
+  }
+  /** The only legal target is you or yours, and this may well harm it (Murder with only your creature on the table). */
+  function hurtsMine(d, o) {
+    const mine = o.card ? (o.card.controller || ctx.controllerOf(o.card.id)) === ctx.me : o.player === ctx.me;
+    if (!mine) return false;
+    const src = d.source || ctx.lastSourceCard || {}, t = `${d.prompt || ''}\n${src.text || src.oracleText || (src.id != null && ctx.findCard(src.id)?.text) || ''}`;
+    if (/\bequip\b|attach to target/i.test(String(d.prompt || ''))) return false;
+    return !t.trim() || /destroy|exile|damage|sacrific|return|counter target|tap target|gains? control|fight|loses?\b|discard|mill|gets? [-\u2212+]\S*[-\u2212]\d|gets? [-\u2212]|can.t|doesn.t|shuffle|library|goad/i.test(t);
   }
   function cancelAutoPick() {
     if (!autoPick) return;
@@ -1503,13 +1528,14 @@ export function createDecider(ctx) {
     const tgt = m.target ? `, targeting ${who(m.target)}` : '';
     const lim = m.mode === 'count' ? ` of ${m.limit}` : '';
     if (m.same) return `${firstWord(m.source)}: ${n} of ${m.limit} answered…`;
+    if (m.pile) return `${firstWord(m.source)}: ${n} of ${m.limit} resolved…`;   // 0.3.6: a big pile of the same trigger
     if (m.combo) return `${firstWord(m.source)} combo: round ${n}${lim}…`;
     return `${firstWord(m.source)}: ${n}${lim} time${n === 1 ? '' : 's'}${tgt}…`;
   }
   function stopLoop() {
     if (!loopRun) return;
     ctx.send({ type: 'settings', smartStops: { loopStop: true } });
-    ctx.toast('Stopping the loop…');
+    ctx.toast(loopRun.pile ? 'Stopping…' : 'Stopping the loop…');
   }
   function startLoop(d, mode, order, times = 10) {
     const lo = d.loopOffer;
@@ -1660,7 +1686,7 @@ export function createDecider(ctx) {
       if (m.switched) ctx.toast(m.switched);
     } else {
       loopRun = null;
-      loopAfter = m.source ? { source: m.source, done: Number(m.done) || 0 } : null;
+      loopAfter = m.source && !m.pile ? { source: m.source, done: Number(m.done) || 0 } : null;
       if (m.reason && m.reason !== 'The game is over') ctx.toast(`${firstWord(m.source)} repeated ${Number(m.done) || 0}×: ${m.reason}`, '', 10000);
     }
     if (!ctx.decision) render();
@@ -1796,6 +1822,11 @@ export function createDecider(ctx) {
   // can be attacked; the server marks why a creature must attack ("mustWhy") and where that is satisfied ("mustBest").
   // Must-attack creatures are pre-assigned when the question opens, and "All → X" sends them to a legal player.
   let atkSeq = null;                      // R18 attack: the attack question the must-attack creatures were pre-assigned for
+  // fb-0234: which attackers were picked before you said whom they attack: a click on a player sends them there
+  let loose = new Set();                  // the creatures you clicked since your last click on a player
+  let filled = new Set();                 // the ones that must attack, filled in when the question opened
+  let aimFirst = false;                   // you clicked the player first ("Attack here too" as well): what you pick then is settled
+  let tookOut = null;                     // a creature that must attack, just clicked out of the attack: it goes to the player clicked next
   let splitCard = null;                   // fb-0152: the token stack clicked last in this attack: its numbers per target show in the dock
   let fullCue = null;                     // R18 attack: {e, at} of the last "this stack is all in" hint
   const stackOf = id => [id, ...ctx.pileMembers(id)];
@@ -1803,6 +1834,12 @@ export function createDecider(ctx) {
   // 0.3.3 (combat audit #8): only creatures whose requirement can really be met (goaded, but the only opponent has
   // Propaganda: Forge accepts no attack, so "must attack if able" was wrong); the server marks those options mustBest:false
   const mustCards = d => new Set(d.options.filter(o => o.mustAttack && o.mustBest !== false).map(o => o.card.id));
+  const rulesNow = d => attackRules(d, ctx.state);   // no. 46: Silent Arbiter, Crawlspace
+  /** No. 46: how many of the creatures that must attack can: all, or only some of them (two goaded ones and Silent Arbiter). */
+  function mustCount(d, must, rules) {
+    if (rules.legal) return [...rules.legal.keys()].filter(id => must.has(id)).length;
+    return Math.min(must.size, rules.max);
+  }
   /** The option a must-attack creature should take: at `prefer` when that satisfies its requirement, else its first best one. */
   function bestOpt(d, id, prefer) {
     const mine = d.options.filter(o => o.card.id === id);
@@ -1816,6 +1853,10 @@ export function createDecider(ctx) {
     const g = d.options.find(o => o.card.id === id)?.card?.goadedBy;
     return Array.isArray(g) && g.length ? `Goaded by ${g.join(' and ')}` : 'Must attack if able';
   }
+  /** fb-0244: the card that keeps this creature from attacking x (from anybody without x), "" when the server names none. */
+  function barredBy(d, id, x) {
+    return (d.cantAttack || []).find(e => e.id === id && (x == null || e.defender === x))?.by || '';
+  }
   /** "Toxrill is goaded by Corvina, so it attacks Ashling" (or "can't attack Corvina"). */
   function elsewhereNote(d, ids, x, to) {
     ids = [].concat(ids);
@@ -1825,7 +1866,8 @@ export function createDecider(ctx) {
     for (const c of cards) count.set(c.name || 'It', (count.get(c.name || 'It') || 0) + 1);
     const names = [...count].map(([n, k]) => k > 1 ? `${n} ×${k}` : n);
     const list = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0];
-    return `${list} ${g ? `${many ? 'are' : 'is'} goaded by ${x}` : `can't attack ${x}`}, so ${many ? 'they attack' : 'it attacks'} ${to}`;
+    const by = g ? '' : barredBy(d, ids[0], x);
+    return `${list} ${g ? `${many ? 'are' : 'is'} goaded by ${x}` : `can't attack ${x}${by ? ` (${by})` : ''}`}, so ${many ? 'they attack' : 'it attacks'} ${to}`;
   }
   /** A red (attack) / blue (block) count above the yellow ×N of a stack, with a − that takes one back. */
   function stackBadges(eligible, chosen, kind) {
@@ -1841,9 +1883,15 @@ export function createDecider(ctx) {
         `<button class="tw-stackn-minus" type="button" aria-label="One less">−</button><b>×${n}</b>`);
       b.title = `${n} of ${all.length} ${kind === 'blk' ? 'blocking' : 'attacking'}. Click the card for one more; − takes one back.`;
       e.append(b);
-      const cb = e.querySelector(':scope > .tw-countb');   // sit right on top of the yellow ×N, whatever size it has
-      if (cb && cb.offsetHeight) b.style.bottom = `${e.clientHeight - cb.offsetTop}px`;
+      onCount(e, b);
     }
+  }
+  /** The badge sits right on top of the yellow ×N, whatever size it has; under it on a phone, where ×N is at the card's top (it hung above the card, on the row before). */
+  function onCount(e, b) {
+    const cb = e.querySelector(':scope > .tw-countb');
+    if (!cb || !cb.offsetHeight) return;
+    if (cb.offsetTop < e.clientHeight / 3) { b.style.bottom = 'auto'; b.style.top = `${Math.max(0, cb.offsetTop + cb.offsetHeight)}px`; }
+    else b.style.bottom = `${e.clientHeight - cb.offsetTop}px`;
   }
   /** fb-0152 / fb-0161: "43 of 80 attack", and a number to type for each player or planeswalker (split.js moves the creatures). */
   function renderSplit(d, ids, defs, defShort, must) {
@@ -1860,14 +1908,14 @@ export function createDecider(ctx) {
       const f = el('input', 'tw-cycle-n');
       f.type = 'text'; f.inputMode = 'numeric'; f.value = String(n); f.dataset.split = x; f.setAttribute('aria-label', `How many attack ${x}`);
       f.onfocus = () => f.select();
-      f.oninput = () => { if (/^\d+$/.test(f.value.trim())) { setSplit(atk, members, d.options, x, f.value, must); again(x); } };
+      f.oninput = () => { if (/^\d+$/.test(f.value.trim())) { setSplit(atk, members, d.options, x, f.value, must); trimAttack(atk, d.options, rulesNow(d), [...atk.keys()].filter(id => !members.includes(id))); settled(members); again(x); } };
       for (const ev of ['keydown', 'keyup', 'keypress', 'click', 'pointerdown']) f.addEventListener(ev, e => { e.stopPropagation(); if (ev === 'keydown' && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); f.blur(); } });
       row.append(f); box.append(row);
     }
     const foes = defs.filter(x => ctx.player(x) && canAttack(d.options, members, x));   // a goaded stack: not the player who goaded it
     if (foes.length > 1) {
       const b = el('button', 'tw-btn', 'Split evenly'); b.title = `All ${members.length}, spread over ${foes.join(', ')}`;
-      b.onclick = e => { e.stopPropagation(); splitEven(atk, members, d.options, foes, must); render(); };
+      b.onclick = e => { e.stopPropagation(); splitEven(atk, members, d.options, foes, must); trimAttack(atk, d.options, rulesNow(d), [...atk.keys()].filter(id => !members.includes(id))); settled(members); render(); };
       box.append(b);
     }
     (els.optrow || els.dyn).append(box);
@@ -1887,7 +1935,7 @@ export function createDecider(ctx) {
       b.setAttribute('aria-pressed', String(aimed));
       b.title = aimed ? `The creatures you click attack ${x}` : `Aim at ${x}: the creatures you click next attack ${x}. The others stay where they are`;
       b.setAttribute('aria-label', `${b.textContent}: ${x}`);
-      b.onclick = e => { e.stopPropagation(); ctx.aimAt(x); };
+      b.onclick = e => { e.stopPropagation(); ctx.aimAt(x, true); };
       p.append(b);
     }
   }
@@ -1899,15 +1947,23 @@ export function createDecider(ctx) {
     fullCue = { e, at: now };
     ctx.toast(`All ${n} are ${what}. Click − on the count to take one back.`);
   }
+  /** Why Forge refused an attack, without its own words. */
+  const plainRefusal = why => why.trim().replace(/(?:Forge says this attack is not legal|the attack as a whole wasn't legal) \(a requirement or restriction is broken\)/i, 'A card in play doesn\u2019t allow this attack')
+    .replace(/^Forge says /i, '').replace(/; choose again$/i, '').replace(/^./, c => c.toUpperCase()).replace(/\.?$/, '.');
   function renderAttack(d) {
     const defs = defenders(d);
     if (!defender || !defs.includes(defender)) defender = defs.find(x => ctx.player(x)) || defs[0];
     const ids = new Set(d.options.map(o => o.card.id));
-    const mustSet = mustCards(d);
+    const mustSet = mustCards(d), rules = rulesNow(d);
     if (atkSeq !== d.seq) {                // R18 attack: must-attack creatures start assigned (the Attack button counts them)
-      atkSeq = d.seq; splitCard = null;
-      for (const id of mustSet) if (!atk.has(id)) { const o = bestOpt(d, id, defender); if (o && (!o.mustAttack || o.mustBest !== false)) atk.set(id, o.id); }
+      atkSeq = d.seq; splitCard = null; loose = new Set(); aimFirst = false; tookOut = null;
+      // no. 46: when not all of them can, or one needs company, the attack Forge named is filled in, so it is legal at the first try
+      if (rules.legal && (rules.max < Infinity || rules.each.size || mustCount(d, mustSet, rules) < Math.max(mustSet.size, rules.legal.size))) for (const [id, oid] of rules.legal) atk.set(id, oid);
+      else for (const id of mustSet) if (!atk.has(id)) { const o = bestOpt(d, id, defender); if (o && (!o.mustAttack || o.mustBest !== false)) atk.set(id, o.id); }
+      trimAttack(atk, d.options, rules);
+      filled = new Set(atk.keys());
     }
+    goadRoom(atk, d.options, rules);
     for (const id of ids) { const e = cardEl(id); if (e && !atk.has(id)) mark(e, 'tw-choosable'); }
     // R19 combat: the sword stands alone (no defender's letter); its tooltip names the defender ("Attacking
     // Ashling"; a stack: "Attacking Ashling (3)")
@@ -1939,27 +1995,36 @@ export function createDecider(ctx) {
     const atkTo = new Map();
     for (const oid of atk.values()) { const o = d.options.find(x => x.id === oid); if (o) atkTo.set(o.defender, (atkTo.get(o.defender) || 0) + 1); }
     renderAim(defs.filter(x => x !== ctx.me && ctx.player(x)), atkTo);
+    const go = defs.length > 1 ? whoGoes(atk, [...ids], loose, filled) : { word: 'All', what: 'all', ids: [...ids] };   // fb-0265
     for (const x of defs) {
       // R18 attack: every creature that can attack x does; a must-attack creature that can't (goaded by x) goes to a legal player
-      const n = [...ids].filter(id => { const o = d.options.find(o => o.card.id === id && o.defender === x); return o && (!o.mustAttack || o.mustBest !== false); }).length;
-      dyn(`${icon('sword')}<span class="tw-all-t"><span class="tw-all-l">All </span>→ ${esc(defShort(x))}</span>${atkTo.get(x) ? `<em class="tw-atk-n">${atkTo.get(x)}</em>` : ''}`, () => {
-        atk.clear();
-        for (const id of ids) {
+      const n = go.ids.filter(id => { const o = d.options.find(o => o.card.id === id && o.defender === x); return o && (!o.mustAttack || o.mustBest !== false); }).length;
+      dyn(`${icon('sword')}<span class="tw-all-t"><span class="tw-all-l">${go.word} </span>→ ${esc(defShort(x))}</span>${atkTo.get(x) ? `<em class="tw-atk-n">${atkTo.get(x)}</em>` : ''}`, () => {
+        if (go.what === 'picked') return aimAttack(d, x);
+        const sent = go.what === 'rest' ? [...atk.keys()].filter(id => !go.ids.includes(id)) : [];   // these stay where you sent them
+        if (!sent.length) atk.clear();
+        for (const id of go.ids) {
           const o = d.options.find(o => o.card.id === id && o.defender === x);
           const best = mustSet.has(id) ? bestOpt(d, id, x) : null;
           if (o && (!mustSet.has(id) || o.mustBest !== false || !best)) atk.set(id, o.id);
           else if (best) atk.set(id, best.id);
         }
-        defender = x; render();
-      }, 'tw-btn-atk').title = `Attack ${x} with every creature that can (${n})` + (ids.size > n && [...mustSet].some(id => !d.options.some(o => o.card.id === id && o.defender === x && o.mustBest !== false)) ? '; creatures that must attack someone else go there' : '');
+        const power = id => Number(d.options.find(o => o.card.id === id).card.power) || 0;
+        trimAttack(atk, d.options, rules, [...atk.keys()].sort((a, b) => sent.includes(b) - sent.includes(a) || (rules.legal?.has(b) || false) - (rules.legal?.has(a) || false) || mustSet.has(b) - mustSet.has(a) || power(b) - power(a)));   // no. 46
+        // goaded, and no room left where they must go first (Crawlspace): the others go to x, or to somebody else they can attack
+        sendRest(atk, mustSet, d.options, x, rules);
+        settled(); defender = x; render();
+      }, 'tw-btn-atk').title = `${go.what === 'picked' ? `Send what you just picked to ${x}` : `Attack ${x} with every creature that ${go.what === 'rest' ? "isn't attacking yet" : 'can'}`} (${n})` + (go.what === 'all' && ids.size > n && [...mustSet].some(id => !d.options.some(o => o.card.id === id && o.defender === x && o.mustBest !== false)) ? '; creatures that must attack someone else go there' : '');
     }
-    if (atk.size) { const cb = dyn(ctx.phone?.active ? icon('close') : 'Clear', () => { atk.clear(); render(); }, 'tw-btn-clear'); if (ctx.phone?.active) { cb.title = 'Clear: no attackers'; cb.setAttribute('aria-label', 'Clear all attackers'); } }   // R30 (M1): an icon on a phone, so the row fits
+    if (atk.size) { const cb = dyn(ctx.phone?.active ? icon('close') : 'Clear', () => { atk.clear(); aimFirst = false; render(); }, 'tw-btn-clear'); if (ctx.phone?.active) { cb.title = 'Clear: no attackers'; cb.setAttribute('aria-label', 'Clear all attackers'); } }   // R30 (M1): an icon on a phone, so the row fits
     // R15 table-prompts (G-10): creatures that must attack if able ("mustAttack"): dashed sword badge + a chip; the reason
     // Forge refused the last declaration ("Last try was invalid: …") is shown instead of being dropped
     const mustIds = [...mustSet];
     for (const id of mustIds) { const e = cardEl(id); if (e) mark(e, 'tw-mustatk'); }
-    const mustLeft = mustIds.filter(id => !atk.has(id));
-    if (mustIds.length) {
+    const mustN = mustCount(d, mustSet, rules), some = mustN < mustIds.length;   // no. 46: only some of them can attack
+    const mustLeft = mustIds.filter(id => atk.has(id)).length >= mustN ? [] : mustIds.filter(id => !atk.has(id));
+    for (const t of [...(rules.max < Infinity ? [{ max: rules.max }] : []), ...[...rules.each].map(([x, max]) => ({ x, max }))]) chip(`${icon('warn')} ${esc(limitSaid(t))}`, 'tw-chip-warn');
+    if (mustIds.length && mustN) {
       // R18 attack: say why, grouped by reason, and where a creature goes when it can't attack the aimed player (one chip, the
       // dock has little room): "Must attack: Hill Giant (goaded by Brannoc); Slug Token, Toxrill (goaded by Corvina, so they
       // attack Brannoc)"
@@ -1977,13 +2042,19 @@ export function createDecider(ctx) {
         return [...count].map(([nm, k]) => esc(nm) + (k > 1 ? ` ×${k}` : '')).join(', ');
       };
       const parts = [...groups.values()].map(g => `${nameList(g.ids)} <span class="tw-chip-why">(${esc(g.w.charAt(0).toLowerCase() + g.w.slice(1))}${g.away ? `, so ${g.ids.length > 1 ? 'they attack' : 'it attacks'} ${esc(g.away)}` : ''})</span>`);
-      const c = chip(`${icon('sword')}<span>Must attack: ${parts.join('; ')}</span>`, (mustLeft.length ? 'tw-chip-warn' : 'tw-chip-ok') + ' tw-chip-hover tw-chip-must');
-      c.title = [...groups.values()].map(g => g.away ? elsewhereNote(d, g.ids, defender, g.away) : g.w).join('. ') + '. Forge refuses an attack declaration without ' + (mustIds.length > 1 ? 'them' : 'it') + '.';
+      const c = chip(`${icon('sword')}<span>${some ? `${mustN} of these must attack` : 'Must attack'}: ${parts.join('; ')}</span>`, (mustLeft.length ? 'tw-chip-warn' : 'tw-chip-ok') + ' tw-chip-hover tw-chip-must');
+      c.title = [...groups.values()].map(g => g.away ? elsewhereNote(d, g.ids, defender, g.away) : g.w).join('. ') + '. Forge refuses an attack declaration without ' + (some ? `${mustN} of them` : mustIds.length > 1 ? 'them' : 'it') + '.';
       c.onmouseenter = () => mustIds.forEach(id => cardEl(id)?.classList.add('tw-snap'));
       c.onmouseleave = () => mustIds.forEach(id => cardEl(id)?.classList.remove('tw-snap'));
     }
     stackBadges(ids, atk, 'atk');
     renderSplit(d, ids, defs, defShort, mustSet);
+    // fb-0234: a click on a player sends what you just picked there
+    const nLoose = [...loose].filter(id => atk.has(id)).length;
+    const whom = defender === ctx.me ? 'you' : defender, other = foes > 1 ? 'another player' : 'something else';
+    const aimSays = nLoose && defs.length > 1 ? `${nLoose > 1 ? `These ${nLoose} attack` : 'It attacks'} ${whom}. Click ${other} to send ${nLoose > 1 ? 'them' : 'it'} there instead.`
+      : foes > 1 && !aimFirst && !atk.size ? `Pick ${d.attacksFor ? `${d.attacksFor}'s ` : ''}creatures, then click the player they attack. Pick more for another player.`   // fb-0265
+      : `Click ${d.attacksFor ? `${d.attacksFor}'s ` : ''}creatures to attack ${whom}${defs.length > 1 ? `, or pick them and then click ${other}` : ''}.`;
     const refused = (/Last try was invalid:\s*([\s\S]+)$/i.exec(d.prompt || '') || [])[1];
     // summary chips: "3 attackers → Bob"
     const by = new Map();
@@ -1995,16 +2066,16 @@ export function createDecider(ctx) {
     for (const [x, t] of taxes) chip(`${icon('warn')} Attacking ${esc(x)} costs ${manaPips(String(t))} for each creature`, 'tw-chip-warn');
     // the dock shows about one line: lead with what to change ("Soldier Token must attack."), the full reason is the tooltip
     const mustSaid = refused && (/Must attack if able:\s*([^.]+)/i.exec(refused) || [])[1];
-    const refusedShort = !refused ? '' : mustSaid ? `${mustSaid.trim()} must attack.` : refused.replace(/^Forge says /i, '').split(/(?<=\.)\s/)[0].replace(/\.?$/, '.');
-    setPrompt(refused ? 'Attack refused' : d.attacksFor ? `You attack for ${d.attacksFor}` : 'Declare attackers', `${refusedShort ? refusedShort + ' ' : ''}Click ${d.attacksFor ? `${d.attacksFor}'s ` : ''}creatures to attack ${defender === ctx.me ? 'you' : defender}.${defs.length > 1 ? (ctx.phone?.active ? ' To attack someone else too, tap their chip, then more creatures.' : foes > 1 ? ' To attack someone else too, click “Attack here” on them, then more creatures.' : ' Click another player to aim the next ones there.') : ''}`, refused ? 'tw-bad-prompt' : '');   // R29 phone: the chips
-    if (refused) els.prompt.title = 'Forge refused the last attack declaration: ' + refused.trim();
+    const refusedShort = !refused ? '' : mustSaid ? `${mustSaid.trim()} must attack.` : plainRefusal(refused).split(/(?<=\.)\s/)[0].replace(/\.?$/, '.');
+    setPrompt(refused ? 'Attack refused' : d.attacksFor ? `You attack for ${d.attacksFor}` : 'Declare attackers', `${refusedShort ? refusedShort + ' ' : ''}${aimSays}`, refused ? 'tw-bad-prompt' : '');   // R29 phone: the chips
+    if (refused) { els.prompt.title = 'Forge refused the last attack: ' + plainRefusal(refused); chip(`${icon('warn')} ${esc(plainRefusal(refused))}`, 'tw-chip-bad tw-chip-long tw-unclamp'); }   // fb-0244: the whole reason
     primary(atk.size ? `Attack (${atk.size})` : 'No attacks', () => {
       // R15 table-prompts: leaving a must-attack creature home is refused by Forge: say so first (a second press sends anyway)
       if (mustLeft.length && mustArm && mustArm.seq === d.seq && tooSoon(mustArm.at)) return;
       if (mustLeft.length && !(mustArm && mustArm.seq === d.seq && performance.now() - mustArm.at < 4000)) {
         mustArm = { seq: d.seq, at: performance.now() };
         const n = [...new Set(mustLeft.map(id => d.options.find(o => o.card.id === id).card.name))].join(', ');
-        ctx.toast(`${n} must attack if able. Add ${mustLeft.length > 1 ? 'them' : 'it'}, or press again to send this anyway.`);
+        ctx.toast(`${some ? `${mustN} of your goaded or forced creatures must attack: ${n}. Add ${mustN > 1 ? 'more of them' : 'one'}` : `${n} must attack if able. Add ${mustLeft.length > 1 ? 'them' : 'it'}`}, or press again to send this anyway.`);
         mustLeft.forEach(id => ctx.anim.shake(cardEl(id), 0.5));
         return;
       }
@@ -2027,6 +2098,26 @@ export function createDecider(ctx) {
   }
   const defenderEl = (d, o) => o.defenderId != null ? cardEl(o.defenderId) : (playerEl(o.defender) || defenderCard(d, o.defender));
   let lastAtkClick = { id: null, at: 0 };
+  /** These attackers (all of them without a list) stay where they are when you click another player next. */
+  function settled(ids) { if (!ids) { loose.clear(); filled.clear(); aimFirst = true; tookOut = null; } else for (const id of ids) { loose.delete(id); filled.delete(id); } }
+  /**
+   * fb-0234 ("click a creature, then the player": it still attacked the first opponent): a click on a player, planeswalker or
+   * battle sends there what you picked since the last such click; the next creatures go there too. With keep ("Attack here
+   * too") only the next ones do.
+   */
+  function aimAttack(d, x, keep) {
+    const rules = rulesNow(d);
+    if (keep) settled();
+    else {
+      if (tookOut != null && !atk.has(tookOut) && !sendTo(atk, [tookOut], d.options, x, rules).length) loose.add(tookOut);
+      const mine = [...loose].filter(id => atk.has(id));
+      const stay = sendTo(atk, [...mine, ...[...filled].filter(id => atk.has(id) && !loose.has(id))], d.options, x, rules).filter(id => mine.includes(id));
+      const at = id => d.options.find(o => o.id === atk.get(id)).defender;
+      if (stay.length) ctx.toast(splitOf(atk, [...atk.keys()], d.options).get(x) >= rules.each.get(x) ? limitSaid({ x, max: rules.each.get(x) }) : elsewhereNote(d, stay.filter(id => at(id) === at(stay[0])), x, at(stay[0])));
+      settled(); aimFirst = !mine.length;
+    }
+    defender = x; render();
+  }
   function toggleAttacker(cardId, ev) {
     const d = ctx.decision;
     // 0.3.3 (hunt): a double-click put the creature in the attack and took it out again: the second click on the same one is ignored
@@ -2037,21 +2128,25 @@ export function createDecider(ctx) {
     if (!candidates.length) {
       // clicking a planeswalker defender picks it as the defender
       const asDef = d.options.find(o => o.defenderId === cardId) || d.options.find(o => !ctx.player(o.defender) && defenderCard(d, o.defender) === cardEl(cardId));
-      if (asDef) { defender = asDef.defender; render(); return; }
+      if (asDef) { aimAttack(d, asDef.defender); return; }
       // 0.3.3 (combat audit #8): your creature that can't attack said nothing (blocking does say why)
       const c = ctx.findCard(cardId);
       const mine = c && (ctx.player(ctx.me)?.battlefield || []).some(x => x.id === cardId);
       if (mine && isCreature(c)) {
         const why = c.tapped ? 'is tapped' : c.sick || c.summoningSick ? 'came in this turn (summoning sickness)'
           : (c.keywords || []).some(k => /defender/i.test(String(k))) ? 'has defender' : null;
-        ctx.toast(why ? `${c.name} ${why}: it can't attack.` : `${c.name} can't attack right now.`);
+        const by = why ? '' : barredBy(d, cardId);
+        ctx.toast(why ? `${c.name} ${why}: it can't attack.` : by ? `${c.name} can't attack: ${by}.` : `${c.name} can't attack right now.`);
       }
       return;
     }
     // R18 attack: a must-attack creature goes where its requirement is met (goaded by the aimed player: to another player)
     const pick = id => bestOpt(d, id, defender) || d.options.find(o => o.card.id === id && o.defender === defender) || d.options.find(o => o.card.id === id);
-    const say = (id, o) => { if (o.defender !== defender && o.mustAttack) ctx.toast(elsewhereNote(d, id, defender, o.defender)); };
+    // fb-0244: one that can't attack the player you aimed at went to another one without a word
+    const say = (id, o) => { if (o.defender !== defender) ctx.toast(elsewhereNote(d, id, defender, o.defender), '', 5000); };
     splitCard = candidates.length > 2 ? cardId : null;
+    const was = new Map(atk);
+    tookOut = null;
     if (candidates.length > 1) {           // R18 attack: a stack: one more per click, never wraps to none; − takes one back
       const must = mustCards(d);
       const inAtk = [...atk.keys()].filter(id => candidates.includes(id));   // in the order they were added
@@ -2075,15 +2170,32 @@ export function createDecider(ctx) {
       const o = pick(id);
       if (isMinus(ev)) { atk.delete(id); return render(); }
       if (cur != null && d.options.find(x => x.id === cur).defender !== defender && o.defender === defender) atk.set(id, o.id);   // retarget
-      else if (cur != null) { if (again) return; atk.delete(id); }
+      else if (cur != null) { if (again) return; atk.delete(id); if (mustCards(d).has(id)) tookOut = id; }
       else { atk.set(id, o.id); say(id, o); }
     }
+    const added = [...atk].filter(([id, oid]) => was.get(id) !== oid).map(([id]) => id), t = tooMany(atk, d.options, rulesNow(d));
+    if (t) {   // no. 46: one too many: it takes the place of one the page filled in (or of the only one), else it is said
+      const must = mustCards(d), at = id => d.options.find(o => o.id === atk.get(id)).defender;
+      const rest = [...was.keys()].filter(id => !added.includes(id) && (t.x == null || at(id) === t.x)), out = rest.filter(id => !must.has(id) || added.every(a => must.has(a)));
+      const back = added.length === 1 ? out.find(id => filled.has(id)) ?? (t.max === 1 ? out[0] : null) : null;
+      if (back != null) atk.delete(back);
+      if (back == null || tooMany(atk, d.options, rulesNow(d))) {
+        atk = was;
+        const held = rest.filter(id => must.has(id)), name = held.length && !out.length ? d.options.find(o => o.card.id === held[0]).card.name : '';
+        ctx.toast(`${limitSaid(t)}${name ? `, and ${name} must attack` : '. Take one back first'}.`);
+        ctx.anim.shake(cardEl(cardId), 0.4);
+        return render();
+      }
+      sendRest(atk, [back], d.options, defender, rulesNow(d));   // a goaded one still attacks somebody else if it may
+    }
+    for (const id of added) { filled.delete(id); if (!aimFirst) loose.add(id); }
     render();
   }
-  function onPlayerClick(name) {
+  function onPlayerClick(name, keep) {
     const d = ctx.decision;
     if (!d) { queueInput({ type: 'player', name }); return false; }     // R2-14: a click just before the target question
-    if (d.kind === 'attack' && defenders(d).includes(name)) { defender = name; render(); return true; }
+    if (d.kind === 'attack' && defenders(d).includes(name)) { aimAttack(d, name, keep); return true; }
+    if (d.kind === 'attack' && name !== ctx.me && !ctx.player(name)?.eliminated) ctx.toast(`None of your creatures can attack ${name} right now.`);   // fb-0244
     if (d.kind === 'target') {
       if (loopPick && loopPick.seq === d.seq) return loopPickAdd(name);   // R26 loops: a click sets the drain order
       const o = d.options.find(o => o.player === name);
@@ -2164,18 +2276,19 @@ export function createDecider(ctx) {
     const me = ctx.player(ctx.me);
     const blockersOf = new Map();
     for (const [bid, oid] of [...blocks, ...[...extraBlocks].flatMap(([b2, set]) => [...set].map(o2 => [b2, o2]))]) { const a = d.options.find(o => o.id === oid).attacker.id; if (!blockersOf.has(a)) blockersOf.set(a, []); blockersOf.get(a).push(bid); }
-    // 0.3.3 (hunt batch 1 #8): how many attackers of each pile are blocked, right above its ×N
+    // 0.3.3 (hunt batch 1 #8): how many attackers of each pile are blocked, right above its ×N. fb-0261: "1/4" didn't say that three
+    // still hit you: the badge counts the open ones
     const piles = new Map();
     for (const id of attackers) { const e = cardEl(id); if (e && !piles.has(e)) piles.set(e, attackPile(d, id)); }
     for (const [e, pile] of piles) {
       const n = pile.filter(a => blockersOf.has(a)).length;
       if (pile.length < 2 || !n) continue;
-      const b = el('span', `tw-stackn tw-stackn-blk${n >= pile.length ? ' tw-stackn-full' : ''}`, `<b>${n}/${pile.length}</b>`);
+      const left = pile.length - n;
+      const b = el('span', `tw-stackn ${left ? 'tw-stackn-open' : 'tw-stackn-blk tw-stackn-full'}`, `<b>${e.clientWidth < 90 ? `${left} open` : left ? `${left} unblocked` : 'all blocked'}</b>`);
       b.style.padding = '0 .5em';   // no − here: a blocker is taken back on the blocker
-      b.title = `${n} of these ${pile.length} attackers blocked`;
+      b.title = `${n} of these ${pile.length} attackers blocked${left ? `, ${left} not` : ''}`;
       e.append(b);
-      const cb = e.querySelector(':scope > .tw-countb');
-      if (cb && cb.offsetHeight) b.style.bottom = `${e.clientHeight - cb.offsetTop}px`;
+      onCount(e, b);
     }
     const blockOpt = (bid, aid) => d.options.find(o => o.card.id === bid && o.attacker.id === aid) || null;
     // 0.3.3: who dies and what comes through, all in one sum (combatmath.js damageToYou)
@@ -2197,6 +2310,16 @@ export function createDecider(ctx) {
       const b = chip(`${icon(lethal || maybeLethal ? 'warn' : 'heart')} ${parts.join(', ')}${lethal ? ' — LETHAL' : maybeLethal ? ' — may be lethal' : ''}`, (lethal ? 'tw-chip-bad tw-pulse' : 'tw-chip-warn') + (lethal || maybeLethal ? ' tw-chip-long' : ''))   /* its last word must not be cut */;
       if (maybeLethal) b.title = `Something may still save you: ${doubt ? 'a spell from earlier this turn, an attacker that goes back to its owner or leaves with them, ' : ''}a change after the first strike, life you gain, damage that is prevented, or what a card in play says${team || ctx.state?.variant?.sharedLife ? ', or your teammate\u2019s blocks' : ''}`;
     }
+    if (blocks.size && !d.blocksFor) {   // fb-0261: "everything is blocked, and still 4 damage": which attackers are still open
+      const names = new Map();
+      for (const c of ctx.state?.combat || []) if (!blockersOf.has(c.id) && !(c.blockedBy || []).length && !c.blocked && (c.attacking === ctx.me || attackers.includes(c.id))) names.set(c.name, (names.get(c.name) || 0) + 1);
+      const list = [...names].map(([x, n]) => n > 1 ? `${x} ×${n}` : x);
+      if (list.length) chip(`${icon('sword')} Not blocked: ${esc(list.slice(0, 4).join(', '))}${list.length > 4 ? ` and ${list.length - 4} more` : ''}`, 'tw-chip-warn tw-chip-long tw-unclamp');
+    }
+    // fb-0324: one blocker on a creature with menace was refused, and every block of the answer was gone: said before it is sent
+    const short = (d.needs || []).filter(x => blockersOf.has(x.attacker) && blockersOf.get(x.attacker).length < x.need);
+    const shortSays = x => `${ctx.findCard(x.attacker)?.name || 'That attacker'} needs ${x.need} blockers, it has ${blockersOf.get(x.attacker).length}`;
+    for (const x of short) chip(`${icon('shield')} ${esc(shortSays(x))}`, 'tw-chip-warn tw-chip-long tw-unclamp');
     if (shaky) chip(`${icon('warn')} Damage may change after first strike`, 'tw-chip-warn tw-chip-long tw-unclamp').title = 'A creature that makes others bigger or smaller dies before the regular damage';
     for (const [pw, [n, sure]] of planeswalkers) {
       const dead = sure - (pw.preventNext > 0 ? pw.preventNext : 0) >= pw.loyalty;   // a shield on it takes its part first
@@ -2214,17 +2337,20 @@ export function createDecider(ctx) {
     // what the server says a doubler or prevention makes of the damage (hitBlocker / hitAttacker)
     for (const id of dies) { const e = cardEl(id); if (e) mark(e, 'tw-willdie'); }
     // R18 attack: blockers from one stack on the same attacker share a chip ("Slug Token ×3 → Craw Wurm ☠ all 3 die")
-    const shown = new Set();
+    // fb-0260: and so do the blocks of one stack against another ("Zombie Token ×7 → Tribble Token ×7"; seven lines covered a phone)
+    const shown = new Set(), byOpt = new Map(d.options.map(x => [x.id, x]));
     for (const [bid, oid] of blocks) {
-      const o = d.options.find(x => x.id === oid);
+      const o = byOpt.get(oid);
       const rep = cardEl(bid);
-      const same = [...blocks].filter(([b2, o2]) => cardEl(b2) === rep && rep && stackOf(Number(rep.dataset.cid)).length > 1 && d.options.find(x => x.id === o2).attacker.id === o.attacker.id).map(([b2]) => b2);
+      const foe = cardEl(o.attacker.id), hits = x => x.attacker.id === o.attacker.id || foe && cardEl(x.attacker.id) === foe;
+      const same = [...blocks].filter(([b2, o2]) => cardEl(b2) === rep && rep && stackOf(Number(rep.dataset.cid)).length > 1 && hits(byOpt.get(o2))).map(([b2]) => b2);
       if (same.length > 1) {
         if (shown.has(same[0])) continue;
         shown.add(same[0]);
-        const nDie = same.filter(b2 => dies.has(b2)).length;
-        const fate = [nDie ? (nDie === same.length ? (nDie > 2 ? `all ${nDie} die` : nDie === 2 ? 'both die' : 'it dies') : `${nDie} of them die${nDie > 1 ? '' : 's'}`) : '', dies.has(o.attacker.id) ? `${esc(label(o.attacker.id, o.attacker.name, attackerPool))} dies` : ''].filter(Boolean);
-        const c = chip(`${icon('shield')} ${esc(o.card.name)} ×${same.length} → ${esc(label(o.attacker.id, o.attacker.name, attackerPool))}${fate.length ? ` <span class="tw-chip-dies">☠ ${fate.join(', ')}</span>` : ''}`, 'tw-chip-blk tw-chip-hover');
+        const nDie = same.filter(b2 => dies.has(b2)).length, foes = [...new Set(same.map(b2 => byOpt.get(blocks.get(b2)).attacker.id))], fDie = foes.filter(a => dies.has(a)).length;
+        const lost = (n, name) => n ? `${n} ${esc(name)} die${n > 1 ? '' : 's'}` : '';
+        const fate = foes.length > 1 ? [lost(nDie, o.card.name), lost(fDie, o.attacker.name)].filter(Boolean) : [nDie ? (nDie === same.length ? (nDie > 2 ? `all ${nDie} die` : nDie === 2 ? 'both die' : 'it dies') : `${nDie} of them die${nDie > 1 ? '' : 's'}`) : '', dies.has(o.attacker.id) ? `${esc(label(o.attacker.id, o.attacker.name, attackerPool))} dies` : ''].filter(Boolean);
+        const c = chip(`${icon('shield')} ${esc(o.card.name)} ×${same.length} → ${foes.length > 1 ? `${esc(o.attacker.name)} ×${foes.length}` : esc(label(o.attacker.id, o.attacker.name, attackerPool))}${fate.length ? ` <span class="tw-chip-dies">☠ ${fate.join(', ')}</span>` : ''}`, 'tw-chip-blk tw-chip-hover');
         const pair = () => [rep, cardEl(o.attacker.id)].filter(Boolean);
         c.onmouseenter = () => pair().forEach(x => x.classList.add('tw-snap'));
         c.onmouseleave = () => pair().forEach(x => x.classList.remove('tw-snap'));
@@ -2269,12 +2395,38 @@ export function createDecider(ctx) {
         return;
       }
       mustBArm = null;
+      if (short.length && needArm && needArm.seq === d.seq && tooSoon(needArm.at)) return;
+      if (short.length && !(needArm && needArm.seq === d.seq && performance.now() - needArm.at < 4000)) {
+        needArm = { seq: d.seq, at: performance.now() };
+        ctx.toast(`${shortSays(short[0])}. Add one more or take it back.`);
+        return;
+      }
+      needArm = null;
       if ((lethal || maybeLethal) && confirmLethal && tooSoon(confirmLethal)) return;
       if (lethal && !confirmSure || maybeLethal && !confirmLethal) { confirmLethal = performance.now(); confirmSure = lethal; ctx.toast(`That damage ${lethal ? 'is' : 'may be'} lethal. Press again to take it.`); return; }
       confirmLethal = 0; confirmSure = false;
       choose([...blocks.values(), ...extraIds()]);
-    });
+    }, blockCount() ? {} : { wait: 1000 });   // fb-0324: Space pressed again and again ran from the attack straight through "No blocks"
   }
+  /** fb-0324: a creature picked at the stop as you are attacked, one step before the blocks: what to press, or why it can't block. '' = something else. */
+  function earlyBlock(id) {
+    const d = ctx.decision;
+    if (d?.kind !== 'priority' || d.canBlock == null || !ctx.visibleEl(id)?.closest('[data-row]')) return '';
+    const c = ctx.findCard(id), mine = c && isCreature(c) && ctx.controllerOf?.(id) === ctx.me;
+    if (!mine && !(ctx.state.combat || []).some(x => x.id === id && x.attacking === ctx.me)) return '';
+    return mine && whyCantBlock(d, id) || (!d.canBlock ? d.noBlock || 'Nothing of yours can block.' : `Not yet: press "${els.primary.textContent.trim()}" first, then choose who blocks.`);
+  }
+  /** Why this creature of yours can't block (that attacker), in the server's words; '' = it can, or an older server that doesn't say. */
+  function whyCantBlock(d, bid, foes = null) {
+    const l = d.cantBlock || [], all = l.find(x => x.card === bid);
+    if (all) return all.why;
+    const pairs = l.filter(x => (x.cards || []).includes(bid));
+    if (foes) return pairs.find(x => foes.includes(x.attacker))?.why || '';
+    if (!pairs.length || (d.kind === 'block' ? d.options.some(o => o.card.id === bid) : pairs.length < (ctx.state.combat || []).filter(x => x.attacking === ctx.me).length)) return '';
+    const says = [...new Set(pairs.map(x => x.why))];
+    return says.length > 1 ? `${says[0]} The other attackers can't be blocked by it either.` : says[0];
+  }
+  let needArm = null;                     // fb-0324: {seq, at} of a first press with one blocker on an attacker that needs two
   let mustBArm = null;                    // R15 table-prompts2: {seq, at} of a first press that left a must-block creature out
   function blockClick(cardId, ev) {
     const d = ctx.decision;
@@ -2305,8 +2457,12 @@ export function createDecider(ctx) {
       // R7 QA: say why a click does nothing (an attacker nothing of yours can block, or a creature that can't block)
       const c = ctx.findCard(cardId);
       const attacking = (ctx.state.combat || []).some(x => x.id === cardId);
-      if (attacking) ctx.toast(`None of your creatures can block ${c?.name || 'that attacker'}.`);
-      else if (c && ctx.controllerOf?.(cardId) === ctx.me && (ctx.player(ctx.me)?.battlefield || []).some(x => x.id === cardId)) ctx.toast(`${c.name} can't block right now.`);
+      const at = attacking && (ctx.state.combat || []).find(x => x.id === cardId)?.attacking, whys = [...new Set((d.cantBlock || []).filter(x => x.attacker === cardId).map(x => x.why))];
+      const no = !attacking && whyCantBlock(d, cardId);
+      if (attacking && at && at !== ctx.me && ctx.player(at)) ctx.toast(`${c?.name || 'It'} attacks ${at}, not you.`);
+      else if (attacking) ctx.toast(whys.length === 1 ? whys[0] : `None of your creatures can block ${c?.name || 'that attacker'}.`);
+      else if (no) ctx.toast(no);
+      else if (c && ctx.controllerOf?.(cardId) === ctx.me && (ctx.player(ctx.me)?.battlefield || []).some(x => x.id === cardId)) ctx.toast((c.keywords || []).some(k => /^decayed/i.test(k)) ? `${c.name} has decayed: it can't block.` : `${c.name} can't block right now.`);
       else if (c) ctx.toast(`${c.name || 'It'} isn't attacking.`);   // 0.3.3
       return;
     }
@@ -2316,7 +2472,7 @@ export function createDecider(ctx) {
     if (blocks.has(cardId) && !more && (blockFocus == null || focusPile.includes(attackersOf(d, cardId)[0]))) { blocks.delete(cardId); extraBlocks.delete(cardId); return render(); }
     if (blockFocus != null && !cands.some(o => focusPile.includes(o.attacker.id))) {
       // R7 QA: never quietly block a different attacker than the one picked
-      ctx.toast(`${ctx.findCard(cardId)?.name || 'That creature'} can't block ${ctx.findCard(blockFocus)?.name || 'that attacker'}.`);
+      ctx.toast(whyCantBlock(d, cardId, focusPile) || `${ctx.findCard(cardId)?.name || 'That creature'} can't block ${ctx.findCard(blockFocus)?.name || 'that attacker'}.`);
       return;
     }
     const o = cands.find(o => o.attacker.id === target) || (cands.length === 1 ? cands[0] : null);
@@ -2371,7 +2527,7 @@ export function createDecider(ctx) {
   /** R31 (m17): an attacker dropped on a player's chip: that player is the one it attacks (as a chip tap, then the creature). */
   function dropAttack(cardId, name) {
     const d = ctx.decision; if (!d || d.kind !== 'attack' || !name) return;
-    if (!d.options.some(o => o.card?.id === cardId && o.defender === name)) { ctx.toast(`It can't attack ${name}`); return; }
+    if (!d.options.some(o => o.card?.id === cardId && o.defender === name)) { const by = barredBy(d, cardId, name); ctx.toast(`It can't attack ${name}${by ? ` (${by})` : ''}`); return; }
     onPlayerClick(name);
     if (ctx.decision === d) onCardClick(cardId);
   }
@@ -2692,7 +2848,7 @@ export function createDecider(ctx) {
   }
 
   return { payHint, clickHint,
-    render, reply, choose, autoAnswer, onCardClick, undo, onPlayerClick, pickOption, endTurn, resolveAll, toggleHold, stopsOff, escape, stopPassing,
+    render, reply, choose, autoAnswer, onCardClick, earlyBlock, undo, onPlayerClick, pickOption, endTurn, resolveAll, toggleHold, stopsOff, escape, stopPassing,
     closeMenu, pendingArrows, dragStart, dropPlay, dropAttack, passNow, reset, bottomCount, startBottom, replayQueued,
     queuePrimary: () => queueInput({ type: 'primary' }),
     onLoop,   // R26 loops: {"type":"loop"} messages (table.js)

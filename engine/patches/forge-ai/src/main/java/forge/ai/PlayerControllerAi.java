@@ -5,8 +5,7 @@ import forge.LobbyPlayer;
 import forge.StaticData;
 import forge.ai.ability.ProtectAi;
 import forge.ai.ability.PutStickerAi;
-import forge.ai.simulation.ComboPlan;
-import forge.ai.simulation.OpeningHand;
+import forge.ai.simulation.*;
 import forge.card.CardStateName;
 import forge.card.ColorSet;
 import forge.card.ICardFace;
@@ -65,6 +64,7 @@ public class PlayerControllerAi extends PlayerController {
     private final AiController brains;
 
     private boolean pilotsNonAggroDeck = false;
+    private ManaCostShard shardBeingPaid;
 
     /** Snapshot the whole game before a targeted AI cast so it can be taken back. Heavy on memory, so off. */
     public static final boolean AI_ROLLBACK = false;
@@ -77,6 +77,17 @@ public class PlayerControllerAi extends PlayerController {
 
     public boolean pilotsNonAggroDeck() {
         return pilotsNonAggroDeck;
+    }
+
+    // lets mana triggered while paying, like Fertile Ground's, take this shard's color
+    public void runPayingShard(ManaCostShard shard, Runnable proc) {
+        ManaCostShard previous = shardBeingPaid;
+        shardBeingPaid = shard;
+        try {
+            proc.run();
+        } finally {
+            shardBeingPaid = previous;
+        }
     }
 
     public void setupAutoProfile(Deck deck) {
@@ -351,7 +362,11 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public CardCollectionView choosePermanentsToSacrifice(SpellAbility sa, int min, int max, CardCollectionView validTargets, String message) {
-        return ComputerUtil.choosePermanentsToSacrifice(player, validTargets, max, sa, false, min == 0);
+        final CardCollectionView sacrificed = ComputerUtil.choosePermanentsToSacrifice(player, validTargets, max, sa, false, min == 0);
+        if (sacrificed != null && min == 0 && max > 1 && forge.ai.ability.SacrificeWorth.applies(sa)) {
+            return forge.ai.ability.MayDecisions.limitSacrifices(player, sa, sacrificed); // "any number": not all of them
+        }
+        return sacrificed;
     }
 
     @Override
@@ -425,6 +440,12 @@ public class PlayerControllerAi extends PlayerController {
         if (delayedReveal != null) {
             reveal(delayedReveal);
         }
+        final List<Player> trade = SmartMoments.redistributed(player, sa); // Proliferate: Reverse the Sands
+        if (trade != null) {
+            final List<T> chosen = new ArrayList<>();
+            optionList.forEach(o -> { if (trade.contains(o)) { chosen.add(o); } });
+            return chosen;
+        }
         FCollection<T> remaining = new FCollection<>(optionList);
         List<T> selecteds = new ArrayList<>();
         T selected;
@@ -465,13 +486,21 @@ public class PlayerControllerAi extends PlayerController {
         // Proliferate R33 rules: an exiled commander that is set to come back on its own (Norin the Wary, "return it at the
         // next end step", "until ~ leaves the battlefield") stays in exile: the command zone would only cost commander tax
         if (mode == PlayerActionConfirmMode.ChangeZoneToAltDestination && sa != null && commanderComesBack(sa.getHostCard())) return false;
+        // 0.3.6: "you may choose new targets": yes, and SmartRedirect.choose leaves them when there is nothing better
+        if (sa != null && sa.getApi() == ApiType.ChangeTargets && !sa.isTrigger() && SmartCasts.ignoresMark(player, sa)) return true;
+        if (sa != null && sa.getApi() == ApiType.Repeat && SmartMore.again(player, sa)) return true;
         return getAi().confirmAction(sa, mode, message, params);
     }
 
     /** Proliferate R33 rules: is this exiled card remembered by a delayed trigger, or exiled by a permanent still in play? */
     private static boolean commanderComesBack(Card c) {
         try {
-            if (c == null || c.getGame() == null || !c.isInZone(forge.game.zone.ZoneType.Exile)) return false;
+            if (c == null || c.getGame() == null) return false;
+            if (c.isInZone(forge.game.zone.ZoneType.Graveyard)) {   // 0.3.6 (fb-0253): Marchesa, the Black Rose with a +1/+1 counter
+                for (SpellAbility sa : c.getGame().getTriggerHandler().triggeredByGraveyard(c, c.getOwner())) if (returnsFromGraveyard(sa, c)) return true;
+                return false;
+            }
+            if (!c.isInZone(forge.game.zone.ZoneType.Exile)) return false;
             java.lang.reflect.Field f = forge.game.trigger.TriggerHandler.class.getDeclaredField("delayedTriggers");
             f.setAccessible(true);
             for (Object t : new ArrayList<>((Collection<?>) f.get(c.getGame().getTriggerHandler()))) {
@@ -479,10 +508,42 @@ public class PlayerControllerAi extends PlayerController {
                 for (Object o : tr.getTriggerRemembered()) if (o instanceof Card r && r.getId() == c.getId()) return true;
             }
             Card by = c.getExiledWith();
-            return by != null && by.getId() != c.getId() && by.isInPlay();
+            if (by == null || by.getId() == c.getId() || !by.isInPlay()) return false;
+            // 0.3.5: only if it gives the card back ("until ~ leaves the battlefield", Oblivion Ring). Exiled for good by a
+            // permanent that is still in play (Ashen Rider, Valgavoth, Terror Eater), the commander stayed in exile for the whole game
+            if (c.getExiledSA() != null && c.getExiledSA().hasParam("Duration")) return true;
+            for (Trigger tr : by.getTriggers()) if (givesBack(tr.ensureAbility())) return true;
+            for (SpellAbility sa : by.getSpellAbilities()) if (givesBack(sa)) return true;
+            return false;
         } catch (ReflectiveOperationException | RuntimeException e) {
             return false;
         }
+    }
+
+    /** Does this ability of the owner's, or one that follows from it (at the next end step), surely put c onto the battlefield? */
+    private static boolean returnsFromGraveyard(SpellAbility sa, Card c) {
+        for (; sa != null; sa = sa.getSubAbility()) {
+            if (sa.hasParam("UnlessCost") || sa.hasParam("Optional") || sa.getMapParams().keySet().stream().anyMatch(k -> k.startsWith("Condition"))) return false;
+            if (sa.getApi() == ApiType.DelayedTrigger || sa.getApi() == ApiType.ImmediateTrigger) {
+                if (returnsFromGraveyard(sa.getAdditionalAbility("Execute"), c)) return true;
+            } else if (sa.getApi() == ApiType.ChangeZone) {
+                String which = sa.getParamOrDefault("Defined", "");
+                if (sa.getParamOrDefault("Origin", "").contains("Graveyard") && "Battlefield".equals(sa.getParam("Destination"))
+                        && (which.contains("Trigger") || which.equals("Self") && c.equals(sa.getHostCard()))) return true;
+            }
+        }
+        return false;
+    }
+
+    /** Does this ability, or one that follows from it, put the cards its permanent exiled onto the battlefield? */
+    private static boolean givesBack(SpellAbility sa) {
+        for (; sa != null; sa = sa.getSubAbility()) {
+            if (sa.getApi() != ApiType.ChangeZone && sa.getApi() != ApiType.ChangeZoneAll) continue;
+            String which = sa.getParamOrDefault("Defined", "") + " " + sa.getParamOrDefault("ChangeType", "");
+            if ("Exile".equals(sa.getParam("Origin")) && "Battlefield".equals(sa.getParam("Destination"))
+                    && (which.contains("Exiled") || which.contains("Remembered")) && !which.contains("DelayTrigger")) return true;
+        }
+        return false;
     }
 
     @Override
@@ -507,6 +568,9 @@ public class PlayerControllerAi extends PlayerController {
         //final Trigger regtrig = wrapper.getTrigger();
         if (wrapper.isMandatory()) {
             return true;
+        }
+        if (RunawayLoop.triggerExceeded(player, sa)) {
+            return false; // an optional trigger that keeps causing itself (two Enduring Scalelords) has to stop somewhere
         }
         // Store/replace target choices more properly to get this SA cleared.
         TargetChoices tc = null;
@@ -538,6 +602,9 @@ public class PlayerControllerAi extends PlayerController {
             sub.setTargets(subtc);
         }
 
+        if (ret) {
+            RunawayLoop.noteTrigger(player, sa);
+        }
         return ret;
     }
 
@@ -696,15 +763,23 @@ public class PlayerControllerAi extends PlayerController {
             }
         } else if (destinationZone == ZoneType.Library) {
             // Doomsday: the five cards go on top in the order that draws through to the winner
-            if (source != null && forge.ai.simulation.DoomsdayPile.isDoomsday(source.getHostCard())) {
+            if (source != null && DoomsdayPile.isDoomsday(source.getHostCard())) {
                 try {
-                    final CardCollectionView pile = forge.ai.simulation.DoomsdayPile.order(player, cards);
+                    final CardCollectionView pile = DoomsdayPile.order(player, cards);
                     if (pile != null) {
                         return pile;
                     }
                 } catch (final RuntimeException e) {
                     // fall through to the general ordering
                 }
+            }
+            final CardCollectionView goblins = SmartSpells.order(player, cards, source); // Proliferate (0.3.6): Goblin Recruiter
+            if (goblins != null) {
+                final CardCollection order = new CardCollection(goblins);
+                if (orderedMoveToTopOfLibrary(destinationZone, source)) {
+                    Collections.reverse(order);
+                }
+                return order;
             }
             // Ponder and similar cards
             Player p = cards.getFirst().getController(); // whose library are we reordering?
@@ -772,9 +847,13 @@ public class PlayerControllerAi extends PlayerController {
     }
 
     @Override
-    public CardCollection chooseCardsToDiscardFrom(Player p, SpellAbility sa, CardCollection validCards, int min, int max, CardCollectionView visibleToChooser) {
+    public CardCollection chooseCardsToDiscardFrom(Player p, SpellAbility sa, CardCollection validCards, int min, int max, DelayedReveal delayedReveal) {
         if (p == player) {
             return brains.getCardsToDiscard(min, max, validCards, sa);
+        }
+
+        if (delayedReveal != null) {
+            reveal(delayedReveal);
         }
 
         boolean isTargetFriendly = !p.isOpponentOf(player);
@@ -813,6 +892,10 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public String chooseSomeType(String kindOfType, SpellAbility sa, Collection<String> validTypes, boolean isOptional) {
+        final String own = "Creature".equals(kindOfType) ? SmartMore.type(player, sa) : SmartMoments.kind(player, sa); // 0.3.6
+        if (own != null && validTypes.contains(own)) {
+            return own;
+        }
         String chosen = ComputerUtil.chooseSomeType(player, kindOfType, sa, validTypes);
         if (StringUtils.isBlank(chosen) && !validTypes.isEmpty()) {
             chosen = validTypes.iterator().next();
@@ -869,13 +952,13 @@ public class PlayerControllerAi extends PlayerController {
     }
 
     @Override
-    public List<Integer> chooseDiceToReroll(List<Integer> rolls) {
+    public List<RollDiceEffect.DieRollResult> chooseDiceToReroll(List<RollDiceEffect.DieRollResult> rolls, int min, int max) {
         //TODO create AI logic for this
-        return new ArrayList<>();
+        return Aggregates.random(rolls, min);
     }
 
     @Override
-    public Integer chooseRollToModify(List<Integer> rolls) {
+    public RollDiceEffect.DieRollResult chooseRollToModify(List<RollDiceEffect.DieRollResult> rolls) {
         //TODO create AI logic for this
         return Aggregates.random(rolls);
     }
@@ -890,6 +973,11 @@ public class PlayerControllerAi extends PlayerController {
     public String chooseRollSwapValue(List<String> swapChoices, Integer currentResult, int power, int toughness) {
         //TODO create AI logic for this
         return Aggregates.random(swapChoices);
+    }
+
+    @Override
+    public StaticAbility chooseAbilityToModifyWith(List<StaticAbility> abilities, String message) {
+        return null;
     }
 
     /** Momir Basic and MoJhoSto: every deck is basic lands, the avatar in the command zone is the whole game. */
@@ -913,7 +1001,16 @@ public class PlayerControllerAi extends PlayerController {
                 // fall back to the standard rule below
             }
         }
-        return !ComputerUtil.wantMulligan(player, cardsToReturn);
+        return classicMulliganKeepsHand(player.getCardsIn(ZoneType.Hand), cardsToReturn);
+    }
+
+    /** Applies the classic keep heuristic to the hand that remains after its own bottoming choice. */
+    boolean classicMulliganKeepsHand(final CardCollectionView hand, final int cardsToReturn) {
+        final CardCollection bottom = classicMulliganBottomCards(hand, cardsToReturn);
+        final CardCollection kept = new CardCollection(hand);
+        kept.removeAll(bottom);
+        return !OpeningHand.hasOnlyLandsAndCreatureAuras(kept)
+                && !ComputerUtil.wantMulligan(player, cardsToReturn);
     }
 
     @Override
@@ -927,30 +1024,35 @@ public class PlayerControllerAi extends PlayerController {
                 // fall back to the standard rule below
             }
         }
+        return CardCollection.getView(classicMulliganBottomCards(hand, cardsToReturn));
+    }
+
+    /** Selects the cards the classic mulligan path will bottom, without mutating the supplied hand view. */
+    CardCollection classicMulliganBottomCards(final CardCollectionView hand, final int cardsToReturn) {
         // TODO This is better than it was before, but still suboptimal (but fast).
         // Maybe score a bunch of hands based on projected hand size and return the "duds"
-        int numLandsDesired = (player.getStartingHandSize() - cardsToReturn) / 2;
-
-        CardCollection toReturn = new CardCollection();
+        final int numLandsDesired = (player.getStartingHandSize() - cardsToReturn) / 2;
+        final CardCollection remaining = new CardCollection(hand);
+        final CardCollection toReturn = new CardCollection();
         for (int i = 0; i < cardsToReturn; i++) {
-            hand.removeAll(toReturn);
+            remaining.removeAll(toReturn);
 
-            CardCollection landsInHand = CardLists.filter(hand, CardPredicates.LANDS);
-            int numLandsInHand = landsInHand.size() - CardLists.count(toReturn, CardPredicates.LANDS);
+            final CardCollection landsInHand = CardLists.filter(remaining, CardPredicates.LANDS);
+            final int numLandsInHand = landsInHand.size();
 
             // If we're flooding with lands, get rid of the worst land we have
             if (numLandsInHand > 0 && numLandsInHand > numLandsDesired) {
-                CardCollection producingLands = CardLists.filter(landsInHand, CardPredicates.LANDS_PRODUCING_MANA);
-                CardCollection nonProducingLands = CardLists.filter(landsInHand, CardPredicates.LANDS_PRODUCING_MANA.negate());
-                Card worstLand = nonProducingLands.isEmpty() ? ComputerUtilCard.getWorstLand(producingLands)
+                final CardCollection producingLands = CardLists.filter(landsInHand, CardPredicates.LANDS_PRODUCING_MANA);
+                final CardCollection nonProducingLands = CardLists.filter(landsInHand, CardPredicates.LANDS_PRODUCING_MANA.negate());
+                final Card worstLand = nonProducingLands.isEmpty() ? ComputerUtilCard.getWorstLand(producingLands)
                         : ComputerUtilCard.getWorstLand(nonProducingLands);
                 toReturn.add(worstLand);
                 continue;
             }
 
-            // See if we'd scry something to the bottom in this situation. If we want to, probably get rid of it.
-            CardCollection scryBottom = new CardCollection();
-            for (Card c : hand) {
+            // See if we'd scry something to the bottom. If we want to, probably get rid of it.
+            final CardCollection scryBottom = new CardCollection();
+            for (final Card c : remaining) {
                 // Lands are evaluated separately above, factoring in the number of cards to be returned to the library
                 if (!c.isLand() && !toReturn.contains(c) && !willPutCardOnTop(c)) {
                     scryBottom.add(c);
@@ -963,19 +1065,24 @@ public class PlayerControllerAi extends PlayerController {
             }
 
             // If we don't want to scry anything to the bottom, remove the worst card that we have in order to satisfy the requirement
-            toReturn.add(ComputerUtilCard.getWorstAI(hand));
+            toReturn.add(ComputerUtilCard.getWorstAI(remaining));
         }
-
-        return CardCollection.getView(toReturn);
+        return toReturn;
     }
 
     @Override
     public void declareAttackers(Player attacker, Combat combat) {
+        if (attacker.isOpponentOf(player) && CombatUtil.validateAttackers(combat)) {
+            return; // 0.3.6, Master Warcraft: an opponent's creatures stay at home (unless one must attack)
+        }
         brains.declareAttackers(attacker, combat);
     }
 
     @Override
     public void declareBlockers(Player defender, Combat combat) {
+        if (defender.isOpponentOf(player)) {
+            return; // 0.3.6: the AI chooses an opponent's blocks (Master Warcraft): none
+        }
         brains.declareBlockersFor(defender, combat);
         // CR 805.10d: an illegal team block is declared again, so drop this player's blocks rather than repeat it
         if (defender.getSharedTeam().size() > 1 && CombatUtil.validateTeamBlock(combat, defender) != null) {
@@ -1125,7 +1232,8 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public int chooseNumber(SpellAbility sa, String title, List<Integer> options, Player relatedPlayer) {
-        return brains.chooseNumber(sa, title, options, relatedPlayer);
+        final Integer life = SmartMoments.newLife(player, sa, options, relatedPlayer);
+        return life != null ? life : brains.chooseNumber(sa, title, options, relatedPlayer);
     }
 
     /* (non-Javadoc)
@@ -1157,7 +1265,20 @@ public class PlayerControllerAi extends PlayerController {
     @Override
     public boolean chooseBinary(SpellAbility sa, String question, BinaryChoiceType kindOfChoice, Boolean defaultVal) {
         switch (kindOfChoice) {
-            case TapOrUntap: return defaultVal == null || defaultVal;   // MTGsimV2 change: untap our own, tap others'
+            case TapOrUntap:
+                // the effect says what is natural for the target (tap an opponent's permanent, untap one's own); with no
+                // such hint (Turnabout) the player it is aimed at decides: untap one's own, tap the opponent's
+                if (defaultVal != null) {
+                    return defaultVal;
+                }
+                for (SpellAbility node = sa; node != null; node = node.getSubAbility()) {
+                    if (node.usesTargeting() && node.getTargets() != null) {
+                        for (final forge.game.player.Player p : node.getTargets().getTargetPlayers()) {
+                            return !p.equals(player);
+                        }
+                    }
+                }
+                return true;
             case UntapOrLeaveTapped:
                 Card source = sa.getHostCard();
                 if (source != null && source.hasSVar("AIUntapPreference")) {
@@ -1231,7 +1352,24 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public List<AbilitySub> chooseModeForAbility(SpellAbility sa, List<AbilitySub> possible, int min, int num, boolean allowRepeat) {
+        AbilitySub untapMode = null;
+        if (FlickerLoopPlan.untapGoal(player, sa.getHostCard()) != null) {
+            for (final AbilitySub mode : possible) {
+                if (mode.getApi() == ApiType.Untap) {
+                    untapMode = mode; // untap the Gilded Lotus
+                    break;
+                }
+            }
+        }
+        if (untapMode != null && num == 1 && min <= 1) {
+            return new java.util.ArrayList<>(java.util.Collections.singletonList(untapMode));
+        }
         List<AbilitySub> result = brains.chooseModeForAbility(sa, possible, min, num, allowRepeat);
+        if (untapMode != null && result != null && !result.isEmpty() && !result.contains(untapMode)) {
+            // several modes to choose: the number stays, the Untap mode takes the first place
+            result = new java.util.ArrayList<>(result);
+            result.set(0, untapMode);
+        }
         if (result != null) {
             return result;
         }
@@ -1267,7 +1405,33 @@ public class PlayerControllerAi extends PlayerController {
         // You may switch on sa.getApi() here and use sa.getParam("AILogic")
         CardCollectionView hand = player.getCardsIn(ZoneType.Hand);
         if (sa.getApi() == ApiType.Mana) {
+            final byte wantedColor = AuraUntapLoopPlan.wantedColor(player, sa);
+            if (wantedColor != 0 && (colors.getColor() & wantedColor) != 0) {
+                return wantedColor; // the colour that the untap of an Aura on this creature asks for
+            }
+            final byte flickerColor = FlickerLoopPlan.flickerColor(player);
+            // a coloured shard (the {R} of a Fireball) is paid with its own colour; only a generic one takes the flicker's colour
+            if (flickerColor != 0 && (shardBeingPaid == null || shardBeingPaid.isGeneric()) && sa.getHostCard() != null && sa.getHostCard().equals(FlickerLoopPlan.lotus(player))
+                    && FlickerLoopPlan.lotusLoop(player) && (colors.getColor() & flickerColor) != 0) {
+                return flickerColor; // the colour the flicker costs ({1}{U} of Deadeye Navigator)
+            }
+            if (shardBeingPaid != null) {
+                return ComputerUtilMana.chooseColorForShard(shardBeingPaid, colors.getColor());
+            }
             hand = CardCollection.combine(hand, player.getCardsIn(ZoneType.Stack));
+            // what the cards that the mana is for still lack: the cards that a Lion's Eye Diamond has just discarded
+            // are those (a Past in Flames casts them from the graveyard), so they are counted as well
+            final CardCollection wanted = new CardCollection(hand);
+            for (final Card g : player.getCardsIn(ZoneType.Graveyard)) {
+                if (g.getTurnInZone() == player.getGame().getPhaseHandler().getTurn() && !g.isLand() && !g.isCreature()
+                        && (g.isInstant() || g.isSorcery())) {
+                    wanted.add(g);
+                }
+            }
+            final byte lacking = ComputerUtilMana.colorShortfall(player, wanted, colors.getColor());
+            if (lacking != 0) {
+                return lacking;
+            }
         }
         final String c = ComputerUtilCard.getMostProminentColor(hand);
         byte chosenColorMask = MagicColor.fromName(c);
@@ -1495,6 +1659,20 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public void orderAndPlaySimultaneousSa(List<SpellAbility> activePlayerSAs) {
+        final AiController brains = getAi();
+        final int previousValakutTriggers = brains.getSimultaneousValakutDamageTriggers();
+        int valakutTriggers = 0;
+        for (final SpellAbility pending : activePlayerSAs) {
+            final Card host = pending.getHostCard();
+            if (pending.isTrigger() && pending.getApi() == forge.game.ability.ApiType.DealDamage
+                    && host != null && "Valakut, the Molten Pinnacle".equals(host.getName())) {
+                valakutTriggers++;
+            }
+        }
+        if (valakutTriggers > 0) {
+            brains.setSimultaneousValakutDamageTriggers(valakutTriggers);
+        }
+        try {
         for (final SpellAbility sa : orderSimultaneousSa(activePlayerSAs)) {
             if (playedByTeammate(sa)) {
                 continue;
@@ -1523,9 +1701,15 @@ public class PlayerControllerAi extends PlayerController {
                 getGame().getStack().add(sa);
             }
         }
+        } finally {
+            brains.setSimultaneousValakutDamageTriggers(previousValakutTriggers);
+        }
     }
 
     void chooseNewTargetsForCopy(final SpellAbility copy) {
+        if (StackLoops.naruCopy(player, copy)) {
+            return; // Naru Meha with Ghostly Flicker: the copy goes for Naru Meha and the land of the loop, or ends it
+        }
         List<TargetChoices> oldTargets = new ArrayList<>();
         boolean targetingPlayer = false;
         for (SpellAbility s = copy; s != null; s = s.getSubAbility()) {
@@ -1568,6 +1752,19 @@ public class PlayerControllerAi extends PlayerController {
             if (!CharmEffect.makeChoices(sa)) {
                 return false;
             }
+            final Card untapGoal = FlickerLoopPlan.untapGoal(player, host);
+            if (untapGoal != null) {
+                // the flicker and copy loops: the chosen Untap mode is aimed at the big mana source or the copy engine right here
+                final Card lotus = untapGoal;
+                for (SpellAbility sub = sa.getSubAbility(); sub != null; sub = sub.getSubAbility()) {
+                    if (sub.getApi() == ApiType.Untap && sub.usesTargeting()) {
+                        sub.resetTargets();
+                        if (sub.canTarget(lotus)) {
+                            sub.getTargets().add(lotus);
+                        }
+                    }
+                }
+            }
             if (!sa.hasParam("Random")) {
                 return true;
             }
@@ -1576,6 +1773,7 @@ public class PlayerControllerAi extends PlayerController {
         if (sa.hasParam("TargetingPlayer")) {
             Player targetingPlayer = AbilityUtils.getDefinedPlayers(host, sa.getParam("TargetingPlayer"), sa).get(0);
             sa.setTargetingPlayer(targetingPlayer);
+            sa.clearTargets();
             return targetingPlayer.getController().chooseTargetsFor(sa);
         }
         return brains.doTrigger(sa, isMandatory);
@@ -1609,8 +1807,16 @@ public class PlayerControllerAi extends PlayerController {
                 return ComputerUtil.playStack(tgtSA, player, getGame());
             }
             // TODO if mandatory AI is only forced to use mana when it's already in the pool
-            if (brains.canPlayFromEffectAI(spell, !optional, noManaCost) == AiPlayDecision.WillPlay || !optional) {
+            // Suspend is optional in the rules, but declining after the last TIME counter leaves the card exiled.
+            final Card host = tgtSA.getHostCard();
+            final boolean lastSuspendCast = tgtSA.isCastFromPlayEffect() && host != null
+                    && host.isInZone(ZoneType.Exile) && host.hasKeyword(Keyword.SUSPEND)
+                    && host.getCounters(CounterEnumType.TIME) == 0;
+            if (brains.canPlayFromEffectAI(spell, !optional || lastSuspendCast, noManaCost) == AiPlayDecision.WillPlay || !optional) {
                 return ComputerUtil.playStack(tgtSA, player, getGame());
+            }
+            if (noManaCost && SmartAbilities.fromScepter(player, spell)) {
+                return ComputerUtil.playStack(tgtSA, player, getGame()); // 0.3.6: it used the Scepter for exactly this
             }
             return false; // didn't play spell
         }
@@ -1624,8 +1830,8 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public TargetChoices chooseNewTargetsFor(SpellAbility ability, Predicate<GameObject> filter, boolean optional) {
-        // AI currently can't do this. But when it can it will need to be based on Ability API
-        return null;
+        // Forge's AI can't do this; Proliferate (0.3.6): only for the redirect spells it may cast now
+        return SmartRedirect.choose(player, ability, filter);
     }
 
     @Override
@@ -1775,31 +1981,107 @@ public class PlayerControllerAi extends PlayerController {
             }
         }
         final Map<Card, ManaCostShard> chosen = ComputerUtilMana.getConvokeOrImproviseFromList(manaCost, untapped, artifacts, creatures);
-        // improvise and waterbend don't record the cards they tap, which the AI checks before casting
-        if (kept.isEmpty() || !creatures || artifacts) {
+        // Improvise and waterbend don't record the cards they tap. Their existing selection
+        // logic is intentionally left unchanged here.
+        if (!creatures || artifacts) {
             return chosen;
         }
+        final boolean hasTapTypeManaSource = !chosen.isEmpty() && hasTapTypeManaAbility(ai);
+        if (!hasTapTypeManaSource && (kept.isEmpty() || sa.costHasManaX())) {
+            return chosen;
+        }
+
+        ManaCostBeingPaid rest = new ManaCostBeingPaid(manaCost);
+        for (final ManaCostShard shard : chosen.values()) {
+            rest.decreaseShard(shard, 1);
+        }
+
+        // CostAdjustment records the selected convoke creatures only after this callback returns.
+        // Include them temporarily when estimating the remaining mana so a tap-type mana ability
+        // cannot count the same Elves again (for example, Heritage Druid's tap-three-Elves cost).
+        if (canPayWithConvokeSelection(sa, rest, ai, chosen.keySet())) {
+            return chosen;
+        }
+
+        // If the remaining cost cannot be paid with the chosen creatures tapped, try releasing
+        // them from convoke. A creature may be more valuable as part of a mana ability's tap cost
+        // than as a one-mana convoke payment.
+        final Map<Card, ManaCostShard> originalChoice = new HashMap<>(chosen);
+        final List<Card> releaseCandidates = new ArrayList<>(chosen.keySet());
+        releaseCandidates.sort(Comparator.comparing((Card c) -> CombatUtil.canAttack(c))
+                .thenComparing(ComputerUtilCard.getCachedCreatureComparator()));
+        for (final Card c : releaseCandidates) {
+            final ManaCostShard shard = chosen.remove(c);
+            if (shard == null) {
+                continue;
+            }
+            rest.increaseShard(shard, 1);
+            if (canPayWithConvokeSelection(sa, rest, ai, chosen.keySet())) {
+                return chosen;
+            }
+        }
+
+        // No convoke subset made the remaining cost payable. Keep the original choice and retain
+        // the existing combat-preservation behavior below.
+        chosen.clear();
+        chosen.putAll(originalChoice);
+        rest = new ManaCostBeingPaid(manaCost);
+        for (final ManaCostShard shard : chosen.values()) {
+            rest.decreaseShard(shard, 1);
+        }
+
         // an X spell would size X to include the creatures kept for combat
         if (sa.costHasManaX()) {
             return chosen;
         }
-        // creatures kept for combat pay only what mana can't, those that can't attack first, then the weakest
-        final ManaCostBeingPaid rest = new ManaCostBeingPaid(manaCost);
-        chosen.values().forEach(shard -> rest.decreaseShard(shard, 1));
-        if (rest.isPaid() || ComputerUtilMana.canPayManaCost(rest, sa, ai, false)) {
+        if (kept.isEmpty()) {
             return chosen;
         }
+        // creatures kept for combat pay only what mana can't, those that can't attack first, then the weakest
         kept.sort(Comparator.comparing((Card c) -> CombatUtil.canAttack(c)).thenComparing(ComputerUtilCard.getCachedCreatureComparator()));
         for (final Card c : kept) {
-            ComputerUtilMana.getConvokeOrImproviseFromList(rest.toManaCost(), Lists.newArrayList(c), artifacts, creatures).forEach((card, shard) -> {
-                chosen.put(card, shard);
-                rest.decreaseShard(shard, 1);
-            });
-            if (rest.isPaid() || ComputerUtilMana.canPayManaCost(rest, sa, ai, false)) {
+            final Map<Card, ManaCostShard> additional = ComputerUtilMana.getConvokeOrImproviseFromList(
+                    rest.toManaCost(), Lists.newArrayList(c), artifacts, creatures);
+            for (final Map.Entry<Card, ManaCostShard> entry : additional.entrySet()) {
+                chosen.put(entry.getKey(), entry.getValue());
+                rest.decreaseShard(entry.getValue(), 1);
+            }
+            if (canPayWithConvokeSelection(sa, rest, ai, chosen.keySet())) {
                 break;
             }
         }
         return chosen;
+    }
+
+    private static boolean hasTapTypeManaAbility(final Player ai) {
+        for (final ZoneType zone : Arrays.asList(ZoneType.Battlefield, ZoneType.Command)) {
+            for (final Card source : ai.getCardsIn(zone)) {
+                for (final SpellAbility mana : source.getManaAbilities()) {
+                    final Cost cost = mana.getPayCosts();
+                    if (cost != null && cost.hasSpecificCostType(CostTapType.class)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean canPayWithConvokeSelection(final SpellAbility sa, final ManaCostBeingPaid remainingCost,
+            final Player ai, final Collection<Card> convoked) {
+        if (remainingCost.isPaid()) {
+            return true;
+        }
+
+        final CardCollection previous = new CardCollection(sa.getTappedForConvoke());
+        sa.clearTappedForConvoke();
+        sa.getTappedForConvoke().addAll(convoked);
+        try {
+            return ComputerUtilMana.canPayManaCost(remainingCost, sa, ai, false);
+        } finally {
+            sa.clearTappedForConvoke();
+            sa.getTappedForConvoke().addAll(previous);
+        }
     }
 
     @Override
@@ -1865,9 +2147,13 @@ public class PlayerControllerAi extends PlayerController {
                 return name;
             }
         } else {
-            final String outside = forge.ai.simulation.ConsultationWin.nameOutsideLibrary(player, sa);
+            final String outside = ConsultationWin.nameOutsideLibrary(player, sa);
             if (outside != null) {
                 return outside; // Demonic Consultation with Thassa's Oracle: a card that is not in the library
+            }
+            final String land = SmartMore.consult(player, sa);
+            if (land != null) {
+                return land;
             }
             CardCollectionView list = CardLists.filterControlledBy(getGame().getCardsInGame(), player.getOpponents());
             list = CardLists.filter(list, CardPredicates.NON_LANDS);
@@ -1914,6 +2200,10 @@ public class PlayerControllerAi extends PlayerController {
             String selectPrompt, boolean isOptional, Player decider) {
         if (delayedReveal != null) {
             reveal(delayedReveal);
+        }
+        final CardCollection rack = SmartAbilities.puts(player, sa, fetchList); // 0.3.6: Scroll Rack
+        if (rack != null) {
+            return rack.isEmpty() ? null : rack.getFirst();
         }
         return brains.chooseCardToHiddenOriginChangeZone(destination, origin, sa, fetchList, player, decider);
     }
@@ -1971,10 +2261,18 @@ public class PlayerControllerAi extends PlayerController {
         SpellAbility oldSA = sa;
         // TODO maybe add some more Logic into it
         for (final Card c : cards) {
+            final SpellAbility first = c.getFirstSpellAbility();
+            if (first != null && "ManaRitual".equals(first.getParam("AILogic"))) {
+                continue; // a ritual spliced onto a ritual earns one mana for {1}{R} more, and the second red was not there
+            }
             SpellAbility newSA = oldSA.copy();
             AbilityUtils.addSpliceEffect(newSA, c);
             // check if AI still wants or can play the card with spliced effect
-            if (AiPlayDecision.WillPlay == getAi().canPlayFromEffectAI((Spell) newSA, false, false)) {
+            // the splice cost is paid with the spell's: without this check the AI spliced a second Desperate Ritual onto the
+            // first with one red source and was left unable to pay, and the spell was lost
+            newSA.setActivatingPlayer(player);
+            if (ComputerUtilCost.canPayCost(newSA, player, false)
+                    && AiPlayDecision.WillPlay == getAi().canPlayFromEffectAI((Spell) newSA, false, false)) {
                 oldSA = newSA;
                 result.add(c);
             }
@@ -1993,7 +2291,14 @@ public class PlayerControllerAi extends PlayerController {
     @Override
     public int chooseNumberForKeywordCost(SpellAbility sa, Cost cost, KeywordInterface keyword, String prompt, int max) {
         if (sa.hasOptionalKeywordAmount(keyword)) {
-            return Math.min(sa.getOptionalKeywordAmount(keyword), max);
+            final int selectedAmount = sa.getOptionalKeywordAmount(keyword);
+            if (keyword.getKeyword() != Keyword.MULTIKICKER || selectedAmount > 0) {
+                return Math.min(selectedAmount, max);
+            }
+            // A zero multikicker amount can be left on the selected ability by an earlier
+            // feasibility check. Re-evaluate it now, while the real cast cost is being assembled,
+            // so a zero-mana permanent such as Everflowing Chalice is not cast without a charge.
+            max = Math.min(max, 10); // keep the same bound used by PermanentAi's multikicker probe
         }
         // TODO: improve the logic depending on the keyword and the playability of the cost-modified SA (enough targets present etc.)
         if (keyword.getKeyword() == Keyword.CASUALTY

@@ -3,6 +3,7 @@
 import { decks, get, post, askAgainIn } from '../common/api.js';
 import { esc, icon, toast, isDeckFile, deckTitle, confirmDialog } from '../common/ui.js';
 import { makePicker } from '../common/picker.js';
+import { preconItems, preconTitle } from '../common/precons.js';
 import { readJson, writeJson } from '../common/store.js';
 import { savedDeckLine } from '../common/saveddeck.js';
 
@@ -29,7 +30,7 @@ export function estimateSeconds(n, rounds, gamesPerPod, finalTable, threads, gam
   return Math.round(rounds * Math.ceil(pods / t) * gamesPerPod * gameThreadSeconds + (finalTable && n > 4 ? Math.ceil(3 / t) * gameThreadSeconds : 0));
 }
 const minutes = s => { const m = Math.round(s / 60); return s < 60 ? 'under a minute' : s < 5400 ? `${m} minute${m === 1 ? '' : 's'}` : `${(s / 3600).toFixed(1)} hours`; };
-const nameOf = spec => spec.startsWith('precon:') ? spec.slice(7) : deckTitle(spec);
+const nameOf = spec => spec.startsWith('precon:') ? preconTitle(spec.slice(7)) : deckTitle(spec);
 const gamesWord = n => `${n} game${n === 1 ? '' : 's'}`;
 
 const CSS = `
@@ -152,7 +153,7 @@ export async function render(view) {
           <label class="field" title="The same seed and decks draw the same pods">Seed<input type="number" id="seed" value="${o.seed}"></label>
         </div></details>
       <div class="est" style="margin-left:38px">${ok
-        ? `<b>${n} decks · ${o.rounds} rounds × ${pods.length} pod${pods.length === 1 ? '' : 's'} × ${gamesWord(o.gamesPerPod)}${o.finalTable && n > 4 ? ' + final table 3 games' : ''} = ${gamesWord(games)}</b><br>
+        ? `<b>${n} decks · ${o.rounds} round${+o.rounds === 1 ? '' : 's'} × ${pods.length} pod${pods.length === 1 ? '' : 's'} × ${gamesWord(o.gamesPerPod)}${o.finalTable && n > 4 ? ' + final table 3 games' : ''} = ${gamesWord(games)}</b><br>
            <span class="small dim">About <b style="color:var(--ink)">${minutes(secs)}</b> on this PC (${fromRuns ? `from your last ${fromRuns} ${own ? 'Strong AI ' : ''}test run${fromRuns === 1 ? '' : 's'}` : 'measured on a typical PC'}: about <b style="color:var(--ink)">${Math.round(perGame / Math.min(o.threads, 2))} s</b> per 4-player game with ${o.threads} at once; one long game can add a few minutes${o.strongAi && !own ? '; Strong AI takes longer than this' : ''}).</span>`
         : `<span class="small">${n === 5 ? 'Pick one more deck (or one fewer): 5 decks can\'t be split into pods of 3 or 4.' : `Pick at least ${MIN} decks to see how long it takes.`}</span>`}</div>
       <div class="row" style="margin:18px 0 0 38px"><button type="button" class="btn lg primary" id="start"${ok ? '' : ' disabled'}>${icon('flask')} Start tournament</button><span id="startErr" class="small" style="color:var(--bad)"></span></div>`;
@@ -190,7 +191,7 @@ export async function render(view) {
       pane.innerHTML = '';
       const items = kind === 'mine'
         ? mine.filter(f => !o.decks.includes(f)).map(f => ({ value: f, label: deckTitle(f) }))
-        : precons.filter(p => !o.decks.includes('precon:' + p.name)).map(p => ({ value: 'precon:' + p.name, label: p.name, colors: p.colors || '' }));
+        : preconItems(precons.filter(p => !o.decks.includes('precon:' + p.name)), 'precon:');
       makePicker(pane, items, { placeholder: kind === 'mine' ? `Search ${items.length} of your decks…` : `Search ${items.length} precons…`, label: kind === 'mine' ? 'My decks' : 'Precons', maxHeight: 280,
         empty: 'All of them are picked.', onPick: v => { addSpec(v); drawSetup(); const again = body.querySelector(`[data-add="${kind}"]`); if (again) again.click(); } });
     });

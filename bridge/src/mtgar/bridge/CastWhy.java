@@ -11,7 +11,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
-import forge.ai.ComputerUtilAbility;
 import forge.ai.ComputerUtilMana;
 import forge.game.Game;
 import forge.game.ability.ApiType;
@@ -259,7 +258,7 @@ final class CastWhy {
     static boolean targetable(SpellAbility sa) {
         forge.game.cost.Cost cost = sa.getPayCosts();   // "one or more counters": none there, no use (Simic Manipulator is its own target at X = 0)
         if (cost != null && cost.hasManaCost() && cost.getCostMana().getXMin() > 0 && sa.getActivatingPlayer() != null && !enoughForX(sa, sa.getActivatingPlayer(), 1)) return false;
-        if (ComputerUtilAbility.isFullyTargetable(sa) || laterTargetable(sa)) return true;
+        if (PlainBoard.fullyTargetable(sa) || laterTargetable(sa)) return true;
         if (sa.isDisturb() && disturbTargetable(sa)) return true;
         // 0.3.3 (hunt batch 1 #7): either the kicked / gifted version or the plain one has its targets
         if (Boolean.TRUE.equals(flagBranchTargetable(sa, true)) || Boolean.TRUE.equals(flagBranchTargetable(sa, false))) return true;
@@ -341,7 +340,7 @@ final class CastWhy {
             Card back = sa.getAlternateHost(real);
             if (back == null) return false;
             sa.setHostCard(back);
-            return ComputerUtilAbility.isFullyTargetable(sa);
+            return PlainBoard.fullyTargetable(sa);
         } catch (RuntimeException e) {
             return false;
         } finally {
@@ -357,7 +356,7 @@ final class CastWhy {
         Integer was = sa.getXManaCostPaid();
         try {
             sa.setXManaCostPaid(x);
-            return ComputerUtilAbility.isFullyTargetable(sa);
+            return PlainBoard.fullyTargetable(sa);
         } finally {
             sa.setXManaCostPaid(was);
         }
@@ -369,8 +368,13 @@ final class CastWhy {
      */
     private static boolean payableXTarget(SpellAbility sa) {
         Player p = sa.getActivatingPlayer();
+        boolean sums = false;
+        for (forge.game.cost.CostPart part : sa.getPayCosts().getCostParts()) sums |= addsUpToX(part);
         for (int x = 1; x <= X_LOOK; x++) {
-            if (p != null && !enoughForX(sa, p, x)) return false;   // a bigger X only costs more
+            if (p != null && !enoughForX(sa, p, x)) {
+                if (sums) continue;   // two artifacts of mana value 2 and 3: no 1, but 2, 3 and 5
+                return false;   // a bigger X only costs more
+            }
             if (targetableAt(sa, x)) return p == null || !Boolean.FALSE.equals(exactPlay(sa, p, x));
         }
         return false;
@@ -383,12 +387,32 @@ final class CastWhy {
     static boolean paysX(SpellAbility sa) {
         forge.game.cost.Cost c = sa.getPayCosts();
         if (c == null) return false;
-        return c.hasManaCost() && c.getTotalMana().countX() > 0 || c.hasXInAnyCostPart() && "Count$xPaid".equals(sa.getSVar("X"));
+        if (c.hasManaCost() && c.getTotalMana().countX() > 0) return true;
+        if (!"Count$xPaid".equals(sa.getSVar("X"))) return false;
+        if (c.hasXInAnyCostPart()) return true;
+        for (forge.game.cost.CostPart part : c.getCostParts()) if (addsUpToX(part)) return true;
+        return false;
+    }
+
+    /** Known no. 20 (Fabrication Foundry was never offered): "exile artifacts with total mana value X", whose amount is "1 or more", not X. */
+    private static boolean addsUpToX(forge.game.cost.CostPart part) {
+        return part instanceof forge.game.cost.CostExile && part.getType().contains("withTotalCMCEQX");
+    }
+
+    private static boolean addsUp(forge.game.cost.CostPart part, SpellAbility sa, Player p, int x) {
+        Integer was = sa.getXManaCostPaid();
+        try {
+            sa.setXManaCostPaid(x);
+            return part.canPay(sa, p, false);
+        } finally {
+            sa.setXManaCostPaid(was);
+        }
     }
 
     /** Is there enough loyalty, energy, artifacts to tap... for X = x (the mana is exactPlay's part)? True when it can't be told. */
     static boolean enoughForX(SpellAbility sa, Player p, int x) {
         for (forge.game.cost.CostPart part : sa.getPayCosts().getCostParts()) {   // not getMaxForNonManaX: with "X can't be 0" it turns a maximum of 0 into "no limit"
+            if (addsUpToX(part) && !addsUp(part, sa, p, x)) return false;
             if (!"X".equals(part.getAmount())) continue;
             Integer most = part.getMaxAmountX(sa, p, false);
             if (most != null && x > most) return false;
@@ -435,6 +459,32 @@ final class CastWhy {
             return false;
         } finally {
             sa.setXManaCostPaid(was);
+        }
+    }
+
+    /** What can never destroy a permanent by itself, whatever it is aimed at. */
+    private static final java.util.Set<ApiType> DESTROYS_NOTHING = java.util.EnumSet.of(ApiType.GainLife, ApiType.LoseLife, ApiType.Draw, ApiType.Scry, ApiType.Surveil,
+            ApiType.ChangeZone, ApiType.Tap, ApiType.Pump);
+
+    /**
+     * fb-0306 (Welding Jar: a stop for removal aimed at a commander that is no artifact): a regeneration that can't matter now. Nothing
+     * on the stack can destroy a permanent it could regenerate, or it is the last end step before your turn with nothing on the
+     * stack (the shield is gone by your turn). True only when that is sure, and when using it gives you nothing else (Disciple
+     * of the Vault). It stays offered at every stop you get anyway.
+     */
+    static boolean regeneratesNothing(SpellAbility sa, Player me) {
+        try {
+            if (sa.getApi() != ApiType.Regenerate || !sa.isActivatedAbility() || sa.getSubAbility() != null || sa.getPayCosts() == null) return false;
+            Card host = sa.getHostCard();
+            if (!sa.usesTargeting() && sa.hasParam("Defined") && !"Self".equals(sa.getParam("Defined"))) return false;
+            for (forge.game.spellability.SpellAbilityStackInstance si : me.getGame().getStack()) for (SpellAbility s = si.getSpellAbility(); s != null; s = s.getSubAbility()) {
+                if (DESTROYS_NOTHING.contains(s.getApi())) continue;
+                if (s.getApi() != ApiType.DealDamage && s.getApi() != ApiType.Destroy || !s.usesTargeting() || s.getTargets() == null || s.hasParam("Radiance")) return false;   // a wipe, a fight...: not looked at
+                for (Card c : s.getTargets().getTargetCards()) if (sa.usesTargeting() ? sa.canTarget(c) : c == host) return false;
+            }
+            return !rewarded(sa, host, me);
+        } catch (RuntimeException e) {
+            return false;   // unsure: it counts
         }
     }
 
@@ -499,7 +549,7 @@ final class CastWhy {
             if (sa == null || sa.getApi() != forge.game.ability.ApiType.Charm || sa.hasParam("MinCharmNum") || sa.hasParam("Optional")) return false;
             for (forge.game.spellability.AbilitySub m : forge.game.ability.effects.CharmEffect.makePossibleOptions(sa)) {
                 if (m.getActivatingPlayer() == null && sa.getActivatingPlayer() != null) m.setActivatingPlayer(sa.getActivatingPlayer());
-                if (ComputerUtilAbility.isFullyTargetable(m) || laterTargetable(m)) return false;
+                if (PlainBoard.fullyTargetable(m) || laterTargetable(m)) return false;
             }
             return true;
         } catch (RuntimeException e) {
@@ -554,11 +604,14 @@ final class CastWhy {
             for (StaticAbility st : ca.getStaticAbilities()) {
                 if (!st.checkConditions(StaticAbilityMode.CantBeCast)) continue;
                 if (StaticAbilityCantBeCast.applyCantBeCastAbility(st, spell, card, player))
-                    return ca == card ? ownRule(st) : ca.getName() + " stops you casting this right now";
+                    return ca == card ? ownRule(st) : stopper(ca.getName()) + " stops you casting this right now";
             }
         }
         return "Something stops you casting this right now";
     }
+
+    /** "Single Combat (38)'s Effect" (Forge's name for what a resolved card leaves behind) is Single Combat to a player. */
+    static String stopper(String name) { return ViewJson.plain(name).replaceFirst("'s (?:Effect|Emblem|Boon)$", ""); }
 
     /** 0.3.3 (CO-22: Rakdos, Lord of Riots only said "Its own rules stop you casting this right now"): with the rule quoted. */
     private static String ownRule(StaticAbility st) {
@@ -593,7 +646,7 @@ final class CastWhy {
      * "Not enough mana (needs 2 more)" (X counted as 0; commander tax and cost changes included), or the colour case.
      * The shortfall is the fewest generic mana that, taken off the cost, makes Forge's own affordability test pass (so
      * Treasures and other any-colour sources count, and mana that can't pay for this spell, like a Powerstone's, does not);
-     * if no amount of generic mana is the problem: "Not enough mana of the right colours".
+     * if no amount of generic mana is the problem: "Not enough mana of the right colors".
      */
     private static String manaReason(SpellAbility sa, Player player, int[] avail) { return manaReason(sa, player, avail, null); }
 
@@ -682,7 +735,7 @@ final class CastWhy {
                 int n = shortfall(sa, player, cost, board);
                 return "Not enough mana (needs " + (n > 0 ? n : more) + " more)";
             }
-            return "Not enough mana of the right colours";
+            return "Not enough mana of the right colors";
         } catch (RuntimeException e) {
             return "Not enough mana";
         }
@@ -886,7 +939,7 @@ final class CastWhy {
             Card host = sa.getHostCard();
             Player me = sa.getActivatingPlayer() != null ? sa.getActivatingPlayer() : host.getController();
             if (sa.getPayCosts() != null && sa.getPayCosts().hasManaCost() && sa.getPayCosts().getCostMana().getXMin() > 0) return AtZero.NOTHING;
-            if (xTargets(sa) && flagBranchTargetable(sa, true) == null && !ComputerUtilAbility.isFullyTargetable(sa)) return AtZero.NOTHING;
+            if (xTargets(sa) && flagBranchTargetable(sa, true) == null && !PlainBoard.fullyTargetable(sa)) return AtZero.NOTHING;
             if (sa.getApi() == ApiType.PermanentCreature) return glow || !diesAtOnce(sa, host, me) || rewarded(sa, host, me) ? AtZero.UNSURE : AtZero.NOTHING;
             boolean unsure = glow;
             for (SpellAbility s = sa; s != null; s = s.getSubAbility()) {
@@ -1288,6 +1341,7 @@ final class CastWhy {
                 if (a == null) continue;
                 for (JsonElement e : a) {
                     JsonObject c = e.getAsJsonObject();
+                    if (c.has("faceDown")) continue;   // 0.3.6: face down (for a moment, on its way back from the battlefield): it says nothing about itself
                     String r = c.has("id") ? why.get(c.get("id").getAsInt()) : null;
                     if (r != null) c.addProperty("cantCast", r);
                 }

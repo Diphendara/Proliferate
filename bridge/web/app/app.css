@@ -227,13 +227,16 @@ kbd {
 .spinner { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(255,255,255,.2); border-top-color: currentColor; animation: spin 0.8s linear infinite; }
 
 /* segmented control */
-.seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 12px; background: rgba(0, 0, 0, 0.28); border: 1px solid var(--line); }
+.seg { display: inline-flex; padding: 3px; gap: 7px; border-radius: 12px; background: rgba(0, 0, 0, 0.28); border: 1px solid var(--line); }
 .seg button {
-  padding: 7px 14px; border: 0; border-radius: 9px; background: transparent; color: var(--ink-dim);
+  position: relative; padding: 7px 14px; border: 0; border-radius: 9px; background: transparent; color: var(--ink-dim);
   font: 600 13.5px/1.1 var(--font); cursor: pointer; transition: background var(--fast) var(--ease-out), color var(--fast);
 }
-.seg button:hover { color: var(--ink); }
-.seg button[aria-pressed="true"], .seg button[aria-selected="true"] { background: var(--panel-hi); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-strong), 0 2px 8px rgba(0,0,0,.3); }
+.seg button:hover { color: var(--ink); background: rgba(255, 255, 255, .05); }
+.seg button[aria-pressed="true"], .seg button[aria-selected="true"] { background: var(--panel-hi); color: #ffe9c6; box-shadow: inset 0 0 0 1px rgba(226, 195, 138, .6), 0 2px 8px rgba(0,0,0,.3); }
+/* 0.3.6: a thin line between two choices, on every screen; none beside the chosen one, its frame does it */
+.seg button + button:not([hidden])::before { content: ""; position: absolute; left: -4px; top: 22%; bottom: 22%; width: 1px; background: var(--line-strong); pointer-events: none; }
+.seg button:is([aria-pressed="true"], [aria-selected="true"])::before, .seg button:is([aria-pressed="true"], [aria-selected="true"]) + button::before { opacity: 0; }
 
 /* tabs */
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
@@ -491,6 +494,8 @@ img.rv-pic { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
    fixes sit above the list, where they are seen */
 .lab { display: grid; grid-template-columns: clamp(360px, 29vw, 440px) minmax(0, 1fr); gap: 20px; align-items: start; }
 .lab .left { position: sticky; top: 0; min-width: 0; }
+.ed-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 36px; margin-bottom: 8px; }
+.ed-line:empty { display: none; }
 .lab .editor { display: flex; flex-direction: column; }
 .lab .editor .status { order: -3; margin: 0 0 8px; }
 .lab .editor .problems { order: -2; margin: 0 0 10px; max-height: max(240px, 46vh); }   /* 2026-12-18 final QA (minor 4): 4+ issues fit at 768 px */
@@ -590,9 +595,17 @@ img.rv-pic { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .lc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; }
 .lc-card { position: relative; aspect-ratio: 63 / 88; border-radius: 4.75% / 3.4%; background: rgba(255, 255, 255, .04); }
 .lc-card .card-img { --w: 100%; width: 100%; height: 100%; border-radius: inherit; }
+.lc-pr { position: absolute; left: 6px; right: 6px; bottom: 6px; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 4px 6px; border: 1px solid var(--line-strong); border-radius: 9px; background: rgba(8, 12, 18, .9); color: var(--ink); font: 600 12px/1.15 var(--font); cursor: pointer; opacity: 0; transition: opacity var(--fast, .12s); }
+.lc-card:hover .lc-pr, .lc-pr:focus-visible, .lc-card:focus-within .lc-pr { opacity: 1; }
+.lc-pr:hover { border-color: var(--accent); color: var(--accent); }
+html:not(.touch) .lc-card .card-img { cursor: pointer; }
+html.touch .lc-pr { opacity: 1; left: auto; width: 40px; height: 40px; padding: 0; border-radius: 50%; }
+html.touch .lc-pr span { display: none; }
+html:not(.touch) .lc-pr svg { display: none; }
 .lc-card .card-img .frame .t { font-size: 11px; }
 .lc-card .card-img .frame .ty { font-size: 10px; }
 .lc-n { position: absolute; right: 5px; top: 14%; z-index: 1; padding: 1px 7px; border-radius: 9px; font-size: 13px; background: rgba(8, 12, 18, .9); color: var(--ink); box-shadow: 0 0 0 1px var(--line); pointer-events: none; }
+.lc-n.lc-foil { right: auto; left: 5px; font-size: 12px; }
 .lc.stacks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; align-items: start; }
 .lc.stacks .lc-group { margin: 0; }
 .lc.stacks .lc-cards { display: block; }
@@ -650,6 +663,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; font-vari
 .step-grid label:hover { background: rgba(255,255,255,.06); }
 
 /* ---------------------------------------------------------------- support / about */
+.dollar { font-weight: 400; opacity: .7; }   /* 2026-12-25: the small $ beside Support Proliferate */
 .support-hero {
   text-align: center; padding: 56px 40px; border-radius: var(--radius-lg);
   background: radial-gradient(500px 260px at 50% 0%, rgba(244,184,96,.22), transparent 70%), linear-gradient(180deg, #161f38, #0c1224);
@@ -825,18 +839,17 @@ h2 { font-weight: 600; }
 dialog.modal { background: radial-gradient(120% 70% at 0% 0%, rgba(226, 195, 138, .06), transparent 55%), linear-gradient(180deg, #172039, #0f1528); }
 dialog.modal .m-body h2 { font-size: 23px; }
 
-/* ---- small controls: one restrained clipped bevel */
-.btn:not(.icon), .chip, .seg, .list-item, .step-num {
-  --bev: 4px;
-  clip-path: polygon(var(--bev) 0, calc(100% - var(--bev)) 0, 100% var(--bev), 100% calc(100% - var(--bev)), calc(100% - var(--bev)) 100%, var(--bev) 100%, 0 calc(100% - var(--bev)), 0 var(--bev));
-  border-radius: 3px;
-}
-.btn.lg, .btn.xl { --bev: 7px; border-radius: 4px; }
-.step-num { --bev: 7px; border-radius: 2px; }
-.btn:not(.icon):focus-visible, .list-item:focus-visible, .seg:focus-within { clip-path: none; }
-.seg button { border-radius: 2px; }
-.btn.primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0 rgba(120, 72, 10, .35); }
-.btn.primary:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -1px 0 rgba(120, 72, 10, .35); }
+/* ---- small controls. 0.3.6: their corners were cut off with a clip-path, border and all; now they are round, like
+   the panels they sit on */
+.btn:not(.icon) { background-image: linear-gradient(180deg, rgba(255, 255, 255, .055), rgba(255, 255, 255, 0) 60%); }
+.btn.ghost, .btn.primary:not(:hover) { background-image: none; }
+.btn.primary, .btn.primary:not(:hover) { background-image: linear-gradient(180deg, var(--accent-2), var(--accent)); }
+.btn.lg { border-radius: 13px; }
+.btn.xl { border-radius: 15px; }
+.chip { border-radius: 8px; }
+.list-item { border-radius: 9px; }
+.btn.primary { border-color: rgba(255, 232, 184, .55); box-shadow: 0 6px 18px -10px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, .45), inset 0 -1px 0 rgba(120, 72, 10, .3); }
+.btn.primary:hover { box-shadow: 0 10px 24px -10px rgba(244, 184, 96, .6), inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -1px 0 rgba(120, 72, 10, .3); }
 
 /* ---- Home: mode grid */
 .modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
@@ -863,6 +876,10 @@ a.mode:hover .go { transform: translateX(3px); color: var(--ink); }
 .mode.soon .mode-status { color: var(--ink-dim); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; font-size: 11px; }
 .section-title > .dim { font-size: 13px; }
 
+.keys .alt-nums { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 4px 10px; }
+.home-ways { display: inline-flex; gap: 8px; margin: -6px auto -6px 18px; align-self: center; }   /* 0.3.6: Deck Builder and My Collection, on the decks' own line */
+html.phone .home-ways { display: none; }
+
 /* hero fan: real commander pictures when known (they replace the abstract card) */
 .hero-art .fan-card.has-art::before, .hero-art .fan-card.has-art::after { display: none; }
 .hero-art .fan-card .card-img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; box-shadow: none; }
@@ -873,9 +890,9 @@ a.mode:hover .go { transform: translateX(3px); color: var(--ink); }
 .deck-filters { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
 .deck-filters .search { flex: 1 1 260px; max-width: 420px; }
 .pip-filter { display: inline-flex; gap: 6px; padding: 4px 8px; border-radius: 99px; background: rgba(0, 0, 0, .25); border: 1px solid var(--line); }
-.pip-filter .pip { width: 26px; height: 26px; font-size: 12px; border: 0; cursor: pointer; opacity: .38; transition: opacity var(--fast), transform var(--fast), box-shadow var(--fast); }
-.pip-filter .pip:hover { opacity: .75; }
-.pip-filter .pip[aria-pressed="true"] { opacity: 1; box-shadow: 0 0 0 2px var(--bg1), 0 0 0 3px #e2c38a; }
+.pip-filter .pip { width: 26px; height: 26px; font-size: 12px; border: 0; cursor: pointer; transition: filter var(--fast), transform var(--fast), box-shadow var(--fast); }
+.pip-filter .pip:hover { filter: brightness(1.12); }
+.pip-filter .pip[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg1), 0 0 0 4px #e2c38a; }   /* 0.3.6: the others keep their color: nothing is switched off */
 .pip-filter .pip:focus-visible { box-shadow: var(--focus); border-radius: 50%; }
 .cmd-grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 16px 14px;
@@ -1020,7 +1037,9 @@ body:has(#tableLayer:not([hidden])) #updateNotices { display: none !important; }
 /* ================================================================ R9: wide one-screen layouts, Back navigation
    Play-test at 2000x800: no big empty side columns, each screen fits without scrolling at 1920x1000
    (and as close as possible at ~2000x790). Fluid width with small clamp() margins; this is a re-flow, not a redesign. */
-.view, .view.wide { max-width: 1840px; padding: clamp(14px, 2.4vh, 30px) clamp(18px, 2.2vw, 44px) clamp(16px, 2.6vh, 36px); }
+/* 0.3.6 (2560 wide): a small margin beside the menu, not 240 px of nothing on both sides */
+.view, .view.wide { max-width: 2760px; padding: clamp(14px, 2.4vh, 30px) clamp(18px, 1.4vw, 36px) clamp(16px, 2.6vh, 36px); }
+.page-head p { max-width: 980px; }
 .page-head { margin-bottom: clamp(12px, 2vh, 22px); }
 .page-head h1 { font-size: clamp(28px, 3.4vh, 34px); }
 .section-title { margin: clamp(14px, 2.2vh, 26px) 0 clamp(8px, 1.3vh, 12px); }
@@ -1098,7 +1117,8 @@ body:has(#tableLayer:not([hidden])) #updateNotices { display: none !important; }
 .setup2 .opp { padding: 10px 14px; }
 .setup2 .opp + .opp { margin-top: 8px; }
 .setup2 .opp-head { margin-bottom: 6px; }
-.setup2 .opp-head > .seg { flex-wrap: wrap; max-width: 100%; }   /* a very narrow window or large text: a second row, never cut off */
+.setup2 .opp-head > .seg { flex-wrap: wrap; max-width: 100%; }
+@media (max-width: 1500px) { .setup2 .opp-head > .seg button { padding-left: 11px; padding-right: 11px; } }   /* a very narrow window or large text: a second row, never cut off */
 .opp-mine { margin-top: 8px; }   /* 0.3.3: a rival with one of your decks */
 .opp-check:not([hidden]) { margin-top: 8px; }
 .setup2 .divider { margin: 12px 0; }
@@ -1136,7 +1156,8 @@ body:has(#tableLayer:not([hidden])) #updateNotices { display: none !important; }
   .set-col { display: contents; }
   .set-col > * { break-inside: avoid; margin: 0 0 18px; }
 }
-@media (max-width: 1400px) { .set-cols { column-count: 1; } }
+@media (max-width: 1240px) { .set-cols { column-count: 1; } }
+@media (max-width: 1500px) { html[data-text-size="130"] .set-cols { column-count: 1; } }
 /* Deck Lab overview (R9): commander beside the two charts on a wide panel; stacked (with a rule) when narrower */
 .lab > .panel + .panel { margin-top: 0; }
 .ov-row.has-cmd { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 24px; align-items: start; }
@@ -1342,7 +1363,16 @@ html.phone .bk-table td { white-space: normal; }
 .setup2 > .setup-row > .panel:only-child { grid-row: 1 / -1; }
 /* Play setup: the precon list is as tall as the My decks grid (it was a fixed 360 px, leaving the panel half empty
    beside a taller Rivals + Options column); its colour row + search take ~48 px more than the grid's one filter row */
-.setup2 [data-pane="precon"] .precon-list .list { max-height: max(300px, calc(100vh - 460px)) !important; }
+/* 0.3.6: precons by year (common/picker.js) */
+.pick-group { grid-column: 1 / -1; position: sticky; top: -6px; z-index: 6; display: flex; align-items: baseline; gap: 10px; padding: 8px 4px 6px; background: #10172b; border-bottom: 1px solid var(--line); }
+.pick-group b { font: 600 17px/1.1 var(--font-display); }
+.pick-group span { font-size: 12.5px; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+.list > .pick-group { top: 0; padding: 7px 10px 5px; }
+.list > .pick-group b { font-size: 15px; }
+.list.dgrid > .pick-group { top: -6px; }
+.lib-bar { flex-wrap: wrap; }
+.lib-bar > .search { flex: 1 1 260px !important; min-width: 220px; }
+.list-item .name small { font-size: 12px; color: var(--ink-dim); margin-left: 4px; }
 /* Play setup: no empty row (with its gap) when the Duel Commander / bracket line has nothing to show (Brawl, Oathbreaker) */
 .opt-grid > .opt-sw:not(:has(> #duelPreset:not([hidden]), > #matchWrap:not([hidden]))) { display: none; }
 /* Play setup: the sticky Start bar floated 8 px above the window's edge and the panels showed through that gap */
@@ -1522,3 +1552,13 @@ html:has(.start-bar #startErr:not(:empty)) .back-hint { display: none; }
 #appNotices .an-update b { font-size: 15px; }
 html.in-game #appNotices { display: none; }
 html.phone #appNotices { padding: 10px 14px 0; }
+
+/* ================================================================ 0.3.6 polish: wide windows use their width */
+.pip.sym { width: 16px; height: 16px; font-size: 10px; margin: 0 1px; vertical-align: middle; position: relative; top: -1px; }
+.stat .v small { font: 500 13px/1.3 var(--font); letter-spacing: 0; display: inline-block; }
+/* Play setup: deck, rivals and options side by side, so nothing hides under the start bar */
+.view:has(> .setup2) { container: setupview / inline-size; }
+@container setupview (min-width: 1880px) {
+  .setup2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr); align-items: stretch; }
+  .setup2 > .setup-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: stretch; }
+}

@@ -1,6 +1,7 @@
 // Small shared helpers for the game table. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 
 import { typeCodes, typePhrase } from './typewords.js';
+import { commanderAsked } from '../common/store.js';
 
 /** 0.3.3 (J-32): which question this is. The same key = the same one asked again (the next target or land of one spell, a refused
  *  attack); "You attack for Player 2", then "for Player 4" = two. */
@@ -11,6 +12,12 @@ export function questionKey(d) {
   return `${d.kind} ${String(d.prompt || '').split('\n')[0].replace(/\d+/g, '#')}`;
 }
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/** fb-0247, fb-0257: floating mana, one symbol for each colour with its count (\u00d718); '' when there is none. */
+export function poolHtml(pool) {
+  const has = Object.entries(pool || {}).filter(([, v]) => v > 0);
+  return has.map(([k, v]) => `<span class="tw-poolx" title="${v.toLocaleString('en-US')} floating"><i class="tw-pip tw-pip-${/^[WUBRGC]$/.test(k) ? k : 'N'} tw-pip-pop">${esc(k)}</i>${v > 1 ? `<b>\u00d7${v >= 1e4 && v < 1e6 ? Math.floor(v / 1e3) + 'K' : fmtNum(v)}</b>` : ''}</span>`).join('');
+}
 
 /** R14 table (extreme boards): 12,345 up to a million, then 1.2M / 3.4B; anything not a number is shown as it is. */
 export function fmtNum(n) {
@@ -128,16 +135,44 @@ export const richText = text => esc(text || '').replace(/\{CHAOS\}/gi, '<b>CHAOS
 /**
  * 0.3.3 (A-143): a big stack comes in short: an item that reads exactly like an earlier one is {id, same: that one's id}. Puts
  * the fields back, in place, so nothing else ever sees the short form; a full stack stays as it is.
+ * 0.3.6: the same for a battlefield ({id, same}), and {id, same, src} for the same trigger of another card.
  */
 export function unpackStack(state) {
-  if (!Array.isArray(state?.stack) || !state.stack.some(it => it?.same != null)) return state;
+  if (Array.isArray(state?.stack)) state.stack = unpackList(state.stack);
+  for (const p of state?.players || []) if (Array.isArray(p.battlefield)) p.battlefield = unpackList(p.battlefield);   // 0.3.6: thousands of tokens
+  return state;
+}
+function unpackList(list) {
+  if (!list.some(it => it?.same != null)) return list;
   const full = new Map();
-  state.stack = state.stack.map(it => {
+  return list.map(it => {
     if (it.same == null) { full.set(it.id, it); return it; }
     const first = full.get(it.same);
-    return first ? { ...structuredClone(first), id: it.id } : null;
+    if (!first) return null;
+    const own = { ...structuredClone(first), id: it.id };
+    if (it.src != null && own.source) own.source.id = it.src;   // 0.3.6: the same trigger of another card of that name
+    return own;
   }).filter(Boolean);
-  return state;
+}
+
+/**
+ * 0.3.6 (Discord, 2,762 Scute Swarm triggers): neighbours on the stack that read exactly alike and target nothing are one
+ * entry with a number. In: state.stack; out: [{ item: the one that resolves first, n }], in the same order.
+ */
+export const FOLD_FROM = 4;
+export function foldStack(items) {
+  const alike = it => it.spell || it.targetCards || it.targetPlayers || it.targetStack ? null
+    : [it.controller, it.source?.name, !!it.noTargetLeft, it.text].join('|');
+  const out = [];
+  for (let i = 0; i < items.length;) {
+    const k = alike(items[i]);
+    let n = 1;
+    if (k != null) while (i + n < items.length && alike(items[i + n]) === k) n++;
+    if (n >= FOLD_FROM) out.push({ item: items[i], n, key: k });
+    else for (let j = 0; j < n; j++) out.push({ item: items[i + j], n: 1 });
+    i += n;
+  }
+  return out;
 }
 
 /**
@@ -146,6 +181,35 @@ export function unpackStack(state) {
  */
 export const sameGame = (m, listToken) => !!m.rejoined && !!listToken && m.token === listToken && (m.state?.turn || 0) > 0;
 
+/** fb-0224: {now: "extra turn" while one is played, next: "next: Ashling's extra turn" while one waits, said: the same as a sentence}. */
+export function extraTurnWords(s, me) {
+  const x = s?.nextExtraTurn, n = x?.count > 1 ? x.count : 0, mine = x?.player === me;
+  return { now: s?.extraTurn ? 'extra turn' : '',
+    next: x ? `next: ${mine ? 'your' : `${x.player}'s`} ${n ? `${n} extra turns` : 'extra turn'}` : '',
+    said: x ? `${mine ? 'You take' : `${x.player} takes`} ${n ? `${n} extra turns` : 'an extra turn'} after this one` : '' };
+}
+
+/** fb-0339: "turn" counts everybody's turns; the round is how often the table has gone around. */
+export const roundWords = s => s?.turn && s.round && (s.players || []).length > 1 ? { text: `Round ${s.round}`, title: `Turn ${s.turn} counts every player's turn. Round ${s.round}: how often the table has gone around.` } : null;
+
+/** fb-0214, fb-0218: "5/8 lands ready", "up to 7 mana" (the server's "manaReady": lands, artifacts and creatures that are untapped); null without lands and mana. */
+export function readyWords(p) {
+  const lands = (p?.battlefield || []).filter(isLand), up = lands.filter(c => !c.tapped).length, mana = p?.manaReady || 0;
+  if (!lands.length && !mana) return null;
+  return { up, lands: lands.length, mana, title: `${up} of your ${lands.length} lands ${up === 1 ? 'is' : 'are'} untapped.${mana ? ` Your untapped lands, artifacts and creatures can make up to ${mana} mana now.` : ''}` };
+}
+
+/** fb-0336: what a die or a coin showed, for the table: {n: the number on the die or '', what, card} from the server's line. */
+export function chanceWords(m) {
+  if (!m?.chance || !m.text) return null;
+  const card = m.card || '', line = String(m.text).split(/\r?\n/)[0].trim();
+  let what = card && line.startsWith(card) ? line.slice(card.length).replace(/^\s*[:\-\u2013\u2014]\s*/, '') : line;
+  what = what.replace(/\.$/, '');
+  what = what.charAt(0).toUpperCase() + what.slice(1);
+  const r = m.chance === 'die' ? /\brolled (\d+)$/.exec(what) : null;
+  return { die: m.chance === 'die', n: r ? r[1] : '', what, card };
+}
+
 /** Settings shared with the old /play client (same localStorage key, same shape). */
 export const DEFAULTS = {
   stops: {
@@ -153,14 +217,15 @@ export const DEFAULTS = {
     stopOnMassEffects: true, stopBeforeMyTurn: true, stopOnEveryOpponentSpell: false, endTurnInterrupts: true, aiPaceMs: 600,
     autoEndTurn: true,    // R14: "End my turn automatically when I have nothing to play" (server SmartStops.autoEndTurn)
     yieldTo: [],          // card names whose spells/abilities always resolve without a stop (unless they target you)
+    oppPace: 'smart',     // 0.3.6: the speed of anybody who never chose one (a saved choice stays)
     payMode: 'smart',     // R26 mana: auto-pay's plan: 'smart' (keeps instants castable) or 'forge' (server SmartStops.payMode)
   },
   midCaptions: false,     // fb-0177: "Show each action in the middle of the table" (captions.js)
   landsApart: false,      // fb-0121: "Show each of my lands on its own" (no piles for them)
   autoPay: true,
   autoPayPreview: true,   // R10: show which sources auto-pay will tap and wait for Space (off = pay at once)
-  commanderHome: true,
-  autoPickSingle: true,   // R2-24: a single legal target is picked for you after a short highlight
+  commanderHome: false,   // fb-0244: asked by default (store.js commanderAsked)
+  autoPickSingle: true,   // R2-24: a single legal target is picked for you (one that may hurt you or yours after a short highlight)
   autoOrderTriggers: true,   // QA3 N3: triggers whose order cannot matter are ordered for you (toast)
   autoOrderMine: false,      // QA4 A2 / 0.3.3: all your own triggers and none targets or chooses: ordered for you (toast). Off by
                              // default since 0.3.3 (the order of your own triggers can matter: Hero of Bladehold); was autoOrderNoChoice
@@ -173,7 +238,7 @@ export const DEFAULTS = {
 export function loadSettings() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem('play.settings') || '{}') || {}; } catch { saved = {}; }
-  const s = Object.assign(structuredClone(DEFAULTS), saved);
+  const s = commanderAsked(Object.assign(structuredClone(DEFAULTS), saved), saved);
   s.stops = Object.assign(structuredClone(DEFAULTS.stops), saved.stops || {});
   s.remembered ||= {}; s.rememberedOrders ||= {}; s.rememberedTargets ||= {};
   if (!Array.isArray(s.stops.yieldTo)) s.stops.yieldTo = [];
@@ -219,6 +284,7 @@ const ICONS = {
   download: '<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/>',   // 2026-12-17: save the game log
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   chevron: '<path d="M9 6l6 6-6 6"/>',
+  chat: '<path d="M4 5h16v11h-8.5L7 20v-4H4z"/>',   // 0.3.6: the friends at your table
   warn: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>',
   link: '<path d="M10 14l4-4M8 12l-2 2a3 3 0 0 0 4 4l2-2M16 12l2-2a3 3 0 0 0-4-4l-2 2"/>',
   flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
@@ -536,7 +602,7 @@ export const appDialogOpen = () => !!document.querySelector('dialog[open]');
  * 0.3.3 (D-143): the table's windows, the one on top first: the result covers everything after it (a graveyard that was open
  * when the game ended). Not the Practice tools, the log or the click counter: people play with those open.
  */
-export const WINDOWS = ['tw-ask', 'tw-menu', 'tw-moremenu', 'tw-stopmenu', 'tw-sbx-modal', 'tw-over', 'tw-help', 'tw-pin', 'tw-viewer', 'tw-settings'];
+export const WINDOWS = ['tw-ask', 'tw-look', 'tw-menu', 'tw-moremenu', 'tw-stopmenu', 'tw-sbx-modal', 'tw-over', 'tw-help', 'tw-pin', 'tw-viewer', 'tw-settings', 'tw-friends'];
 /** The open window on top, or null. find(class) = its element (table.js). "View board" puts the result away (tw-peek). */
 export function topWindow(find) {
   for (const c of WINDOWS) { const w = find(c); if (w && !w.hidden && !(c === 'tw-over' && w.classList.contains('tw-peek'))) return { name: c, el: w }; }

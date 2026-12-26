@@ -27,7 +27,7 @@ import forge.model.FModel;
  *   1 The Wise Mothman (PIP) 4      <- count, name, optional (SET) and collector number
  *   Deck
  *   1x Sol Ring [Ramp]              <- "1x", Archidekt [categories] ("[Commander]" marks the commander)
- *   1 Arcane Signet *CMDR*          <- "*CMDR*" also marks a commander (Moxfield); *F* (foil) is ignored
+ *   1 Arcane Signet *CMDR*          <- "*CMDR*" also marks a commander (Moxfield); *F* (foil) is only noted
  *
  * Without headers, a blank line starts the sideboard (MTGO/MTGGoldfish style); in a Commander deck with no
  * commander marked, a 1-2 card sideboard is taken as the commander(s) (that's how MTGO exports put it).
@@ -390,6 +390,7 @@ public final class DeckImport {
             // [categories], ^tags^, <variants>, # comments go
             if (rest.contains("*CMDR*") || ARCHIDEKT_CMD.matcher(rest).matches()   // 0.2.4 import audit (A2)
                     || rest.matches(".*\\s#\\s*!\\s*[Cc]ommander.*")) target = DeckSection.Commander;
+            String finish = Printings.finishOf(rest);   // only said ("Foil"), never drawn
             rest = rest.replaceAll("\\*[A-Za-z][A-Za-z-]*\\*", "").replaceAll("\\^[^^]*\\^", "").replaceAll("<[^>]*>", "")
                     .replaceAll("\\s+#.*$", "").trim();
             rest = rest.replaceAll("\\s*\\[[^\\]]*[a-z ][^\\]]*\\]\\s*$", "").trim();   // Archidekt [Category] (not [SET])
@@ -448,6 +449,10 @@ public final class DeckImport {
                 continue;
             }
             info.addProperty("name", card.getName());
+            info.addProperty("set", card.getEdition());   // the printing, for its picture (common/printings.js changes it)
+            info.addProperty("number", card.getCollectorNumber());
+            info.addProperty("art", card.getArtIndex());
+            if (!finish.isEmpty() || card.isFoil()) info.addProperty("finish", finish.isEmpty() ? "foil" : finish);
             if (!sawHeader && target == DeckSection.Main) {   // R15 screens-firstrun: sorted into sections below
                 loose.add(new Object[] {block, card, count, info});
                 blockHasCards = true;
@@ -678,12 +683,16 @@ public final class DeckImport {
      * A deck as a plain text list (Commander / Deck / Sideboard sections), e.g. to show a .dck in the paste box. 0.3.3
      * (checklist D-18): + the sections the game doesn't use (Attractions ...), so the check can say so and they are not lost.
      */
-    static String toText(Deck deck) {
+    static String toText(Deck deck) { return toText(deck, null); }
+
+    /** The same with the printings the deck's file names ("1 Sol Ring (C21) 263"); dck = the file's text, null = without printings. */
+    static String toText(Deck deck, String dck) {
+        if (dck != null) onePicture(deck = (Deck) deck.copyTo(deck.getName()), dck);
         StringBuilder b = new StringBuilder();
         for (DeckSection sec : List.of(DeckSection.Commander, DeckSection.Main, DeckSection.Sideboard)) {
             if (!deck.has(sec) || deck.get(sec).isEmpty()) continue;
             b.append(sec == DeckSection.Main ? "Deck" : sec.name()).append('\n');
-            cardLines(b, deck.get(sec));
+            cardLines(b, deck.get(sec), dck != null);
             b.append('\n');
         }
         return b.append(unusedText(deck)).toString().trim() + "\n";
@@ -695,16 +704,16 @@ public final class DeckImport {
         for (var u : UNUSED.entrySet()) {
             if (!deck.has(u.getKey()) || deck.get(u.getKey()).isEmpty()) continue;
             b.append(u.getValue()).append('\n');
-            cardLines(b, deck.get(u.getKey()));
+            cardLines(b, deck.get(u.getKey()), false);
             b.append('\n');
         }
         return b.toString().trim();
     }
 
     /** One line for each name: Forge spreads a .dck file's "98 Forest" over the card's pictures, and the list said "24 Forest" four times. */
-    private static void cardLines(StringBuilder b, forge.deck.CardPool pool) {
+    private static void cardLines(StringBuilder b, forge.deck.CardPool pool, boolean printings) {
         java.util.Map<String, Integer> count = new java.util.LinkedHashMap<>();
-        for (var e : pool) count.merge(e.getKey().getName(), e.getValue(), Integer::sum);
+        for (var e : pool) count.merge(e.getKey().getName() + (printings ? Printings.suffix(e.getKey()) : ""), e.getValue(), Integer::sum);
         count.forEach((name, n) -> b.append(n).append(' ').append(name).append('\n'));
     }
 
@@ -733,9 +742,9 @@ public final class DeckImport {
                 PaperCard pc = e.getKey(), one = null;
                 java.util.Set<String> named = sets.get(pc.getName().toLowerCase());
                 if (named != null && !chosen.contains(pc.getName().toLowerCase())) {
-                    boolean usual = named.contains("") && !named.contains(pc.getEdition().toUpperCase());
-                    one = usual ? FModel.getMagicDb().getCommonCards().getCard(pc.getName()) : find(pc.getName(), pc.getEdition(), false);
-                    if (!usual && one != null && !one.getEdition().equals(pc.getEdition())) one = null;
+                    boolean bare = named.contains("") && !named.contains(pc.getEdition().toUpperCase());
+                    one = bare ? usual(FModel.getMagicDb().getCommonCards().getCard(pc.getName())) : find(pc.getName(), pc.getEdition(), false);
+                    if (!bare && one != null && !one.getEdition().equals(pc.getEdition())) one = null;
                 }
                 if (one != null && pc.isFoil()) one = one.getFoiled();
                 now.merge(one != null ? one : pc, e.getValue(), Integer::sum);
@@ -777,15 +786,44 @@ public final class DeckImport {
     static PaperCard find(String name, String set, boolean fuzzy) { return find(name, set, null, fuzzy); }
 
     /**
-     * 0.3.3 (checklist B-180): the printing with this collector number, when the set really has it; otherwise what the set
-     * alone gives (as before: the number was ignored, so of two versions in one set you always got the first).
+     * 0.3.3 (checklist B-180): the printing with this collector number; without one, the set's. A set nobody knows, or one
+     * without this card: the usual printing. See Printings.resolve (also Scryfall's set codes, and numbers newer than this Forge).
      */
     static PaperCard printing(String name, String set, String number) {
-        var db = FModel.getMagicDb().getCommonCards();
-        PaperCard bySet = db.getCard(name, set);
-        if (bySet == null || number == null || number.isBlank() || number.equals(bySet.getCollectorNumber())) return bySet;
-        PaperCard pc = db.getCard(name, set, number.trim());
-        return pc != null && pc.getEdition().equals(bySet.getEdition()) && number.trim().equals(pc.getCollectorNumber()) ? pc : bySet;
+        PaperCard pc = Printings.resolve(name, set, number);
+        return pc != null ? pc : usual(FModel.getMagicDb().getCommonCards().getCard(name));
+    }
+
+    /**
+     * The printing a card gets when a list names none. Forge takes the newest of all, which made a plain "Counterspell" a
+     * promo and a plain "Mountain" a set that isn't out yet: then it is the newest one of a normal set that is out, with the
+     * normal frame. A card that has no such printing keeps Forge's.
+     */
+    static PaperCard usual(PaperCard p) {
+        if (p == null || normal(p) != null) return p;
+        var eds = FModel.getMagicDb().getEditions();
+        PaperCard best = null;
+        java.util.Date newest = null;
+        for (PaperCard x : FModel.getMagicDb().getCommonCards().getAllCards(p.getName())) {
+            java.util.Date d = normal(x);
+            if (d == null || !x.getName().equals(p.getName()) || !x.getFunctionalVariant().equals(p.getFunctionalVariant())) continue;
+            if (best == null || d.after(newest) || d.equals(newest) && x.getCollectorNumberSortingKey().compareTo(best.getCollectorNumberSortingKey()) < 0) {
+                best = x;
+                newest = d;
+            }
+        }
+        return best != null ? best : p;
+    }
+
+    private static final java.util.Set<forge.card.CardEdition.Type> NORMAL = java.util.EnumSet.of(forge.card.CardEdition.Type.CORE,
+            forge.card.CardEdition.Type.EXPANSION, forge.card.CardEdition.Type.REPRINT, forge.card.CardEdition.Type.COMMANDER,
+            forge.card.CardEdition.Type.DUEL_DECK, forge.card.CardEdition.Type.STARTER, forge.card.CardEdition.Type.DRAFT);
+
+    /** The release day of a normal-frame printing from a normal set that is out, else null. */
+    private static java.util.Date normal(PaperCard p) {
+        var e = FModel.getMagicDb().getEditions().get(p.getEdition());
+        if (e == null || e.getDate() == null || e.getDate().after(new java.util.Date()) || !NORMAL.contains(e.getType())) return null;
+        return "cards".equals(e.getSectionForCollectorNumber(p.getCollectorNumber())) ? e.getDate() : null;
     }
 
     static PaperCard find(String name, String set, String number, boolean fuzzy) {
@@ -797,7 +835,7 @@ public final class DeckImport {
         String[] halves = name.split("\\s*/{1,2}\\s*", 2);
         for (String n : halves.length == 2 ? List.of(name, halves[0]) : List.of(name)) {
             PaperCard pc = set != null ? printing(n, set, number) : null;
-            if (pc == null) pc = db.getCard(n);
+            if (pc == null) pc = usual(db.getCard(n));
             if (pc == null) continue;
             if (n != name && !otherFaceIs(pc, halves[1])) continue;
             return pc;
@@ -806,9 +844,9 @@ public final class DeckImport {
         // "Optimus Prime") that Forge's own flavour index does not know: the real card (DeckImportFlavorNames, from Scryfall)
         String real = DeckImportFlavorNames.realName(CardLookup.key(name));
         if (real != null) {
-            PaperCard pc = db.getCard(real);
-            if (pc == null && real.contains(" // ")) pc = db.getCard(real.substring(0, real.indexOf(" // ")));
-            if (pc != null) return pc;
+            PaperCard pc = usual(db.getCard(real));
+            if (pc == null && real.contains(" // ")) pc = usual(db.getCard(real.substring(0, real.indexOf(" // "))));
+            if (pc != null) return set != null ? printing(pc.getName(), set, number) : pc;
         }
         // the same name up to case, spacing and punctuation ("Lim Duls Vault", "Fire/Ice"): a cheap index lookup, so also past
         // 30 unknown names (0.3.3, decks audit §8: those were refused); only the slow typo search is skipped there
@@ -820,7 +858,7 @@ public final class DeckImport {
         if (found == null) return null;
         // 0.3.3 (decks audit §8): a bare "Goblin" quietly became "_____ Goblin" (blanks don't count in the match key)
         if (found.contains("_") && !name.contains("_")) return null;
-        return db.getCard(found);
+        return set != null ? printing(found, set, number) : usual(db.getCard(found));
     }
 
     /** The card's other face (split, adventure, transform, MDFC) is this name (case and spacing ignored). */

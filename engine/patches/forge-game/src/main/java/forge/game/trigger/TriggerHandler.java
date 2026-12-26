@@ -34,6 +34,7 @@ import forge.game.spellability.AbilitySub;
 import forge.game.spellability.SpellAbility;
 import forge.game.staticability.StaticAbilityDisableTriggers;
 import forge.game.staticability.StaticAbilityPanharmonicon;
+import forge.game.zone.MassTriggers;
 import forge.game.zone.Zone;
 import forge.game.zone.ZoneType;
 import forge.util.FileSection;
@@ -43,7 +44,11 @@ import io.sentry.Sentry;
 public class TriggerHandler {
     private final Set<TriggerType> suppressedModes = EnumSet.noneOf(TriggerType.class);
     private boolean allSuppressed = false;
+    private final Object activeTriggersLock = new Object();
     private final List<Trigger> activeTriggers = new ArrayList<>();
+    private final Map<TriggerType, List<Trigger>> activeByMode = new EnumMap<>(TriggerType.class); // Proliferate: filled when asked for
+    private final Map<String, List<Trigger>> enteringBy = new LinkedHashMap<>();
+    private final Set<Integer> activeTriggerIds = new HashSet<>(); // Proliferate: their ids (a search through all for each: thousands of tokens)
 
     private final List<Trigger> delayedTriggers = new ArrayList<>();
     private final List<Trigger> thisTurnDelayedTriggers = new ArrayList<>();
@@ -206,31 +211,48 @@ public class TriggerHandler {
         if (collect) {
             collectTriggerForWaiting();
         }
-        activeTriggers.clear();
-        game.forEachCardInGame(c -> {
-            for (final Trigger t : c.getTriggers()) {
-                if (c.isInPlay() && lastStateBattlefield != null && !lastStateBattlefield.contains(c) && t.looksBackInTime()) {
-                    continue;
+        if (game.getStack().getMassTriggers().isLight()) {
+            return; // Proliferate: still the same ones
+        }
+        synchronized (activeTriggersLock) {
+            activeTriggers.clear();
+            activeByMode.clear();
+            enteringBy.clear();
+            activeTriggerIds.clear();
+            game.forEachCardInGame(c -> {
+                for (final Trigger t : c.getTriggers()) {
+                    if (c.isInPlay() && lastStateBattlefield != null && !lastStateBattlefield.contains(c) && t.looksBackInTime()) {
+                        continue;
+                    }
+                    if (isTriggerActive(t)) {
+                        activeTriggers.add(t);
+                        activeTriggerIds.add(t.getId());
+                    }
                 }
-                if (isTriggerActive(t)) {
-                    activeTriggers.add(t);
-                }
-            }
-            return true;
-        });
+                return true;
+            });
+        }
     }
 
     public final void clearActiveTriggers(final Card c, Zone zoneFrom) {
-        final List<Trigger> toBeRemoved = Lists.newArrayList();
+        synchronized (activeTriggersLock) {
+            final List<Trigger> toBeRemoved = Lists.newArrayList();
 
-        for (Trigger t : activeTriggers) {
-            // Clear if no ZoneFrom, or not coming from the TriggerZone
-            if (c.getId() == t.getHostCard().getId() && (!c.getTriggers().contains(t) || !t.zonesCheck(zoneFrom))) {
-                toBeRemoved.add(t);
+            for (Trigger t : activeTriggers) {
+                // Clear if no ZoneFrom, or not coming from the TriggerZone
+                if (c.getId() == t.getHostCard().getId() && (!c.getTriggers().contains(t) || !t.zonesCheck(zoneFrom))) {
+                    toBeRemoved.add(t);
+                }
+            }
+
+            if (!toBeRemoved.isEmpty()) {
+                activeTriggers.removeAll(toBeRemoved);
+                activeByMode.clear();
+                enteringBy.clear();
+                activeTriggerIds.clear();
+                activeTriggers.forEach(t -> activeTriggerIds.add(t.getId()));
             }
         }
-
-        activeTriggers.removeAll(toBeRemoved);
     }
 
     public final void registerActiveTrigger(final Card c, final boolean onlyExtrinsic) {
@@ -250,11 +272,21 @@ public class TriggerHandler {
     }
 
     public final boolean registerOneTrigger(final Trigger t) {
-        if (isTriggerActive(t)) {
-            activeTriggers.add(t);
-            return true;
+        synchronized (activeTriggersLock) {
+            if (isTriggerActive(t)) {
+                activeTriggers.add(t);
+                activeTriggerIds.add(t.getId());
+                if (t.getMode() == TriggerType.ChangesZone && !enteringBy.isEmpty()) {
+                    enteringBy.computeIfAbsent(t.getParamOrDefault("ValidCard", ""), k -> new ArrayList<>()).add(t);
+                }
+                final List<Trigger> same = activeByMode.get(t.getMode());
+                if (same != null) {
+                    same.add(t);
+                }
+                return true;
+            }
+            return false;
         }
-        return false;
     }
 
     public final void runTrigger(final TriggerType mode, final Map<AbilityKey, Object> runParams, boolean holdTrigger) {
@@ -282,7 +314,7 @@ public class TriggerHandler {
 
     private void runStateTrigger(final Map<AbilityKey, Object> runParams) {
         final TriggerWaiting wt = new TriggerWaiting(TriggerType.Always, runParams);
-        for (final Trigger t: Lists.newArrayList(activeTriggers)) {
+        for (final Trigger t : getActiveTriggersSnapshot(TriggerType.Always)) {
             if (canRunTrigger(t, wt)) {
                 runSingleTrigger(t, wt, null);
             }
@@ -317,7 +349,7 @@ public class TriggerHandler {
         boolean checkStatics = false;
 
         // Static ones should happen first
-        for (final Trigger t : Lists.newArrayList(activeTriggers)) {
+        for (final Trigger t : getActiveTriggersFor(wt)) {
             if (t.isStatic() && canRunTrigger(t, wt)) {
                 int trigAmt = 1 + StaticAbilityPanharmonicon.handlePanharmonicon(game, t, runParams);
                 for (int i = 0; i < trigAmt; ++i) {
@@ -341,7 +373,7 @@ public class TriggerHandler {
         }
 
         final boolean wasCollected = wt.getTriggers() != null;
-        final Iterable<Trigger> triggers = wasCollected ? wt.getTriggers() : activeTriggers;
+        final Iterable<Trigger> triggers = wasCollected ? wt.getTriggers() : getActiveTriggersFor(wt);
 
         // the trigger will be ordered later in MagicStack
         for (final Trigger t : triggers) {
@@ -406,9 +438,9 @@ public class TriggerHandler {
             return false; // Host card isn't where it needs to be.
         }
 
-        for (Trigger t : this.activeTriggers) {
+        synchronized (activeTriggersLock) {
             // If an ID that matches this ID is already active, don't add it
-            if (regtrig.getId() == t.getId()) {
+            if (activeTriggerIds.contains(regtrig.getId())) {
                 return false;
             }
         }
@@ -610,9 +642,83 @@ public class TriggerHandler {
     public List<Trigger> getActiveTrigger(final TriggerType mode, final Map<AbilityKey, Object> runParams) {
         return getActiveTrigger(new TriggerWaiting(mode, runParams));
     }
+
+    /**
+     * Proliferate: a plain token enters in the middle of a pile of alike triggers: 5,000 "whenever a land enters" needn't look at it.
+     * By their ValidCard; without the ones that ask for a card type it doesn't have (none left out: all, in their usual order).
+     */
+    private List<Trigger> getActiveTriggersFor(final TriggerWaiting wt) {
+        if (wt.getMode() == TriggerType.ChangesZone && game.getStack().getMassTriggers().isLight()
+                && wt.getParams().get(AbilityKey.Card) instanceof Card card && card.isToken()
+                && "Battlefield".equals(wt.getParams().get(AbilityKey.Destination))) {
+            synchronized (activeTriggersLock) {
+                if (enteringBy.isEmpty()) {
+                    for (final Trigger t : getActiveTriggersSnapshot(TriggerType.ChangesZone)) {
+                        enteringBy.computeIfAbsent(t.getParamOrDefault("ValidCard", ""), k -> new ArrayList<>()).add(t);
+                    }
+                }
+                List<Trigger> one = null;
+                for (final Map.Entry<String, List<Trigger>> e : enteringBy.entrySet()) {
+                    if (MassTriggers.asksForAnotherType(e.getKey(), card)) {
+                        continue;
+                    }
+                    if (one != null) {
+                        return getActiveTriggersSnapshot(TriggerType.ChangesZone);
+                    }
+                    one = e.getValue();
+                }
+                return one == null ? List.of() : new ArrayList<>(one);
+            }
+        }
+        return getActiveTriggersSnapshot(wt.getMode());
+    }
+
+    /** Proliferate: only those of this mode, in the same order (the others can't run: canRunTrigger). */
+    private List<Trigger> getActiveTriggersSnapshot(final TriggerType mode) {
+        synchronized (activeTriggersLock) {
+            return new ArrayList<>(activeByMode.computeIfAbsent(mode, m -> {
+                final List<Trigger> same = new ArrayList<>();
+                for (final Trigger t : activeTriggers) {
+                    if (t.getMode() == m) {
+                        same.add(t);
+                    }
+                }
+                return same;
+            }));
+        }
+    }
+
+    /**
+     * Proliferate: the abilities of controller that have triggered because c was put into a graveyard, before they are on the
+     * stack: state-based actions (a commander may go to the command zone, CR 903.9a) are checked first. Not the optional ones.
+     */
+    public List<SpellAbility> triggeredByGraveyard(final Card c, final Player controller) {
+        final List<SpellAbility> result = Lists.newArrayList();
+        for (final TriggerWaiting wt : new ArrayList<>(waitingTriggers)) {
+            if (wt.getMode() != TriggerType.ChangesZone || !c.equals(wt.getParams().get(AbilityKey.Card))
+                    || !ZoneType.Graveyard.name().equals(String.valueOf(wt.getParams().get(AbilityKey.Destination)))) {
+                continue;
+            }
+            final boolean collected = wt.getTriggers() != null;
+            for (final Trigger t : collected ? wt.getTriggers() : getActiveTrigger(wt)) {
+                if (controller.equals(collected ? wt.getController(t) : t.getHostCard().getController()) && !t.hasParam("OptionalDecider")) {
+                    result.add(t.ensureAbility());
+                }
+            }
+        }
+        for (final SpellAbility sa : game.getStack().getSimultaneousStackEntries()) {
+            final Trigger t = sa.getTrigger();
+            if (t != null && t.getMode() == TriggerType.ChangesZone && ZoneType.Graveyard.name().equals(t.getParam("Destination"))
+                    && c.equals(sa.getTriggeringObject(AbilityKey.Card)) && controller.equals(sa.getActivatingPlayer()) && !t.hasParam("OptionalDecider")) {
+                result.add(sa);
+            }
+        }
+        return result;
+    }
+
     private List<Trigger> getActiveTrigger(final TriggerWaiting wt) {
         List<Trigger> trigger = Lists.newArrayList();
-        for (final Trigger t : activeTriggers) {
+        for (final Trigger t : getActiveTriggersFor(wt)) {
             if (canRunTrigger(t, wt)) {
                 trigger.add(t);
             }

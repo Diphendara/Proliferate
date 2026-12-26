@@ -17,9 +17,38 @@ const TITLES = {
 // becomes the title instead, so the dialog never reads "Choose / Choose"
 const GENERIC_TITLES = new Set(['Choose', 'Select', 'Question', 'Which ability?']);
 const normText = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/** fb-0277: the kinds, mana values and colors that are among these cards, for the filters of a search (only what you are shown anyway). */
+export function finderChoices(cards) {
+  const seen = f => new Set(cards.flatMap(f)), kinds = seen(c => c?.types || []), mv = seen(c => c && !isLandCard(c) && Number.isFinite(c.cmc) ? [Math.min(7, c.cmc)] : []), cols = seen(c => !c?.types?.length || isLandCard(c) ? [] : (c.colors || []).length ? c.colors : ['C']);
+  return { type: ['Creature', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Planeswalker', 'Battle', 'Land'].filter(x => kinds.has(x)), mv: [0, 1, 2, 3, 4, 5, 6, 7].filter(x => mv.has(x)), color: ['W', 'U', 'B', 'R', 'G', 'C'].filter(x => cols.has(x)) };
+}
+const isLandCard = c => (c?.types || []).includes('Land') && !c.manaCost;
+/** Does a card fit {q, type, mv, color}? An empty filter fits every card. */
+export function finderFits(c, { q = '', type = '', mv = '', color = '' } = {}, name = c?.name || '') {
+  if (q && !`${name} ${[...(c?.supertypes || []), ...(c?.types || []), ...(c?.subtypes || [])].join(' ')}`.toLowerCase().includes(q.trim().toLowerCase())) return false;
+  if (type && !(c?.types || []).includes(type)) return false;
+  if (mv !== '' && (isLandCard(c) || Math.min(7, c?.cmc ?? -1) !== Number(mv))) return false;
+  return !color || !!c?.types?.length && !isLandCard(c) && (color === 'C' ? !(c?.colors || []).length : (c?.colors || []).includes(color));
+}
+/** The row above a long list of cards: the name box and three filters. rows: [{el, card, name}] */
+function cardFinder(rows, box) {
+  const has = finderChoices(rows.map(r => r.card)), row = el('div', 'tw-finder'), left = el('span', 'tw-finder-n tw-dim');
+  const pick = (label, list, word) => { const s = el('select', '', `<option value="">${label}</option>${list.map(x => `<option value="${x}">${word(x)}</option>`).join('')}`); s.setAttribute('aria-label', label); s.hidden = list.length < 2; return s; };
+  const type = pick('Any type', has.type, x => x), mv = pick('Any mana value', has.mv, x => `Mana value ${x === 7 ? '7 or more' : x}`), color = pick('Any color', has.color, x => COLOR_WORD[x]);
+  const go = () => {
+    let n = 0;
+    for (const r of rows) { const ok = finderFits(r.card, { q: box.value, type: type.value, mv: mv.value, color: color.value }, r.name); r.el.style.display = ok ? '' : 'none'; if (ok) n++; }
+    left.textContent = n === rows.length ? '' : n ? `${n} of ${rows.length}` : 'None fits';
+  };
+  box.style.cssText = ''; box.oninput = type.onchange = mv.onchange = color.onchange = go;
+  row.append(box, type, mv, color, left);
+  return row;
+}
+const COLOR_WORD = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colorless' };
+
 /** R15 table-prompts: Esc answers only buttons that mean "cancel / no" (Forge's proliferate "Mine" or a coin's "Tails" is a
  *  cancel-slot button too, and a reflex Esc must never press those). */
-const CANCEL_WORDS = /^(cancel|no|decline|don['’]?t\b|do not\b|skip|not now|never ?mind|close|back|keep the current)\b/i;   // R15 table-prompts2: + a retarget's "Keep the current target: …"
+const CANCEL_WORDS = /^(cancel|no|decline|don['’]?t\b|do not\b|skip|not now|never ?mind|close|back|find nothing|take only|keep the current)\b/i;   // R15 table-prompts2: + a retarget's "Keep the current target: …"
 const isCancelLike = o => { const l = String(o.label || '').trim(); return /^cancel$/i.test(l) || (o.button === 'cancel' && !/^auto/i.test(l) && CANCEL_WORDS.test(l)); };
 const MANA_WORDS = { WHITE: 'W', BLUE: 'U', BLACK: 'B', RED: 'R', GREEN: 'G', COLORLESS: 'C', COLOURLESS: 'C' };
 
@@ -65,6 +94,7 @@ function titleFor(d) {
   if (d.chapter) return 'Which chapter do you start on?';   // 0.3.3: read ahead (util.js tidyDecision)
   if (isExert(d)) return exertWord(d) === 'enlist' ? 'Enlist with any attackers?' : 'Exert any attackers?';
   if (isCompanionAsk(d)) return 'Choose your companion';
+  if (d.searchStop) return String(d.prompt).split('?')[0] + '?';
   if (d.kind === 'libraryBottom' && d.options.filter(o => !o.button).length === 1 && (d.min || 0) === 0) return /scry/i.test(p) || /top or bottom/i.test(p) ? 'Scry 1' : 'Top or bottom?';
   if (/who would you like to start|who goes first|play first/i.test(p)) return 'Who goes first?';
   if (/play or draw/i.test(p)) return 'Play or draw?';   // R15 live-practice: the coin toss (no longer a card offer)
@@ -72,7 +102,7 @@ function titleFor(d) {
   if (d.kind === 'confirm' && /^\s*use triggered ability of\b/i.test(String(d.prompt || '')) && d.source?.name) return `Use ${d.source.name}'s ability?`;   // R30: it said "Question"
   // R15 table-polish (boards-c): "Do you want to pay 3 life?" said nothing about what for
   if (d.kind === 'confirm' && /\bpay (\d+) life\b/i.test(p) && d.source && d.source.name) return `Pay ${/\bpay (\d+) life\b/i.exec(p)[1]} life for ${d.source.name}?`;
-  if (d.kind === 'divide' && /\bmana\b/i.test(p) && (d.options || []).some(o => MANA_WORDS[String(o.label || '').trim().toUpperCase()])) return 'Choose the mana colours';   // R15 table-prompts
+  if (d.kind === 'divide' && /\bmana\b/i.test(p) && (d.options || []).some(o => MANA_WORDS[String(o.label || '').trim().toUpperCase()])) return 'Choose the mana colors';   // R15 table-prompts
   // 0.3.3 (hunt batch 2 #18: "Do you want to draw a card? If you do: you discard a card." was titled "Discard"): the title is
   // what Yes does first
   { const m = d.kind === 'confirm' && /\bdo you want to (draw|mill) (a card|\d+ cards?)\b/i.exec(p); if (m) return `${capFirst(m[1].toLowerCase())} ${m[2]}?`; }
@@ -107,6 +137,8 @@ function titleFor(d) {
   if (/\bexile/i.test(p)) return 'Exile';
   if (/\breturn\b.*\bhand/i.test(p)) return 'Return to hand';
   if (/\btarget/i.test(p)) return 'Choose a target';
+  // fb-0329: a question about the top card of your library is no search ("Put that card from your library to graveyard?")
+  if (/\b(?:top card of your library|put that card from your library)\b/i.test(p)) return 'Top of your library';
   // R15 table-prompts: "Search your library for … reveal it" is a search (it said "Reveal")
   if (/\bsearch|from your library/i.test(p)) return 'Search your library';
   if (/\breveal/i.test(p)) return 'Reveal';
@@ -234,7 +266,8 @@ export function createDialogs(ctx) {
   const reEsc = t => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const promptText = (d, src) => {
     let full = cleanForge(d.prompt || '').replace(/^\s*You (?:cast|activated) /, '');   // N22
-    if (OR_ELSE.test(full)) full = full.replace(OR_ELSE, '').replace(/([^.!?])$/, '$1.') + " If you don't: " + orElseText(d, src);   // R15 table-polish (LO-20)
+    if (OR_ELSE.test(full)) full = full.replace(OR_ELSE, '').replace(/([^.!?])$/, '$1.') + " If you don't: " + (/^\s*Counter\b/i.test(OR_ELSE.exec(cleanForge(d.prompt || ''))?.[1] || '') && wardCounters(d) && capFirst(wardCounters(d)) + '.' || orElseText(d, src));   // R15 table-polish (LO-20)
+    if (d.searchStop) return full.replace(/^[^?]*\?\s*/, '');   // (its question is the title)
     // R15 live-practice: "Targeted: Grizzly Bears" repeats the "Already chosen" chips (as F7 did in the dock)
     if (d.kind === 'target') full = full.replace(PARENT_TARGETED, '').replace(/\n\s*Targeted:[^\n]*/g, '').trim();
     // R15 live-practice: surveil 1 ("Island\n\nPut Island on the top of library or graveyard?"): the card is shown below
@@ -272,6 +305,15 @@ export function createDialogs(ctx) {
     // (the window's header tile and name line already say which card)
     return `<div class="tw-dlg-what" title="${esc(d.abilityTrigger || t)}">${richText(capFirst(t))}</div>`;
   }
+  /** 0.3.6: the card a question is about, big enough to read where that makes nothing scroll. */
+  function roomySource(dlg) {
+    const tile = dlg?.querySelector('.tw-src-tile'), body = dlg?.querySelector('.tw-dlg-body');
+    if (!tile || !body || root.classList.contains('tw-p2')) return;
+    const spills = () => body.scrollHeight > body.clientHeight + 1 || dlg.scrollHeight > dlg.clientHeight + 1, opt = body.querySelector('.tw-card');
+    if (spills()) return;
+    const now = tile.offsetWidth, want = Math.min(Math.max(130, Math.min(190, innerHeight * .21)), opt ? Math.max(now, opt.offsetWidth * .8) : 190);
+    for (const w of [want, (want + now) / 2]) { if (w <= now + 4) break; tile.style.setProperty('--cw', Math.round(w) + 'px'); if (!spills()) return; tile.style.removeProperty('--cw'); }
+  }
   function frame(d, title, over) {
     const src = over && 'src' in over ? over.src : sourceCard(d);   // R14 table: the card-offer dialog names its own source
     // R17 mana ("drop text that is already there"): the source's name line only when the lines above don't name it
@@ -285,6 +327,7 @@ export function createDialogs(ctx) {
       <footer><div class="tw-dlg-left"></div><span class="tw-keyhint"></span><div class="tw-dlg-right"></div></footer></div>
       <button class="tw-restore" hidden>${icon('eye')} Back to the question: ${esc(capFirst(title))}</button>`;
     if (src) { const t = el('div', 'tw-src-tile'); t.append(ctx.cards.copy(src)); modal.querySelector('.tw-dlg-prompt').prepend(t); }
+    if (src) requestAnimationFrame(() => roomySource(modal.querySelector('.tw-dlg')));
     modal.querySelector('.tw-min').onclick = () => setMin(true);
     modal.querySelector('.tw-restore').onclick = () => setMin(false);
     modal.hidden = false;
@@ -366,11 +409,14 @@ export function createDialogs(ctx) {
     t.dataset.oid = o.id;
     t.tabIndex = 0;   // R15 table-prompts: Tab reaches the cards; Enter / Space clicks the focused one
     if (o.card) {
-      t.append(ctx.cards.copy(o.card, { markToken: true }));
+      // fb-0226: a card exiled face down that you may look at shows its face here (five equal card backs can't be told apart), without the type "Creature" it has face down
+      const open = o.card.faceDown && o.card.name && !onTable(o.card);
+      t.append(ctx.cards.copy(open ? { ...o.card, faceDown: false, types: [], subtypes: [] } : o.card, { markToken: true }));
       if (o.card.tapped) t.append(el('span', 'tw-tapbadge', 'Tapped'));   // R2-9: tiles stay upright; a badge says it
       // R2-22 / N20: no Forge tags ("[Phase: You]"), and no repeat of the card's own name before the text
       let lab = cleanLabel(shortLabel(o.label));
       if (lab.startsWith(o.card.name + ':')) lab = lab.slice(o.card.name.length + 1).trim();
+      if (open && lab === o.card.name + ' (face down)') lab = 'Face down';   // the name is under it
       if (lab && lab !== o.card.name) t.append(el('div', 'tw-tile-lab', esc(lab)));
     } else t.append(el('div', 'tw-tile-text', esc(cleanLabel(o.label))));
     return t;
@@ -586,7 +632,8 @@ export function createDialogs(ctx) {
     else f.body.append(el('div', 'tw-dim tw-center tw-mull-wait', 'Dealing your hand…'));
     const n = ctx.mulligans || 0;
     // QA #6c / QA3 N16: say exactly what the next mulligan costs. Multiplayer (3+ players): the first one is free.
-    const multi = (ctx.state?.players || []).length > 2 || !!ctx.freeMull;
+    // 0.3.6: the server says it (d.freeFirst): two-player Brawl, and Play setup's "Free first mulligan"
+    const multi = !!d.freeFirst || (ctx.state?.players || []).length > 2 || !!ctx.freeMull;
     const cost = Math.max(0, n + 1 - (multi ? 1 : 0));
     f.body.append(el('div', 'tw-dim tw-center', (n ? `You have taken ${n} mulligan${n > 1 ? 's' : ''}. ` : '')
       + (cost === 0 ? '<b>Free mulligan:</b> shuffle this hand away and draw a new 7; you keep all 7.'
@@ -754,6 +801,8 @@ export function createDialogs(ctx) {
       const line = txt.split(/\r?\n+/).map(s => cleanForge(s)).find(s => /\bpays? (?:\d+|X) life\b/i.test(s));
       if (sc && sc.name && line) f.body.append(el('div', 'tw-center tw-offer-info', `<span class="tw-dim">${esc(sc.name)}: “${esc(line)}”</span>`));
     }
+    // fb-0296: ward that asks for life says what happens without it ("Ward—Pay 3 life" on the card it targets)
+    if (/\bpay \d+ life\b/i.test(d.prompt || '') && /\bward\b/i.test(sourceCard(d)?.text || '')) { const c = wardCounters(d); if (c) f.body.append(el('div', 'tw-center tw-offer-info', `<b>If you don’t:</b> ${esc(c)}.`)); }
     // the card the question is about (d.card / d.source) is shown by frame() as the header tile (R2-22)
     if (cardOpts.length) { const row = el('div', 'tw-tiles'); cardOpts.forEach(o => row.append(cardTile(o))); f.body.append(row); }
     // R15 live-practice: a question about a card other than its source (the server's "card": surveil 1's top card) shows it
@@ -1031,6 +1080,12 @@ export function createDialogs(ctx) {
         : single && sel[0].rep.card ? `${isLegendRule(d) ? 'Keep' : 'OK'}: ${shortName(nameOf(sel[0].rep))}`
         : single ? 'OK'
         : `OK (${n}${d.max > 1 && d.max < 99 ? '/' + d.max : ''})`;
+      if (d.search) {   // 0.3.6: a search may stop early, in so many words and never as the gold button
+        const fewer = n > 0 && n < d.max && n < items.length && d.max < 99;
+        ok.hidden = !n && hasCancel(d);   // ("Find nothing" is there already)
+        ok.classList.toggle('tw-primary', n > 0 && !fewer);
+        if (!n) ok.textContent = 'Find nothing'; else if (fewer) ok.textContent = `Take only ${n === 1 ? 'this one' : `these ${n}`}`;
+      }
       if (few) { const w = allOrNothing(d, units.flatMap(u => u.members.slice(0, count.get(u.key)))).warn; few.innerHTML = w ? `${icon('warn')} ${esc(w)}` : ''; few.hidden = !w; }
       if (guideN) guideN.textContent = `${n} of ${d.max} chosen`;
       for (const b of forgeOk) b.classList.toggle('tw-primary', n === 0 && !targetList);   // R15 table-prompts
@@ -1098,15 +1153,17 @@ export function createDialogs(ctx) {
     // no way to find one but scrolling: a long list gets a filter box (Enter selects the only match, Enter again confirms)
     // "Name a card" (Pithing Needle) lists only the cards you can see; the server takes any name typed ({"text"}, R15 boards-c
     // G-5, "nameACard"), which no control offered: the same box names any card (Enter)
-    if (units.length > 24 || d.nameACard) {
+    const find = isCards && !d.nameACard && units.length > 12;   // fb-0277: a search of cards: by name or type, mana value, color
+    if (units.length > 24 || d.nameACard || find) {
       const box = el('input', 'tw-optfilter');
       box.type = 'search'; box.autocomplete = 'off'; box.spellcheck = false;
-      box.placeholder = (ctx.touchText || String)(d.nameACard ? `Type any card name (${Number(d.searchable) > 0 ? Number(d.searchable).toLocaleString('en-US') + ' names' : 'any card'}), then Enter` : isCards ? 'Filter by card name…' : 'Type to filter…');   // R31 (m10)
+      box.placeholder = (ctx.touchText || String)(d.nameACard ? `Type any card name (${Number(d.searchable) > 0 ? Number(d.searchable).toLocaleString('en-US') + ' names' : 'any card'}), then Enter` : isCards ? 'Find a card: a name, or a type like Goblin' : 'Type to filter…');   // R31 (m10)
       box.setAttribute('aria-label', 'Filter the choices');
       box.style.cssText = 'display:block;width:100%;box-sizing:border-box;margin:0 0 8px;padding:6px 10px;border-radius:6px;border:1px solid rgba(226,195,138,.35);background:rgba(0,0,0,.25);color:inherit;font:inherit';
-      box.oninput = () => { const q = box.value.trim().toLowerCase(); for (const u of units) u.el.style.display = q && !String(nameOf(u.rep)).toLowerCase().includes(q) ? 'none' : ''; };
+      if (find) list.before(cardFinder(units.map(u => ({ el: u.el, card: u.rep.card, name: nameOf(u.rep) })), box));
+      else box.oninput = () => { const q = box.value.trim().toLowerCase(); for (const u of units) u.el.style.display = q && !String(nameOf(u.rep)).toLowerCase().includes(q) ? 'none' : ''; };
       box.onkeydown = ev => { if (ev.key !== 'Enter') return; const vis = units.filter(u => u.el.style.display !== 'none'); if (vis.length === 1) { ev.preventDefault(); if (vis[0].el.classList.contains('tw-picked') && !ok.disabled) ok.click(); else vis[0].el.click(); } else if (d.nameACard && total() > 0 && !ok.disabled) { ev.preventDefault(); ok.click(); } else if (d.nameACard && box.value.trim()) { ev.preventDefault(); ctx.reply({ text: box.value.trim() }); } };   // R15 table-prompts2: a suggestion already clicked is what Enter sends (not the typed text again)
-      list.before(box);
+      if (!find) list.before(box);
       // R15 table-prompts2: "Name it" sends what is typed (as Enter does); a near-miss answer comes back as this question again
       // with the server's closest names and its lastError, the typed text kept in the box
       if (d.nameACard) {
@@ -1193,6 +1250,12 @@ export function createDialogs(ctx) {
   }
 
   // ---------------------------------------------------------------- R15 table-prompts2: pay-or-else (boards-c C-1)
+  /** fb-0296: an unpaid ward counters the whole spell, also for its other targets: say so, with the spell's name. "" when it can't be told. */
+  function wardCounters(d) {
+    const it = (ctx.state?.stack || []).find(x => x.controller === ctx.me && d.source?.id != null && (x.targetCards || []).includes(d.source.id)); if (!it) return '';
+    const more = new Set([...(it.targetCards || []), ...(it.targetPlayers || []), ...(it.targetStack || [])]).size - 1, name = it.source?.name || 'your spell';
+    return `${it.spell ? `your ${name}` : `the ability of ${name}`} is countered. Nothing of it happens${more > 0 ? `, also not to its ${more === 1 ? 'other target' : `${more} other targets`}` : ''}`;
+  }
   /** What a pay-or-else payment asks: the card, the cost, what happens if you don't pay (from the server's fields and the
    *  card's text). "unless" = another player's card taxes you (Rhystic Study, Mana Leak, ward); "optional" alone = your own
    *  "you may pay" (Mentor of the Meek, cumulative upkeep, echo). */
@@ -1207,7 +1270,7 @@ export function createDialogs(ctx) {
     const textLines = String(rawText).split(/\r?\n+/).map(s => cleanForge(s)).filter(Boolean);
     let ifNot = '', ifPay = '';
     if (d.unless) {
-      if (/becomes the target|\bward\b/i.test(text)) ifNot = 'your spell or ability that targets it is countered';
+      if (/becomes the target|\bward\b/i.test(text)) ifNot = wardCounters(d) || 'your spell or ability that targets it is countered';
       else if (/counter target (?:spell|activated|triggered)|counter (?:it|that spell)/i.test(text)) ifNot = 'your spell is countered';
       else if (/\bmay draw (?:a|one) card/i.test(text)) ifNot = `${who} may draw a card`;
       else if (/\bdraws? (?:a|one) card/i.test(text)) ifNot = `${who} draws a card`;
@@ -1288,11 +1351,17 @@ export function createDialogs(ctx) {
     const warn = commanderWarning(d, a.ifNot);
     if (warn) lines.push(`<span class="tw-warn-text">${icon('warn')} ${esc(warn)}</span>`);
     f.body.append(el('div', 'tw-center tw-offer-info', lines.join('<br>')));
+    // fb-0244: asked every time from the start; whoever doesn't want that says so here (the same setting as in Settings)
+    const home = !d.important && /^(Graveyard|Exile)$/.test(String(d.from || '')) ? rememberBox('Always send my commander home, don\u2019t ask again') : null;
+    if (home) { home.title = 'You can change this in Settings. You are still asked when your commander could come back from where it is'; f.left.append(home); }
     const yes = d.options.find(o => o.button === 'ok') || d.options.find(o => /^(yes|ok)/i.test(String(o.label)));
     const no = d.options.find(o => o.button === 'cancel' && o !== yes) || d.options.find(o => o !== yes);
     for (const o of d.options) {
       const isYes = o === yes, isNo = o === no;
-      const b = button(esc(capFirst(o.label)) + (isYes ? ' <kbd>Y</kbd>' : isNo ? ' <kbd>N</kbd>' : ''), isYes && !d.important ? 'tw-primary' : '', () => ctx.choose([o.id]));
+      const b = button(esc(capFirst(o.label)) + (isYes ? ' <kbd>Y</kbd>' : isNo ? ' <kbd>N</kbd>' : ''), isYes && !d.important ? 'tw-primary' : '', () => {
+        if (isYes && home?.querySelector('input').checked) { ctx.settings.commanderHome = true; ctx.saveSettings(); }
+        ctx.choose([o.id]);
+      });
       if (isYes) { b.dataset.key = 'y'; if (d.important) b.dataset.nodefault = ''; b.title = 'Send it to the command zone'; }
       if (isNo) { b.dataset.key = 'n'; b.dataset.esc = ''; b.title = capFirst(a.ifNot || 'Leave it where it is'); }
       f.right.append(b);
@@ -1492,14 +1561,20 @@ export function createDialogs(ctx) {
     const list = el('div', 'tw-amounts');
     const ok = button('OK', 'tw-primary', () => { const a = {}; for (const [k, v] of Object.entries(amt)) if (v) a[k] = v; ctx.reply({ amounts: a }); });
     const used = () => Object.values(amt).reduce((a, b) => a + b, 0);
+    // 0.3.6 (a friend's game: "Assign lethal damage (4) to Clay Golem before giving any to Aria" came back again and again): who gets
+    // damage only after the creatures above it have lethal (o.after). "+" and Rest there give those their lethal damage first.
+    const above = o => targets.slice(0, targets.indexOf(o)).filter(x => x.lethal > 0);
+    const tooEarly = () => { for (const o of targets) if (o.after && amt[o.id] > 0) { const x = above(o).find(y => amt[y.id] < y.lethal); if (x) return x; } return null; };
     const refresh = () => {
-      const u = used();
-      left.innerHTML = `<b>${d.total - u}</b> of ${d.total} left to assign`;
-      left.classList.toggle('tw-done', u === d.total);
-      ok.disabled = u !== d.total;
+      const u = used(), short = tooEarly();
+      left.innerHTML = short ? `<span class="tw-warn-text">${esc(nameOf(short) || 'The creature in front')} needs ${short.lethal} first</span>` : `<b>${d.total - u}</b> of ${d.total} left to assign`;
+      left.classList.toggle('tw-done', u === d.total && !short);
+      ok.disabled = u !== d.total || !!short;
+      if (short) ok.dataset.why = `${short.card?.name || 'The creature in front'} needs its ${short.lethal} damage first`; else delete ok.dataset.why;
       list.querySelectorAll('.tw-amt').forEach(r => {
         const id = Number(r.dataset.oid), o = targets.find(x => x.id === id), v = amt[id];
-        r.querySelector('.tw-amt-v').textContent = v;
+        const field = r.querySelector('.tw-amt-v');
+        if (Number(field.value) !== v || (field.value === '' && field !== document.activeElement)) field.value = v;   // an emptied field stays empty while a number is typed
         const lethal = lethalOf(o) != null && v >= lethalOf(o);
         r.classList.toggle('tw-lethal', lethal);
         const bar = r.querySelector('.tw-amt-fill');
@@ -1512,8 +1587,9 @@ export function createDialogs(ctx) {
     const floor = o => o.min ?? (d.kind === 'divide' && !manaDiv && d.total >= targets.length ? 1 : 0);
     // R30 (m9): two targets with the same name ("Grizzly Bears" twice) say whose they are, or which one
     const dupName = new Map(); for (const o of targets) if (o.card?.name) dupName.set(o.card.name, (dupName.get(o.card.name) || 0) + 1);
-    const seenName = new Map();
-    const nameOf = o => {
+    const seenName = new Map(), named = new Map();
+    const nameOf = o => { if (!named.has(o.id)) named.set(o.id, makeName(o)); return named.get(o.id); };
+    const makeName = o => {
       const nm = o.card?.name; if (!nm || dupName.get(nm) < 2) return nm;
       const i = (seenName.get(nm) || 0) + 1; seenName.set(nm, i);
       const who = ctx.controllerOf?.(o.card.id), whoTxt = who ? (who === ctx.me ? 'yours' : `${who}'s`) : '';
@@ -1530,12 +1606,19 @@ export function createDialogs(ctx) {
       r.append(art);
       r.insertAdjacentHTML('beforeend', `<div class="tw-amt-mid"><div class="tw-amt-name">${esc(nameOf(o) || (manaSym ? capFirst(String(o.label).trim().toLowerCase()) : shortLabel(String(o.label).replace(/,\s*lethal \d+\s*$/i, ''))))}${lethalOf(o) != null ? ` <span class="tw-chip">Lethal ${o.lethal}</span>` : ''}${o.min != null ? ` <span class="tw-dim">Min ${o.min}${o.max != null ? ', max ' + o.max : ''}</span>` : ''}</div>
         <div class="tw-amt-bar"><i class="tw-amt-fill"></i>${lethalPos != null ? `<b class="tw-amt-mark" style="left:${lethalPos}%" title="Lethal"></b>` : ''}</div></div>
-        <div class="tw-amt-ctl"><button class="tw-dec" title="One less">−</button><span class="tw-amt-v">0</span><button class="tw-inc" title="One more">+</button><button class="tw-rest" title="Put everything still left here">Rest</button>${lethalOf(o) != null ? '<button class="tw-leth" title="Assign exactly lethal">Lethal</button>' : ''}<span class="tw-amt-skull" title="Lethal damage">${icon('warn')} Dies</span></div>`);
+        <div class="tw-amt-ctl"><button class="tw-dec" title="One less">−</button><input class="tw-amt-v" type="number" inputmode="numeric" min="0" value="0" title="Type a number" aria-label="How many"><button class="tw-inc" title="One more">+</button><button class="tw-rest" title="Put everything still left here">Rest</button>${lethalOf(o) != null ? '<button class="tw-leth" title="Assign exactly lethal">Lethal</button>' : ''}<span class="tw-amt-skull" title="Lethal damage">${icon('warn')} Dies</span></div>`);
       const set = v => { const lo = floor(o), hi = o.max ?? d.total; amt[o.id] = Math.max(lo, Math.min(hi, v, amt[o.id] + d.total - used())); refresh(); };
+      const first = () => { if (o.after) for (const x of above(o)) if (amt[x.id] < x.lethal) amt[x.id] += Math.min(x.lethal - amt[x.id], d.total - used()); };
       r.querySelector('.tw-dec').onclick = () => { amt[o.id] = Math.max(floor(o), amt[o.id] - 1); refresh(); };
-      r.querySelector('.tw-inc').onclick = () => set(amt[o.id] + 1);
-      r.querySelector('.tw-rest').onclick = () => set(amt[o.id] + d.total - used());   // 0.3.3 (table audit): dividing 50 one at a time
-      const lb = r.querySelector('.tw-leth'); if (lb) lb.onclick = () => set(o.lethal);
+      // fb-0275: 400 mana from Klauth in two colours took hundreds of clicks: the number can be typed
+      const field = r.querySelector('.tw-amt-v');
+      field.onfocus = () => field.select();
+      field.oninput = () => { const v = Math.floor(Number(field.value)) || 0; if (v > 0) first(); set(v); };
+      field.onblur = refresh;
+      field.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); if (!ok.disabled && !ok.classList.contains('tw-arming')) ok.click(); } };
+      r.querySelector('.tw-inc').onclick = () => { first(); set(amt[o.id] + 1); };
+      r.querySelector('.tw-rest').onclick = () => { first(); set(amt[o.id] + d.total - used()); };   // 0.3.3 (table audit): dividing 50 one at a time
+      const lb = r.querySelector('.tw-leth'); if (lb) lb.onclick = () => { first(); set(o.lethal); };
       list.append(r);
     }
     f.body.append(left, list);

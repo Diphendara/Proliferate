@@ -4,7 +4,9 @@ import { saveDraft, loadDraft, keepList, dropKept, newLine } from '../common/sto
 import { esc, icon, toast, deckTitle, isDeckFile, dialog, confirmDialog, errorNotice } from '../common/ui.js';   // R14 final: + confirmDialog
 import { saveDeckFlow, deckMeta, fillDeckMeta, cleanDeckName } from '../common/decksave.js';   // R15 screens-firstrun: + cleanDeckName
 import { onlyLink, LINK_HELP } from '../common/pastelist.js';
+import { ART_HINT } from '../common/deckeditor.js';
 import { deckTile, newDeckTile, keepTiles, tileBracket, tileRecord, ensureExtras } from '../common/decktile.js';   // 0.3.2: + sort keys
+import { colourFilter, kindFilter, wireDeckFilters } from '../common/deckfilters.js';
 import { openInLab, mayReplaceDraft } from './home.js';   // 2026-12-18 QA F19: + confirmReplaceDraft
 /** 2026-12-18 final QA (P-8): what a screen says when nothing answers (the app shell says the same). */
 const STOPPED = { message: "Proliferate's server has stopped. Close this window and start Proliferate again (or Try again if it was only restarting)." };
@@ -13,21 +15,24 @@ export async function render(view, params) {
   let alive = true;
   view.innerHTML = `
     <div class="page-head">
-      <div><div class="eyebrow">Deck Library</div><h1>Your decks</h1><p id="folder">Deck files in your <b>My decks folder</b>. Open one to edit, analyse and test it.</p></div>
+      <div><div class="eyebrow">Deck Library</div><h1>Your decks</h1><p id="folder">Deck files in your <b>My decks folder</b>. Open one to edit, analyze and test it.</p></div>
       <div class="actions">
         <button class="btn" id="openFolder" title="Show the My decks folder in your file manager">${icon('external', 'sm')} Open folder</button>
         <button class="btn" id="import">${icon('import', 'sm')} Import list</button>
         <button class="btn primary" id="new">${icon('plus', 'sm')} New deck</button>
       </div>
     </div>
-    <div class="row" style="margin-bottom:18px">
+    <div class="row lib-bar" style="margin-bottom:18px">
       <div class="search" style="flex:1;max-width:420px">${icon('search', 'sm')}<input type="search" id="q" placeholder="Search decks…${document.documentElement.classList.contains('touch') ? '' : '  ( / )'}" aria-label="Search decks"></div><!-- R23 shell2: no "/" key hint on a touch screen -->
       <label class="small dim" style="display:flex;align-items:center;gap:6px">Sort<select id="sort" aria-label="Sort decks"><!-- 0.3.2 (Savon) -->
-        <option value="name">Name</option><option value="colors">Colours</option><option value="bracket">Bracket</option><option value="winrate" title="From the games you played with the deck">Win rate (your games)</option></select></label>
+        <option value="name">Name</option><option value="colors">Colors</option><option value="bracket">Bracket</option><option value="winrate" title="From the games you played with the deck">Win rate (your games)</option></select></label>
+      ${colourFilter()}
+      ${kindFilter()}
       <span class="dim small" id="count"></span>
     </div>
     <div class="dgrid" id="grid">${'<div class="skeleton"></div>'.repeat(6)}</div>`;
   const $ = s => view.querySelector(s);
+  const passes = wireDeckFilters(view.querySelector('.lib-bar'), () => { if (data) draw(); });   // as on Play
 
   $('#new').onclick = async () => {
     if (!await mayReplaceDraft()) return;   // 2026-12-18 QA F19: unsaved Deck Lab work is not thrown away without asking
@@ -68,7 +73,7 @@ export async function render(view, params) {
   };
   function draw() {
     const q = fold($('#q').value.trim());
-    const shown = files.filter(f => matches(f, q));
+    const shown = files.filter(f => matches(f, q) && passes(f));
     $('#count').textContent = files.length ? `${shown.length} of ${files.length} deck${files.length === 1 ? '' : 's'}` : '';
     const grid = $('#grid');
     if (!files.length) {
@@ -79,7 +84,7 @@ export async function render(view, params) {
       return;
     }
     if (!shown.length) {
-      grid.innerHTML = `<div class="empty small dim" style="grid-column:1/-1;padding:18px 4px">No deck matches “${esc($('#q').value.trim())}”.</div>`;
+      grid.innerHTML = `<div class="empty small dim" style="grid-column:1/-1;padding:18px 4px">${$('#q').value.trim() ? `No deck matches “${esc($('#q').value.trim())}”.` : 'No deck matches these filters.'}</div>`;
       return;
     }
     keepTiles(grid, sorted(shown), tile, [newTile()]);
@@ -103,7 +108,7 @@ export async function render(view, params) {
   };
   if (/^(bracket|winrate)$/.test($('#sort').value)) ensureExtras().then(() => { if (alive && view.isConnected) draw(); });
   const newTile = () => newDeckTile('Import a list', 'Paste any export', () => importFlow());
-  const tile = f => deckTile(f, { onOpen: d => openInLab({ file: d.file, name: d.name }) });
+  const tile = f => deckTile(f, { own: true, onOpen: d => openInLab({ file: d.file, name: d.name }) });
   $('#q').oninput = draw;
   draw();
 
@@ -157,12 +162,13 @@ async function importSteps(pre, opened) {
   const r = await dialog({
     title: 'Import a deck list',
     wide: true,
-    body: `${pre && pre.why ? errorNotice(pre.why) : ''}<p>Paste an export from Moxfield, Archidekt, Arena, MTGO, TappedOut or Deckstats, or a plain list with one card per line. Set codes, categories and foil markers are fine; anything unclear is pointed out in the Deck Lab.</p>
+    body: `${pre && pre.why ? errorNotice(pre.why) : ''}<p>Paste an export from Moxfield, Archidekt, Arena, MTGO, TappedOut or Deckstats, or a plain list with one card per line. Anything unclear is pointed out in the Deck Lab.</p>
       <div class="row" style="margin:6px 0 12px">
         <label class="field" style="flex:1">Deck name<input type="text" name="name" value="" placeholder="Leave empty to name it after its commander" autocomplete="off"></label>
         <label class="field">Format<select name="format"><option value="commander">Commander</option><option value="constructed">Constructed</option></select></label>
       </div>
       <textarea name="text" rows="14" style="max-height: calc(34vh / var(--a11y-zoom, 1))" spellcheck="false" aria-label="Deck list" placeholder="1 Sol Ring\n1 Command Tower\n..."></textarea>
+      <p class="small dim art-hint">${ART_HINT}</p>
       <div class="m-only m-file-row"><label class="btn sm">${icon('import', 'sm')} Open a deck file…<input type="file" name="file" accept=".txt,.dck,.dec,text/plain" hidden></label><span class="small dim">or paste the list above</span></div>`,
     buttons: [{ label: 'Cancel', value: null }, { label: 'Save to library', value: 'save' }, { label: 'Open in Deck Lab', value: 'lab', kind: 'primary' }],
     // R14 final: Esc used to close the dialog and throw a pasted list away: with a list in the box, ask first

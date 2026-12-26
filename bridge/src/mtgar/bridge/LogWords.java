@@ -317,7 +317,30 @@ final class LogWords {
         if (e.type() == forge.game.GameLogEntryType.GAME_OUTCOME && e.message() != null && FORGE_TURNS.matcher(e.message()).matches()) {
             try { line = e.type().getCaption() + ": Turn " + game.getPhaseHandler().getTurn(); } catch (RuntimeException x) { /* Forge's number */ }
         }
+        if (e.type() == forge.game.GameLogEntryType.STACK_RESOLVE) line = printedName(line, e.sourceCard());
         return line;
+    }
+
+    /** 0.3.6: "cast Gary, the Snail" and then "Resolved: Toxrill, the Corrosive": the name on the card in both lines. */
+    private static String printedName(String line, forge.game.card.CardView card) {
+        forge.game.card.CardView.CardStateView s = card == null ? null : card.getCurrentState();
+        String shown = s == null ? null : s.getName(), real = s == null ? null : s.getOracleName();
+        return shown == null || shown.isBlank() || real == null || real.isBlank() || shown.contains(real) ? line : line.replace(real, shown);
+    }
+
+    /** 0.3.6: Forge's word for why a player is out, in plain words ("LifeReachedZero" stood in the saved log). The page: REASONS in table/util.js. */
+    static String outReason(String forge) {
+        return switch (forge) {
+            case "LifeReachedZero" -> "Life reached 0";
+            case "CommanderDamage" -> "21 commander damage";
+            case "Poisoned" -> "10 poison counters";
+            case "Milled" -> "Drew from an empty library";
+            case "ConcededToAI" -> "Conceded";
+            case "SpellEffect" -> "A card effect";
+            case "OpponentWon" -> "An opponent won";
+            case "IntentionalDraw" -> "The game was a draw";
+            default -> forge;
+        };
     }
 
     /** The same entry as the player reads it, or null when there is nothing to read. */
@@ -431,6 +454,7 @@ final class LogWords {
     private static final Pattern COPY_OF_NOTHING = Pattern.compile("\\b(that's a copy|that are copies) of ?(?=[.,])");
     private static final Pattern COPY_OF = Pattern.compile("(?i)\\bthat(?:'s| is| are) (?:a copy|copies) of ([^.,;(\\n]+)");
     private static final Pattern EACH_PLAYER_COPY = Pattern.compile("(?:(?<=^)|(?<=[.\\n] )|(?<=\\n))(Each [^.\\n]*?creates? a token that's a copy of [^.\\n]+)\\.");
+    private static final Pattern SOMEONE_COPIES = Pattern.compile("(?<=^|[.:] | - )(?:(?! - )[^.:])*? creates? a token that's a copy of ?(?:\\b(?:Dr|Mrs?|Ms)\\.|[^.])*\\.");
     private static final Pattern SWITCHED = Pattern.compile("'s power and toughness are switched\\b");
     private static final Pattern SWITCH = Pattern.compile("\\b([Ss]witch [^.\\n]*?power and toughness[^.\\n]*)");
     private static final Pattern THEN_YOU_CONTROL = Pattern.compile("(chooses? a player\\. )\\S[^.]*? gains? control of ");
@@ -462,9 +486,9 @@ final class LogWords {
             String what = only(COUNTER_EACH.matcher(o), 1, null);
             return Matcher.quoteReplacement("on " + (what == null ? "each affected " + m.group(1).toLowerCase() : what));
         });
+        String all = only(EACH_PLAYER_COPY.matcher(o), 1, null);   // Fractured Identity: not (only) "You", also when the copied card is named
+        if (all != null) t = SOMEONE_COPIES.matcher(t).replaceAll(Matcher.quoteReplacement(all + "."));
         if (COPY_OF_NOTHING.matcher(t).find()) {
-            String all = only(EACH_PLAYER_COPY.matcher(o), 1, null);   // Fractured Identity: not (only) "You"
-            if (all != null) t = t.replaceAll("[^.]*? creates? a token that's a copy of ?\\.", Matcher.quoteReplacement(" " + all + ".")).trim();
             String what = only(COPY_OF.matcher(o), 1, null);
             t = replaceEach(COPY_OF_NOTHING.matcher(t), m -> Matcher.quoteReplacement(what != null ? m.group(1) + " of " + what
                     : m.group(1).equals("that's a copy") ? "that's a copy" : "that are copies"));

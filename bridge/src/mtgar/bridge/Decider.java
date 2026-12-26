@@ -96,7 +96,7 @@ public class Decider {
         synchronized (BY_CHANNEL) {
             for (java.lang.ref.WeakReference<Decider> r : BY_CHANNEL.values()) {
                 Decider d = r.get();
-                if (d != null && d.game == game && d.player != null && d.player.getId() != p.getId() && !(d.disconnected && d.hasConceded())) return true;
+                if (d != null && d.game == game && d.player != null && d.player.getId() != p.getId() && !(d.disconnected && d.isOut())) return true;
             }
         }
         return false;
@@ -142,9 +142,27 @@ public class Decider {
     private static final Set<String> NO_SOURCE_KINDS = Set.of("priority", "attack", "block", "mulligan", "mulliganBottom");
 
     /** Called once the in-game player exists. */
+    /** 0.3.6: the settings as the page sent them, with the engine's numbers for its cards ("holdUp"); a number it no longer has is left out. */
+    JsonObject realIds(JsonObject s) {
+        if (player == null || !Ids.guarded(player.getView()) || !s.has("holdUp") || !s.get("holdUp").isJsonArray()) return s;
+        JsonArray out = new JsonArray();
+        for (JsonElement e : s.getAsJsonArray("holdUp")) {
+            int id;
+            try { id = Ids.real(e.getAsInt(), player.getView()); } catch (RuntimeException x) { continue; }
+            if (id >= 0) out.add(id);
+        }
+        JsonObject r = s.deepCopy();
+        r.add("holdUp", out);
+        return r;
+    }
+
+    /** 0.3.6: how many people play this game (LiveGame, before the game is made): with more than one, each gets stand-in card numbers (Ids). */
+    int people = 1;
+
     public void attach(Game game, Player player, Runnable onConcede) {
         this.game = game;
         this.player = player;
+        if (people > 1) Ids.guard(game, player.getView());   // 0.3.6
         this.onConcede = onConcede;
         if (outer.isEmpty()) this.startedAt = System.currentTimeMillis();
     }
@@ -240,7 +258,17 @@ public class Decider {
      * ask a player who lost, e.g. for a trigger of a card that was theirs). No decision is ever sent to them
      * after that; every question gets its default answer at once, while updates keep flowing so they can watch.
      */
-    public boolean hasConceded() { return conceded || (player != null && player.hasLost()); }
+    public boolean hasConceded() { return isOut() || standing; }
+    /** 0.3.6: out of the game. (hasConceded: or nobody is there to answer for now.) */
+    boolean isOut() { return conceded || (player != null && player.hasLost()); }
+    /** 0.3.6 play with friends: the host passed for this player, or the AI takes over: every question gets its default answer until this player's next own decision (SeatAi.instead). */
+    private volatile boolean standing = false;
+    private int passedTurn = -1;   // ... or, passed on their own turn, until it is over
+    boolean standsIn() { return standing; }
+    /** A person looks at this seat's table right now. */
+    boolean present() { return !standing && !disconnected && !channel.aiPlays(); }
+    void standDown() { standing = passedTurn >= 0 && game != null && game.getPhaseHandler().getTurn() == passedTurn && !aiWanted(); if (!standing) passedTurn = -1; }
+    boolean aiWanted() { return watch == null && !isOut() && channel.aiPlays(); }
     private final GoneSeat goneSeat = new GoneSeat();
     /** 0.3.3 (E-1): before every question on the game's thread: stops an effect that asks for ever with nobody there (GoneSeat). */
     void checkGone() { goneSeat.check(game, hasConceded()); }
@@ -355,6 +383,7 @@ public class Decider {
     public synchronized JsonObject askRaw(JsonObject question, java.util.function.Function<JsonObject, String> check) {
         checkGone();   // 0.3.3 (E-1)
         if (!callingFlip) tellFlips();   // 0.3.3 (D44)
+        if (aiWanted()) standing = true;   // 0.3.6: the AI has this seat from its next own decision on
         if (hasConceded()) return null;  // out of the game (conceded or lost): never ask, the caller uses its default
         // 0.3.3 (E-1): nor anybody once it is over: Fact or Fiction, the opponent leaves over the piles, and you were asked for one
         // before the end screen came (getAge(): isGameOver() waits for the game's lock)
@@ -428,6 +457,7 @@ public class Decider {
         seq++;
         decisionsAsked++;
         if (!"order".equals(kind)) choicesAsked++;
+        if ("mulligan".equals(kind) && game != null && forge.game.mulligan.MulliganService.isFirstMulliganFree(game)) question.addProperty("freeFirst", true);   // 0.3.6
         try {
             question = loop.decorate(kind, question, game);   // R26 loops: "loopOffer" from the 4th repeat, "chain" on targets
         } catch (RuntimeException e) {
@@ -445,7 +475,7 @@ public class Decider {
         }
         loopHint(kind, question);   // R15 engine-leftovers
         String lastError = null;
-        flushOtherSeats();  // Round 6: other bridge seats of this game see the board as it is before anyone waits
+        flushOtherSeats(kind);  // Round 6: other bridge seats of this game see the board as it is before anyone waits
         while (true) {
             JsonObject msg = question.deepCopy();
             msg.addProperty("seq", seq);
@@ -482,6 +512,12 @@ public class Decider {
                 }
                 break;
             }
+            if (reply != null && reply.has("standIn")) {   // 0.3.6: nobody answers this one
+                standing = true;
+                var ph = game == null ? null : game.getPhaseHandler();
+                if (!aiWanted() && ph != null && player != null && ph.isPlayerTurn(player) && ("attack".equals(kind) || "priority".equals(kind) && game.getStack().isEmpty())) passedTurn = ph.getTurn();
+                return null;
+            }
             if (reply == null || (reply.has("concede") && reply.get("concede").getAsBoolean())) {
                 if (reply == null) disconnected = true;   // Round 8: nobody to pace for
                 // 2026-12-18 final QA (w10): the table sends the turn it showed when you conceded ("turn"): a concession made
@@ -496,7 +532,7 @@ public class Decider {
                 autoPass = phases;
             }
             if (reply.has("smartStops") && reply.get("smartStops").isJsonObject()) {
-                stops.apply(reply.getAsJsonObject("smartStops"), game);
+                stops.apply(realIds(reply.getAsJsonObject("smartStops")), game);
                 readAnimSpeed(reply.getAsJsonObject("smartStops"));
             }
             readAnimSpeed(reply);
@@ -545,6 +581,7 @@ public class Decider {
             // on offer elsewhere in its round; with the offer on this very question, it says so
             boolean offer = q.has("loopOffer") || q.has("cycleOffer");
             if (q.has("cycleOffer") || !offer && cycle.offered()) return;   // a combo's offer comes with each question of its round: you have seen it many times
+            if (kind.equals("order") && !offer) return;   // fb-0321: the order of your triggers ends no loop, and the table often answers it for you
             loopKey = key;
             String line = "";
             for (String l : prompt.split("\n")) if (!l.isBlank()) line = l.trim();   // the question itself is the last line
@@ -696,9 +733,10 @@ public class Decider {
     /**
      * Round 10: tell the client an undo happened: {"type":"update","event":"Undo","undone":"Cast Lightning Bolt"} with the
      * restored state (the same priority question follows). 0.3.3: the other seats get the restored state too (they went on seeing
-     * the spell on the stack until something else happened), as "TakenBack" without what it was: that may be a face-down card.
+     * the spell on the stack until something else happened), as "TakenBack". 0.3.6: with who did it, and "what" only if all of them saw it
+     * (seen, UndoSupport): it may have been a face-down card.
      */
-    public void undone(String what) {
+    public void undone(String what, String seen) {
         JsonObject msg = new JsonObject();
         msg.addProperty("type", "update");
         msg.addProperty("event", "Undo");
@@ -709,7 +747,12 @@ public class Decider {
             pending.add(msg);
             flushPendingLocked(null);
         }
-        if (game != null) for (Decider d : otherSeats()) d.pushState("TakenBack");
+        if (game != null) for (Decider d : otherSeats()) {
+            JsonObject more = new JsonObject();
+            if (player != null) more.addProperty("player", player.getName());
+            if (seen != null) more.addProperty("what", seen);
+            d.pushState("TakenBack", more);
+        }
     }
 
     /** Like ask(), with extra fields on the decision message (e.g. "stop": why we asked). */
@@ -1041,7 +1084,7 @@ public class Decider {
      */
     static void takeOut(List<Decider> seats) {
         for (Decider d : seats) d.takeOut(false);
-        for (Decider d : seats) if (!d.hasConceded()) d.takeOut(true);
+        for (Decider d : seats) if (!d.isOut()) d.takeOut(true);
     }
 
     static final java.util.Comparator<Decider> BY_SEAT = java.util.Comparator.comparingInt(d -> d.player == null ? Integer.MAX_VALUE : d.player.getId());
@@ -1050,7 +1093,7 @@ public class Decider {
     private void takeOut(boolean goneToo) {
         if (game == null || player == null || watch != null || game.getAge() == forge.game.GameStage.GameOver) return;
         JsonObject m = goneToo ? disconnected ? Channel.gone() : channel.takeConcede() : channel.takeSaid();
-        if (m == null || hasConceded() || game.getAge() == forge.game.GameStage.GameOver) return;
+        if (m == null || isOut() || game.getAge() == forge.game.GameStage.GameOver) return;
         if (m.has("gone")) disconnected = true;
         concede(m.has("gone") ? "Client disconnected" : "Client conceded", shownTurn(m));
     }
@@ -1061,7 +1104,7 @@ public class Decider {
      * left to takeOut(seats), at a safe moment. Calls no other seat's othersFirst(), so two seats can't call each other for ever.
      */
     private void othersFirst() {
-        if (game == null || player == null || hasConceded() || game.getAge() == forge.game.GameStage.GameOver) return;
+        if (game == null || player == null || isOut() || game.getAge() == forge.game.GameStage.GameOver) return;
         Set<Integer> teams = new HashSet<>();
         for (Player p : game.getPlayers()) if (!p.hasLost() && !player.getSharedTeam().contains(p)) teams.add(p.getTeam());
         if (teams.size() > 1) return;   // others play on
@@ -1191,6 +1234,11 @@ public class Decider {
     public void note(String type, String text) {
         // 0.3.3 (D44): coin flips are told together
         CoinFlips.Flip f = flipping;
+        if (rolling != null && f == null && "message".equals(type)) {   // fb-0336: the table shows a die for a moment
+            tellFlips();
+            say(type, text, "die", rolling);
+            return;
+        }
         if (f != null && "message".equals(type)) {
             if (!flips.fits(f)) tellFlips();
             flips.add(f, text);
@@ -1203,20 +1251,29 @@ public class Decider {
     /** 0.3.3 (D44): the coin flip whose result Forge is telling right now (BridgeController.notifyOfValue), or null. */
     volatile CoinFlips.Flip flipping = null;
     final CoinFlips flips = new CoinFlips();
+    /** fb-0336: the card whose die roll Forge is telling right now (BridgeController.notifyOfValue), or null. */
+    volatile String rolling = null;
     /** While "call the flip" is asked: the earlier flips are in the question, not told yet. */
     volatile boolean callingFlip = false;
 
     void tellFlips() {
-        String t = flips.take();
-        if (t != null) say("message", t);
+        String card = flips.card(), t = flips.take();
+        if (t != null) say("message", t, "coin", card);
     }
 
-    private void say(String type, String text) {
+    private void say(String type, String text) { say(type, text, null, null); }
+
+    /** chance ("die" / "coin"), card: what the dice or the coins said and for which card (a message everybody gets anyway). */
+    private void say(String type, String text, String chance, String card) {
         JsonObject msg = new JsonObject();
         msg.addProperty("type", type);
-        text = SmartStops.cap(text);  // Round 6: everything the player reads starts with a capital
+        text = SmartStops.cap(ViewJson.plain(text));  // Round 6: everything the player reads starts with a capital
         msg.addProperty("text", text);
         if (type.equals("error")) msg.addProperty("error", text);  // errors always carry "error" (see PROTOCOL.md)
+        if (chance != null) {
+            msg.addProperty("chance", chance);
+            if (card != null && !card.isEmpty()) msg.addProperty("card", card);
+        }
         send(msg);
     }
 
@@ -1246,10 +1303,17 @@ public class Decider {
         }
     }
 
+    /** Pause / Play / Next / Leave (game thread): the game waits here, before the event is shown, while it is paused. */
+    private void holdIfPaused(GameEvent event) {
+        if (watch != null) watch.gate(this, game, event);        // R18 watch
+        else if (pause != null) pause.gate(this, game, event);   // R19 pause: a normal game
+    }
+
     /** Push a fresh view when something visible happens (turn, phase, spell, combat, life). */
     @Subscribe
     public void onGameEvent(GameEvent event) {
         if (player == null || finished) return;
+        Ids.onEvent(event, player.getView());   // 0.3.6: first of all: nothing about this move is sent under the card's old number
         if (event instanceof GameEventSpellResolved || event instanceof GameEventTurnPhase || event instanceof GameEventGameOutcome) tellFlips();   // 0.3.3 (D44)
         try {
             loop.onEvent(event, game, player);   // R26 loops: resolutions counted; a running loop stops on an opponent's spell / game end
@@ -1258,22 +1322,30 @@ public class Decider {
         } catch (RuntimeException e) {
             // only a convenience
         }
+        if (pileGoesBy(event)) return;   // 0.3.6: hundreds of the same trigger: a few updates for all of them
         if (event instanceof forge.game.event.GameEventCardModeChosen e && !e.log() && !e.random()) tellChoice(e);   // 0.3.3 (F-10)
-        if (watch != null) watch.gate(this, game);   // R18 watch: Pause / Leave (game thread)
-        else if (pause != null) pause.gate(this, game);   // R19 pause: Pause / Play in a normal game (game thread)
+        holdIfPaused(event);
         undoBarriers(event);   // Round 10: what makes an undo unfair from here on (UndoSupport)
         if (event instanceof GameEventTurnBegan tb && tb.turnOwner() != null && tb.turnOwner().getId() == player.getId()) {
             turnsTaken++;
+        }
+        if (event instanceof GameEventTurnPhase tp && tp.phase() == forge.game.phase.PhaseType.COMBAT_DECLARE_BLOCKERS && game != null && watch == null && !hasConceded()) {
+            try { String why = NoBlock.why(game, player); if (why != null) note("notice", why); } catch (RuntimeException e) { /* only a hint */ }   // fb-0324
         }
         // Simple updates (just "event" + state + log) and detailed ones for animations (see ViewJson.eventDetails).
         JsonObject details = ViewJson.eventDetails(game, event, player.getView());
         // Round 8 pacing: how long a person needs to see this opponent action (0 = none; see presentationMs). The pause
         // owed for the PREVIOUS action is paid first, so each action stays on screen before the next one shows.
         // Round 9: plus a short beat when this action is of another kind than the previous one (cast -> resolve ...).
+        weighAgain(event);
+        myPlay(event);
         int present = presentationMs(event, details);
+        if (present > 0) present = weigh(event, present);
         if (event instanceof GameEventGameOutcome) cancelOwedPause();
         else if (present > 0) payOwedPause(beatBefore(presentKind));
         else if (event instanceof GameEventTurnBegan || event instanceof GameEventTurnPhase) payOwedPause();
+        holdIfPaused(event);   // 0.3.6: paused during that wait: this event is not shown any more
+        boolean stepped = watch != null ? watch.shows(event, game) : pause != null && pause.shows(event, game);   // 0.3.6 Next
         if (details != null || event instanceof GameEventTurnBegan || event instanceof GameEventTurnPhase
                 || event instanceof GameEventSpellResolved
                 || event instanceof GameEventBlockersDeclared
@@ -1286,14 +1358,15 @@ public class Decider {
             // can travel without a state, or with a later one (the next turn's), so the client files it by this, not the state
             if (game != null) msg.addProperty("turn", game.getPhaseHandler().getTurn());
             if (details != null) for (var e : details.entrySet()) msg.add(e.getKey(), e.getValue());
-            long pace = present > 0 ? owe(present, msg.get("event").getAsString()) : 0;
+            long pace = present > 0 && !stepped ? owe(present, msg.get("event").getAsString()) : 0;
             long now = System.currentTimeMillis();
             synchronized (out) {
                 addLogLocked(msg);
                 pending.add(msg);
                 // Round 6 (b): one game view per COALESCE_MS during a burst; at once before a pause and at game end.
                 // Round 8: a paced action is sent at once, so the client shows it while the pause runs.
-                if (COALESCE_MS <= 0 || pace > 0 || event instanceof GameEventGameOutcome || now - lastStateAt >= coalesceMs()) {
+                // 0.3.6: blocks too, your own as well: their lines stand on the table from the moment they are declared
+                if (COALESCE_MS <= 0 || pace > 0 || stepped || event instanceof GameEventBlockersDeclared || event instanceof GameEventGameOutcome || now - lastStateAt >= coalesceMs()) {
                     flushPendingLocked(null);
                 }
             }
@@ -1322,12 +1395,76 @@ public class Decider {
                         pending.add(msg);
                         flushPendingLocked(null);
                     }
+                    if (weighs() && !(event instanceof GameEventGameOutcome)) {   // 0.3.6 Smart / Slow: a player out of the game is worth a moment
+                        payOwedPause();
+                        weight = PaceWeight.W.LONG;
+                        weightBase = PaceWeight.OUT;
+                        owe(PaceWeight.OUT, "PlayerEliminated");
+                    }
                 }
             }
         }
     }
 
     private final java.util.Set<String> eliminatedSent = new java.util.HashSet<>();
+
+    /** 0.3.6: the pile this seat was last told about ({name, how many went by}); null: none. */
+    private Object[] pileTold = null;
+    private boolean pileHeld = false;
+
+    /**
+     * 0.3.6 (2,762 Scute Swarm triggers): while a pile of the same trigger resolves without anybody being asked (the engine's MassTriggers),
+     * nothing is said or paced for each of them. The table gets the board a few times a second at most, and {"type":"loop","running":true,
+     * "source":name,"mode":"count","done":n,"limit":all,"pile":true}: the counter and the Stop button of a repeating loop.
+     */
+    private boolean pileGoesBy(GameEvent event) {
+        if (game == null) return false;
+        forge.game.zone.MassTriggers pile = game.getStack().getMassTriggers();
+        boolean over = !pile.isRunning() && !game.getStack().isAddingPile() || event instanceof GameEventGameOutcome || event instanceof GameEventTurnPhase || event instanceof GameEventTurnBegan;
+        if (!over) for (Player p : game.getRegisteredPlayers()) over |= p.hasLost() && !eliminatedSent.contains(p.getName());
+        if (over) {
+            if (pileTold != null) send(pileMessage(false));
+            pileTold = null;
+            if (pileHeld) { pileHeld = false; pushState("Pile"); }
+            return false;
+        }
+        holdIfPaused(event);
+        undoBarriers(event);
+        pileHeld = true;
+        long now = System.currentTimeMillis();
+        boolean show;
+        synchronized (out) { show = now - lastStateAt >= Math.max(LOOP_COALESCE_MS, Math.min(MAX_REST_MS, lastViewMs * VIEW_REST)); }
+        if (!show || !(event instanceof GameEventSpellResolved || game.getStack().isAddingPile() && event instanceof forge.game.event.GameEventSpellAbilityCast)) return true;
+        forge.game.spellability.SpellAbility top = game.getStack().peekAbility();
+        if (pile.isRunning() && top != null && top.getHostCard() != null) {
+            pileTold = new Object[] { top.getHostCard().getName(), pile.getSwept(), pile.getSwept() + game.getStack().size() };
+            sendLight(pileMessage(true));
+        }
+        pushState("Pile");
+        return true;
+    }
+
+    private JsonObject pileMessage(boolean running) {
+        JsonObject m = new JsonObject();
+        m.addProperty("type", "loop");
+        m.addProperty("running", running);
+        m.addProperty("source", String.valueOf(pileTold[0]));
+        m.addProperty("mode", "count");
+        m.addProperty("done", (Integer) pileTold[1]);
+        m.addProperty("limit", (Integer) pileTold[2]);
+        m.addProperty("pile", true);
+        return m;
+    }
+
+    /** 0.3.6: does this player want to be asked during a pile: Hold is on, or Stop was pressed? (Asked before every item.) */
+    boolean stopsPile(int swept) {
+        if (stops.holding()) return true;
+        if (!stops.takeLoopStop() || swept == 0) return false;   // (pressed before this pile: not meant for it)
+        pileStopped = true;
+        return true;
+    }
+    private boolean pileStopped = false;
+    boolean takePileStopped() { boolean s = pileStopped; pileStopped = false; return s; }
 
     /**
      * R14 engine safety net: this seat's targeted spells and abilities,
@@ -1424,9 +1561,10 @@ public class Decider {
         HouseRules.decorate(game, state);   // 2026-12-17: state.houseRules (the table's "House rules" chip)
         if (watch != null) watch.decorate(game, player, state);   // R18 watch: state.watch (+ every hand with Show all hands)
         if (pause != null) pause.decorate(state);   // R19 pause: state.pause while paused
-        if (packStack) StackPack.pack(state);   // 0.3.3 (A143)
+        if (packCards) StackPack.packCards(state); else if (packStack) StackPack.pack(state);   // 0.3.3 (A143)
         flushPendingLocked(state);
         msg.add("state", state);
+        shownBoard = boardNow();
         addLogLocked(msg);
     }
 
@@ -1485,9 +1623,10 @@ public class Decider {
             HouseRules.decorate(game, state);   // 2026-12-17
             if (watch != null) watch.decorate(game, player, state);   // R18 watch
             if (pause != null) pause.decorate(state);   // R19 pause
-            if (packStack) StackPack.pack(state);   // 0.3.3 (A143)
+            if (packCards) StackPack.packCards(state); else if (packStack) StackPack.pack(state);   // 0.3.3 (A143)
         }
         lastStateAt = System.currentTimeMillis();
+        shownBoard = boardNow();
         batchHeld = false;
         for (int i = 0; i < pending.size(); i++) {
             JsonObject m = pending.get(i);
@@ -1517,12 +1656,15 @@ public class Decider {
     }
 
     /** R18 watch: send a fresh state now (game thread), as an update with this event name (e.g. "WatchSettings"). */
-    void pushState(String event) {
+    void pushState(String event) { pushState(event, null); }
+
+    private void pushState(String event, JsonObject more) {
         if (game == null || player == null) return;
         JsonObject msg = new JsonObject();
         msg.addProperty("type", "update");
         msg.addProperty("event", event);
         msg.addProperty("turn", game.getPhaseHandler().getTurn());
+        if (more != null) for (var e : more.entrySet()) msg.add(e.getKey(), e.getValue());
         synchronized (out) {
             addLogLocked(msg);
             pending.add(msg);
@@ -1545,10 +1687,38 @@ public class Decider {
         if (paceEndAt > heldFrom) paceEndAt += ms;
     }
 
-    private void flushOtherSeats() {
+    private void flushOtherSeats(String kind) {
         if (game == null) return;
-        for (Decider d : otherSeats()) d.flushPending();
+        // (not while somebody pays or picks targets: that spell is only on its way, the others see it when it is cast)
+        boolean settled = "priority".equals(kind) || "attack".equals(kind) || "block".equals(kind);
+        for (Decider d : otherSeats()) { d.flushPending(); if (settled) d.catchUp(); }
     }
+
+    /** What the last board sent to this seat showed, in one number (see boardNow). Guarded by 'out'. */
+    private int shownBoard = 0;
+
+    /**
+     * 0.3.6: the board moved without an event a table is told about (a spell leaves the stack after "it resolved" went out): with nothing
+     * held back the other players kept the old board for as long as somebody thought, with a spell on the stack that was gone.
+     */
+    private void catchUp() {
+        synchronized (out) { if (shownBoard == 0 || finished || shownBoard == boardNow()) return; }
+        pushState("Board");
+    }
+
+    private int boardNow() {
+        int h = java.util.Objects.hash(game.getPhaseHandler().getTurn(), game.getPhaseHandler().getPhase(), game.getStack().size());
+        for (Player p : game.getRegisteredPlayers()) {
+            h = 31 * h + p.getLife();
+            h = 31 * h + (p.hasLost() ? 1 : 0);
+            for (forge.game.zone.ZoneType z : BOARD_ZONES) h = 31 * h + p.getCardsIn(z).size();
+            // (sizes too: a board built while the engine works them out anew shows Tarmogoyf as 0/1, and no event follows)
+            for (forge.game.card.Card c : p.getCreaturesInPlay()) h = 31 * (31 * h + c.getNetPower()) + c.getNetToughness();
+        }
+        return h == 0 ? 1 : h;
+    }
+    private static final List<forge.game.zone.ZoneType> BOARD_ZONES = List.of(forge.game.zone.ZoneType.Hand, forge.game.zone.ZoneType.Library,
+            forge.game.zone.ZoneType.Battlefield, forge.game.zone.ZoneType.Graveyard, forge.game.zone.ZoneType.Exile, forge.game.zone.ZoneType.Command);
 
     private List<Decider> otherSeats() {
         List<Decider> others = new ArrayList<>();
@@ -1572,7 +1742,7 @@ public class Decider {
      *   AI blocking YOUR attack); combat damage 1800 (once per damage step; on your own turn only when an opponent
      *   blocked); plus a 400 beat between two consecutive actions of different kinds.
      * Only for actions by another player (never your own), times the client's "Opponent pace" (SmartStops.paceFactor:
-     * Fast 0.5 / Normal 1 / Relaxed 1.6), at most PACE_CAP_MS x the factor per turn (40 s at Normal).
+     * Fast 0.5 / Normal 1; Smart and Slow weigh each action: PaceWeight), at most PACE_CAP_MS x the factor per turn (40 s at Normal).
      * No pause: smart stops off (tests, old clients), Instant animations ("animSpeed":0), Resolve all, End turn pressed this turn,
      * a card you always let resolve, mulligans and turn 0, game over, a disconnected seat. Out of the game (watching the
      * AIs finish): a short pause (SPECTATOR_FACTOR).
@@ -1638,10 +1808,11 @@ public class Decider {
     private volatile boolean instantAnimations = false;
 
     /** 0.3.3 (A143): this client reads a packed stack ("packStack":true in a reply or its smartStops; see StackPack). */
-    private volatile boolean packStack = false;
+    private volatile boolean packStack = false, packCards = false;
 
     private void readAnimSpeed(JsonObject o) {
         if (o != null && o.has("packStack") && o.get("packStack").isJsonPrimitive()) packStack = o.get("packStack").getAsBoolean();
+        if (o != null && o.has("packCards") && o.get("packCards").isJsonPrimitive()) packCards = o.get("packCards").getAsBoolean();   // 0.3.6
         if (o == null || !o.has("animSpeed") || !o.get("animSpeed").isJsonPrimitive()) return;
         try {
             instantAnimations = o.get("animSpeed").getAsDouble() <= 0;
@@ -1658,6 +1829,7 @@ public class Decider {
         if (watch != null) return watch.factor();   // R18 watch: the viewer's speed (Slow / Normal / Fast), every player paced
         double f = stops.paceFactor();
         if (f <= 0) return 0;
+        if (standing || channel.aiPlays()) return 0;   // 0.3.6: nobody looks on from here (the others' own pauses hold)
         if (hasConceded()) return SPECTATOR_FACTOR;              // watching the AIs finish: brisk
         if (stops.passingEverything(game)) return 0;   // Resolve all, or End turn pressed this turn
         return f;
@@ -1671,17 +1843,27 @@ public class Decider {
     /** Normal-pace pause (ms) a person needs to see this event, when another player did it; 0 = none. Sets presentKind. */
     private int presentationMs(GameEvent event, JsonObject details) {
         presentKind = "";
+        unshown = false;
         try {
-            if (event instanceof forge.game.event.GameEventLandPlayed e) return kind("land", byOpponent(e.player()) ? PACE_LAND : 0);
+            if (event instanceof GameEventTurnBegan e) { unshown = true; return kind("turn", breath(e.turnOwner()) ? PACE_TURN : 0); }
+            if (event instanceof forge.game.event.GameEventLandPlayed e) return kind("land", byOpponent(e.player()) && !person(e.player()) ? PACE_LAND : 0);
             if (event instanceof forge.game.event.GameEventSpellAbilityCast e) {
                 if (e.si() == null || e.sa() == null || !byOpponent(e.si().getActivatingPlayer())) return 0;
                 var host = e.sa().getHostCard();
                 if (host != null && host.getName() != null && stops.yields(host.getName())) return 0;
+                if ((e.si().isTrigger() && setOffByMe || person(e.si().getActivatingPlayer())) && !concernsMe(e)) { swift.add(e.sa().getId()); return 0; }   // your play goes on, and so does a friend's
                 if (e.si().isTrigger()) return kind("trigger", repeatDamped("trigger|" + (host == null ? "" : host.getName()), PACE_TRIGGER));
-                boolean targets = false;
-                for (var si = e.si(); si != null && !targets; si = si.getSubInstance()) {
-                    targets = !si.getTargetCards().isEmpty() || !si.getTargetPlayers().isEmpty() || !si.getTargetStackItems().isEmpty();
+                boolean targets = false, unseen = false;
+                for (var si = e.si(); si != null && !targets && !unseen; si = si.getSubInstance()) {
+                    targets = !si.getTargetCards().isEmpty() || !si.getTargetPlayers().isEmpty();
+                    if (targets) break;
+                    var items = si.getTargetStackItems();   // null when it targets no spell
+                    if (items == null) unseen = !weighs() && paceSink == null; else targets = !items.isEmpty();
                 }
+                // Until 0.3.6 that null ended this method: a spell without a target went by with no time of its own when it was cast.
+                // Smart and Slow give it one. Normal and Fast stay as people know them.
+                if (unseen) return 0;
+                unshown = !targets;
                 boolean spell = e.sa().isSpell();
                 boolean creature = spell && host != null && host.getCurrentState() != null && host.getCurrentState().isCreature();
                 if (targets) { if (shownTargeted.size() > 200) shownTargeted.clear(); shownTargeted.add(e.sa().getId()); }   // R19 pause
@@ -1691,6 +1873,7 @@ public class Decider {
                 var host = e.spell() == null ? null : e.spell().getHostCard();
                 boolean shown = e.spell() != null && shownTargeted.remove(e.spell().getId());   // R19 pause
                 if (host == null || !byOpponent(host.getController())) return 0;
+                if (e.spell() != null && swift.remove(e.spell().getId()) && !weights.touchedMe()) return 0;
                 return kind("resolve", host.getName() != null && stops.yields(host.getName()) ? 0
                         : repeatDamped("resolve|" + host.getName(), shown ? PACE_RESOLVE_SHOWN : PACE_RESOLVE));
             }
@@ -1725,6 +1908,36 @@ public class Decider {
             // a view Forge can't describe right now: no pause rather than a broken event
         }
         return 0;
+    }
+
+    /**
+     * 0.3.6: what an opponent's cards do by themselves because of your play (a trigger that isn't
+     * aimed at you or yours) has no time of its own, at any speed: your card is on the table at once. What an opponent
+     * decides to do in answer, and a trigger that costs you something, keep their time.
+     */
+    private boolean setOffByMe = false;
+    /** The game between two turns of the AIs on Smart: the next player's first play comes this much later (before the weight). */
+    static final int PACE_TURN = 600;
+    private boolean breath(forge.game.player.PlayerView owner) {
+        if (!byOpponent(owner) || person(owner)) return false;   // (your own turn begins at once)
+        return paceSink != null || weighs() && (watch != null ? watch.factor() : stops.paceFactor()) <= 1;
+    }
+    /** A friend at this table: they play at a person's speed anyway, and what they do doesn't wait for your eyes either. */
+    private boolean person(forge.game.player.PlayerView p) { return watch == null && p != null && pause != null && pause.person(p.getId()); }
+    private final Set<Integer> swift = new HashSet<>();
+
+    /** Was the last thing anybody did in this step yours? (A trigger is nobody's doing.) */
+    private void myPlay(GameEvent event) {
+        if (watch != null || player == null) return;
+        if (event instanceof GameEventTurnBegan || event instanceof GameEventTurnPhase) { setOffByMe = false; swift.clear(); }
+        else if (event instanceof forge.game.event.GameEventLandPlayed e) setOffByMe = !byOpponent(e.player());
+        else if (event instanceof forge.game.event.GameEventSpellAbilityCast e && e.si() != null && !e.si().isTrigger()) setOffByMe = !byOpponent(e.si().getActivatingPlayer());
+        else if (event instanceof forge.game.event.GameEventAttackersDeclared e) setOffByMe = !byOpponent(e.player());
+    }
+
+    private boolean concernsMe(forge.game.event.GameEventSpellAbilityCast e) {
+        for (var s : game.getStack()) if (s.getId() == e.si().getId()) return s.getSpellAbility() != null && PaceWeight.cast(s.getSpellAbility(), player).compareTo(PaceWeight.W.LONG) >= 0;
+        return false;
     }
 
     private int kind(String k, int ms) {
@@ -1762,10 +1975,59 @@ public class Decider {
         lastKindTurn = turn;
         if (!differs) return 0;
         if (turn != paceTurn) { paceTurn = turn; pacedThisTurn = 0; }
-        long ms = Math.min(Math.round(PACE_BEAT * f), turnCapMs(f) - pacedThisTurn);
+        long ms = Math.min(Math.round(PACE_BEAT * (weight == null ? f : Math.min(f, PaceWeight.factor(f > 1, weight)))), turnCapMs(f) - pacedThisTurn);
         if (ms < 40) return 0;
         pacedThisTurn += ms;
         return ms;
+    }
+
+    // ---- 0.3.6: Smart and Slow (PaceWeight)
+    private final PaceWeight weights = new PaceWeight();
+    private PaceWeight.W weight = null;     // the action on screen; null = this speed doesn't weigh
+    private int weightBase = 0;
+    /** Tests: every action with what it weighed in the end (kind, base ms, weight, turn), at any speed. */
+    record Paced(String kind, int base, PaceWeight.W weight, int turn, String what, int plain) { }   // plain: the same on Normal
+    private boolean unshown = false;
+    static volatile java.util.function.Consumer<Paced> paceSink;
+    private Paced sinking;
+
+    private boolean weighs() { return watch != null ? watch.weighted() : stops.paceWeighted() && !hasConceded(); }
+
+    private long scaled(int base, double f) { return weight == null ? Math.round(base * f) : PaceWeight.ms(f > 1, weight, base, lastKind); }
+
+    /** Every event, before it is presented: the action on screen may turn out bigger than it looked (creatures die after a spell has resolved). */
+    private void weighAgain(GameEvent event) {
+        if (!weights.note(event, player)) return;
+        PaceWeight.W w = weights.now();
+        if (sinking != null && w.compareTo(sinking.weight()) > 0) sinking = new Paced(sinking.kind(), baseFor(sinking.kind(), sinking.base(), w), w, sinking.turn(), sinking.what(), sinking.plain());
+        if (weight == null || w.compareTo(weight) <= 0) return;
+        weight = w;
+        weightBase = baseFor(lastKind, weightBase, w);
+        double f = paceFactor();
+        long ms = f <= 0 ? 0 : Math.min(scaled(weightBase, f), owedMs + turnCapMs(f) * 2 - pacedThisTurn);
+        if (owedMs <= 0 || ms <= owedMs) return;
+        pacedThisTurn += ms - owedMs;
+        owedMs = ms;
+        paceEndAt = owedAt + ms;
+    }
+
+    private static int baseFor(String kind, int base, PaceWeight.W w) {
+        return kind.equals("resolve") && w == PaceWeight.W.LONGEST ? Math.max(base, PaceWeight.WIPED) : base;
+    }
+
+    /** The action about to be shown: how much it matters. Returns its time before the speed. */
+    private int weigh(GameEvent event, int base) {
+        if (paceSink == null && !weighs()) { weight = null; return base; }   // Normal, Fast: nothing to weigh
+        PaceWeight.W w = weights.of(event, presentKind, repeatN > 0 && (presentKind.equals("trigger") || presentKind.equals("resolve")), game, player);
+        int b = baseFor(presentKind, base, w);
+        weight = weighs() ? w : null;
+        weightBase = b;
+        var sink = paceSink;
+        if (sink != null) {
+            if (sinking != null) sink.accept(sinking);
+            sinking = new Paced(presentKind, b, w, game.getPhaseHandler().getTurn(), event.toString(), unshown ? 0 : base);
+        }
+        return weight == null ? base : b;
     }
 
     /** Owe a pause for the action just sent (scaled, capped per turn). Returns the ms owed (0 = none). */
@@ -1774,7 +2036,9 @@ public class Decider {
         if (f <= 0) return 0;
         int turn = game.getPhaseHandler().getTurn();
         if (turn != paceTurn) { paceTurn = turn; pacedThisTurn = 0; }
-        long ms = Math.min(Math.round(baseMs * f), turnCapMs(f) - pacedThisTurn);
+        // 0.3.6 Smart / Slow: what matters to you keeps its time in a turn that has used up the rest (a wipe after a long pile)
+        boolean matters = weight != null && weight.compareTo(PaceWeight.W.LONG) >= 0;
+        long ms = Math.min(scaled(baseMs, f), turnCapMs(f) * (matters ? 2 : 1) - pacedThisTurn);
         if (ms < 40) return 0;
         pacedThisTurn += ms;
         owedMs = ms;
@@ -1813,11 +2077,14 @@ public class Decider {
         long left = deadline - System.currentTimeMillis();
         synchronized (out) { flushPendingLocked(null); }
         if (left < 20) return;
+        // 0.3.6: the other people at the table too: this pause holds the game for them as well (their pages showed dead creatures for 3 s)
+        for (Decider d : otherSeats()) if (!d.batchHeld) d.flushPending();
         if (left > ms + beatMs) left = ms + beatMs;   // never more than the pause and beat themselves
         if (PACE_LOG) System.err.println("[pace " + player.getName() + "] t" + game.getPhaseHandler().getTurn() + " "
                 + owedWhat + (beatMs > 0 ? " +beat " + beatMs : "") + " " + left + "/" + ms + " ms");
         WatchMode w = watch;
-        if (w != null) w.sleep(left);   // R18 watch: ends early when the viewer leaves
+        if (w != null) w.sleep(left);   // R18 watch: ends early when the viewer leaves or pauses
+        else if (pause != null) pause.sleep(left);   // 0.3.6: the same for a normal game's Pause
         else try { Thread.sleep(left); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         pacedTotalMs += left;
         pauses++;

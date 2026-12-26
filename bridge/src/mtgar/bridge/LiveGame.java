@@ -153,6 +153,19 @@ public class LiveGame {
         }
     }
 
+    /**
+     * 0.3.6: what deals the card numbers of a game with this seed. A one-way hash lies between them: who sees numbers must not be
+     * able to work back to the seed, which also makes the shuffles.
+     */
+    static Random cardNumbers(long seed) {
+        try {
+            byte[] h = java.security.MessageDigest.getInstance("SHA-256").digest(("card numbers " + seed).getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            return new Random(java.nio.ByteBuffer.wrap(h).getLong());
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);   // every Java has it
+        }
+    }
+
     /** made: gets the game as soon as it exists (play() cleans up after it, however this ends). */
     private static JsonObject playGame(String deckDir, List<Seat> seats, long seed, List<String> scenario, GameType format,
                                        int maxTurns, int maxSeconds, Shortcuts.Options options, AiStyles.Setup setup,
@@ -161,7 +174,9 @@ public class LiveGame {
         if (spec != null) format = spec.baseType();
         if (setup == null) setup = AiStyles.Setup.NONE;
         initForge();
-        MyRandom.setRandom(new Random(seed));
+        // 0.3.6: with friends nobody can work out the next shuffle from the dice and draws they saw (java.util.Random can be)
+        boolean friends = seats.stream().anyMatch(s -> s.channel() != null && s.channel().friend());
+        MyRandom.setRandom(friends ? new java.security.SecureRandom() : new Random(seed));
 
         Map<String, Decider> deciders = new HashMap<>();
         GamePause pause = new GamePause();   // R19 pause: Pause / Play; the first person's seat (the host) may pause
@@ -209,7 +224,7 @@ public class LiveGame {
                     // 0.3.3 (a Mac player "couldn't get back out of End turn"): stopping End turn needs no game thread, and no
                     // question comes while it runs, so {"endTurn":false} applies at once (starting it still waits for a question)
                     if (s.has("endTurn") && s.get("endTurn").isJsonPrimitive() && !s.get("endTurn").getAsBoolean()) decider.stops.stopPassing();
-                    JsonObject c = s.deepCopy(); c.remove("endTurn"); c.remove("pause"); decider.stops.apply(c, null);
+                    JsonObject c = s.deepCopy(); c.remove("endTurn"); c.remove("pause"); c.remove("step"); decider.stops.apply(decider.realIds(c), null);
                 });
                 rp.setPlayer(new BridgeLobbyPlayer(seat.name(), decider));
             }
@@ -217,9 +232,12 @@ public class LiveGame {
             index++;
         }
 
+        for (Decider d : deciders.values()) d.people = deciders.size();   // 0.3.6
         GameRules rules = new GameRules(format);
         rules.setAppliedVariants(spec != null ? spec.variants() : EnumSet.of(format));   // R10 formats: + Planechase/Archenemy/2HG
+        if (setup.freeMulligan() && seats.size() == 2) rules.setFirstMulliganFree(true);   // 0.3.6 (fb-0242): Play setup's "Free first mulligan"
         Match match = new Match(rules, players, "mtg-ar live game");
+        if (!friends) match.setCardNumbers(cardNumbers(seed));   // 0.3.6: card numbers in random order, the same for the same seed
         Game game = match.createGame();
         made[0] = game;
         if (!deciders.isEmpty()) UndoSupport.openJournals(game);   // before anything registers a journal
@@ -405,6 +423,7 @@ public class LiveGame {
         for (Player p : game.getRegisteredPlayers()) if (!p.hasLost()) survivors.add(p.getName());
         result.add("survivors", survivors);
         result.addProperty("turns", game.getPhaseHandler().getTurn());
+        if (watcher.firstPlayer != null) result.addProperty("firstPlayer", watcher.firstPlayer);   // 0.3.6: Your numbers
         result.addProperty("turnCapReached", watcher.capReached);
         result.add("eliminated", watcher.eliminated);   // [{"player","reason","how","turn"}] in order
         if (timedOut) result.addProperty("timedOut", true);
@@ -519,6 +538,7 @@ public class LiveGame {
         boolean capReached = false;
         volatile boolean cancelled = false;   // 0.3.3: see play(): a cancel during the mulligans is applied when turn 1 begins
         final Map<String, Integer> turnsTaken = new java.util.concurrent.ConcurrentHashMap<>();   // turns each player began
+        volatile String firstPlayer;   // 0.3.6: who began the game
         final JsonObject cast = new JsonObject();   // player -> names of spells they cast (for per-card stats)
         // the last life each player lost: {turn, combat damage?} - to tell combat deaths from other life loss
         private final Map<String, int[]> lastDamage = new HashMap<>();
@@ -604,6 +624,7 @@ public class LiveGame {
                 }
             }
             if (event instanceof forge.game.event.GameEventTurnBegan tb && tb.turnOwner() != null) {
+                if (firstPlayer == null) firstPlayer = tb.turnOwner().getName();
                 turnsTaken.merge(tb.turnOwner().getName(), 1, Integer::sum);
             }
             if (event instanceof forge.game.event.GameEventPlayerDamaged d && d.amount() > 0) {

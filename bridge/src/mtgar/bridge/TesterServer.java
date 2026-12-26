@@ -84,6 +84,7 @@ public final class TesterServer {
         AppServer.restartable = Boolean.parseBoolean(opt.getOrDefault("restartable", "false"));   // 2026-12-18: "Restart now"
         t.startIdleExit(Integer.parseInt(opt.getOrDefault("idle-exit-seconds", "0")));
         t.quiet = Boolean.parseBoolean(opt.getOrDefault("quiet", "false"));   // --quiet true: automated tests, no sound in the page
+        if (appMode) Notices.checkLastGame();
         if (appMode) FilesReplaced.watch(AppUpdate.packagedRoot() == null ? null : AppUpdate.packagedRoot().toFile());
         if (appMode) AppUpdate.startBackground(port);   // automatic card + app update checks (background, after a pause)
         if (appMode && t.app.prefs != null) {   // 0.3.3: can we still write there? (Notices)
@@ -197,7 +198,8 @@ public final class TesterServer {
     static boolean slow(String path) {
         return path.equals("/api/check") || path.equals("/api/card") || path.equals("/api/deckfile")
                 || path.equals("/api/bracket") || path.startsWith("/api/bracket/")
-                || path.equals("/api/curve") || path.startsWith("/api/curve/");
+                || path.equals("/api/curve") || path.startsWith("/api/curve/") || path.startsWith("/api/collection")
+                || path.startsWith("/api/builder/") && !path.equals("/api/builder/cancel");   // a cancel never waits behind what it stops
     }
 
     private static final java.util.concurrent.ThreadPoolExecutor SLOW = slowPool();
@@ -232,18 +234,34 @@ public final class TesterServer {
         try {
             handle(ex);
         } catch (LinkageError e) {   // 0.3.3: a class could not be read. The page got no answer at all and waited for a minute
-            if (!FilesReplaced.lookNow()) throw e;
+            if (!FilesReplaced.lookNow()) {
+                failed(ex, e);
+                return;
+            }
             try {
                 send(ex, 200, "application/json", REPLACED);
             } catch (Exception ignored) {
                 ex.close();
             }
+        } catch (Error e) {
+            failed(ex, e);
         } catch (Exception e) {
             try {
                 send(ex, 500, "text/plain", String.valueOf(e).getBytes(StandardCharsets.UTF_8));
             } catch (Exception ignored) {
                 ex.close();
             }
+        }
+    }
+
+    /** An Error in a route: the JDK's server drops the connection without a word and logs nothing. Say it in the log, and answer. */
+    private static void failed(HttpCall ex, Error e) {
+        System.err.println("App server: " + ex.getRequestURI().getPath() + " failed: " + e);
+        e.printStackTrace();
+        try {
+            send(ex, 500, "text/plain", String.valueOf(e).getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) {
+            ex.close();
         }
     }
 
@@ -257,6 +275,12 @@ public final class TesterServer {
     /** How long after that the server ends: 10 s (2026-12-17 evening: also after the launcher's signal, which was 2 s; a
      *  window Edge reopens after relaunching itself calls /api/status within that and cancels it). */
     private volatile long closeGraceMs = 10_000;
+    /** fb-0246: a game of yours waits this long for its window to be opened again (it was 10 s too, and the game was gone). */
+    private static final long GAME_GRACE_MS = 60_000;
+    private final Object exitLock = new Object();
+
+    private boolean watched() { return app != null && app.status().has("watch"); }
+
     /** The app window profile's lockfile (--window-lock), or null. While a browser holds it the window is not closed. */
     volatile java.nio.file.Path windowLock;
     /** --quiet true: the page plays no sound (automated test games; test audio is heard otherwise). */
@@ -297,7 +321,7 @@ public final class TesterServer {
                 // has let go of the app profile for 3 s), a game left open or not: the old 15 minute
                 // wait kept the files locked, so unzipping an update over the folder failed ("being used by another process")
                 if (pageClosed) {
-                    if (System.currentTimeMillis() - pageClosedAt < closeGraceMs) continue;
+                    if (System.currentTimeMillis() - pageClosedAt < (playing && !watched() ? GAME_GRACE_MS : closeGraceMs)) continue;
                     // 2026-12-17 evening: Edge can restart itself mid-session; the old page says goodbye, the reopened
                     // window can take longer than the grace. While its browser still holds the app profile, stay.
                     if (windowLock != null && ProliferateMain.profileInUse(windowLock)) continue;
@@ -317,8 +341,13 @@ public final class TesterServer {
                     // open: keep the server.
                     if (windowLock != null && ProliferateMain.profileInUse(windowLock)) continue;
                 }
+                synchronized (exitLock) {
+                    if (lastPageCall != seen) continue;   // fb-0246: opened again at this moment
+                    AppServer.ending = true;
+                }
                 System.out.println("No app window for " + idle + " s" + (playing ? " (a game was left waiting)" : "")
                         + ": the server is exiting.");
+                if (app != null) app.closeRoom("The host closed Proliferate.");   // 0.3.6: friends only saw "Reconnecting"
                 System.exit(0);
             }
         }, "idle-exit");
@@ -387,6 +416,54 @@ public final class TesterServer {
         return out;
     }
 
+    /** One page per press of a store button, taken once: query ("id=...") to page. */
+    private static final java.util.Map<String, String> storePages = java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>() {
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, String> e) { return size() > 8; }
+    });
+
+    /**
+     * 0.3.6: a small page that takes the browser to a store with a whole shopping list. A list of 80 cards makes a link of
+     * 3000 letters and Card Kingdom takes its list as a posted form; neither can be handed to the browser as a link.
+     * null = not one of the two stores, or not a list.
+     */
+    static String storePage(JsonObject req) {
+        String store = text(req, "store"), go, name;
+        if ("tcgplayer".equals(store)) {
+            String url = text(req, "url");
+            if (url == null || url.length() > 30_000 || !url.matches("https://www\\.tcgplayer\\.com/massentry\\?productline=Magic&c=[A-Za-z0-9%._~!*'()+-]+")) return null;
+            name = "TCGplayer";
+            go = "<p><a id=\"a\" href=\"" + html(url) + "\">Go to TCGplayer</a></p><script>location.replace(document.getElementById('a').href)</script>";
+        } else if ("cardkingdom".equals(store)) {
+            String c = text(req, "c");
+            if (c == null || c.isEmpty() || c.length() > 30_000) return null;
+            name = "Card Kingdom";
+            go = "<form id=\"f\" method=\"post\" action=\"https://www.cardkingdom.com/builder\"><input type=\"hidden\" name=\"c\" value=\"" + html(c) + "\"><button>Go to Card Kingdom</button></form><script>document.getElementById('f').submit()</script>";
+        } else return null;
+        return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"referrer\" content=\"no-referrer\"><title>Opening " + name + "</title></head><body style=\"font:17px sans-serif;padding:40px\"><p>Opening "
+                + name + " with your list.</p>" + go + "</body></html>";
+    }
+
+    private static String text(JsonObject o, String k) { return o != null && o.has(k) && o.get(k).isJsonPrimitive() ? o.get(k).getAsString() : null; }
+
+    private static String html(String s) { return s.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;"); }
+
+    /** POST /api/app/open-store {"store":"tcgplayer","url"} or {"store":"cardkingdom","c"}: opens it in the default browser. ok:false = the page does it itself. */
+    static JsonObject openStore(JsonObject req, String host) {
+        JsonObject out = new JsonObject();
+        String page = storePage(req);
+        boolean ok = page != null && host != null && loopbackHost(host) && (Platform.WINDOWS || Platform.MAC);
+        if (ok) {
+            String id = "id=" + java.util.UUID.randomUUID(), url = "http://" + host + "/api/app/out?" + id;
+            storePages.put(id, page);
+            if (Platform.MAC) ok = Platform.openWithSystem(url);
+            else try {
+                new ProcessBuilder("rundll32.exe", "url.dll,FileProtocolHandler", url).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            } catch (IOException | RuntimeException e) { ok = false; }
+        }
+        out.addProperty("ok", ok);
+        return out;
+    }
+
     static final long EXIT_WAIT_MS = 20_000;   // the longest the app waits for a stopped test's report before it exits
 
     private static boolean active(DeckTester.Progress p) {
@@ -442,9 +519,24 @@ public final class TesterServer {
             send(ex, 204, "text/plain", new byte[0]);
             return;
         }
-        if (path.startsWith("/api/")) { lastPageCall = System.currentTimeMillis(); pageClosed = false; }
+        if (path.equals("/api/app/out")) {   // 0.3.6: the page openStore() sent the default browser to
+            String html = storePages.remove(String.valueOf(ex.getRequestURI().getQuery()));
+            send(ex, html == null ? 404 : 200, "text/html; charset=utf-8", (html == null ? "This page was used already. Go back to Proliferate and press the button again." : html).getBytes(StandardCharsets.UTF_8));
+            return;
+        }
+        synchronized (exitLock) {
+            if (!AppServer.ending && path.startsWith("/api/")) { lastPageCall = System.currentTimeMillis(); pageClosed = false; }
+        }
+        if (AppServer.ending && (path.equals("/api/status") || path.equals("/app/"))) {   // fb-0246
+            send(ex, 503, "text/plain", "closing".getBytes());
+            return;
+        }
         if (path.equals("/api/app/open-url") && ex.getRequestMethod().equals("POST")) {   // 2026-12-18 QA m4
             json(ex, openOutside(body(ex)));
+            return;
+        }
+        if (path.equals("/api/app/open-store") && ex.getRequestMethod().equals("POST")) {   // 0.3.6: the Deck Builder's shopping list
+            json(ex, openStore(body(ex), ex.getRequestHeaders().getFirst("Host")));
             return;
         }
         if (app != null && app.handle(ex)) return;
@@ -457,8 +549,11 @@ public final class TesterServer {
             if (quiet) st.addProperty("quiet", true);   // --quiet: test servers; the page plays no sound at all
             st.addProperty("platform", Platform.name());   // R21 android: the web app hides desktop-only items on "android"
             st.addProperty("os", Platform.os());   // 2026-12-20 Mac app: a few hints are worded for Windows or the Mac
-            st.addProperty("online", Release.onlineEnabled());   // 2026-12-17: false = public build, Play with friends says "Coming soon"
-            st.addProperty("flavour", Release.flavour());        // "public" | "friends" (release.properties online=)
+            st.addProperty("online", Release.onlineEnabled());   // false = a build without online play: "Coming soon"
+            st.addProperty("flavour", Release.flavour());        // "public" | "friends" = which updates it takes (release.properties flavour=)
+            st.addProperty("pageLoads", AppServer.pageLoads.get());
+            JsonObject people = app == null ? null : app.friendsNews();
+            if (people != null) st.add("people", people);   // 0.3.6: invites and friend requests, said on every page (common/friendnews.js)
             st.addProperty("restartable", AppServer.restartable);   // 2026-12-18: the launcher can restart the server
             if (Platform.ANDROID) {   // R21 android: what a phone allows
                 JsonObject lim = new JsonObject();
@@ -638,6 +733,11 @@ public final class TesterServer {
             JsonObject p = new JsonObject();
             p.addProperty("name", e.getKey());
             p.addProperty("colors", e.getValue());
+            JsonArray cmd = new JsonArray();   // 0.3.6: the lists show the commander's card and the set's name
+            DeckTester.preconCommanders(e.getKey()).forEach(cmd::add);
+            p.add("commanders", cmd);
+            String set = DeckTester.preconSet(e.getKey());
+            if (!set.isEmpty()) p.addProperty("set", set);
             precons.add(p);
         }
         out.add("precons", precons);
@@ -651,7 +751,7 @@ public final class TesterServer {
             try {
                 File pf = LiveGame.precon(name.substring(7));
                 forge.deck.Deck pd = forge.deck.io.DeckSerializer.fromFile(pf);
-                out.addProperty("text", DeckImport.toText(pd));
+                out.addProperty("text", DeckImport.toText(pd, DeckImport.readText(pf.toPath())));
                 out.addProperty("name", pf.getName().replaceFirst("\\.dck$", ""));
                 out.add("aiSkips", aiSkips(pd));   // 0.2.4 import audit (D2): what the AI will not play when it plays this precon
             } catch (Exception e) {
@@ -660,7 +760,10 @@ public final class TesterServer {
             return out;
         }
         File f = new File(myDecks, name);
-        if (!f.getCanonicalFile().getParentFile().equals(myDecks.getCanonicalFile()) || !f.isFile()) {
+        boolean ours;
+        try { ours = f.getCanonicalFile().getParentFile().equals(myDecks.getCanonicalFile()) && f.isFile(); }
+        catch (IOException e) { ours = false; }   // a name Windows cannot have ("a:b")
+        if (!ours) {
             out.addProperty("error", "no such deck file: " + name);
             return out;
         }
@@ -675,7 +778,7 @@ public final class TesterServer {
                 out.addProperty("error", name + ": " + DeckImport.notADeck(r));
                 return out;
             }
-            out.addProperty("text", DeckImport.toText(r.parsed()));
+            out.addProperty("text", DeckImport.toText(r.parsed(), DeckImport.readText(f.toPath())));
         } else {
             // 0.3.3 (deck audit): a list saved by Notepad as ANSI or UTF-16 imported fine but Open / Share / Play failed with
             // "Server error 500: MalformedInputException": read it as DeckImport does (BOM-aware, UTF-8 else Windows-1252)
@@ -813,11 +916,11 @@ public final class TesterServer {
             List<String> off = new java.util.ArrayList<>();
             List<forge.item.PaperCard> own = new java.util.ArrayList<>(d.getMain().toFlatList());
             if (d.has(forge.deck.DeckSection.Sideboard)) for (forge.item.PaperCard pc : d.get(forge.deck.DeckSection.Sideboard).toFlatList()) if (companions.contains(pc.getName())) own.add(pc);   // CO-7
+            List<forge.card.CardRules> leaders = cmds.stream().map(forge.item.PaperCard::getRules).toList();
             for (forge.item.PaperCard pc : own) {
-                int ci = pc.getRules().getColorIdentity().getColor();
-                if ((ci & ~mask) != 0 && !off.contains(pc.getName())) off.add(pc.getName());
+                if (!DeckCheck.inIdentity(pc.getRules(), mask, leaders) && !off.contains(pc.getName())) off.add(pc.getName());
             }
-            if (!off.isEmpty()) out.add(issue("identity", (off.size() == 1 ? "Outside the commander's colour identity: " : off.size() + " cards outside the commander's colour identity: ")
+            if (!off.isEmpty()) out.add(issue("identity", (off.size() == 1 ? "Outside the commander's color identity: " : off.size() + " cards outside the commander's color identity: ")
                     + String.join(", ", off) + ".", off, false));
         }
         Map<String, Integer> copies = new LinkedHashMap<>();
@@ -1114,7 +1217,8 @@ public final class TesterServer {
      * ability from its choices (engine/forge/forge-ai AiController.java, the saList.removeIf near line 2151); a commander
      * is still cast. Strong AI
      * (Flat Monte Carlo) may still try them through its rollouts. Main deck only, sorted, each name once. 0.3.4: without the
-     * ones it plays after all (SmartAi.playsAnyway: Flicker, Conjurer's Closet).
+     * ones it plays after all (SmartAi.playsAnyway: Flicker, Conjurer's Closet; 0.3.6 lands, counterspells and SmartCasts' list).
+     * Only for our own reports and tests: no page shows it (Dec 24, 2026).
      */
     static JsonArray aiSkips(forge.deck.Deck d) {
         java.util.TreeSet<String> names = new java.util.TreeSet<>();

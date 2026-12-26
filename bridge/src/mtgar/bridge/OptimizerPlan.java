@@ -55,6 +55,7 @@ import forge.model.FModel;
  *     minus 0.03 per effective mana above 3. Never a Game Changer or a Permanent Fast Mana Game Changer past the
  *     target's allowance, never mass land denial below Bracket 5, never an extra-turn card or a card that completes a
  *     known two-card combo below Bracket 4; never over the budget when the price is known.
+ *     0.3.6: a card counts only for what works in this deck (OptimizerNeeds: "Goblins you control" needs Goblins).
  *   - At most 10 swaps, so the plan stays readable. The deck keeps its size (adds = cuts).
  */
 final class OptimizerPlan {
@@ -79,7 +80,7 @@ final class OptimizerPlan {
         return null;
     }
 
-    private static boolean fills(RealCurve.Info i, String ring) {
+    static boolean fills(RealCurve.Info i, String ring) {
         return switch (ring) {
             case "draw" -> i.role().equals(RealCurve.DRAW) || i.role().equals(RealCurve.TUTOR);
             case "ramp" -> i.role().equals(RealCurve.RAMP);
@@ -104,6 +105,7 @@ final class OptimizerPlan {
         OptimizerStyles.Ctx sctx;
         List<String> commanders = new ArrayList<>();
         int mask;
+        List<CardRules> commanderRules = new ArrayList<>();   // fb-0330: a commander may let other colours in
         Map<String, RealCurve.Info> deckInfo = new LinkedHashMap<>();
         Map<String, CardRules> deckRules = new LinkedHashMap<>();
         Set<String> onPlan = new HashSet<>();
@@ -130,6 +132,7 @@ final class OptimizerPlan {
         Set<String> pairMissing = Set.of();       // lower-case names that would complete a two-card Spellbook combo
         Set<String> comboKeep = new HashSet<>();  // lower-case pieces of the two-card combos already in the deck
         Set<String> keep = Set.of();              // 0.3.3 (fb-0066): lower-case names the player keeps: never cut, whatever the reason
+        Set<String> added = Set.of();             // 0.3.6 (fb-0229): lower-case names an earlier plan put in: not cut again as "off plan" or to make room
     }
 
     static JsonObject plan(Deck deck, BracketAnalyzer.Data data, String styleId, Integer bracket, Double budget) {
@@ -143,7 +146,14 @@ final class OptimizerPlan {
 
     /** 0.3.4 (fb-0106): landsOnly = swap lands for lands and nothing else, at the deck's own bracket (see landPlan). */
     static JsonObject plan(Deck deck, BracketAnalyzer.Data data, String styleId, Integer bracket, Double budget, List<String> keep, boolean landsOnly) {
+        return plan(deck, data, styleId, bracket, budget, keep, List.of(), landsOnly);
+    }
+
+    /** 0.3.6 (fb-0229, "it cuts the card it just added"): added = the cards an earlier plan for the same goal put in. Only a rule of the bracket or the colours takes one out again. */
+    static JsonObject plan(Deck deck, BracketAnalyzer.Data data, String styleId, Integer bracket, Double budget, List<String> keep, List<String> added, boolean landsOnly) {
         Ctx c = setup(deck, data, styleId, landsOnly ? null : bracket, budget);
+        c.added = new HashSet<>();
+        for (String k : added) c.added.add(BracketAnalyzer.norm(k));
         c.keep = new HashSet<>();
         for (String k : keep) c.keep.add(BracketAnalyzer.norm(k));
         JsonObject out = new JsonObject();
@@ -167,7 +177,7 @@ final class OptimizerPlan {
         out.add("data", ds);
 
         // R14 lab: no commander = no colour identity, so no suggestions (it used to suggest cards of every colour)
-        List<OptimizerPool.Cand> pool = c.commanders.isEmpty() ? List.of() : OptimizerPool.candidates(c.commanders, c.mask, c.deckInfo.keySet(), data);
+        List<OptimizerPool.Cand> pool = c.commanders.isEmpty() ? List.of() : pool(c);
         if (landsOnly) {
             if (!c.commanders.isEmpty()) landPlan(c);
         } else {
@@ -213,7 +223,7 @@ final class OptimizerPlan {
         // these swaps, or a Game Changer land, which the plan never cuts)
         int afterBracket = aft.getAsJsonObject("bracket").get("bracket").getAsInt();
         out.addProperty("cards", deck.getMain().countAll() + c.commanders.size());   // 0.3.3: a half-built list never "meets the goal"
-        if (c.commanders.isEmpty()) out.addProperty("note", "No commander found: choose one (a \"Commander\" section or the picker under the list) to get suggestions in its colours.");
+        if (c.commanders.isEmpty()) out.addProperty("note", "No commander found: choose one (a \"Commander\" section or the picker under the list) to get suggestions in its colors.");
         else if (landsOnly) out.addProperty("note", landNote(c));
         else if (afterBracket > c.target) {
             List<String> gcLands = new ArrayList<>();
@@ -232,7 +242,7 @@ final class OptimizerPlan {
         }
         int off = offColour(c, after);
         if (off > 0) out.addProperty("note", (out.has("note") ? out.get("note").getAsString() + " " : "") + off + " more card" + (off == 1 ? " is" : "s are")
-                + " outside your commander's colour identity: take " + (off == 1 ? "it" : "them") + " out too.");
+                + " outside your commander's color identity: take " + (off == 1 ? "it" : "them") + " out too.");
         JsonObject pr = new JsonObject();
         List<String> names = new ArrayList<>(c.deckInfo.keySet());
         names.addAll(c.picked);
@@ -248,6 +258,11 @@ final class OptimizerPlan {
         return out;
     }
 
+    /** 0.3.6 (fb-0269): the candidates that do something in this deck: no Tovolar as card draw without Wolves, no Goblin lord without Goblins. */
+    private static List<OptimizerPool.Cand> pool(Ctx c) {
+        return new OptimizerNeeds(RealCurve.linesOf(c.deck), c.sctx.tribe()).works(OptimizerPool.candidates(c.commanders, c.mask, c.deckInfo.keySet(), c.data), OptimizerPlan::fills);
+    }
+
     /** Is any price known for this deck's cards? */
     private static boolean anyPrice(Ctx c) {
         for (String n : c.deckInfo.keySet()) if (OptimizerPrices.cached(n) != null) return true;
@@ -259,7 +274,7 @@ final class OptimizerPlan {
         Ctx c = setup(deck, data, styleId, null, null);
         List<String> out = new ArrayList<>(c.deckInfo.keySet());
         out.addAll(c.commanders);
-        List<OptimizerPool.Cand> pool = new ArrayList<>(OptimizerPool.candidates(c.commanders, c.mask, c.deckInfo.keySet(), data));
+        List<OptimizerPool.Cand> pool = new ArrayList<>(pool(c));
         Map<String, List<OptimizerPool.Cand>> byRing = new HashMap<>();
         for (OptimizerPool.Cand x : pool) {
             String r = ringOf(x.info());
@@ -295,6 +310,7 @@ final class OptimizerPlan {
             if (l.commander()) {
                 c.commanders.add(l.rules().getName());
                 c.mask |= l.rules().getColorIdentity().getColor();
+                c.commanderRules.add(l.rules());
                 cmdText.append(Optimizer.oracle(l.rules())).append('\n');
                 continue;
             }
@@ -357,7 +373,7 @@ final class OptimizerPlan {
         d.bands = c.bands; d.bracketNow = c.bracketNow; d.target = target; d.gcInDeck = c.gcInDeck; d.gcAfter = c.gcInDeck.size();
         JsonObject cb = c.base.getAsJsonObject("bracket");
         d.fastAfter = cb.has("fastMana") ? cb.getAsJsonArray("fastMana").size() : 0;
-        d.style2 = c.style2; d.pairMissing = c.pairMissing; d.comboKeep = c.comboKeep; d.keep = c.keep;
+        d.style2 = c.style2; d.pairMissing = c.pairMissing; d.comboKeep = c.comboKeep; d.keep = c.keep; d.added = c.added;
         d.scores = c.scores; d.plans = c.plans; d.comboRel = c.comboRel; d.start = c.start; d.costs = c.costs;
         for (JsonElement e : c.base.getAsJsonArray("rings")) {
             JsonObject r = e.getAsJsonObject();
@@ -587,12 +603,14 @@ final class OptimizerPlan {
         return switch (n) { case 0 -> "none"; case 1 -> "one"; case 2 -> "two"; case 3 -> "three"; case 4 -> "four"; case 5 -> "five"; case 6 -> "six"; default -> String.valueOf(n); };
     }
 
+    private static boolean fits(Ctx c, CardRules card) { return DeckCheck.inIdentity(card, c.mask, c.commanderRules); }
+
     /** 0.3.3 (optimize audit): cards outside the commander's colour identity can't be in the deck at all: they go before any legal card. */
     private static void colourCuts(Ctx c) {
         if (offColour(c, c.deck) == 0) return;
         for (String n : new ArrayList<>(c.deckInfo.keySet())) {
             if (c.cuts.size() >= MAX_SWAPS) break;
-            if ((c.deckRules.get(n).getColorIdentity().getColor() & ~c.mask) != 0) bracketCut(c, n, "outside your commander's colour identity: a Commander deck can't play it");
+            if (!fits(c, c.deckRules.get(n))) bracketCut(c, n, "outside your commander's color identity: a Commander deck can't play it");
         }
     }
 
@@ -602,7 +620,7 @@ final class OptimizerPlan {
         int n = 0;
         for (RealCurve.Line l : RealCurve.linesOf(d)) {
             if (l.commander() && Optimizer.oracle(l.rules()).toLowerCase(Locale.ROOT).contains("choose a color before the game begins")) return 0;
-            if (!l.commander() && (l.rules().getColorIdentity().getColor() & ~c.mask) != 0) n += l.count();
+            if (!l.commander() && !fits(c, l.rules())) n += l.count();
         }
         return n;
     }
@@ -618,7 +636,7 @@ final class OptimizerPlan {
     }
 
     /** The part of wanted() that holds even in room()'s last resort: a card the player keeps; a working combo at Bracket 4-5. */
-    private static boolean comboPiece(Ctx c, String n) { return named(c.keep, n) || c.target >= 4 && named(c.comboKeep, n); }
+    private static boolean comboPiece(Ctx c, String n) { return named(c.keep, n) || named(c.added, n) || c.target >= 4 && named(c.comboKeep, n); }
 
     private static void styleCuts(Ctx c) {
         int k = 0;
@@ -664,8 +682,8 @@ final class OptimizerPlan {
         return best;
     }
 
-    /** R15 lab-advice: a format staple (in 70%+ of all sample decks that could run it: Sol Ring 85%, Arcane Signet 72%) is never cut to make room (the fallback cut Sol Ring in cEDH steps). */
-    static boolean staple(String name) { return OptimizerPool.usual(name) >= 0.7; }
+    /** R15 lab-advice: a format staple (in 65%+ of all sample decks that could run it: Sol Ring 82%, Arcane Signet 67% in Forge's deck data of Dec 2026) is never cut to make room (the fallback cut Sol Ring in cEDH steps). */
+    static boolean staple(String name) { return OptimizerPool.usual(name) >= 0.65; }
 
     /** A card to cut and the plain reason shown with it. */
     record Room(String name, String why) {}
@@ -713,14 +731,13 @@ final class OptimizerPlan {
         }
         if (best == null) return null;
         // not "makes room..." on purpose: the page folds those into one "the weakest off-plan cards" footnote, and this one is on plan
-        return new Room(best, "the least-played card of your plan (in " + OptimizerPool.pct(Math.max(0, OptimizerPool.with(c.commanders, best)))
-                + " of the sample decks with your commander, costs " + Optimizer.costFor(c.deckInfo.get(best), c.costs) + "): every off-plan card is needed");
+        return new Room(best, "the least-played card of your plan with your commander (costs " + Optimizer.costFor(c.deckInfo.get(best), c.costs) + "): every off-plan card is needed");
     }
 
     /** 0.3.3 (optimize audit): "rarely played with your commander" only when it is (under 10% of the sample decks; it was said up to 30%). */
     private static String offPlanWhy(Ctx c, String name) {
         double w = OptimizerPool.with(c.commanders, name);
-        return "makes room: off plan" + (OptimizerPool.known(c.commanders) && w >= 0 && w < 0.10 ? ", and rarely played with your commander in the sample decks" : "");
+        return "makes room: off plan" + (OptimizerPool.known(c.commanders) && w >= 0 && w < 0.10 ? ", and rarely played with your commander" : "");
     }
 
     // ------------------------------------------------------------------ adds
@@ -976,7 +993,7 @@ final class OptimizerPlan {
             // 0.3.3 (optimize audit): "fits your plan" only for a card that is on plan, "replaces a ..." only for one that does that job
             boolean plan = onPlan(c, best), like = ring != null && fills(best.info(), ring);
             c.adds.add(addCard(c, best, like ? "replaces " + Optimizer.a(ringNoun(ring)) + " " + ringNoun(ring) + " you cut" + (plan ? ", and fits your plan" : "")   // R15 lab-polish: it read "a card draw card"
-                    : plan ? "fits the " + c.base.getAsJsonObject("style").get("label").getAsString() + " plan" : "the best replacement we found in your colours", true, ring));
+                    : plan ? "fits the " + c.base.getAsJsonObject("style").get("label").getAsString() + " plan" : "the best replacement we found in your colors", true, ring));
         }
         while (c.cuts.size() < c.adds.size()) {
             String w = weakest(c);
@@ -1014,19 +1031,16 @@ final class OptimizerPlan {
             syn.addProperty("lift", Math.round(100 * x.lift()));
             syn.addProperty("base", Math.round(100 * x.base()));
             syn.addProperty("n", x.n());
-            // R15 lab-advice: a share near zero is not a reason to add the card; say "rarely" plainly instead of "in 0% of ..."
-            if (x.with() < 0.05 && x.lift() <= 0.02) reasons.add("rarely played with your commander in the sample decks (" + OptimizerPool.pct(x.with()) + " of " + x.n() + ")");
-            else reasons.add("in " + OptimizerPool.pct(x.with()) + " of " + x.n() + " sample decks with your commander vs. " + OptimizerPool.pct(x.base())
-                    + " of same-colour decks (" + (Math.round(100 * x.lift()) > 0 ? "+" : "") + Math.round(100 * x.lift()) + ")");   // R15 lab-polish: "+0" and "0" both appeared
+            reasons.add(playedWith(x.with(), x.lift()));
         }
         if (f.plan()) reasons.add("on plan for your style");
         else if (f.tag()) reasons.add("tagged for your style (Scryfall Tagger)");
         if (f.text()) reasons.add("matches your commander's text");
         if (f.combo()) reasons.add("completes a known combo with your deck");
         if (f.rank() > 0) reasons.add("popular in Commander (rank " + f.rank() + ", via Scryfall)");
-        if (x.with() < 0) reasons.add("your commander is not in the sample decks");
-        else if (x.n() < 5) reasons.add("only " + x.n() + " sample deck" + (x.n() == 1 ? "" : "s") + " with your commander");
-        if (reasons.isEmpty()) reasons.add("a common pick in these colours");
+        if (x.with() < 0) reasons.add("no deck data for your commander");
+        else if (x.n() < 5) reasons.add("very little deck data for your commander");
+        if (reasons.isEmpty()) reasons.add("a common pick in these colors");
         syn.addProperty("label", "Our estimate: " + String.join(" · ", reasons));
         syn.addProperty("fit", Math.round(100 * Math.max(0, score(c, x))));
         syn.addProperty("onPlan", f.plan());
@@ -1040,6 +1054,16 @@ final class OptimizerPlan {
             if (p != null && !p.isNaN()) c.spent += p; else c.unknownPrices++;
         }
         return o;
+    }
+
+    /**
+     * 0.3.6: how much the card is played with this commander, in words. Forge's numbers are weights against the commander's
+     * most-played card, not decks: "in 33% of 8000 sample decks" was never true.
+     */
+    static String playedWith(double with, double lift) {
+        if (with < 0.05) return lift <= 0.02 ? "rarely played with your commander" : "sometimes played with your commander";
+        String s = with >= 0.30 ? "a favorite with your commander" : with >= 0.12 ? "often played with your commander" : "sometimes played with your commander";
+        return lift >= 0.10 ? s + ", more than in other decks of these colors" : s;
     }
 
     /** Ring points gained (+1) or lost (-1) by one card of that ring, under the goal's band. */
@@ -1159,7 +1183,7 @@ final class OptimizerPlan {
         for (String n : new ArrayList<>(l.count.keySet())) {
             if (c.adds.size() >= MAX_SWAPS) break;
             if (BASICS.contains(n) || !l.canGo(c, n) || value(c, known, l, n) >= LAND_RARE) continue;
-            boolean off = (c.deckRules.get(n).getColorIdentity().getColor() & ~c.mask) != 0;
+            boolean off = !fits(c, c.deckRules.get(n));
             int now = l.makes.get(n);
             if (!off && Integer.bitCount(now) > 1 || !off && now != 0 && !tapped(c.deckRules.get(n))) continue;
             String basic = l.wantedBasic(c);
@@ -1206,7 +1230,7 @@ final class OptimizerPlan {
 
         /** May one copy of this land leave at all? Never a kept one, a Game Changer (the bracket stays) or one of the last basics. */
         boolean canGo(Ctx c, String n) {
-            return !named(c.keep, n) && !c.gcInDeck.contains(n) && !c.picked.contains(n) && !c.basics.contains(n) && (!BASICS.contains(n) || basics > fewest);
+            return !named(c.keep, n) && !named(c.added, n) && !c.gcInDeck.contains(n) && !c.picked.contains(n) && !c.basics.contains(n) && (!BASICS.contains(n) || basics > fewest);
         }
 
         /** With this land out and one that makes `in` instead, has every colour it made still enough? */
@@ -1284,28 +1308,28 @@ final class OptimizerPlan {
 
     private static String colourWord(int colour) {
         for (int i = 0; i < 5; i++) if (WUBRG[i] == colour) return WORD_OF[i];
-        return "colourless";
+        return "colorless";
     }
 
     /** What a land of the deck is worth to it: -1 = it can't be played, a basic a little more than a land hardly anybody plays; a land the sample decks don't know is not judged. */
     private static double value(Ctx c, Map<String, OptimizerPool.Cand> known, Lands l, String n) {
-        if ((c.deckRules.get(n).getColorIdentity().getColor() & ~c.mask) != 0) return -1;
+        if (!fits(c, c.deckRules.get(n))) return -1;
         if (BASICS.contains(n)) return LAND_RARE - 0.001 * (l.sources(colour(n)) - l.want(colour(n)));   // the colour with the most to spare first
         OptimizerPool.Cand x = known.get(n);
         return x == null || x.usual() < 0.0005 ? 1 : landShare(x);
     }
 
     private static String outWhy(Ctx c, Map<String, OptimizerPool.Cand> known, String n, String why) {
-        if ((c.deckRules.get(n).getColorIdentity().getColor() & ~c.mask) != 0) return "outside your commander's colour identity: a Commander deck can't play it";
+        if (!fits(c, c.deckRules.get(n))) return "outside your commander's color identity: a Commander deck can't play it";
         OptimizerPool.Cand x = known.get(n);
-        return BASICS.contains(n) || x == null ? why : why + ": decks like yours rarely play " + n + " (" + OptimizerPool.pct(landShare(x)) + " of the sample decks)";
+        return BASICS.contains(n) || x == null ? why : why + ": decks like yours rarely play " + n;
     }
 
     private static String landWhy(Ctx c, OptimizerPool.Cand x) {
         int m = makes(x.card().getRules(), c.mask);
         List<String> w = new ArrayList<>();
         for (int col : WUBRG) if ((m & col) != 0) w.add(colourWord(col));
-        return "decks like yours play this land" + (w.isEmpty() ? " for what it does; it makes no colour of yours" : w.size() == Integer.bitCount(c.mask & 31) && w.size() > 1 ? "; it makes every colour of yours" : "; it makes " + String.join(" and ", w));
+        return "decks like yours play this land" + (w.isEmpty() ? " for what it does; it makes no color of yours" : w.size() == Integer.bitCount(c.mask & 31) && w.size() > 1 ? "; it makes every color of yours" : "; it makes " + String.join(" and ", w));
     }
 
     private static void basicSwap(Ctx c, Lands l, String out, String basic, String why) {
@@ -1430,7 +1454,7 @@ final class OptimizerPlan {
             if (hit != null) main.remove(hit, 1);
         }
         for (String n : in) {
-            PaperCard pc = FModel.getMagicDb().getCommonCards().getCard(n);
+            PaperCard pc = DeckImport.usual(FModel.getMagicDb().getCommonCards().getCard(n));
             if (pc != null) main.add(pc, 1);
         }
         return d;
@@ -1468,9 +1492,10 @@ final class OptimizerPlan {
 
     private static String line(Map.Entry<PaperCard, Integer> e) {
         String name = e.getKey().getName(), set = e.getKey().getEdition(), number = e.getKey().getCollectorNumber();
-        PaperCard usual = FModel.getMagicDb().getCommonCards().getCard(name);
+        PaperCard usual = DeckImport.usual(FModel.getMagicDb().getCommonCards().getCard(name));
         String plain = e.getValue() + " " + name;
-        if (usual == null || set == null || !set.matches("[A-Za-z0-9]{2,6}") || samePrinting(usual, set, number)) return plain;
+        if (usual == null || set == null || samePrinting(usual, set, number)) return plain;
+        if (!set.matches("[A-Za-z0-9]{2,6}")) return plain + Printings.suffix(e.getKey());   // Forge's own codes ("MPS_KLD"): as other sites write it
         // 0.3.3 (checklist B-180): the number only where it is needed, and only when the importer finds that printing by it
         if (number != null && number.matches("\\S+") && !samePrinting(DeckImport.find(name, set, false), set, number)
                 && samePrinting(DeckImport.find(name, set, number, false), set, number)) return plain + " (" + set + ") " + number;

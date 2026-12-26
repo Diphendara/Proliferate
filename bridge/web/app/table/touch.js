@@ -59,6 +59,11 @@ export function createTouch(ctx, { root, signal }) {
   let lifted = null;          // {id, e, seq}
   let lastTouchAt = 0;        // the last press by a finger (a click event without pointerType falls back to it)
   let swallowUntil = 0;       // the tap that put a lifted card back does nothing else
+  let swallowId = null;       // that tap's finger while it is down (0.3.6: a slow tap, longer than 0.7 s, still pressed the button under it)
+  const swallow = ev => { swallowUntil = Date.now() + 700; swallowId = ev.pointerId; };
+  addEventListener('pointerdown', ev => { if (swallowUntil && ev.isPrimary && ev.pointerId !== swallowId) { swallowUntil = 0; swallowId = null; } }, { capture: true, passive: true, signal });
+  addEventListener('pointerup', ev => { if (swallowId != null && ev.pointerId === swallowId) { swallowId = null; swallowUntil = Date.now() + 400; } }, { capture: true, passive: true, signal });
+  addEventListener('pointercancel', ev => { if (swallowId != null && ev.pointerId === swallowId) { swallowId = null; swallowUntil = 0; } }, { capture: true, passive: true, signal });
   let openedAt = 0;           // when the sheet opened (its buttons ignore a touch in the first 350 ms)
 
   const isFinger = t => t === 'touch' || t === 'pen';
@@ -149,7 +154,8 @@ export function createTouch(ctx, { root, signal }) {
     const zone = zoneOf(lifted.e);
     // why it can't be played now (decide.js data-why on hand / command zone cards, the tray's wrapper), or the server's reason
     const why = lifted.e.dataset.why || lifted.e.closest('.tw-pz-item')?.dataset.why
-      || (real.length && real.every(o => o.affordable === false) ? (cardWhy(real) || 'Not enough mana') : '');
+      || (real.length && real.every(o => o.affordable === false) ? (cardWhy(real) || 'Not enough mana') : '')
+      || (!real.length && ctx.decide.earlyBlock?.(id) || '');   // fb-0324: tapped to block with it, one step too early
     const url = cachedUrl(c);
     if (!url && c.name) imageUrl(c).then(u => { if (u && lifted?.id === id) { fill(); place(); } });
     const text = ctx.inspect?.textFor ? ctx.inspect.textFor(c) : (c.text || '');
@@ -263,7 +269,7 @@ export function createTouch(ctx, { root, signal }) {
     if (card && Number(card.dataset.cid) === lifted.id) return;   // the lifted card: its second tap, or a drag up
     const other = card && /^(hand|cmd|tray)$/.test(zoneOf(card));
     close();
-    if (!other) swallowUntil = Date.now() + 700;
+    if (!other) swallow(ev);
   }, { capture: true, signal });
   addEventListener('click', ev => {
     if (Date.now() >= swallowUntil || !root.contains(ev.target)) return;
@@ -294,5 +300,5 @@ export function createTouch(ctx, { root, signal }) {
     return true;
   };
 
-  return { intercept, close, refresh, place, get liftedId() { return lifted ? lifted.id : null; } };
+  return { intercept, close, refresh, place, swallow, get liftedId() { return lifted ? lifted.id : null; } };
 }

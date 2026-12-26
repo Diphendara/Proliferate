@@ -2,11 +2,12 @@
 import { api, decks, decksSnapshot } from '../common/api.js';
 import { loadAppSettings, sessionCount, bannerDismissed, dismissBanner, recentDecks, pushRecent, pruneRecent, linkIsSet, KOFI_PLACEHOLDER, saveDraft, loadDraft, loadLobby, saveLobby, recentEditSaved, looseName, WALKTHROUGH_URL, YOUTUBE_CHANNEL_URL, rivalNames } from '../common/store.js';
 import { h, esc, icon, toast, timeAgo, deckTitle, isDeckFile, dialog } from '../common/ui.js';   // 2026-12-18 QA F19: + dialog
-import { fillDeckMeta, deckMeta, saveDeckFlow, fileHolds, belongsTo, sameList, keepPlayBox } from '../common/decksave.js';   // 2026-12-18 QA F19: + saveDeckFlow
+import { constructed, fillDeckMeta, deckMeta, saveDeckFlow, fileHolds, belongsTo, sameList, keepPlayBox } from '../common/decksave.js';   // 2026-12-18 QA F19: + saveDeckFlow
 import { textWithCommanders, pickLost } from '../common/deckeditor.js';   // 2026-12-18 QA F19
 import { deckTile, newDeckTile, keepTiles } from '../common/decktile.js';
 import { likelyFormat } from './formats.js';   // 2026-12-18 final QA (P-1)
 import { startGame, mountGame, lastWs, gameState } from '../common/game.js';
+import { numbersLink, numbers, playedFirst } from '../common/numbers.js';
 import * as nudge from '../common/supportnudge.js';   // R10: when (not) to mention tipping
 
 const MAX_TILES = 15;   // R9: enough recent decks to fill one row on a wide window
@@ -18,7 +19,7 @@ const MODES = [
   { key: 'duel', href: '#/play?format=commander&duel=1', icon: 'swords', title: 'Duel', desc: 'One on one: your Commander deck against one AI, 20 life.', status: 'Loading decks…' },   // R30b: Duel Commander (it opened Constructed for a Commander deck)   // R15 shell-polish: every deck and precon here is a 100-card Commander deck (it said "60-card")
   { key: 'test', href: '#/lab?tab=test&pick=1', icon: 'flask', title: 'Test vs AI', desc: 'Hundreds of games, win rates with honest ranges.', status: '' },
   { key: 'library', href: '#/decks', icon: 'decks', title: 'Deck Library', desc: 'Your deck files, imports and new lists.', status: 'Loading decks…' },
-  { key: 'lab', href: '#/lab', icon: 'lab', title: 'Deck Lab', desc: 'Curve, colours, sample hands and live checks.', status: '' },
+  { key: 'lab', href: '#/lab', icon: 'lab', title: 'Deck Lab', desc: 'Curve, colors, sample hands and live checks.', status: '' },
   // R10 formats: live now (Two-Headed Giant: you + an AI ally vs two AIs, shared life); Brawl, Oathbreaker, Planechase and Archenemy are in Play setup
   { key: 'team', href: '#/play?format=commander&variant=team', icon: 'users', title: 'Team battle', desc: 'Two against two, you and an AI ally, shared life. More formats in setup: Brawl, Oathbreaker, Planechase, Archenemy.', status: '' },
 ];
@@ -54,9 +55,9 @@ export async function render(view) {
     <section class="hero">
       <div>
         <img class="brand-hero" src="assets/brand/proliferate-bloom-wordmark-gold.svg" alt="Proliferate">
-        <div class="page-head" style="margin:0"><div><div class="eyebrow">Commander · 4-player · against the AI</div></div></div>
+        <div class="page-head" style="margin:0"><div><div class="eyebrow">Commander · against the AI · with friends</div></div></div>
         <h1>Play. Test. <em>Refine.</em></h1>
-        <p>Play your decks against three AI opponents, or put a list through hundreds of test games and see exactly how it performs.</p>
+        <p>Build a deck, play it against the AI or with friends, and see how it does over hundreds of test games.</p>
         <div class="cta">
           <a class="btn xl primary" href="#/play">${icon('play')} Play</a>
           <span id="resumeSlot"></span>
@@ -76,7 +77,7 @@ export async function render(view) {
     <div class="section-title"><h2>Choose your game</h2><span class="dim small home-forge">Rules and AI by <a href="https://github.com/Card-Forge/forge" target="_blank" rel="noopener">Forge</a>, the free open-source engine</span></div>
     <div class="modes" id="modes">${MODES.map(modeTile).join('')}</div>
 
-    <div class="section-title"><h2 id="recentTitle">${recent.length ? 'Recent decks' : 'Your decks'}</h2>${showBanner ? `<span class="support-banner support-line" role="note" aria-label="Support Proliferate"><span class="heart" aria-hidden="true">♥</span><span class="txt">Enjoying Proliferate? It's free; tips keep it growing.</span><button class="btn sm ghost" data-donate>Support it ›</button><button class="btn sm ghost already" data-already title="Tell Proliferate you've tipped: this line won't come back">I already do</button><button class="btn icon sm ghost" data-dismiss aria-label="${nudge.dismissLabel()}" title="${nudge.dismissLabel()}">${icon('close', 'sm')}</button></span>` : ''}<button type="button" class="btn sm ghost" id="recentAll" style="margin:0 12px 0 auto" aria-controls="recent" hidden></button><a href="#/decks" class="small">Open library ›</a></div>
+    <div class="section-title"><h2 id="recentTitle">${recent.length ? 'Recent decks' : 'Your decks'}</h2><span class="home-ways"><a class="btn sm" href="#/builder" title="A deck around a commander, step by step">${icon('bolt', 'sm')} Build a deck</a><a class="btn sm" href="#/collection" title="The paper cards you own">${icon('collection', 'sm')} My Collection</a></span>${showBanner ? `<span class="support-banner support-line" role="note" aria-label="Support Proliferate"><span class="heart" aria-hidden="true">♥</span><span class="txt">Enjoying Proliferate? It's free; players keep it growing.</span><button class="btn sm ghost" data-donate>Support it ›</button><button class="btn sm ghost already" data-already title="Tell Proliferate you've tipped: this line won't come back">I already do</button><button class="btn icon sm ghost" data-dismiss aria-label="${nudge.dismissLabel()}" title="${nudge.dismissLabel()}">${icon('close', 'sm')}</button></span>` : ''}<button type="button" class="btn sm ghost" id="recentAll" style="margin:0 12px 0 auto" aria-controls="recent" hidden></button><a href="#/decks" class="small">Open library ›</a></div>
     <div class="dgrid one-row" id="recent">${'<div class="skeleton"></div>'.repeat(6)}</div>
 `;
 
@@ -117,6 +118,16 @@ export async function render(view) {
     banner.querySelector('[data-donate]').onclick = () => { nudge.clicked(); openDonate(settings.donateUrl); banner.remove(); };
     banner.querySelector('[data-already]').onclick = () => { nudge.markSupporter(true); banner.remove(); toast('Thank you so much! ♥ You won’t see this again.'); };
   }
+
+  // 0.3.6: Your numbers, on the decks' own line
+  const drawNumbers = async () => {
+    const a = await numbersLink(), title = view.querySelector('.section-title:has(#recentTitle)');
+    if (!alive || !title) return;
+    title.querySelector('.nb-peek')?.remove();
+    if (a) title.insertBefore(a, title.querySelector('#recentAll'));
+  };
+  drawNumbers();
+  window.addEventListener('records-changed', drawNumbers);
 
   // quick start
   const quick = view.querySelector('[data-quick]');
@@ -168,18 +179,21 @@ export async function render(view) {
 
   // recent decks first, topped up with library decks; drawn once the folder is known (no flicker, no stale files)
   const grid = view.querySelector('#recent');
+  let lastAt = null;   // 0.3.6: when each deck was last played, also in another window or before this browser knew it
   let recents = 0, showAll = false;   // 0.3.3 (lost data): a list that was put aside can be reached also when it is not in the row
   const draw = async (force = false, snap = null) => {
     let mine = null, err = null, data = null;
     try { data = snap || await decks(force); mine = (data.mine || []).filter(isDeckFile); } catch (e) { err = e; }
     if (!alive || !view.isConnected) return;
     const rec = mine ? pruneRecent(mine) : recentDecks();
-    recents = rec.length;
     if (data) drawCounts(data);
     drawLast();
+    lastAt ||= await Promise.race([numbers().then(n => Object.fromEntries(((n && n.decks) || []).filter(x => x.file).map(x => [x.file, x.lastAt])), () => ({})), new Promise(r => setTimeout(r, 1500, {}))]);
+    if (!alive || !view.isConnected) return;
     const have = new Set(rec.map(x => x.file || x.from).filter(Boolean));
-    const more = (mine || []).filter(f => !have.has(f)).slice(0, Math.max(0, MAX_TILES - rec.length)).map(f => ({ file: f }));
-    const list = [...rec, ...more];
+    const more = (mine || []).filter(f => !have.has(f)).map(f => ({ file: f }));
+    const list = playedFirst([...rec, ...more], lastAt, (data && data.mtimes) || {}).filter((d, i) => rec.includes(d) || i < MAX_TILES);
+    recents = Math.max(0, ...rec.map(d => list.indexOf(d) + 1));
     view.querySelector('#recentTitle').textContent = rec.length ? 'Recent decks' : 'Your decks';
     keepTiles(grid, list, d => deckTile(d, { onOpen: openInLab, recent: true, onChange: () => draw(true) }),   // R33 screens: unsaved recent decks get buttons too
       [newDeckTile(list.length ? 'Import a list' : 'Import your first deck', 'Paste any export', null, '#/decks?new=1')]);   // R19 screens: the same words as the Library's tile (it opens the same import)
@@ -234,7 +248,7 @@ export async function render(view) {
   // rename / delete / undo anywhere: list the folder again and redraw
   const onChange = () => draw(false);
   window.addEventListener('decks-changed', onChange);
-  return () => { alive = false; fitObs.disconnect(); sizeObs.disconnect(); window.removeEventListener('decks-changed', onChange); };
+  return () => { alive = false; fitObs.disconnect(); sizeObs.disconnect(); window.removeEventListener('decks-changed', onChange); window.removeEventListener('records-changed', drawNumbers); };
 }
 
 /** R15 screens-firstrun (a Constructed deck played as a duel) until 2026-12-18. 2026-12-18: the quick start is always a four-player Commander game (the deck's last format is not remembered). */
@@ -335,17 +349,28 @@ export async function mayReplaceDraft(next = null) {
   }
 }
 
+/**
+ * 0.3.6 (fb-0299: "everything works properly, and then shows as error in the library"): a saved Pauper deck opened from the Library was
+ * checked as a Commander deck ("Not legal: 3 issues"). A 60-card list with no commander opens in Constructed; any other as always.
+ */
+async function sixtyCards(text, commanders) {
+  if (!text || commanders.length) return false;
+  try { const r = await api.check(text, 'commander', []); return !(r.commanders || []).length && constructed(r); } catch { return false; }
+}
+
 /** tab (fb-0136): the Lab tab to open, 'cards' for the deck's pictures. */
 export async function openInLab(d, tab = '') {
   // 0.3.3 (lost data): everything the server has to answer comes before the question, and the deck is opened right after it.
   // A late answer replaced what was typed in the Deck Lab meanwhile. On another screen by then: the deck is not opened.
   const at = location.hash, here = () => location.hash === at;
+  let format = 'commander';
   try {
     if (d.file) {
       const r = await api.deckFile(d.file);
       if (r.error) throw new Error(r.error);
+      if (await sixtyCards(r.text, [])) format = 'constructed';
       if (!here() || !await mayReplaceDraft()) return;   // 2026-12-18 QA F19
-      saveDraft({ name: r.name || deckTitle(d.file), file: d.file, base: r.text, text: r.text, format: 'commander', commanders: [] });   // 2026-12-18: the Lab opens on Commander anyway
+      saveDraft({ name: r.name || deckTitle(d.file), file: d.file, base: r.text, text: r.text, format, commanders: [] });   // 2026-12-18: the Lab opens on Commander anyway
     } else {
       // 0.3.3 (hunt): a recent list kept its picked commander only in the Recent entry, so the Lab opened without one; a
       // recent precon opened as an empty list
@@ -354,12 +379,14 @@ export async function openInLab(d, tab = '') {
       // 0.3.3: a saved deck's list with unsaved changes opens as that deck, so Save puts the changes into it. Only while the
       // file is what the changes started from: later it would put an old list over a newer deck, so it opens on its own
       const own = d.from ? await belongsTo(d.from, d.base, d.text, d.commanders) : null;
+      if (await sixtyCards(r ? r.text : d.text, (d.commanders || []).filter(Boolean))) format = 'constructed';
       const name = own ? deckTitle(d.from) : d.from ? looseName(deckTitle(d.from)) : d.name;
       if (!here() || !await mayReplaceDraft(d)) return;   // 2026-12-18 QA F19
       if (d.from && !own) toast(`The saved deck “${deckTitle(d.from)}” has changed since, and stays as it is. This list opens as “${name}”.`, '', 8000);
-      saveDraft({ ...(own ? { file: d.from, base: own.base } : {}), line: d.line, name, text: r ? r.text : d.text || '', format: 'commander', commanders: (d.commanders || []).filter(Boolean) });
+      saveDraft({ ...(own ? { file: d.from, base: own.base } : {}), line: d.line, name, text: r ? r.text : d.text || '', format, commanders: (d.commanders || []).filter(Boolean) });
     }
-    location.hash = '#/lab' + (tab ? '?tab=' + tab : '');
+    const q = [format !== 'commander' && 'format=' + format, tab && 'tab=' + tab].filter(Boolean).join('&');
+    location.hash = '#/lab' + (q ? '?' + q : '');
   } catch (e) {
     toast(e.message, 'bad', 10000);
   }
