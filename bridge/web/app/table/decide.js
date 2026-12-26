@@ -3,7 +3,7 @@
 
 import { damageToYou, mateMayBlock, bandsOf } from './combatmath.js';
 import { splitOf, sendTo, attackRules, tooMany, trimAttack, goadRoom, sendRest, limitSaid, setSplit, splitEven, canAttack, aimLabel, whoGoes } from './split.js';
-import { el, esc, icon, stationOf, manaPips, shortLabel, priceHtml, isCreature, isLand, isType, promptKey, taxWords, extraWords, cleanForge, readableTypes, joinGeneric, applySavedOrder, aboutCards, movesCard, gainLifeFirst, orderSaid, offerVerb, commanderHomeText, PHASES } from './util.js';
+import { el, esc, icon, stationOf, grantedFrom, grantedText, manaPips, shortLabel, priceHtml, isCreature, isLand, isType, promptKey, taxWords, extraWords, cleanForge, readableTypes, joinGeneric, applySavedOrder, aboutCards, movesCard, gainLifeFirst, orderSaid, offerVerb, commanderHomeText, PHASES } from './util.js';
 import { grantWords, cancelWords, whyCant, cardWhy, targetText, askSingle, keepButton, stepTargets, someTargeted, autoLimit, cantPay, autoCosts, handPay } from './casting.js';
 
 /** Round 6: server-sent prompts and reasons are shown with a capital first letter (only the first letter changes,
@@ -26,7 +26,8 @@ export const noRemember = d => !!(d && (d.important || d.commanderMove || d.unle
 export function rememberKey(d) {
   const who = (d.card && d.card.name) || (d.source && d.source.name) || '';
   const what = String(d.abilityTrigger || d.abilityText || '').replace(/\s+/g, ' ').trim();
-  return d.kind + ':' + (who ? who + ':' : '') + promptKey(d.prompt) + (what ? '\n|' + promptKey(what) : '');
+  const by = grantedFrom(d);   // fb-0380: "Always no" to Bob's Grothama is no answer to yours
+  return d.kind + ':' + (who ? who + ':' : '') + (by ? by + ':' : '') + promptKey(d.prompt) + (what ? '\n|' + promptKey(what) : '');
 }
 
 /** 0.3.3: the next draws could lose you the game (your library is nearly empty, or your life is low: a rival's Sheoldred takes 2
@@ -873,7 +874,7 @@ export function createDecider(ctx) {
         if (isSourcePick(d) && renderSourcePick(d)) break;
       // falls through
       default:
-        setPrompt('Your choice', String(d.prompt || '').replace(/\s*\bRemaining (?:mana )?cost:[\s\S]*$/i, '').replace(/\s*\(or:\s*([^)]*?)[\s.]*\)\s*$/i, ". If you don't: $1."));   // R15 table-polish (LO-20)   // 0.3.3 (D-157): the window beside it shows what is left to pay, in symbols
+        setPrompt('Your choice', String(grantedText(d) || d.prompt || '').replace(/\s*\bRemaining (?:mana )?cost:[\s\S]*$/i, '').replace(/\s*\(or:\s*([^)]*?)[\s.]*\)\s*$/i, ". If you don't: $1."));   // R15 table-polish (LO-20)   // 0.3.3 (D-157): the window beside it shows what is left to pay, in symbols
         primary('Answer above', null, { quiet: true });
         if (ctx.dialogs.current !== d) ctx.dialogs.open(d);
     }

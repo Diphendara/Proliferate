@@ -474,6 +474,10 @@ export const cleanForge = t => readableTypes(youGrammar(stripTags(t)))
   .replace(/\s{2,}/g, ' ').trim()
   .replace(/(\S)\s+[-\u2013\u2014]$/, '$1');   // 0.3.3 (hunt): "All Shall Smolder in My Wake -" once its tag is gone
 
+/** fb-0380: "Whenever Feather, the Redeemed attacks, you may have it fight Grothama, All-Devouring.": a granted "you may", with the card that has it in place of "this creature". */
+export const grantedText = d => d.kind !== 'confirm' || !d.grantedBy?.name || !d.source?.name || !/^\s*use triggered ability of\b/i.test(String(d.prompt || '')) ? ''
+  : cleanForge(d.abilityTrigger || d.abilityText || '').replace(/\bthis (?:creature|permanent|artifact|land|enchantment|planeswalker|token)\b(?!['\u2019])/i, () => d.source.name);
+
 /** fb-0379: a planet's or spacecraft's charge counters: {have, need, gives} for its next station level (need 0: all reached), or null. */
 export function stationOf(c) {
   const levels = [...String(c?.text || c?.oracleText || '').matchAll(/^\s*STATION (\d+)\+[ \t]*\n?([^\n]*)/gm)];

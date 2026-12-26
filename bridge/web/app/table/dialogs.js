@@ -2,7 +2,7 @@
 // One consistent frame: title, prompt, cards or options, a footer with the buttons. Ordering works by
 // click-sequence and by dragging. Cards inside dialogs can be hovered and right-clicked like table cards.
 
-import { el, esc, icon, grantedFrom, shortLabel, isLand, cleanForge, saveOrder, offerVerb, manaPips, richText, promptKey, appDialogOpen, questionHasTab, aboutCards } from './util.js';
+import { el, esc, icon, grantedFrom, grantedText, shortLabel, isLand, cleanForge, saveOrder, offerVerb, manaPips, richText, promptKey, appDialogOpen, questionHasTab, aboutCards } from './util.js';
 import { goalOf, okWaits, costWords, assistOf, cantPay, autoCosts, handPay } from './casting.js';
 import { capFirst, noRemember, rememberKey, unlessSkippable } from './decide.js';   // R15 table-prompts2: noRemember; R15 table-polish: unlessSkippable
 
@@ -79,10 +79,6 @@ function dontLabel(d) {
 const isExert = d => d.kind === 'order' && /^\s*(exert|enlist) attackers\?/i.test(String(d.prompt || ''));
 const exertWord = d => /^\s*enlist/i.test(String(d.prompt || '')) ? 'enlist' : 'exert';
 const isCompanionAsk = d => /^\s*choose a companion\b/i.test(String(d.prompt || ''));
-
-/** fb-0380: "Whenever Feather, the Redeemed attacks, you may have it fight Grothama, All-Devouring.": a granted "you may", with the card that has it in place of "this creature". */
-const grantedText = d => d.kind !== 'confirm' || !d.grantedBy?.name || !d.source?.name || !/^\s*use triggered ability of\b/i.test(String(d.prompt || '')) ? ''
-  : cleanForge(d.abilityTrigger || d.abilityText || '').replace(/\bthis (?:creature|permanent|artifact|land|enchantment|planeswalker|token)\b(?!['\u2019])/i, () => d.source.name);
 
 /** R2-22: a title that says what the question is about ("Discard", "Sacrifice") instead of "Select". */
 function titleFor(d, me) {
