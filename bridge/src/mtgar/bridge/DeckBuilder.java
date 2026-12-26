@@ -536,8 +536,9 @@ final class DeckBuilder {
      * noncreature spells"), Codie ("permanent spells"), Gaddock Teeg (noncreature spells of four mana and more, and those with X). Lands are
      * played, not cast. A ban for a moment ("... this turn", "during combat") or for opponents only is none.
      */
+    static final java.util.function.Predicate<CardRules> CASTS_ALL = c -> false;
     static java.util.function.Predicate<CardRules> barred(List<CardRules> commanders) {
-        java.util.function.Predicate<CardRules> all = c -> false;
+        java.util.function.Predicate<CardRules> all = CASTS_ALL;
         for (CardRules r : commanders) {
             java.util.regex.Matcher m = BARS.matcher(Optimizer.oracle(r).replaceAll("\\([^)]*\\)", "").replace("\\n", "\n"));
             while (m.find()) {
