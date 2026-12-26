@@ -11,13 +11,14 @@ import com.google.gson.JsonObject;
 final class Reports036Tests {
     private Reports036Tests() {}
 
-    static final String[][] TESTS = { { "attackSaysWhyNot", "always" }, { "payNumberNotKnownYet", "always" }, { "sameCardTwoGraveyards", "always" } };
+    static final String[][] TESTS = { { "attackSaysWhyNot", "always" }, { "payNumberNotKnownYet", "always" }, { "sameCardTwoGraveyards", "always" }, { "deckForeignNames", "always" } };
 
     static void run(String name) throws Exception {
         switch (name) {
             case "attackSaysWhyNot" -> attackSaysWhyNot();
             case "payNumberNotKnownYet" -> payNumberNotKnownYet();
             case "sameCardTwoGraveyards" -> sameCardTwoGraveyards();
+            case "deckForeignNames" -> deckForeignNames();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
@@ -102,6 +103,20 @@ final class Reports036Tests {
         LiveTests.check(bolt.contains("Lightning Bolt deals 3 damage to Opponent. Pay Mana Cost"), "a plain number stays: " + bolt);
         String x = pay(cast("Blaze", mine("Blaze", BoardsQaTests.many("Mountain", 4))));
         LiveTests.check(x.contains("deals 2 damage to Opponent"), "a chosen X stays: " + x);
+    }
+
+    /** fb-0374: a deck list in another language: the cards by their set and number, in every way a list writes them. */
+    static void deckForeignNames() {
+        JsonObject req = new JsonObject();
+        req.addProperty("format", "commander");
+        req.addProperty("text", "Commander\n1 Atraxa, Praetors' Voice\nDeck\n1 Fouille du Cellier (CLB) 47\n1 Fouille du Cellier (CLB) #47\n1 [M11:239] \u6CBC\u6CFD\n1 \u6CBC\u6CFD|M11|[239]\n1 Fouille du Cellier\n94 Plains\n");
+        List<String> got = new ArrayList<>();
+        for (JsonElement e : TesterServer.check(req).getAsJsonArray("lines")) {
+            JsonObject o = e.getAsJsonObject();
+            String n = o.has("name") ? o.get("name").getAsString() + " " + o.get("set").getAsString() + " " + o.get("number").getAsString() : "?";
+            if (!n.startsWith("Atraxa") && !n.startsWith("Plains")) got.add(n);
+        }
+        LiveTests.check(got.equals(List.of("Undercellar Sweep CLB 47", "Undercellar Sweep CLB 47", "Swamp M11 239", "Swamp M11 239", "?")), "found by set and number: " + got);
     }
 
     /** fb-0356: the same card in two players' graveyards was one tile, "Grizzly Bears x2", and nobody could say whose was taken. */
