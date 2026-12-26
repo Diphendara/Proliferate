@@ -11,7 +11,7 @@ import com.google.gson.JsonObject;
 final class Reports036Tests {
     private Reports036Tests() {}
 
-    static final String[][] TESTS = { { "attackSaysWhyNot", "always" }, { "payNumberNotKnownYet", "always" }, { "sameCardTwoGraveyards", "always" }, { "deckForeignNames", "always" }, { "noIsNotCancel", "always" } };
+    static final String[][] TESTS = { { "attackSaysWhyNot", "always" }, { "payNumberNotKnownYet", "always" }, { "sameCardTwoGraveyards", "always" }, { "deckForeignNames", "always" }, { "noIsNotCancel", "always" }, { "builderCommanderBan", "always" } };
 
     static void run(String name) throws Exception {
         switch (name) {
@@ -20,6 +20,7 @@ final class Reports036Tests {
             case "sameCardTwoGraveyards" -> sameCardTwoGraveyards();
             case "deckForeignNames" -> deckForeignNames();
             case "noIsNotCancel" -> noIsNotCancel();
+            case "builderCommanderBan" -> builderCommanderBan();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
@@ -104,6 +105,62 @@ final class Reports036Tests {
         LiveTests.check(bolt.contains("Lightning Bolt deals 3 damage to Opponent. Pay Mana Cost"), "a plain number stays: " + bolt);
         String x = pay(cast("Blaze", mine("Blaze", BoardsQaTests.many("Mountain", 4))));
         LiveTests.check(x.contains("deals 2 damage to Opponent"), "a chosen X stays: " + x);
+    }
+
+    private static JsonObject built(JsonObject q) throws Exception {
+        CurveStats.appDir = LiveTests.bridge.resolve("web").resolve("app");
+        return BuilderApi.call("build", q, OptimizerTests.data());
+    }
+
+    /** The cards of a built deck that are no lands and pass this test. */
+    private static List<String> spells(JsonObject deck, java.util.function.Predicate<BuilderPool.Card> which) {
+        List<String> l = new ArrayList<>();
+        for (JsonElement e : deck.getAsJsonArray("cards")) {
+            BuilderPool.Card c = BuilderPool.find(e.getAsJsonObject().get("name").getAsString());
+            if (!c.land() && which.test(c)) l.add(c.name);
+        }
+        return l;
+    }
+
+    /** fb-0378: no card the commander itself forbids to cast, and a deck weaker than asked says so first. */
+    static void builderCommanderBan() throws Exception {
+        List<String> bad = new ArrayList<>();
+        for (String c : List.of("Nikya of the Old Ways", "Codie, Vociferous Codex", "Gaddock Teeg", "Krenko, Mob Boss")) {
+            JsonObject q = new JsonObject();
+            q.addProperty("commander", c);
+            q.addProperty("bracket", 3);
+            JsonObject o = built(q);
+            if (!o.get("ok").getAsBoolean() || o.get("total").getAsInt() != 100) { bad.add(c + ": " + o.get("error")); continue; }
+            List<String> l = spells(o, x -> switch (c.substring(0, 5)) {
+                case "Nikya" -> !x.rules.getType().isCreature();
+                case "Codie" -> x.rules.getType().isPermanent();
+                case "Gaddo" -> !x.rules.getType().isCreature() && (x.rules.getManaCost().getCMC() >= 4 || x.rules.getManaCost().countX() > 0);
+                default -> !x.rules.getType().isCreature();
+            });
+            System.out.println("  " + c + ": " + spells(o, x -> true).size() + " spells, " + l.size() + " of the kind asked about " + l.stream().limit(6).toList() + " " + o.get("changed"));
+            if (c.startsWith("Krenko") ? l.isEmpty() : !l.isEmpty()) bad.add(c + ": " + l);
+        }
+        // the player's own report: only own cards, Bracket 4, many of them nothing Nikya lets you cast; one of those is to stay
+        JsonObject q = new JsonObject(), own = new JsonObject();
+        own.addProperty("Nikya of the Old Ways", 1);
+        int creatures = 0, others = 0;
+        for (BuilderPool.Card c : BuilderPool.cards()) {
+            if (c.land() || (c.mask & ~24) != 0) continue;
+            if (c.rules.getType().isCreature() ? creatures++ < 150 : others++ < 90) own.addProperty(c.name, 1);
+        }
+        q.addProperty("commander", "Nikya of the Old Ways");
+        q.addProperty("bracket", 4);
+        q.addProperty("budget", 0);
+        q.add("owned", own);
+        q.add("keep", com.google.gson.JsonParser.parseString("[\"Cultivate\"]"));
+        JsonObject o = built(q);
+        String first = o.getAsJsonArray("changed").get(0).getAsString();
+        System.out.println("  own cards: " + o.get("changed"));
+        List<String> l = spells(o, x -> !x.rules.getType().isCreature());
+        if (!l.equals(List.of("Cultivate"))) bad.add("own cards: " + l);
+        if (!o.get("changed").toString().contains("Cultivate is in because you want to keep it, but you can't cast it")) bad.add("Cultivate without a word: " + o.get("changed"));
+        if (o.getAsJsonObject("bracket").get("bracket").getAsInt() < 4 && !first.startsWith("You asked for Bracket 4, but this deck only reaches Bracket ")) bad.add("the lower bracket isn't said first: " + first);
+        LiveTests.check(bad.isEmpty(), "the deck of a commander that forbids spells: " + bad);
     }
 
     /** fb-0370: a shock land asks Yes / No; Forge's "Cancel" at an offer is marked as a no, the one that takes a spell back is not. */

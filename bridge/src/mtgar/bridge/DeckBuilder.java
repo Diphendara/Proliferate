@@ -104,6 +104,7 @@ final class DeckBuilder {
             for (BuilderPool.Card l : commanders) if (l.rules.getDeckRules() != null) return DeckCheck.inIdentity(c.rules, mask, commanders.stream().map(x -> x.rules).toList());
             return false;
         }
+        java.util.function.Predicate<CardRules> barred = c -> false;   // what the commander itself forbids to cast (Nikya: noncreature spells)
         int mask, colours, size;                // size = 99, or 98 with two commanders
         OptimizerStyles.Style style, style2;
         String tribe, styleWhy;
@@ -288,7 +289,7 @@ final class DeckBuilder {
     /** The same wishes, an empty deck (the scores are shared). */
     private static State again(State s) {
         State t = new State();
-        t.req = s.req; t.all = s.all; t.commanders = s.commanders; t.mask = s.mask; t.colours = s.colours; t.size = s.size;
+        t.req = s.req; t.all = s.all; t.commanders = s.commanders; t.barred = s.barred; t.mask = s.mask; t.colours = s.colours; t.size = s.size;
         t.style = s.style; t.style2 = s.style2; t.tribe = s.tribe; t.styleWhy = s.styleWhy; t.wants = s.wants; t.like = s.like; t.styled = s.styled;
         t.pool = s.pool; t.plan = s.plan; t.text = s.text; t.score = s.score; t.prices = s.prices; t.target.putAll(s.target); t.low.putAll(s.low); t.high.putAll(s.high);
         t.locked = s.locked; t.slotNote.putAll(s.slotNote); t.landsLocked = s.landsLocked; t.lands = s.lands; t.combos = s.combos; t.gcs = s.gcs; t.fasts = s.fasts; t.pairs = s.pairs; t.pinned = s.pinned; t.begun = s.begun;
@@ -334,6 +335,7 @@ final class DeckBuilder {
             for (String n : e.getValue()) { BuilderPool.Card c = BuilderPool.find(n); if (c != null) b.set(c.id); }
         }
         s.wants = BuilderPool.wants(rules(s.commanders));
+        s.barred = barred(rules(s.commanders));
         List<BuilderPool.Card> begun = new ArrayList<>();
         for (String n : req.keep) { BuilderPool.Card c = BuilderPool.find(n); if (c != null && !c.land() && !s.commanders.contains(c)) begun.add(c); }
         if (begun.size() >= 15) s.begun = begun;
@@ -527,6 +529,41 @@ final class DeckBuilder {
 
     private static List<String> union(Collection<String> a, Collection<String> b) { Set<String> s = new LinkedHashSet<>(a); s.addAll(b); return new ArrayList<>(s); }
 
+    private static final Pattern BARS = p("(?:^|[\\n.] ?)(?:you|players) can't cast (non)?(\\w+) spells(?=\\.|\\n|$)|(?:^|[\\n.] ?)(non)?(\\w+) spells with (?:mana value (\\d+) or greater|\\{x\\} in their mana costs?) can't be cast");
+
+    /**
+     * fb-0378: the cards a deck with these commanders could never cast, by the commanders' own text: Nikya of the Old Ways ("You can't cast
+     * noncreature spells"), Codie ("permanent spells"), Gaddock Teeg (noncreature spells of four mana and more, and those with X). Lands are
+     * played, not cast. A ban for a moment ("... this turn", "during combat") or for opponents only is none.
+     */
+    static java.util.function.Predicate<CardRules> barred(List<CardRules> commanders) {
+        java.util.function.Predicate<CardRules> all = c -> false;
+        for (CardRules r : commanders) {
+            java.util.regex.Matcher m = BARS.matcher(Optimizer.oracle(r).replaceAll("\\([^)]*\\)", "").replace("\\n", "\n"));
+            while (m.find()) {
+                boolean plain = m.group(2) != null, not = m.group(plain ? 1 : 3) != null;
+                String kind = m.group(plain ? 2 : 4).toLowerCase(Locale.ROOT);
+                int from = m.group(5) == null ? 0 : Integer.parseInt(m.group(5));
+                boolean x = !plain && m.group(5) == null;
+                all = all.or(c -> !c.getType().isLand() && kind(c, kind) != not && c.getManaCost().getCMC() >= from && (!x || c.getManaCost().countX() > 0));
+            }
+        }
+        return all;
+    }
+
+    private static boolean kind(CardRules c, String word) {
+        return switch (word) {
+            case "permanent" -> c.getType().isPermanent();
+            case "creature" -> c.getType().isCreature();
+            case "artifact" -> c.getType().isArtifact();
+            case "enchantment" -> c.getType().isEnchantment();
+            case "planeswalker" -> c.getType().isPlaneswalker();
+            case "instant" -> c.getType().isInstant();
+            case "sorcery" -> c.getType().isSorcery();
+            default -> false;
+        };
+    }
+
     private static void pool(State s) {
         Req q = s.req;
         Set<Integer> no = new HashSet<>();
@@ -538,6 +575,7 @@ final class DeckBuilder {
         }
         for (BuilderPool.Card c : s.all) {
             if ((c.mask & ~s.mask) != 0 || c.basic || no.contains(c.id) || s.commanders.contains(c)) continue;
+            if (s.barred.test(c.rules)) continue;
             if (Optimizer.manyCopies(c.rules) || Optimizer.countsItself(c.rules)) continue;     // one Relentless Rats is nothing
             if (q.bracket < 5 && named(q.data.massLandDenial, c.name)) continue;
             boolean gc = s.gameChanger(c);
@@ -875,6 +913,9 @@ final class DeckBuilder {
             with = ok;
         }
         for (BuilderPool.Card c : with) s.pinned.add(c.id);
+        List<String> stuck = new ArrayList<>();
+        for (BuilderPool.Card c : with) if (s.barred.test(c.rules)) stuck.add(c.name);
+        if (!stuck.isEmpty()) s.changed.add(short3(stuck) + (stuck.size() == 1 ? " is" : " are") + " in because you want to keep " + (stuck.size() == 1 ? "it" : "them") + ", but you can't cast " + (stuck.size() == 1 ? "it" : "them") + " while " + s.cmdName() + " is in play.");
         spells = 0;
         for (BuilderPool.Card c : with) if (!c.land()) spells++;
         if (s.landsLocked && s.lands + spells > s.size) {
