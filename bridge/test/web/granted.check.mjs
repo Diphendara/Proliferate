@@ -8,9 +8,11 @@ export default async ({ eq, page }) => {
   const it = (id, g) => ({ id, text: 'the same', controller: 'You', source: { name: 'Feather' }, grantedBy: g });
   eq('two players\u2019 cards are never one run on the stack', foldStack([it(1, by('Bob')), it(2, by('Bob')), it(3, by('Cas', 8)), it(4, by('Cas', 8))]).length, 4);
   const { createDialogs } = await page('table/dialogs.js');
-  await withDialogs(page, ({ seat }) => {
+  await withDialogs(page, async ({ seat }) => {
     const ask = { kind: 'confirm', prompt: 'Use triggered ability of Feather, the Redeemed?\nAttacker: Feather, the Redeemed', source: { id: 1, name: 'Feather, the Redeemed' }, grantedBy: by('Bob'), grantN: 1, grantOf: 2,
       abilityText: 'You may have it fight Grothama, All-Devouring.', abilityTrigger: 'Whenever this creature attacks, you may have it fight Grothama, All-Devouring.', options: [{ id: 0, label: 'Yes', button: 'ok' }, { id: 1, label: 'No', button: 'cancel' }], min: 1, max: 1 };
+    const { rememberKey } = await page('table/decide.js'), k = (...a) => rememberKey({ ...ask, ...a[0] });
+    eq('a kept answer is for that player\u2019s card', [k({ grantN: 2 }) === k({}), k({ grantedBy: by('Cas', 8) }) === k({})], [true, false]);
     const html = d => { const ctx = seat(); createDialogs(ctx).open(d); return ctx.root.at['.tw-modal'].innerHTML; };
     const h = html(ask);
     eq('the title', /<h2[^>]*>([^<]*)</.exec(h)?.[1], 'Bob\u2019s Grothama, All-Devouring: use it for Feather? (1 of 2)');

@@ -486,6 +486,14 @@ export function stationOf(c) {
   return { have, need: next ? Number(next[1]) : 0, gives: next ? next[2].trim() : '' };
 }
 
+/** fb-0379: may this mana option be clicked although mana is tapped for you? A planet's own "{G}, {T}: Add {G} for each creature": else a click on it only offered to station it again. */
+export const planetMana = (o, c) => !!stationOf(c) && /: *\{[^T}]+\}[^:]*\{T\}: *Add\b/.test(o.label || '');
+/** Why nothing happens when a station card that needs more counters is clicked, '' for any other card. */
+export function stationHow(c) {
+  const st = stationOf(c);
+  return st?.need ? `${c.name} has ${st.have} of ${st.need} charge counters. To add more, click it in your own main phase and tap another creature.` : '';
+}
+
 /**
  * 0.3.3: a question put in the player's words as it arrives (its option ids and everything the answer needs stay as sent):
  *  - read ahead: Forge asks "How many counters?"; it means the chapter to start on;

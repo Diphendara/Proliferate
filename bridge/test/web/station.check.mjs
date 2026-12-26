@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 export default async ({ eq, page, root }) => {
-  const { stationOf, tidyDecision } = await page('table/util.js');
+  const { stationOf, stationHow, planetMana, tidyDecision } = await page('table/util.js');
   const evendo = n => ({ id: 1, name: 'Evendo, Waking Haven', counters: n ? { Charge: n } : undefined,
     text: 'This land enters tapped.\n\nSTATION 12+ {G}, {T}: Add {G} for each creature you control.\n\n{T}: Add {G}.\n\n Station (Tap another creature you control: Put charge counters equal to its power on this Planet. Station only as a sorcery.)' });
   const gives = '{G}, {T}: Add {G} for each creature you control.';
@@ -14,10 +14,10 @@ export default async ({ eq, page, root }) => {
   eq('the question says it', [ask(5).prompt, ask(5).station], [`Evendo, Waking Haven\nTap another creature: its power is added as charge counters. 5 of 12 so far, for: ${gives}`, true]);
   // the click on it, with the real code of decide.js
   const src = fs.readFileSync(path.join(root, 'bridge/web/app/table/decide.js'), 'utf8').replace(/\r/g, '');
-  const from = src.indexOf('        const st = stationOf('), to = src.indexOf('        // R15 live-practice: unless Auto-pay is');
+  const from = src.indexOf('        const real = handMana(d)'), to = src.indexOf('        // R15 live-practice: unless Auto-pay is');
   const click = (n, labels) => {
     const said = [], c = evendo(n), opts = labels.map((label, id) => ({ id, label, mana: label.startsWith('Tap'), card: { id: 1 } }));
-    const real = new Function('stationOf', 'ctx', 'd', 'opts', 'id', 'handMana', `${src.slice(from, to)}; return real;`)(stationOf, { me: 'You', findCard: () => c, player: () => ({ battlefield: [c] }), toast: t => said.push(t) }, {}, opts, 1, () => false);
+    const real = new Function('stationHow', 'planetMana', 'ctx', 'd', 'opts', 'id', 'handMana', `${src.slice(from, to)}; return real;`)(stationHow, planetMana, { me: 'You', findCard: () => c, player: () => ({ battlefield: [c] }), toast: t => said.push(t) }, {}, opts, 1, () => false);
     return [said[0] || '', (real || []).map(o => o.label.replace(/^.*?#1\): /, ''))];
   };
   const G = 'Tap for mana: Evendo, Waking Haven (You, #1): {T}: Add {G}.', S = 'Activate Evendo, Waking Haven (You, #1): Station (Tap another creature)', M = `Tap for mana: Evendo, Waking Haven (You, #1): ${gives}`;
@@ -25,4 +25,11 @@ export default async ({ eq, page, root }) => {
   eq('5 counters, your main phase: Station', click(5, [G, S]), ['', ['Station (Tap another creature)']]);
   eq('5 counters, any other time: how to', click(5, [G])[0], 'Evendo, Waking Haven has 5 of 12 charge counters. To add more, click it in your own main phase and tap another creature.');
   eq('12 counters on another turn: the mana', click(12, [G, M]), ['', [gives]]);
+  // the same card tapped on a phone: the buttons on its big picture (touch.js)
+  const touch = fs.readFileSync(path.join(root, 'bridge/web/app/table/touch.js'), 'utf8').replace(/\r/g, '');
+  const line = touch.match(/  const realOpts = .*/)[0];
+  const tap = n => new Function('planetMana', 'ctx', 'optsFor', `${line}\n return realOpts({}, 1);`)(planetMana, { decide: { handMana: () => false }, findCard: () => evendo(n) },
+    () => [G, M, S].map(label => ({ label, mana: label.startsWith('Tap') }))).map(o => o.label.replace(/^.*?#1\): /, ''));
+  eq('tapped on a phone: the mana next to Station', tap(12), [gives, 'Station (Tap another creature)']);
+  eq('tapped on a phone: it says how many counters are missing', /zone === 'field' && lifted\.e\.closest\('\.tw-myfield'\) && stationHow\(c\)/.test(touch), true);
 };
