@@ -47,7 +47,7 @@ async function scryfall(ctx, s) {
     const c = (set, n, x = {}) => ({ name: s.name || 'Sol Ring', set, collector_number: n, set_name: set === 'sld' ? 'Secret Lair Drop' : set.toUpperCase(), released_at: '2026-02-01', lang: 'en', finishes: ['nonfoil'], image_uris: { normal: `https://cards.scryfall.io/normal/${set}~${n}.jpg` }, ...x });
     if (u.pathname === '/cards/search') {
       const name = (/"(.+)"/.exec(u.searchParams.get('q')) || [])[1]; s.name = name;
-      return r.fulfill({ json: { has_more: false, data: [...prints(name).prints.map(p => c(p.scry, p.number)), c('sld', '7777', { border_color: 'borderless' }), c('zzz', '1')] } });
+      return r.fulfill({ json: { has_more: false, data: [...prints(name).prints.map(p => c(p.scry, p.number, { released_at: p.date })), c('sld', '7777', { border_color: 'borderless' }), c('zzz', '1')] } });
     }
     const m = /^\/cards\/(\w+)\/(.+)$/.exec(decodeURIComponent(u.pathname));
     return m && m[1] !== 'named' ? r.fulfill({ json: c(m[1], m[2]) }) : r.fulfill({ status: 404, json: {} });
