@@ -1984,6 +1984,10 @@ button.tw-stat:hover { border-color: var(--t-dim); }
   content: "Game menu"; display: block; padding: 16px 18px 10px; border-radius: 18px 18px 0 0; background: var(--t-bg2);
   border: 1px solid var(--t-line); border-bottom: 0; color: var(--t-dim); font-size: 13px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase;
 }
+/* a phone on its side: more entries than height. The sheet scrolls (pushed down by a margin: what flex-end pushes off the top can't be scrolled to) */
+.tw-table.tw-m .tw-moremenu:not([hidden]) { top: 0; max-height: none; overflow-y: auto; overscroll-behavior: contain; justify-content: flex-start; }
+.tw-table.tw-m .tw-moremenu:not([hidden])::before { margin-top: auto; flex: none; }
+.tw-table.tw-m .tw-moremenu:not([hidden]) > * { flex: none; }
 .tw-table.tw-m .tw-moremenu .tw-ibtn { height: 54px; width: 100%; border-radius: 0; border: 1px solid var(--t-line); border-top-color: transparent; border-bottom-color: color-mix(in srgb, var(--t-line) 60%, transparent); background: var(--t-bg2); font-size: 16px; gap: 14px; padding: 0 18px; animation: tw-m-sheet var(--t-med) var(--t-ease); }
 .tw-table.tw-m .tw-moremenu .tw-ibtn > span:not(.tw-ic), .tw-table.tw-m .tw-moremenu .tw-ibtn[data-mlabel]::after { font-size: 16px; }
 .tw-table.tw-m .tw-moremenu .tw-ibtn:last-child { border-radius: 0 0 18px 18px; border-bottom-color: var(--t-line); }

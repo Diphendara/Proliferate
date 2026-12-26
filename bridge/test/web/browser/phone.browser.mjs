@@ -114,6 +114,10 @@ const overlap = p => p.evaluate(() => {
     const k = [...r.children].filter(c => c.matches('.tw-card') && c.offsetWidth).map(seen).filter(q => q.width);
     return k.length && { t: Math.min(...k.map(q => q.top)), b: Math.max(...k.map(q => q.bottom)), l: Math.min(...k.map(q => q.left)), r: Math.max(...k.map(q => q.right)) }; }).filter(Boolean);
   let worst = 0;
+  if (document.querySelector('.tw-pf')) {   // phones: square tiles in lines, a group goes on in the next line: card against card
+    const k = [...document.querySelectorAll('.tw-opp:not([hidden]) .tw-oppfield .tw-row > .tw-card, .tw-myfield .tw-row > .tw-card')].filter(c => c.offsetWidth && !c.closest('.tw-p2-lstack')).map(c => c.querySelector('.tw-face').getBoundingClientRect());
+    rows.length = 0; for (const a of k) for (const c of k) if (a !== c) worst = Math.max(worst, Math.round(Math.min(a.right - c.left, c.right - a.left, a.bottom - c.top, c.bottom - a.top)));
+  }
   for (const a of rows) for (const c of rows) if (a !== c && a.t < c.t && a.l < c.r - 4 && c.l < a.r - 4) worst = Math.max(worst, Math.round(a.b - c.t));
   const act = document.querySelector('.tw-actions'), q = [...act.querySelectorAll('.tw-prompt, .tw-btn')].map(e => e.getBoundingClientRect()).filter(r => r.width), my = [...document.querySelectorAll('.tw-myfield .tw-row > .tw-card')].map(seen).filter(q => q.width);
   let under = 0; for (const c of my) for (const r of q) if (c.right > r.left + 3 && c.left < r.right - 3 && c.bottom > r.top + 4 && c.top < r.bottom - 4) under = Math.max(under, Math.round(Math.min(c.bottom, r.bottom) - Math.max(c.top, r.top)));
@@ -152,7 +156,7 @@ if (want('why')) for (const [w, h] of [[390, 844], [360, 640], [844, 390]]) {
   for (const i of [0, n - 1]) {
     const c = o.p.locator('.tw-hand > .tw-card').nth(i); const at = await c.boundingBox(); await o.tap(at.x + 12, at.y + at.height * .7); await sleep(300);
     await c.evaluate(e => { e.dataset.why = 'Not enough mana (needs 6 more; no untapped source for white)'; });
-    const [l, r] = await c.evaluate(e => { const b = e.getBoundingClientRect(), s = getComputedStyle(e, '::after'), half = parseFloat(s.width) / 2, tr = s.translate.startsWith('calc') ? s.translate.slice(0, s.translate.indexOf(')') + 1) : s.translate.split(' ')[0], x = b.left + b.width / 2 + half + (/%/.test(tr) ? parseFloat(tr.match(/(-?[\d.]+)%/)[1]) / 50 * half + parseFloat(tr.match(/([+-] ?[\d.]+(?:e-?\d+)?)px/)?.[1].replace(' ', '') || 0) : parseFloat(tr)); return [Math.round(x - half), Math.round(x + half)]; });
+    const [l, r] = await c.evaluate(e => { if (e.closest('.tw-pf') && getComputedStyle(e, '::after').content === 'none') return [0, document.querySelector('.tw-lift-why')?.textContent || e.matches('.tw-playable') ? 0 : 1e4];   /* (a phone: the sheet says it, and has nothing to say of a card you can play) */ const b = e.getBoundingClientRect(), s = getComputedStyle(e, '::after'), half = parseFloat(s.width) / 2, tr = s.translate.startsWith('calc') ? s.translate.slice(0, s.translate.indexOf(')') + 1) : s.translate.split(' ')[0], x = b.left + b.width / 2 + half + (/%/.test(tr) ? parseFloat(tr.match(/(-?[\d.]+)%/)[1]) / 50 * half + parseFloat(tr.match(/([+-] ?[\d.]+(?:e-?\d+)?)px/)?.[1].replace(' ', '') || 0) : parseFloat(tr)); return [Math.round(x - half), Math.round(x + half)]; });
     eq(`${w}x${h}: why card ${i + 1} of ${n} can't be played: all of it on the screen (${l} to ${r})`, [n > 1, l >= 0, r <= w], [true, true, true]);
   }
   await o.close();

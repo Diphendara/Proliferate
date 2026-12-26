@@ -5,10 +5,11 @@ export default async ({ eq, root }) => {
   const src = fs.readFileSync(path.join(root, 'bridge/web/app/table/table.js'), 'utf8').replace(/\r\n/g, '\n');
   const fn = name => { const a = src.indexOf(`  async function ${name}() {`); return src.slice(a, src.indexOf('\n  }\n', a) + 4); };
   const waiting = /case 'waiting': (.*?) break;/.exec(src)[1];
+  const words = /const againText = .*?;/.exec(src)[0];   // a phone says "Play again"
   const table = (o = {}) => {
     const w = { status: { status: 'playing', over: false }, got: [], asked: 0, btn: { disabled: true, textContent: 'Reconnecting…', isConnected: true } };
     const env = { signal: { aborted: false }, ctx: { state: {}, decision: null }, isRemote: !!o.friend, location: { protocol: 'http:' }, $: () => ({ textContent: '' }), againBtn: () => w.btn, onMessage: m => w.got.push(m.type), fetch: async () => { w.asked++; const s = w.status; if (w.hold) await new Promise(r => w.hold.push(r)); return { ok: true, json: async () => s }; } };
-    w.t = new Function('env', `const { signal, ctx, isRemote, location, $, againBtn, onMessage, fetch } = env, ws = 'ws://x', sock = {}; let gameOver = ${!!o.result}, ended = false, lostAt = 0, retry = 0, waitingNewGame = false, resultPending = false, backAsk = 0;\n${fn('overBack')}\n${fn('overOnArrival')}\nreturn { overBack, overOnArrival, waiting() { ${waiting} } };`)(env);
+    w.t = new Function('env', `const { signal, ctx, isRemote, location, $, againBtn, onMessage, fetch } = env, ws = 'ws://x', sock = {}; let gameOver = ${!!o.result}, ended = false, lostAt = 0, retry = 0, waitingNewGame = false, resultPending = false, backAsk = 0; const device = { phone: false }; ${words}\n${fn('overBack')}\n${fn('overOnArrival')}\nreturn { overBack, overOnArrival, waiting() { ${waiting} } };`)(env);
     w.rest = async () => { for (let i = 0; i < 20; i++) await 0; }; return w;
   };
   const over = { status: 'over', over: true, lastResult: { winner: 'You' } };

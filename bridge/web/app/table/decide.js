@@ -906,7 +906,7 @@ export function createDecider(ctx) {
     const mine = st.activePlayer === ctx.me;
     let label;
     // N7: an opponent's item "resolves", it is not you resolving their creature
-    if (top) label = top.controller !== ctx.me ? 'Let it resolve' : top.spell === false ? 'Resolve ability' : `Resolve ${shortName(top.source?.name || 'top')}`;
+    if (top) label = top.controller !== ctx.me ? 'Let it resolve' : top.spell === false ? 'Resolve ability' : ctx.phone?.tiles ? 'Resolve' : `Resolve ${shortName(top.source?.name || 'top')}`;
     else if (mine) label = ({ MAIN1: hasAttackers() ? 'To combat' : 'To main 2', COMBAT_DECLARE_ATTACKERS: 'To blocks', COMBAT_DECLARE_BLOCKERS: 'To damage', MAIN2: 'End turn', END_OF_TURN: 'Pass' })[st.phase] || 'Next';
     // R15 newcomer: attacked, with an untapped creature: "Pass" read like giving up; the next step is your block
     else label = d.canBlock != null ? (d.canBlock ? 'To blocks' : 'Pass')   // fb-0324: the server knows whether blocks come next
@@ -2324,7 +2324,7 @@ export function createDecider(ctx) {
       const names = new Map();
       for (const c of ctx.state?.combat || []) if (!blockersOf.has(c.id) && !(c.blockedBy || []).length && !c.blocked && (c.attacking === ctx.me || attackers.includes(c.id))) names.set(c.name, (names.get(c.name) || 0) + 1);
       const list = [...names].map(([x, n]) => n > 1 ? `${x} ×${n}` : x);
-      if (list.length) chip(`${icon('sword')} Not blocked: ${esc(list.slice(0, 4).join(', '))}${list.length > 4 ? ` and ${list.length - 4} more` : ''}`, 'tw-chip-warn tw-chip-long tw-unclamp');
+      if (list.length) chip(`${icon('sword')} Not blocked: ${esc(list.slice(0, 4).join(', '))}${list.length > 4 ? ` and ${list.length - 4} more` : ''}`, 'tw-chip-warn tw-chip-long tw-unclamp tw-chip-open');
     }
     // fb-0324: one blocker on a creature with menace was refused, and every block of the answer was gone: said before it is sent
     const short = (d.needs || []).filter(x => blockersOf.has(x.attacker) && blockersOf.get(x.attacker).length < x.need);
@@ -2335,7 +2335,7 @@ export function createDecider(ctx) {
       const dead = sure - (pw.preventNext > 0 ? pw.preventNext : 0) >= pw.loyalty;   // a shield on it takes its part first
       chip(`${icon(dead ? 'warn' : 'shield')} ${n} damage to ${esc(pw.name)} (loyalty ${pw.loyalty})${dead ? ' \u2014 it would die' : ''}`, dead ? 'tw-chip-bad' : 'tw-chip-warn');
     }
-    if (blocks.size) dyn('Clear', () => { blocks.clear(); extraBlocks.clear(); blockFocus = null; render(); });
+    if (blocks.size) { const cb = dyn(ctx.phone?.tiles ? icon('close') : 'Clear', () => { blocks.clear(); extraBlocks.clear(); blockFocus = null; render(); }, ctx.phone?.tiles ? 'tw-btn-clear' : ''); if (ctx.phone?.tiles) { cb.title = 'Clear: no blocks'; cb.setAttribute('aria-label', cb.title); } }
     // same-named creatures get a number (Rat Token #1 / #2); hovering a chip lights up both cards
     const label = (id, name, pool) => {
       const same = pool.filter(x => x.name === name).map(x => x.id).sort((a, b) => a - b);
@@ -2384,9 +2384,9 @@ export function createDecider(ctx) {
     if (refusedB) els.banner.hidden = true;
     const whose = d.blocksFor ? `${d.blocksFor}'s` : 'your';   // 0.3.3 (D-31): Odric: you choose another player's blocks
     setPrompt(refusedB ? 'Block refused' : d.blocksFor ? `You block for ${d.blocksFor}` : 'Declare blockers', (refusedB ? `${capFirst(refusedB.replace(/^Forge says /i, '').replace(/\.?$/, '.'))} ` : '') + (blockFocus == null
-      ? (blocks.size ? `${set}Click another attacker to block it, or press Block (${blockCount()}).` : `Click an attacker, then ${whose} blocker(s) — or drag a blocker onto an attacker.`)
+      ? (blocks.size ? `${set}Click another attacker to block it, or press Block (${blockCount()}).` : ctx.phone?.tiles ? `Click an attacker, then ${whose} blockers.` : `Click an attacker, then ${whose} blocker(s) — or drag a blocker onto an attacker.`)
       : focusPile.length > 1 ? `${inPile ? `${inPile} of ${focusPile.length}` : `None of the ${focusPile.length}`} ${ctx.findCard(blockFocus)?.name || 'attackers'} blocked. ${blockGang && inPile ? 'The next blockers join the one you blocked last.' : 'Each blocker you click takes the next one.'}`
-      : onFocus ? `${set}${onFocus} on ${focusName}. Add more blockers, pick another attacker, or press Block (${blockCount()}).`
+      : onFocus ? ctx.phone?.tiles ? 'Add blockers, or click another attacker.' : `${set}${onFocus} on ${focusName}. Add more blockers, pick another attacker, or press Block (${blockCount()}).`
         : `Now click the creature(s) that block ${focusName}.`), refusedB ? 'tw-bad-prompt' : '');
     if (refusedB) els.prompt.title = 'Forge refused the last block declaration: ' + refusedB;
     // 0.3.3: the extra blocks of a multi-blocker each get a chip too
@@ -2646,7 +2646,7 @@ export function createDecider(ctx) {
       primary(`${cancelText} (Esc)`, () => choose(cancel.id));
       return;
     }
-    if (cancel && auto) dyn(esc(cancelText), () => choose(cancel.id));
+    if (cancel && auto) { if (ctx.phone?.tiles && !optPay) dyn(`${icon('close')} Cancel`, () => choose(cancel.id), 'tw-btn-cancel').setAttribute('aria-label', 'Cancel'); else dyn(esc(cancelText), () => choose(cancel.id)); }
     // autoLife: life for the cost itself; autoHurts: what tapping for it costs (City of Brass, Manabarbs); neither contains the other
     const lose = (d.autoLife || 0) + (d.autoHurts || 0), risky = d.autoPaysLife && / (?:could|may|up to) | poison counter/.test(d.autoPayText || '');
     primary(auto ? (risky ? 'Auto-pay (risky)' : lose ? `Auto-pay (${lose} life)` : 'Auto-pay') : byHand ? (unsure ? 'Click a mana source' : 'Click what pays for it') : cancelText, (auto || cancel) ? () => choose((auto || cancel).id) : null);

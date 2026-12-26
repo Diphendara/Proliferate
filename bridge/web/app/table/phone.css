@@ -792,8 +792,11 @@
 }
 /* M8: putting cards on the bottom after a mulligan: both rows (the hand, the hand you keep) fit whole: the cards take
    their size from the window's height on its side, five a row upright; the body scrolls if it still must */
-.tw-table.tw-p2.tw-m-land .tw-dlg.tw-dlg:has(.tw-keepgrid) :is(.tw-tiles-big, .tw-keepgrid) { --cw: clamp(44px, calc((100cqh - 236px) / 2.85), 110px) !important; }
-.tw-table.tw-p2.tw-m-port .tw-dlg.tw-dlg:has(.tw-keepgrid) :is(.tw-tiles-big, .tw-keepgrid) { --cw: clamp(44px, calc((100vw - 70px) / 5 - 8px), 96px) !important; }
+.tw-table.tw-p2.tw-m-land .tw-dlg.tw-dlg:has(.tw-keepgrid) :is(.tw-tiles-big, .tw-keepgrid) { --cw: clamp(64px, min(calc((100vw - 26px) / 7 - 18px), calc((100vh - 190px) / 1.4)), 120px) !important; }
+.tw-table.tw-p2.tw-m-port .tw-dlg.tw-dlg:has(.tw-keepgrid) :is(.tw-tiles-big, .tw-keepgrid) { --cw: clamp(64px, calc((100vw - 44px) / 4 - 8px), 110px) !important; }
+/* the hand you keep was drawn a second time under the cards to choose from, and made both unreadably small: its line says it, the chosen cards are marked */
+.tw-table.tw-p2 .tw-dlg .tw-keepgrid { display: none !important; }
+.tw-table.tw-p2 .tw-dlg.tw-dlg:has(.tw-keepgrid) .tw-tiles-big { gap: 6px 2px !important; }
 .tw-table.tw-p2 .tw-dlg:has(.tw-keepgrid) .tw-dlg-body > :is(.tw-tiles, .tw-keepgrid) { flex: none !important; overflow: visible !important; max-height: none !important; height: auto !important; padding-block: 2px !important; margin-block: 0 !important; }
 .tw-table.tw-p2.tw-m-land .tw-dlg:has(.tw-keepgrid) .tw-dlg-body > .tw-sect { margin-block: 2px !important; }
 .tw-table.tw-p2 .tw-dlg:has(.tw-keepgrid) .tw-dlg-body { overflow-y: auto !important; row-gap: 4px !important; }
@@ -970,6 +973,9 @@
    the artifacts and lands, and the whole table jumped with every question) */
 .tw-table.tw-p2.tw-m-port:is(.tw-p2-ask, .tw-paying) .tw-stage, .tw-table.tw-p2.tw-m-port:is(.tw-p2-ask, .tw-paying):not(.tw-watching) .tw-stage { grid-template-rows: var(--p2-strip) minmax(min(192px, 34%), .6fr) minmax(0, 1.5fr) auto; }
 @media (max-height: 690px) { .tw-table.tw-p2.tw-m-port.tw-p2-dynmany.tw-p2-ask .tw-stage, .tw-table.tw-p2.tw-m-port.tw-p2-dynmany.tw-p2-ask:not(.tw-watching) .tw-stage { grid-template-rows: var(--p2-strip) minmax(150px, .6fr) minmax(0, 1.5fr) auto; } }
+/* the empty part of a row lets a tap through: where your row reaches over the attackers' (a short screen), it swallowed the tap on them */
+.tw-table.tw-p2 .tw-field .tw-row:not(.tw-p2-rscroll, .tw-r-land) { pointer-events: none; }
+.tw-table.tw-p2 .tw-field .tw-row:not(.tw-p2-rscroll, .tw-r-land) > * { pointer-events: auto; }
 /* upright: a lone Cancel stands beside the main button, as on its side: its own line took 49 px from your board */
 .tw-table.tw-p2.tw-m-port:not(.tw-watching) .tw-actions > .tw-dyn:has(> .tw-btn-cancel:only-child) { position: absolute; right: calc(var(--p2-act-w, 160px) + 5px); bottom: 0; width: 44px; max-width: 44px; padding: 0; }
 .tw-table.tw-p2.tw-m-port:not(.tw-watching) .tw-actions > .tw-dyn:has(> .tw-btn-cancel:only-child) > .tw-btn { width: 44px; min-width: 44px; margin: 0; padding: 0 !important; font-size: 0 !important; justify-content: center; }

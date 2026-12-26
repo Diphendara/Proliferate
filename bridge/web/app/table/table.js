@@ -14,6 +14,7 @@ import { canUnpack, harmless, readPacked } from '../common/packed.js';   // 0.3.
 import { createPulse } from '../common/pulse.js';   // 0.3.6
 import { hostIsBack } from '../common/lobby.js';   // 0.3.6
 import { createOpenWatch, createJoinKey, longWait } from './openwatch.js';   // 0.3.3 (J-38)
+import { layField, countField, bestShare } from './phonefield.js';   // phone: the boards as square tiles
 import { createRowGuide } from './rowguide.js';   // 0.3.3 (J-36)
 import { reducedMotion } from './commander-fx.js';
 import { createCards } from './cards.js';
@@ -754,6 +755,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   function showWaiting(m) { friends.waiting(gameOver ? null : m); }
 
   const againBtn = () => $('.tw-over .tw-over-again') || $('.tw-over .tw-wagain');
+  const againText = () => device.phone ? 'Play again' : 'Rematch';   // (on a phone: what you want next, in plain words)
   let lostAt = 0;
   /** 0.3.3: the connection dropped on the result screen: Rematch waits while the table reconnects (up to two minutes). */
   function overLost() {
@@ -778,7 +780,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     // the rematch is on its way, or the server is still saving this game's result: then it says "waiting" next
     resultPending = !!(st && st.status && st.status !== 'over');
     if (resultPending) { again.textContent = 'Starting…'; return; }
-    again.disabled = false; again.textContent = 'Rematch';
+    again.disabled = false; again.textContent = againText();
   }
   /**
    * 0.3.3 (J-18): the server sends the result again to a page that comes back after the end: true = it is this one, already
@@ -838,6 +840,12 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     ended = true;
     clearTimeout(reconnectTimer); reconnectTimer = 0;
     const again = againBtn();
+    // a phone's big button is never a dead one: a new game, or back to the friend's room page
+    if (again && device.phone && again.matches('.tw-over-again')) {
+      again.disabled = false; again.title = text; again.classList.remove('tw-over-wait'); again.textContent = isRemote ? 'Back to the room page' : 'New game';
+      again.onclick = () => { exit(); if (!isRemote) setTimeout(() => { location.hash = '#/play'; }, 50); };
+      const quiet = $('.tw-over .tw-over-note'); if (quiet) quiet.textContent = isRemote ? text : ''; return;
+    }
     if (again) { again.disabled = true; again.textContent = 'Game closed'; again.title = text; }
     const note = $('.tw-over .tw-over-note');
     if (note) note.textContent = isRemote ? text + ' Exit takes you back to the room page.' : text + ' Start a new game from Home.';
@@ -1076,7 +1084,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         }
         if (gameOver && !isRemote) {   // 0.3.3: a rematch the server refused (a rival's deck is gone): say why, and let the player go on
           const again = againBtn(), note = $('.tw-over .tw-over-note');
-          if (again && /Starting/.test(again.textContent)) { again.disabled = false; again.textContent = 'Rematch'; if (note) note.textContent = capFirst(m.error || m.text || ''); again.focus({ preventScroll: true }); toast(capFirst(m.error || m.text || 'Error'), 'bad'); break; }
+          if (again && /Starting/.test(again.textContent)) { again.disabled = false; again.textContent = againText(); if (note) note.textContent = capFirst(m.error || m.text || ''); again.focus({ preventScroll: true }); toast(capFirst(m.error || m.text || 'Error'), 'bad'); break; }
         }
         if (Date.now() < resendSilentUntil && /resend|unknown|reply needs|no open|not expected/i.test(String(m.error || m.text || ''))) break;
         toast(capFirst(m.error || m.text || 'Error'), 'bad');   // R6 QA: server socket errors start lower-case
@@ -2754,6 +2762,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const [cre, pw, oth, land] = ['cre', 'pw', 'oth', 'land'].map(n => field.querySelector(`[data-row="${n}"]`));
     const back = field.querySelector('.tw-band-back');
     const lst = !!ctx.phone?.landStack(field, land, paying);   // R28 phone: the lands as one stack ("Lands 7"): one card wide
+    if (ctx.phone?.tiles) { layField(field, { lst, W, H, big: Math.min(max, 96) }); return []; }   // a phone: square tiles, all in sight (phonefield.js)
     const uc = unitsOf(cre, paying), up = unitsOf(pw, paying), uo = unitsOf(oth, paying), ul = lst ? 1 : unitsOf(land, paying);
     const nc = cre.children.length, np = pw.children.length, nb = oth.children.length + (lst ? 1 : land.children.length);
     const nf = nc + np, uf = uc + up;
@@ -2937,6 +2946,21 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     r.classList.remove('tw-tight', 'tw-slim'); r.classList.toggle('tw-squeezed', fit.ov > 0);
     return true;
   }
+  /** A phone: what the two boards on the screen hold and how much height is theirs together (phonefield.js); null = not laid out yet. */
+  function phoneBoards() {
+    const opps = $('.tw-opps'), mid = $('.tw-mid'), myF = $('.tw-myfield'), oppF = root.querySelector('.tw-opp:not(.tw-out):not([hidden]) .tw-oppfield');
+    if (!ctx.phone?.tiles || !myF || !oppF || !opps || !mid) return null;
+    const oh = opps.offsetHeight, mh = mid.offsetHeight, paying = isPaying();
+    const side = (f, h) => ({ ...countField(f, !!ctx.phone.landStack(f, f.querySelector('[data-row="land"]'), f === myF && paying)), W: f.clientWidth - 8, off: h - f.clientHeight + 8, was: f._mode || '' });
+    return oh + mh < 120 ? null : { T: oh + mh, theirs: side(oppF, oh), mine: side(myF, mh) };
+  }
+  /** ... and shares it so that the cards of both are as big as they can be. */
+  function sharePhone() {
+    const b = phoneBoards(), stage = $('.tw-stage');
+    if (!b) return;
+    const { s } = bestShare({ ...b, was: stage._pfShare || 0 });
+    if (stage._pfShare !== s) { stage._pfShare = s; stage.style.setProperty('--pf-opp', s + 'fr'); stage.style.setProperty('--pf-me', (100 - s) + 'fr'); }
+  }
   function fitRows() {
     const paying = isPaying();
     const n = Number($('.tw-opps').dataset.n) || 1;
@@ -2947,6 +2971,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     // one layout pass, then write. Each field used to read its size right after the previous field's style writes.
     const myF = $('.tw-myfield');
     const oppFs = [...root.querySelectorAll('.tw-opp:not(.tw-out):not([hidden]) .tw-oppfield')];
+    if (ctx.phone?.tiles) sharePhone();
     const dims = new Map([myF, ...oppFs].filter(Boolean).map(f => { const oc = f === myF ? null : f.parentElement.querySelector('.tw-opp-cmd'); return [f, { W: f.clientWidth, H: f.clientHeight, cmdW: oc?.offsetWidth ? oc.offsetWidth + 14 : 0, cmdH: oc?.offsetHeight || 0 }]; }));
     // R19 layout (owner: the lands / artifacts row must never reach under your life / commander box or the decision
     // panel; "it narrows instead"): your back band sits between them, centred under your creatures (equal margins)
@@ -3254,14 +3279,30 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       const maxRows = busy <= 2 ? 3 : busy <= 5 ? 2 : 1;
       const want = !port ? 1 : Math.min(maxRows, n <= 5 ? 1 : n <= 12 ? 2 : 3), fits = Math.floor((W + 4) / 56);   // (52 px cards, 4 px apart)
       // fb-0262: 20 cards in three rows need seven side by side; six fit, so a fourth row slid under the buttons: one row that scrolls then
-      const rows = n > want * fits ? 1 : want;
+      let rows = n > want * fits ? 1 : want;
+      const rowCard = k => { const per = Math.max(1, Math.ceil(n / k)); return Math.max(52, Math.floor(Math.min((W - 4 * (per - 1)) / per, innerHeight * (k === 1 ? 0.2 : k === 2 ? 0.165 : 0.13) / CH, 150 * Math.min(handScale(), 1.1)))); };
+      const rowsHigh = k => Math.ceil(k * rowCard(k) * CH + (k - 1) * 6 + (m.padY || 0) + 8);
+      // a phone's tiles need less: whole cards in two or three rows as long as the tiles of both boards stay a good size
+      const tb = port && n > 5 ? phoneBoards() : null;
+      if (tb) {
+        const H = tb.T + hand.clientHeight, least = hand.classList.contains('tw-p2-hrows') ? 54 : 62;
+        rows = 1;
+        for (let k = n <= 12 ? 2 : 3; k > 1; k--) { if (n > k * fits) continue; const q = bestShare({ ...tb, T: H - rowsHigh(k) }); if (!q.short && q.w >= least) { rows = k; break; } }
+      }
       hand.classList.toggle('tw-p2-hrows', port && rows > 1);
-      if (port && rows === 1 && n > 5) root.style.removeProperty('--p2-hand-h');
+      if (port && rows === 1 && n > 5) {
+        root.style.removeProperty('--p2-hand-h');
+        // a phone with crowded boards: the hand gives up height until the tiles of both boards are a good size, down to cards 72 px wide
+        const b = phoneBoards();
+        if (b) {
+          const h0 = hand.clientHeight, H = b.T + h0;
+          let h = h0;
+          while (h > 72 * CH + (m.padY || 0) + 4) { const q = bestShare({ ...b, T: H - h }); if (!q.short && q.w >= 54) break; h -= 6; }
+          if (h < h0) { root.style.setProperty('--p2-hand-h', Math.round(h) + 'px'); m = { ...m, ch: h }; requestAnimationFrame(() => fitRows()); }
+        }
+      }
       if (port && (rows > 1 || n <= 5)) {
-        const per = Math.max(1, Math.ceil(n / rows));
-        const perRowH = innerHeight * (rows === 1 ? 0.2 : rows === 2 ? 0.165 : 0.13);
-        const cwP = Math.max(52, Math.floor(Math.min((W - 4 * (per - 1)) / per, perRowH / CH, 150 * Math.min(handScale(), 1.1))));
-        const hh = Math.ceil(rows * cwP * CH + (rows - 1) * 6 + (m.padY || 0) + 8) + 'px';
+        const cwP = rowCard(rows), hh = rowsHigh(rows) + 'px';
         if (root.style.getPropertyValue('--p2-hand-h') !== hh) root.style.setProperty('--p2-hand-h', hh);
         hand.classList.remove('tw-hand-scroll', 'tw-squeezed');
         hand.style.setProperty('--cw', cwP + 'px');
@@ -3269,7 +3310,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         kids.forEach((k, i) => { k.style.setProperty('--fan-r', '0deg'); k.style.setProperty('--fan-y', '0px'); k.style.zIndex = i + 1; });
         return;
       }
-      if (root.style.getPropertyValue('--p2-hand-h')) root.style.removeProperty('--p2-hand-h');
+      if (!port && root.style.getPropertyValue('--p2-hand-h')) root.style.removeProperty('--p2-hand-h');
       // R30b (M3): on its side the phone table's hand takes the height the boards leave free: what the two boards shown
       // need (a creature band about 64 px wide cards, a lands / others band smaller) is measured from what is on them, the
       // rest goes to the hand, as one row of bigger cards or two rows of whole cards (no overlap), whichever shows more
@@ -3287,8 +3328,13 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
           return Math.max(46, Math.min(items <= 4 ? 58 : 64, each)) * CH * (each < 46 ? 1.6 : 1) + 24;
         };
         const oppF = $('.tw-opps > .tw-opp:not([hidden]) .tw-oppfield'), myF = $('.tw-myfield');
-        const base = Math.min(128, Math.max(84, (stageH + 50) * 0.31));
-        const free = Math.max(base, Math.min(stageH * 0.62, stageH - Math.max(70, need(oppF)) - Math.max(60, need(myF))));
+        let base = Math.min(128, Math.max(84, (stageH + 50) * 0.31));
+        let free = Math.max(base, Math.min(stageH * 0.62, stageH - Math.max(70, need(oppF)) - Math.max(60, need(myF))));
+        const b = phoneBoards();
+        if (b) {   // a phone's tiles: the hand may take what the boards leave once their tiles are a good size
+          base = Math.min(base, innerHeight < 370 ? 84 : 100); free = base;
+          find: for (const least of root.querySelector('.tw-loop-offer') ? [58] : [72, 58]) for (let h = Math.round(stageH * 0.6); h > (least === 72 ? Math.max(base, 124) : base); h -= 6) { const q = bestShare({ ...b, T: stageH - h }); if (!q.short && q.w >= least) { free = h; break find; } }   // (few cards about: bigger tiles before a bigger hand)
+        }
         const padY = (m.padY || 0) + 6, sc = Math.min(handScale(), 1.1), maxCw = 132 * sc;
         // (one row never so big that its cards must scroll sideways: at least half of each card shows)
         const cw1 = Math.max(52, Math.min(maxCw, (free - padY) / CH, n > 1 ? W / (1 + (n - 1) * 0.58) : maxCw));
@@ -3300,7 +3346,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         const same = [n, innerWidth, innerHeight, $('.tw-pz-cards').children.length].join();
         const fits2 = cw2 > 0 && (W - 4 * (per - 1)) / per >= cw2 && cw2 >= Math.min(cw1, vis1 * 1.6) * 0.95;   // (two rows, never three)
         if (!fits2 && hand._two === same) hand._one = same;
-        const two = fits2 && hand._one !== same;
+        const two = fits2 && hand._one !== same && (!b || 2 * cw2 * CH + 8 + padY <= free + 4);
         hand._two = two ? same : null;
         const useH = Math.ceil(Math.max(base, two ? 2 * cw2 * CH + 6 + padY + 2 : cw1 * CH + padY + 2));
         const hv = useH + 'px';
@@ -4761,7 +4807,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       ${supportNote(m, ctx.me)}
       ${(m.eliminated || []).length ? `<h4 class="tw-over-elim-h">Out of the game, in order</h4><ul class="tw-over-elim">${m.eliminated.map(e => `<li><b>${esc(e.player === ctx.me ? 'You' : e.player)}</b> — ${esc(outHow(e, ctx.me))}${e.turn ? `, turn ${e.turn}` : ''}</li>`).join('')}</ul>` : ''}
       <p class="tw-dim tw-over-note"></p>
-      <div class="tw-over-btns"><button class="tw-btn tw-over-board">${icon('eye')} View board</button><button class="tw-btn tw-over-exit">${icon('exit')} Exit</button>${canSaveLog ? `<button class="tw-btn tw-over-log" title="Save the whole game as a text file (to read later or give to an AI)">${icon('download')} Save log</button>` : ''}<button class="tw-primary-btn tw-ready tw-over-again">Rematch</button></div>
+      <div class="tw-over-btns"><button class="tw-btn tw-over-board">${icon('eye')} View board</button><button class="tw-btn tw-over-exit">${icon('exit')} Exit</button>${canSaveLog ? `<button class="tw-btn tw-over-log" title="Save the whole game as a text file (to read later or give to an AI)">${icon('download')} Save log</button>` : ''}<button class="tw-primary-btn tw-ready tw-over-again">${againText()}</button></div>
     </div>`;
     over.hidden = false;
     led.forEach((c, i) => import('./images.js').then(x => x.imageUrl(c)).then(url => { const p = over.querySelectorAll('.tw-over-pic')[i]; if (p && url) { p.onload = () => { p.hidden = false; }; p.src = url; } }).catch(() => { /* no picture */ }));
@@ -4771,7 +4817,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     showWaiting(null);
     if (isRemote) {   // R10 online: only the host starts the next game (it starts for everyone)
       const again = over.querySelector('.tw-over-again');
-      again.disabled = true; again.textContent = 'Waiting for the host'; again.title = 'The host starts the next game for everyone';
+      again.disabled = true; again.textContent = 'Waiting for the host'; again.title = 'The host starts the next game for everyone'; again.classList.add('tw-over-wait');
     }
     else if (withFriends) {   // 0.3.6: everybody back to the room, the same people and code, for a game with other decks
       const b = el('button', 'tw-btn tw-over-room', 'Back to the room'); b.title = 'Same friends, same code. Everybody can take another deck.';
@@ -4786,6 +4832,14 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       over.querySelector('.tw-over-btns').insertBefore(b, over.querySelector('.tw-over-again'));
     }
     friends.closePanel(); friends.goodGame(over.querySelector('.tw-over-btns'));
+    if (device.phone) {   // a phone: who won, your deck, the three numbers and what comes next; everything else behind "Details"
+      const box = over.firstElementChild, more = el('details', 'tw-over-det'); more.append(el('summary', '', 'Details'));
+      const last = box.querySelector('.tw-over-stats'), log = box.querySelector('.tw-over-log');
+      for (const e of [...box.children].slice([...box.children].indexOf(last) + 1)) if (!e.matches('.tw-over-btns, .tw-over-note, .tw-support, [class*=support]')) more.append(e);
+      if (log) more.append(log);
+      last.after(more); more.querySelector('.tw-over-more')?.setAttribute('open', '');
+      box.scrollTop = 0; setTimeout(() => { box.scrollTop = 0; }, 60);
+    }
     over.querySelector('.tw-over-exit').onclick = () => exit();
     const saveLog = over.querySelector('.tw-over-log');
     if (saveLog) saveLog.onclick = () => downloadGameLog();

@@ -127,8 +127,9 @@ export async function render(view, params = {}) {
   const tabs = view.querySelectorAll('[data-tab]');
   // R18 lab (owner: screens reopen at the start): the same tab first on every visit, your friends (0.3.6; without online rooms: Host);
   // a room you are in still opens its own tab
-  let tab = relay() ? 'friends' : 'host', F = null;
-  if (['friends', 'find', 'host', 'join'].includes(params?.tab)) tab = params.tab;
+  const lite = document.documentElement.classList.contains('lite');   // the light version for phones only joins
+  let tab = lite ? 'join' : relay() ? 'friends' : 'host', F = null;
+  if (!lite && ['friends', 'find', 'host', 'join'].includes(params?.tab)) tab = params.tab;
   if (opts.tab) { delete opts.tab; saveOpts(opts); }
   const saved = (() => { try { return JSON.parse(sessionStorage.getItem(SESSION) || 'null'); } catch { return null; } })();
   if (saved && saved.url) tab = 'join';
@@ -945,6 +946,7 @@ export async function render(view, params = {}) {
     if (onPhone()) {
       const keep = () => { const b = body.querySelector('#olJoin'); if (b && document.activeElement && document.activeElement.id === 'olJCode') b.scrollIntoView({ block: 'nearest' }); };
       const vv = window.visualViewport;
+      body.querySelector('#olJCode').addEventListener('click', e => { if (e.target.value === (opts.join || '') && e.target.selectionStart === e.target.selectionEnd) e.target.select(); });   // the invite of last time: the new one takes its place
       body.querySelector('#olJCode').addEventListener('focus', () => { setTimeout(keep, 350); setTimeout(keep, 800); });
       if (vv) { vv.addEventListener('resize', keep); const off = () => vv.removeEventListener('resize', keep); window.addEventListener('hashchange', off, { once: true }); }
     }
@@ -1024,7 +1026,7 @@ export async function render(view, params = {}) {
         rememberSeat(url, m.token);
         guardStatus();
         if (gameMounted()) return;   // the lobby reconnected during the game: the table is already up
-        toast(`The game is starting: you're seat ${m.seat}`, 'good');
+        if (!document.documentElement.classList.contains('phone')) toast(`The game is starting: you're seat ${m.seat}`, 'good');   // (on a phone it lay over Keep and Mulligan; the table says it too)
         mountGame(url);
       },
       onGone: (text, why) => {
