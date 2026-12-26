@@ -52,6 +52,28 @@ const join = async p => { await p.fill('#name', 'Gus'); await p.click('#go'); };
 const err = p => p.waitForFunction(() => document.querySelector('#err').textContent.trim() && document.querySelector('#lobby').hidden && document.querySelector('#err').textContent.trim(), null, { timeout: 15000 }).then(x => x.jsonValue(), () => '');
 
 const cases = {};
+/* Android's keyboard offers the copied list and puts it in without a "paste"; and a list that was never sent is still the deck they mean */
+cases['own list on a phone'] = async b => {
+  const LIST = 'Commander\n1 Krenko, Mob Boss\nDeck\n99 Mountain', decks = h => h.got.filter(m => m.type === 'deck' && !m.random).map(m => m.text);
+  const { p, host, close } = await joinPage(b, { phone: true, w: 393, h: 420 });   // (the keyboard is open)
+  await join(p); await p.waitForSelector('#seats .ol-row'); await sleep(300); await p.click('#ownDeck'); await p.focus('#deckText');
+  await p.evaluate(t => document.execCommand('insertText', false, t), LIST); await sleep(300);
+  eq('a list the keyboard put in goes to the host by itself, once', decks(host), [LIST]);
+  await p.click('#ownDeck'); await p.evaluate(() => { document.querySelector('#deckText').value = 'Commander\n1 Purphoros, God of the Forge\nDeck\n99 Mountain'; });
+  await p.click('#ready'); await sleep(200);
+  eq('"I\'m ready" beside a list that was not sent: the list goes first', [decks(host).length, host.got.some(m => m.type === 'ready')], [2, false]);
+  await p.click('#ready'); await sleep(200); eq('... then ready', host.got.some(m => m.type === 'ready'), true);
+  await close();
+};
+/* the page as the light screens are measured: 44 px, 12 px, nothing off the screen, upright and on its side */
+cases['every phone'] = async b => {
+  const { audit, SIZES } = await import('./phoneaudit.mjs'), { p, open, close } = await joinPage(b, { phone: true });
+  for (const s of SIZES) { const [w, h] = s.split('x').map(Number); await p.evaluate(() => { sessionStorage.clear(); localStorage.clear(); }); await p.setViewportSize({ width: w, height: h }); await open(); await sleep(200);
+    eq(`${s}: the way in`, await p.evaluate(audit, {}), []); await join(p); await p.waitForSelector('#seats .ol-row'); await sleep(300); eq(`${s}: the room`, await p.evaluate(audit, {}), []);
+    await p.click('#ownDeck'); await sleep(200); eq(`${s}: an own list`, await p.evaluate(audit, {}), []); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `join ${s}.png`) });
+    eq(`${s}: letters you type are 16 px (an iPhone zooms in on smaller ones)`, await p.evaluate(() => [...document.querySelectorAll('#page :is(input, textarea, select)')].filter(e => parseFloat(getComputedStyle(e).fontSize) < 16).map(e => e.id)), []); }
+  await close();
+};
 for (const [name, w, h, phone] of [['360x740', 360, 740, true], ['390x844', 390, 844, true], ['768x1024', 768, 1024, true], ['1440x900', 1440, 900, false]]) cases[name] = async b => {
   const { p, host, close } = await joinPage(b, { phone, w, h }), at = async what => { eq(`${name}, ${what}: everything fits and can be tapped`, await misfits(p, phone), []); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${name} ${what}.png`) }); };
   await at('join');

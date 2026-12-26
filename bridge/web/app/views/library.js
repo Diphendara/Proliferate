@@ -51,6 +51,13 @@ export async function render(view, params) {
     } catch (e) { toast(e.message, 'bad'); }
   };
 
+  // the phone app: this computer can hand its decks over (only a server that knows /api/phone/send; common/decklink.js)
+  import('../common/decklink.js').then(async m => {
+    if (!await m.canSend() || !alive || $('#toPhone')) return;
+    $('#openFolder').insertAdjacentHTML('afterend', '<button class="btn" id="toPhone" title="Copy your decks to Proliferate on your phone, over your Wi-Fi">Send to phone</button>');
+    $('#toPhone').onclick = () => m.sendDecks().catch(e => toast(e.message, 'bad'));
+  }).catch(() => {});
+
   let data;
   try {
     data = await decks(true, i => { $('#count').textContent = `Loading the card database… ${i}s`; });

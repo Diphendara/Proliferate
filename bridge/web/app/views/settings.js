@@ -35,6 +35,7 @@ function ownerMode(params) {
 }
 
 export function render(view, params = {}) {
+  const key = document.documentElement.matches('.android, .lite, .phone') ? '' : ' (S)';   // (a phone has no S key)
   const owner = ownerMode(params);
   const play = loadPlaySettings();
   const app = loadAppSettings();
@@ -57,7 +58,7 @@ export function render(view, params = {}) {
           ${sw('stopsEnabled', 'Smart stops', 'Skip moments where you have nothing useful to do; stop when something needs your attention. Off: you are asked at every chance to act, and End turn, Resolve all, Hold, your ticked steps and Opponent pace do nothing.', play.stops.enabled)}
           ${sw('stopWhenTargeted', 'Stop when something targets me or my stuff', '', play.stops.stopWhenTargeted)}
           ${sw('stopWhenAttacked', 'Stop when I am attacked', 'So you can block or respond.', play.stops.stopWhenAttacked)}
-          ${sw('stopOnMassEffects', 'Stop on board wipes and mass effects', 'Only when you hold something you could answer with. To see every action, turn on "Show each action in the middle of the table" in the table\'s Settings (S).', play.stops.stopOnMassEffects)}
+          ${sw('stopOnMassEffects', 'Stop on board wipes and mass effects', 'Only when you hold something you could answer with. To see every action, turn on "Show each action in the middle of the table" in the table\'s Settings' + key + '.', play.stops.stopOnMassEffects)}
           ${sw('stopBeforeMyTurn', 'Stop at the end of the turn before mine', 'Your last chance to cast instants before your turn.', play.stops.stopBeforeMyTurn)}
           ${sw('stopOnEveryOpponentSpell', 'Stop on every opponent spell', 'Slower, but you see everything as it is cast.', play.stops.stopOnEveryOpponentSpell)}
           ${sw('endTurnInterrupts', '"End turn" still stops for threats', 'When you skip to the end of the turn, a targeted spell or an attack still stops you.', play.stops.endTurnInterrupts)}
@@ -89,7 +90,7 @@ export function render(view, params = {}) {
 
         <section class="panel" data-m-fold id="s-access" aria-labelledby="h-access">
           <h2 id="h-access">Accessibility</h2>
-          ${seg('reducedMotion', 'Reduced motion', `Replaces movement with short fades. "System" follows your ${document.documentElement.classList.contains('android') ? 'phone' : document.documentElement.classList.contains('mac') ? 'Mac' : 'Windows'} setting.`, [['system', 'System'], ['on', 'On'], ['off', 'Off']], app.reducedMotion)}
+          ${seg('reducedMotion', 'Reduced motion', `Replaces movement with short fades. "System" follows your ${document.documentElement.matches('.android, .lite') ? 'phone' : document.documentElement.classList.contains('mac') ? 'Mac' : 'Windows'} setting.`, [['system', 'System'], ['on', 'On'], ['off', 'Off']], app.reducedMotion)}
           ${sw('palette', 'Color-blind-safe palette', 'Blue/orange status and combat colors that stay distinct with red-green color blindness. Shapes and labels always back up color.', app.palette === 'cb')}
         </section>
 
@@ -140,7 +141,7 @@ export function render(view, params = {}) {
 
         <section class="panel" data-m-fold id="s-data" aria-labelledby="h-data">
           <h2 id="h-data">Data</h2>
-          <div class="set-row"><div class="lbl"><b>Report a bug</b><span>Gathers your version and platform for a report you paste into Discord or GitHub. For a problem in a game, use Report a bug in the table's settings (S): it adds the board.</span></div>
+          <div class="set-row"><div class="lbl"><b>Report a bug</b><span>Gathers your version and platform for a report you paste into Discord or GitHub. For a problem in a game, use Report a bug in the table's settings${key}: it adds the board.</span></div>
             <button class="btn" id="bugReport">${icon('external', 'sm')} Report a bug</button></div>
           <div class="set-row"><div class="lbl"><b>Forget remembered answers</b><span>The table can remember answers like "always yes" for a trigger. <span id="remCount">${remembered} remembered.</span></span></div>
             <button class="btn danger" id="forget" ${remembered ? '' : 'disabled'}>${icon('trash', 'sm')} Forget all</button></div>
@@ -148,6 +149,7 @@ export function render(view, params = {}) {
             <button class="btn" id="resetAll">Reset</button></div>
           <div id="joinLinks" hidden></div>
         </section>
+        ${document.documentElement.classList.contains('lite') ? `<a class="btn lg" href="#/about" style="justify-content:center">${icon('info', 'sm')} About Proliferate</a>` : ''}
       </div>
     </div>`;
   const $ = s => view.querySelector(s);

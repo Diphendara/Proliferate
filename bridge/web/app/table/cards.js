@@ -2,7 +2,7 @@
 // The image is never altered; every highlight is drawn around or over it (ring, corner ticks, badges).
 
 import { el, esc, icon, manaPips, isCreature, fmtNum } from './util.js';
-import { imageUrl, cachedUrl, isScriptToken } from './images.js';
+import { imageUrl, cachedUrl, isScriptToken, noPicture, LOAD_AGAIN } from './images.js';
 import { cardWords } from './spoken.js';
 
 const BADGES = `<span class="tw-badge tw-b-spark" title="Playable">${icon('spark')}</span>`
@@ -104,13 +104,19 @@ export function createCards(ctx) {
     img.removeAttribute('src');
     if (!c.name) return;
     const known = cachedUrl(c);
-    const show = url => {
-      if (!url || e._name !== c.name) return;
+    // a picture that didn't come (a phone's connection drops for a moment) is fetched again; the card stayed plain text until it moved
+    const run = e._pic = {}, mine = () => e._pic === run && e._name === c.name;
+    const again = n => { if (n < LOAD_AGAIN.length) setTimeout(() => { if (mine() && e.isConnected) go(n + 1); }, LOAD_AGAIN[n]); };
+    const show = (url, n) => {
+      if (!mine()) return;
+      if (!url) { if (!noPicture(c)) again(n); return; }
       img.onload = () => e.classList.add('tw-has-img');
+      img.onerror = () => { if (mine()) { img.removeAttribute('src'); again(n); } };
       img.src = url;
       if (img.complete && img.naturalWidth) e.classList.add('tw-has-img');
     };
-    if (known) show(known); else imageUrl(c).then(show);
+    const go = n => { const u = cachedUrl(c); if (u) show(u, n); else imageUrl(c).then(u => show(u, n)); };
+    if (known) show(known, 0); else go(0);
   }
 
   // R6 QA (audit gap 3): card names the table has a remembered answer for (an "Always…" answer, a remembered target, or
