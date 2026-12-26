@@ -148,7 +148,7 @@ for (const phone of [false, true]) {
     const [q] = question([bear], [wurm]), t = await table(b, [stop(q, { canBlock: true, cantBlock: [] }), q], phone);
     await t.p.keyboard.press('Space'); await sleep(550); await t.p.keyboard.press('Space'); await sleep(300);
     eq(at + 'Space pressed twice does not run through the blocks', [await main(t), (await t.p.evaluate(() => window.__replies.length))], ['No blocks', 1]);
-    await sleep(700); await t.p.keyboard.press('Space'); await sleep(300); eq(at + '... a press you meant does', await t.p.evaluate(() => window.__replies.length), 2); await t.close();
+    await sleep(1400); await t.p.keyboard.press('Space'); await sleep(300); eq(at + '... a press you meant does (after a pause of 1.5 s)', await t.p.evaluate(() => window.__replies.length), 2); await t.close();
   };
 }
 
