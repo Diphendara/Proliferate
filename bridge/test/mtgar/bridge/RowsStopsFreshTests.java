@@ -154,12 +154,12 @@ final class RowsStopsFreshTests {
     }
 
     static void xZeroGlow() throws Exception {
-        String deed = "p0battlefield=Pernicious Deed" + LAND, zero = CastWhy.ONLY_ZERO + " ?", poor = "Not enough mana";
+        String deed = "p0battlefield=Pernicious Deed" + LAND, zero = CastWhy.ONLY_ZERO + " ?", poor = "Not enough mana", none = CastWhy.ONLY_ZERO;   // none: an ability for X = 0, worth nothing but allowed (fb-0426: it said "Not enough mana")
         look("glows", "Pernicious Deed", deed, TEN);
-        look(poor, "Pernicious Deed", deed);
+        look(none, "Pernicious Deed", deed);
         look(zero, "Pernicious Deed", "p0battlefield=Pernicious Deed;T:w_1_1_soldier" + LAND);
-        look(poor, "Pernicious Deed", deed, "p1graveyard=Memnite");
-        look(poor, "Pernicious Deed", deed, "p1battlefield=Darksteel Citadel;Hill Giant");
+        look(none, "Pernicious Deed", deed, "p1graveyard=Memnite");
+        look(none, "Pernicious Deed", deed, "p1battlefield=Darksteel Citadel;Hill Giant");
         look(zero, "Heat Ray", "p0hand=Heat Ray", "p0battlefield=Mountain", "p1battlefield=Phantasmal Bear");
         look(poor, "Heat Ray", "p0hand=Heat Ray", "p0battlefield=Mountain");
         look("glows", "Repeal", "p0hand=Repeal", "p0battlefield=Island", "p1battlefield=T:w_1_1_soldier");
@@ -167,7 +167,7 @@ final class RowsStopsFreshTests {
         look(zero, "Electrodominance", "p0hand=Electrodominance;Living End", "p0battlefield=Mountain;Mountain");
         look(poor, "Genesis Wave", "p0hand=Genesis Wave", "p0battlefield=Forest;Forest;Forest");
         look("glows", "Genesis Wave", "p0hand=Genesis Wave", "p0battlefield=Forest;Forest;Forest;Forest");
-        look(poor, "Knollspine Invocation", "p0battlefield=Knollspine Invocation" + LAND);
+        look(none, "Knollspine Invocation", "p0battlefield=Knollspine Invocation" + LAND);
         look(null, "Spell Burst", "p0hand=Spell Burst", "p0battlefield=Island");   // no target: not offered at all
         look(poor, "Secure the Wastes", "p0hand=Secure the Wastes", "p0battlefield=Plains");
         look(zero, "Secure the Wastes", "p0hand=Secure the Wastes", "p0battlefield=Plains;Monastery Mentor");
