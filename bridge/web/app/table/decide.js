@@ -2642,7 +2642,7 @@ export function createDecider(ctx) {
       primary(`${cancelText} (Esc)`, () => choose(cancel.id));
       return;
     }
-    if (cancel && auto) dyn(esc(cancelText), () => choose(cancel.id));
+    if (cancel && auto) { if (ctx.phone?.tiles && !optPay) dyn(`${icon('close')} Cancel`, () => choose(cancel.id), 'tw-btn-cancel').setAttribute('aria-label', 'Cancel'); else dyn(esc(cancelText), () => choose(cancel.id)); }
     // autoLife: life for the cost itself; autoHurts: what tapping for it costs (City of Brass, Manabarbs); neither contains the other
     const lose = (d.autoLife || 0) + (d.autoHurts || 0), risky = d.autoPaysLife && / (?:could|may|up to) | poison counter/.test(d.autoPayText || '');
     primary(auto ? (risky ? 'Auto-pay (risky)' : lose ? `Auto-pay (${lose} life)` : 'Auto-pay') : byHand ? (unsure ? 'Click a mana source' : 'Click what pays for it') : cancelText, (auto || cancel) ? () => choose((auto || cancel).id) : null);

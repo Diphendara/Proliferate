@@ -70,7 +70,7 @@
 /* Planechase, Archenemy and teams (a friend's table): the plane's or team's bar has a line of its own above your board */
 .tw-table.tw-pf .tw-mid:has(> .tw-variants:not([hidden]).tw-vcollapsed) { padding-top: 46px !important; }
 .tw-table.tw-pf .tw-variants:not([hidden]).tw-vcollapsed { position: absolute !important; top: 1px !important; left: 50% !important; right: auto !important; bottom: auto !important; translate: -50% 0; width: auto !important; max-width: calc(100% - 8px) !important; height: 44px; margin: 0 !important; box-sizing: border-box; }
-.tw-table.tw-pf .tw-variants.tw-vcollapsed .tw-vsec:has(.tw-vteam, .tw-vteams) .tw-vrow, .tw-table.tw-pf .tw-variants.tw-vcollapsed :is(.tw-vteam, .tw-vteams) { display: none; }   /* (each player's chip shows the team's life) */
+.tw-table.tw-pf .tw-variants.tw-vcollapsed .tw-vsec:has(.tw-vteam) .tw-vrow, .tw-table.tw-pf .tw-variants.tw-vcollapsed .tw-vteam { display: none; }   /* (each player's chip shows the team's life) */
 .tw-table.tw-pf .tw-loop-offer :is(input, .tw-btn) { min-width: 44px !important; }
 .tw-table.tw-pf .tw-me:not(.tw-p2-sheeted) .tw-pool { pointer-events: none; }
 
@@ -88,3 +88,7 @@
 .tw-table.tw-pf.tw-m-land .tw-actions > .tw-dyn:has(> .tw-btn-clear:only-child) { right: 0; bottom: 50px; }
 .tw-table.tw-pf.tw-m-port .tw-prompt .tw-ptext:not(.tw-unclamp) { -webkit-line-clamp: 2 !important; }
 .tw-table.tw-pf.tw-m-land .tw-actions:not(.tw-p2-menu):has(> .tw-dyn > .tw-btn-clear:only-child, > .tw-undo.tw-on:not(:disabled)) > .tw-chips:not(:empty) { margin-right: 50px !important; min-height: 44px; align-items: center; }
+/* questions upright: three cards beside each other (two were so big that a hand of eight had to be scrolled) */
+.tw-table.tw-pf.tw-m-port .tw-dlg .tw-tiles:not(.tw-gallery) { --cw: clamp(84px, calc((100vw - 84px) / 3), 118px); gap: 10px 8px; }
+/* the little picture of what asks: what is noted on the card ("Named: ...") is wider than the picture */
+.tw-table.tw-pf .tw-dlg-prompt .tw-src-tile .tw-ov > :not(.tw-pt) { display: none !important; }
