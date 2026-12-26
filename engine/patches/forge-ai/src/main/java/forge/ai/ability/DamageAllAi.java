@@ -19,6 +19,8 @@ import java.util.function.Supplier;
 public class  DamageAllAi extends SpellAbilityAi {
     /** Proliferate 0.3.3: every amount of damage up to this is tried, as in Forge; a billion of them would never end. */
     private static final int EVERY_AMOUNT = 1000;
+    /** Proliferate (fb-0357): from this much damage on it is a wipe for big creatures. */
+    private static final int BIG_WIPE = 5;
 
     @Override
     protected AiAbilityDecision checkApiLogic(Player ai, SpellAbility sa) {
@@ -47,7 +49,7 @@ public class  DamageAllAi extends SpellAbilityAi {
             }
             // look for other value in this (damaging creatures or
             // creatures + player, e.g. Pestilence, etc.)
-             if (evaluateDamageAll(ai, sa, source, dmg) > 0) {
+             if (evaluateDamageAll(ai, sa, source, dmg) > 0 && worthTheCard(ai, sa, dmg)) {
                  return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
              }
              return new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
@@ -173,6 +175,21 @@ public class  DamageAllAi extends SpellAbilityAi {
             }
         }
         return most;
+    }
+
+    /**
+     * Proliferate (fb-0357: Blasphemous Act for seven small creatures, at 40 life): a big wipe is kept for a board that needs it.
+     * Small damage (Pyroclasm) is for small creatures, and an ability can be used again: those are not asked.
+     */
+    private boolean worthTheCard(final Player ai, final SpellAbility sa, final int dmg) {
+        if (dmg < BIG_WIPE || !sa.isSpell() || sa.usesTargeting()) {
+            return true;
+        }
+        final CardCollection killed = new CardCollection();
+        for (final Player opp : ai.getOpponents()) {
+            killed.addAll(getKillableCreatures(sa, opp, dmg));
+        }
+        return DestroyAllAi.needsWipe(ai, killed);
     }
 
     private int evaluateDamageAll(Player ai, SpellAbility sa, final Card source, int dmg) {

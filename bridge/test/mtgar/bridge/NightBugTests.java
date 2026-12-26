@@ -13,7 +13,8 @@ final class NightBugTests {
     static final String[][] TESTS = { { "nightAtreus", "always" }, { "nightGathering", "always" }, { "nightSquirrels", "named" }, { "nightCoat", "always" }, { "nightRulebreaker", "always" },
         { "nightBorrowed", "always" }, { "nightGhyrson", "always" }, { "nightOptimizeTwice", "always" },
         { "nightMabel", "named" }, { "nightTroi", "named" }, { "nightEnduring", "always" }, { "nightCatsWipe", "always" }, { "nightRiteCounter", "always" }, { "nightMainStop", "always" }, { "nightSagaMana", "always" },
-        { "nightThief", "always" }, { "nightJaceUsed", "always" }, { "nightJacePaid", "always" } };
+        { "nightThief", "always" }, { "nightJaceUsed", "always" }, { "nightJacePaid", "always" },
+        { "nightWard", "always" }, { "nightNinja", "always" }, { "nightSmallWipe", "always" } };
 
     static void run(String name) throws Exception {
         switch (name) {
@@ -35,6 +36,9 @@ final class NightBugTests {
             case "nightThief" -> thief();
             case "nightJaceUsed" -> jaceUsed();
             case "nightJacePaid" -> jacePaid();
+            case "nightWard" -> ward();
+            case "nightNinja" -> ninja();
+            case "nightSmallWipe" -> smallWipe();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
@@ -497,5 +501,60 @@ final class NightBugTests {
         }
         LiveTests.check(hits > 0 && others > 0, "the AI attacks Jace on some turns (" + hits + ") and somebody else on others (" + others + ")");
         LiveTests.check(bad.isEmpty(), "pays only for an attack on Jace; not so: " + bad);
+    }
+
+    /** fb-0351: Felix Five-Boots has ward {2}: the AI pays it for its first removal, and doesn't answer the ward with a second removal for him. */
+    static void ward() throws Exception {
+        List<String> bad = new ArrayList<>();
+        String[][] boards = {   // the AI's hand, what it has beside The Wanderer or lands
+            { "Swords to Plowshares", "The Wanderer|Counters:LOYALTY=5;Hill Giant;" + BoardsQaTests.many("Plains", 2) }, { "Swords to Plowshares", "The Wanderer|Counters:LOYALTY=5;" + BoardsQaTests.many("Plains", 1) },
+            { "Swords to Plowshares;Path to Exile", "The Wanderer|Counters:LOYALTY=5;" + BoardsQaTests.many("Plains", 5) }, { "Swords to Plowshares;Path to Exile", BoardsQaTests.many("Plains", 9) } };
+        for (int players : new int[] { 2, 4 }) for (String[] b : boards) {
+            AiChoiceTests.Seat a = AiChoiceTests.board(players, 3, null, "p1hand=" + b[0], "p1battlefield=" + b[1], "p0battlefield=Wastes;Felix Five-Boots", "p1life=40");
+            List<String> aimed = new ArrayList<>(a.cast("Opponent", ""));
+            aimed.removeIf(c -> !c.contains("-> [Felix"));
+            boolean gone = a.on("You", "Felix Five-Boots") == 0;
+            System.out.println("  WARD " + players + " players, " + b[0] + " | " + b[1] + ": " + aimed + ", Felix " + (gone ? "gone" : "stays"));
+            if (aimed.size() != 1 || !gone) bad.add(players + " players, " + b[0] + " | " + b[1]);
+        }
+        LiveTests.check(bad.isEmpty(), "one removal for one creature, with its ward paid; not so: " + bad);
+    }
+
+    /** fb-0352: a ninja in hand waits for the unblocked attacker when the mana is there for ninjutsu (worked before; the reported one was most likely the commander, cast from the command zone). */
+    static void ninja() throws Exception {
+        List<String> bad = new ArrayList<>();
+        String[][] boards = {   // the ninja, its lands, the attacker, your creatures, "swap" (ninjutsu), "cast" or "any"
+            { "Nashi, Moon Sage's Scion", "4", "Baleful Strix", "Hill Giant", "swap" }, { "Nashi, Moon Sage's Scion", "6", "Baleful Strix", "Hill Giant", "swap" },
+            { "Nashi, Moon Sage's Scion", "2", "Baleful Strix", "Hill Giant", "cast" }, { "Nashi, Moon Sage's Scion", "4", "", "Hill Giant", "cast" },
+            { "Okiba-Gang Shinobi", "4", "Baleful Strix", "Hill Giant", "swap" }, { "Okiba-Gang Shinobi", "5", "Baleful Strix", "Hill Giant", "swap" },
+            { "Okiba-Gang Shinobi", "5", "Grizzly Bears", "Wall of Stone;Wall of Stone", "cast" } };
+        for (String[] b : boards) {
+            AiChoiceTests.Seat a = AiChoiceTests.board(2, 3, null, "p1hand=" + b[0], "p1battlefield=" + BoardsQaTests.many("Swamp", Integer.parseInt(b[1])) + (b[2].isEmpty() ? "" : ";" + b[2]),
+                    "p0battlefield=Wastes;" + b[3]);
+            List<String> c = a.cast("Opponent", b[0]);
+            String how = c.isEmpty() ? "nothing" : c.get(0).contains("COMBAT") ? "swap" : "cast";
+            System.out.println("  NINJA " + String.join(" | ", b) + ": " + how + " " + c);
+            if (!how.equals(b[4])) bad.add(String.join(" | ", b) + ": " + how);
+        }
+        LiveTests.check(bad.isEmpty(), "ninjutsu for the unblocked attacker, the full price only without one; not so: " + bad);
+    }
+
+    /** fb-0357: Blasphemous Act (and Wrath of God) is kept while there are only a few small creatures, and still cast against real threats. */
+    static void smallWipe() throws Exception {
+        List<String> bad = new ArrayList<>();
+        String[][] boards = {   // yours, the AI's, Third's, Fourth's creatures, your life, the AI's life, cast?
+            { "Elvish Mystic;Grizzly Bears;Elvish Mystic", "Goblin Piker", "Hill Giant;Elvish Mystic", "Elvish Mystic", "29", "40", "no" },
+            { "Elvish Mystic;Grizzly Bears;Elvish Mystic", "", "Hill Giant;Elvish Mystic", "Elvish Mystic", "29", "40", "no" },
+            { "Craw Wurm;Craw Wurm;Hill Giant", "Goblin Piker", "Craw Wurm", "Elvish Mystic", "29", "40", "yes" },
+            { "Grizzly Bears;Grizzly Bears;Grizzly Bears;Grizzly Bears;Grizzly Bears;Grizzly Bears;Grizzly Bears", "", "Hill Giant", "Elvish Mystic", "29", "40", "yes" },
+            { "Grizzly Bears;Grizzly Bears;Grizzly Bears", "", "Hill Giant", "", "29", "7", "yes" } };
+        for (String wipe : new String[] { "Blasphemous Act", "Wrath of God" }) for (String[] b : boards) {
+            AiChoiceTests.Seat a = AiChoiceTests.board(4, 3, null, "p1hand=" + wipe, "p1battlefield=" + BoardsQaTests.many(wipe.startsWith("W") ? "Plains" : "Mountain", 9) + (b[1].isEmpty() ? "" : ";" + b[1]),
+                    "p0battlefield=Wastes;" + b[0], "p2battlefield=Wastes;" + b[2], "p3battlefield=Wastes" + (b[3].isEmpty() ? "" : ";" + b[3]), "p0life=" + b[4], "p1life=" + b[5], "p2life=39", "p3life=39");
+            boolean cast = a.cast("Opponent", wipe).stream().anyMatch(c -> c.contains("@ turn 2 "));   // (four AIs play on for a while)
+            System.out.println("  WIPE " + wipe + ": " + String.join(" | ", b) + ": " + (cast ? "cast" : "kept"));
+            if (b[6].equals("yes") && !cast || b[6].equals("no") && cast) bad.add(wipe + ": " + String.join(" | ", b));
+        }
+        LiveTests.check(bad.isEmpty(), "a big wipe only for a board that is worth it; not so: " + bad);
     }
 }

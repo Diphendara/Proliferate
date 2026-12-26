@@ -567,6 +567,45 @@ public class ComputerUtilAbility {
         return targeted;
     }
 
+    /**
+     * fb-0351 (The Wanderer, then Swords to Plowshares at the same Felix Five-Boots, with ward's {2} still to pay): whether everything
+     * this removal aims at is leaving already, by a removal of the AI's own on the stack. Not when an opponent answered with
+     * something of their own: then a second one can be what gets through.
+     */
+    static boolean isBeingRemovedAlready(final Player ai, final SpellAbility sa) {
+        if (ai.getGame().getStack().isEmpty() || !sa.usesTargeting() || !(takesOffBattlefield(sa) || sa.getApi() == ApiType.DealDamage)) {
+            return false;
+        }
+        final CardCollection targets = new CardCollection(sa.getTargets().getTargetCards());
+        if (targets.isEmpty() || sa.getTargets().size() != targets.size()) {
+            return false; // a player is aimed at too
+        }
+        final CardCollection leaving = new CardCollection();
+        for (final SpellAbilityStackInstance si : ai.getGame().getStack()) {
+            final SpellAbility other = si.getSpellAbility();
+            if (other.getActivatingPlayer() == null) {
+                continue;
+            }
+            if (other.getActivatingPlayer().isOpponentOf(ai)) {
+                if (!other.isTrigger()) {
+                    return false;
+                }
+            } else if (other.getActivatingPlayer() == ai && takesOffBattlefield(other) && si.getTargetChoices() != null) {
+                for (final Card c : si.getTargetChoices().getTargetCards()) {
+                    if (other.getApi() != ApiType.Destroy || !c.hasKeyword(Keyword.INDESTRUCTIBLE)) {
+                        leaving.add(c);
+                    }
+                }
+            }
+        }
+        return targets.allMatch(c -> c.isInPlay() && c.getController().isOpponentOf(ai) && leaving.contains(c));
+    }
+
+    private static boolean takesOffBattlefield(final SpellAbility sa) {
+        return sa.getApi() == ApiType.Destroy || sa.getApi() == ApiType.ChangeZone
+                && "Battlefield".equals(sa.getParam("Origin")) && !"Battlefield".equals(sa.getParam("Destination"));
+    }
+
     public static boolean isFullyTargetable(SpellAbility sa) {
         SpellAbility sub = sa;
         while (sub != null) {
