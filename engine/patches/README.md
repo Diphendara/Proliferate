@@ -617,3 +617,7 @@ run don't have the script patches, so those tests put the patched script in plac
   `combat/AttackConstraints.java`. `MassTriggers.enabled = false` plays every item on its own: the tests compare the two. Tests: `mass*`.
   `player/Player.java` (`updateZoneForView`). `forge-ai/.../ability/DamageDealAi.java` (new copy) and `ComputerUtil.java` (`predictNextCombat0`): the
   AI with a Lightning Bolt looks at one of a kind and at as many attackers as could matter, instead of thinking 5 seconds at every priority.
+- `forge-ai/.../ability/DamageAllAi.java`, `ability/DestroyAllAi.java` (`needsWipe`, fb-0357): a wipe spell (5 damage or more, or destroy all creatures) is kept while the
+  creatures it kills are small, few and no danger. Test: `LiveTests nightSmallWipe`. Plain Java.
+- `forge-ai/.../AiController.java` (`waitsToPayWard`, fb-0351): with the ward of its own target on the stack the AI pays before it casts anything else
+  (it answered with a second removal for the same creature). Tests: `LiveTests nightWard` and `AiReports036Tests`. Plain Java.

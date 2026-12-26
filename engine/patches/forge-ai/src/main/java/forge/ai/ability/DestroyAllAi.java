@@ -180,7 +180,8 @@ public class DestroyAllAi extends SpellAbilityAi {
         // if only creatures are affected evaluate both lists and pass only if human creatures are more valuable
         if (CardLists.getNotType(opplist, "Creature").isEmpty() && CardLists.getNotType(ailist, "Creature").isEmpty()) {
             if (ComputerUtilCard.evaluateCreatureList(ailist) + creatureThreshold < ComputerUtilCard.evaluateCreatureList(opplist)
-                    && !leadsSafely(ai, rivals, ailist, opplist, ComputerUtilCard::evaluateCreatureList)) {
+                    && !leadsSafely(ai, rivals, ailist, opplist, ComputerUtilCard::evaluateCreatureList)
+                    && (!sa.getRootAbility().isSpell() || sa.usesTargeting() || needsWipe(ai, opplist))) {
                 return new AiAbilityDecision(100, AiPlayDecision.WillPlay);
 
             }
@@ -255,6 +256,21 @@ public class DestroyAllAi extends SpellAbilityAi {
         }
 
         return survivesNextAttacks(ai, rivals);
+    }
+
+    /**
+     * fb-0357 (Blasphemous Act for seven small creatures, at 40 life): whether a wipe is worth its card against these creatures:
+     * one of them is big, together they hit hard, or the AI wouldn't outlive the next attacks.
+     */
+    static boolean needsWipe(final Player ai, final CardCollection creatures) {
+        int power = 0;
+        for (final Card c : creatures) {
+            if (c.getNetCombatDamage() >= 5) {
+                return true;
+            }
+            power += Math.max(0, c.getNetCombatDamage());
+        }
+        return power >= 10 || !survivesNextAttacks(ai, ai.getOpponents());
     }
 
     /** Whether the AI outlives the next attack of each of these rivals, added up. */
