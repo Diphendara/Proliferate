@@ -80,7 +80,7 @@ function ensureContext() {
   music.connect(duck).connect(master);
   effects.connect(comp).connect(effectsBoost).connect(master);
   ui.connect(master);
-  const away = ctx.createGain();                       // playAway: heard while the window is hidden, when the rest is silent
+  const away = ctx.createGain();                       // playAway: may be heard while the window is hidden
   away.connect(limiter);
   buses = { master, music, duck, effects, effectsBoost, ui, away, limiter };
   applyVolumes();
@@ -236,18 +236,18 @@ export function play(name, opts = {}) {
 }
 
 /**
- * Somebody joins or answers while another window is in front (awaynote.js): one gentle bell, also with "Silent when Proliferate is in the
- * background" (that is about music and table sounds). Muted, a volume at 0 and a --quiet server keep it silent. A room with friends starts at 5%,
+ * Somebody joins or answers while another window is in front (awaynote.js): one gentle bell. "Silent when Proliferate is in the background"
+ * counts for it too, unless the player ticked "Tell me when someone joins" (chosen). Muted, a volume at 0 and a --quiet server keep it silent. A room with friends starts at 5%,
  * for the talk on Discord, and nobody would hear it: there it has the usual volume, unless the player chose one for games with friends.
  */
 function awayLevel() {
   const m = withPeople && settings.friendsMaster !== AUDIO_DEFAULTS.friendsMaster ? settings.friendsMaster : settings.master;
   return settings.muted || serverQuiet ? 0 : curve(m) * curve(settings.ui);
 }
-export async function playAway() {
+export async function playAway(chosen = false) {
   const name = 'turn_start';
   await statusP;   // (a --quiet server is known)
-  const c = ensureContext(), silent = !c || leaving || awayLevel() === 0;
+  const c = ensureContext(), silent = !c || leaving || awayLevel() === 0 || !chosen && hiddenMute();
   note({ name, bus: 'away', silent: silent || undefined, ctx: c ? c.state : 'none' });
   if (silent) return false;
   if (c.state === 'suspended') c.resume().catch(() => {});

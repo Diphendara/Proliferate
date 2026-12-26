@@ -50,7 +50,7 @@ export function mountAudioControls(host, opts = {}) {
           <option value="off" ${a.track === 'off' ? 'selected' : ''}>No music</option>
         </select></label>
         <label class="sw-chk"><input type="checkbox" data-heart ${a.heartbeat ? 'checked' : ''}> Heartbeat when my life is low</label>
-        <label class="sw-chk"><input type="checkbox" data-bgmute ${a.muteInBackground !== false ? 'checked' : ''}> Silent when Proliferate is in the background, except when someone joins or answers</label>
+        <label class="sw-chk"><input type="checkbox" data-bgmute ${a.muteInBackground !== false ? 'checked' : ''}> Silent when Proliferate is in the background</label>
       </div>
       <p class="sw-note">${a.withFriends ? '' : `Games with friends have a master volume of their own (${Math.round(a.friendsMaster * 100)}%), so you can hear each other: change it at the table. `}${isUnlocked() ? '' : document.documentElement.classList.contains('touch') ? 'Sound starts after your first tap. ' : 'Sound starts after your first click or key press (browser rule). '}Above 50% is a boost. Original music and sound effects made for this app.
         <button type="button" class="${opts.linkClass || 'linklike'}" data-reset style="background:none;border:0;color:inherit;text-decoration:underline;cursor:pointer;padding:0">Reset sound settings</button></p>`;

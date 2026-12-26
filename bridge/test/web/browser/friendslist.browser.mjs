@@ -338,13 +338,30 @@ cases['another window is in front'] = async b => {
   await close();
   // on another page of the app, without a yes to messages
   const y = await app(b, { F: EMPTY(), room: { format: 'commander', seats: [{ kind: 'friend' }] } }); await watchAway(y.p); await sleep(300); await go(y.p, '#/decks'); await away(y.p, true);
-  y.s.room.seats[0].kind = 'ai'; y.s.F = { ...EMPTY(), knocks: [person('N', 'Ben')] }; await sleep(2700); eq('on another page: sound and title', [await y.p.title(), (await told(y.p)).notes, (await told(y.p)).sounds], ['Someone wants to join · Proliferate', [], 1]); await y.close();
+  y.s.room.seats[0].kind = 'ai'; y.s.F = { ...EMPTY(), knocks: [person('N', 'Ben')] }; await sleep(2700); eq('on another page: the title; not ticked, silent in the background: no sound', [await y.p.title(), (await told(y.p)).notes, (await told(y.p)).silent], ['Someone wants to join · Proliferate', [], true]);
+  await away(y.p, false); await y.p.evaluate(async () => (await import('/app/common/audio.js')).setAudio({ muteInBackground: false })); const ring = async (chosen, bg) => y.p.evaluate(async ([c, b]) => { const a = await import('/app/common/audio.js'); a.setAudio({ muteInBackground: b }); return a.playAway(c); }, [chosen, bg]);
+  await away(y.p, true); eq('the bell: silent in the background unless ticked; heard where the background may be heard', [await ring(false, true), await ring(true, true), await ring(false, false), await ring(true, false)], [false, true, true, true]);
+  await away(y.p, false); await y.close();
   // muted: no sound at all; and a browser without messages has no choice to make
   const z = await app(b, { F: EMPTY(), phone: true, w: 390, h: 844, state: { 'app.audio': '{"muted":true,"vol2":1}' }, room: { format: 'commander', open: true, seats: [{ kind: 'friend' }] } }); await watchAway(z.p); await to(z.p, 'friends'); await to(z.p, 'host'); await sleep(300);
   eq('390 wide: it fits', await misfits(z.p), []); if (SHOTS) { await z.p.locator('#olTell').scrollIntoViewIfNeeded(); await z.p.screenshot({ path: path.join(SHOTS, 'tell me host 390.png') }); }
   await away(z.p, true); z.s.F = { ...EMPTY(), knocks: [person('N', 'Ben')] }; await sleep(2600); eq('muted stays muted', [(await told(z.p)).title, (await told(z.p)).silent], ['Someone wants to join · Proliferate', true]);
   await away(z.p, false); await z.p.evaluate(() => { delete window.Notification; window.Notification = undefined; }); await to(z.p, 'friends'); await to(z.p, 'host'); await sleep(300); eq('no messages in this browser: no choice, no error', await z.p.locator('[data-tell]').count(), 0);
   await z.close();
+};
+cases['the page of a link from Discord, another window in front'] = async b => {
+  const { ctx, page: p, close } = await b.open(fakeServer(), { web: WEB }), LINK = 'K7QP4MXAW2TBK7QP', html = n => r => r.fulfill({ body: fs.readFileSync(path.join(WEB, 'app', n)), contentType: 'text/html' }); let line, said = [];
+  await ctx.route(/\/t\/[A-Z0-9]{16}$/, html('seek.html')); await ctx.route(/\/t\/[A-Z0-9]{16}\/info$/, r => r.fulfill({ json: { open: true, name: 'Hana', format: 'commander', people: 3, free: 2, power: 1 } })); await ctx.route(new RegExp(`/${ROOM}$`), html('join.html'));
+  await ctx.routeWebSocket(/\/friends$/, ws => { line = ws; ws.onMessage(t => { if (t === 'P') return; const m = JSON.parse(t); said.push(m.t); if (m.t === 'hi') ws.send('{"t":"ready"}'); }); ws.send('{"t":"prove","n":"N"}'); });
+  await ctx.routeWebSocket(new RegExp(`/g/${ROOM}$`), ws => ws.onMessage(t => { const m = JSON.parse(t); if (m.type !== 'hello') return; said.push('pass ' + m.pass); ws.send(JSON.stringify({ type: 'lobby', room: ROOM, format: 'commander', host: 'Hana', name: 'Gus', key: 'KEY', protocol: 1, app: '0.3.6', chat: [], seats: [{ seat: 1, kind: 'host', name: 'Hana' }, { seat: 2, kind: 'friend', name: 'Gus', you: true, deck: 'A deck' }] })); }));
+  // (behind stays behind when the yes opens the room's page)
+  await ctx.addInitScript(() => { const was = () => sessionStorage.getItem('t.away') === '1'; Object.defineProperty(document, 'hidden', { get: was, configurable: true }); Object.defineProperty(document, 'visibilityState', { get: () => was() ? 'hidden' : 'visible', configurable: true }); document.hasFocus = () => !was(); });
+  const behind = on => p.evaluate(v => { sessionStorage.setItem('t.away', v ? '1' : '0'); document.dispatchEvent(new Event('visibilitychange')); }, on), title = t => p.waitForFunction(x => document.title === x, t, { timeout: 9000 }).then(() => true, async () => p.title());
+  await p.goto(`${ORIGIN}/t/${LINK}`); await p.waitForSelector('#ask:not([hidden])'); await p.fill('#name', 'Gus'); const knock = async () => { said = []; await p.click('#go'); for (let i = 0; i < 40 && !said.includes('knock'); i++) await sleep(100); await sleep(300); };
+  await knock(); eq('asks', said, ['hi', 'knock']); await behind(true); line.send('{"t":"let","ok":false,"why":"no"}'); eq('turned down', [await title('The host said no · Proliferate'), await p.evaluate(() => window.__sfxLog.filter(x => x.bus === 'away').map(x => !!x.silent))], [true, [true]]);
+  await behind(false); await sleep(200); await knock(); await behind(true); await p.evaluate(() => { const r = Date.now; Date.now = () => r() + 190000; }); eq('ran out', await title("The host didn't answer · Proliferate"), true);
+  await behind(false); await sleep(200); eq('back: the title too', /^(The host|No)/.test(await p.title()), false); await p.reload(); await p.waitForSelector('#ask:not([hidden])'); await knock(); await behind(true); line.send(JSON.stringify({ t: 'let', ok: true, code: ROOM, pass: 'PASS' }));
+  eq('accepted: in, and said by the page of the room', [await title('The host lets you in · Proliferate'), said.at(-1), await p.locator('#lobby').isVisible()], [true, 'pass PASS', true]); await close();
 };
 cases['the browser page, another window in front'] = async b => {
   const { ctx, page: p, close } = await b.open(fakeServer(), { web: WEB, phone: true }); let ws0;

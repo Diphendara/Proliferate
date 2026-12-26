@@ -6,7 +6,7 @@ export default async ({ eq, page }) => {
   set('document', doc); set('localStorage', { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) });
   set('window', { focus() { shown.push('FOCUS'); } }); set('location', { hash: '#/online' }); set('isSecureContext', true); set('Notification', undefined);
   try {
-    const a = await page('common/awaynote.js'); let now = 1e6, heard = 0; a.parts.now = () => now; a.parts.play = () => { heard++; };
+    const a = await page('common/awaynote.js'); let now = 1e6, heard = 0, chosen = null; a.parts.now = () => now; a.parts.play = c => { heard++; chosen = c; };
     const away = h => { doc.hidden = h; if (!h) on.visibilitychange(); };
     eq('looking: nothing extra', [a.awayNote('x', 'ask', 'Someone wants to join'), heard, doc.title], [false, 0, 'Play · Proliferate']);
     away(true); eq('... and what they saw is not said later', [a.awayNote('x', 'ask', 'T'), heard], [false, 0]);
@@ -26,18 +26,18 @@ export default async ({ eq, page }) => {
     // the message of the computer
     let answer = 'granted', asked = 0;
     class N { static permission = 'default'; static requestPermission() { asked++; N.permission = answer; return Promise.resolve(answer); } constructor(t, o) { if (N.bad) throw new TypeError('Illegal constructor'); Object.assign(this, { t, ...o }); shown.push(this); } close() { this.closed = true; } }
-    set('Notification', N); away(true); now += 1e5; a.awayNote('', 'ask', 'T', 'B'); eq('never asked for by itself, and nothing without a yes', [asked, shown.length], [0, 0]);
+    set('Notification', N); away(true); now += 1e5; a.awayNote('', 'ask', 'T', 'B'); eq('never asked for by itself, and nothing without a yes', [asked, shown.length, chosen], [0, 0, false]);
     const says = { textContent: '' }, box = { checked: true, matches: s => s === '[data-tell]', closest: () => ({ querySelector: () => says }) }, click = async v => { box.checked = v; on.change({ target: box }); await wait(); };
     eq('the choice, off', [/data-tell >/.test(a.tellChoice('Tell me')), /checked/.test(a.tellChoice('Tell me'))], [true, false]);
     answer = 'denied'; await click(true); eq('the browser says no: said in words, and off', [asked, box.checked, /blocks/.test(says.textContent)], [1, false, true]);
     N.permission = 'default'; answer = 'granted'; await click(true); eq('yes', [asked, box.checked, says.textContent, /checked/.test(a.tellChoice('Tell me'))], [2, true, '', true]);
     now += 1e5; let ran = 0; a.awayNote('', 'ask', 'Someone wants to join', 'Ben wants to join your table.', () => ran++); now += 100; a.awayNote('', 'ask', 'Someone wants to join', 'Ben and Olga want to join your table.');
     eq('one message at a time, no sound of its own, the second quietly in its place', shown.map(n => [n.t, n.body, n.tag, n.silent, n.renotify]), [['Someone wants to join', 'Ben wants to join your table.', 'proliferate-join', true, true], ['Someone wants to join', 'Ben and Olga want to join your table.', 'proliferate-join', true, false]]);
-    shown[0].onclick(); eq('a click brings the app to the front', [shown.at(-1), shown[0].closed, ran], ['FOCUS', true, 1]);
+    eq('ticked: the bell knows it', chosen, true); shown[0].onclick(); eq('a click brings the app to the front', [shown.at(-1), shown[0].closed, ran], ['FOCUS', true, 1]);
     away(false); await wait(); eq('back: the message goes', shown[1].closed, true);
     N.bad = true; away(true); now += 1e5; const h0 = heard; eq('a browser that throws: sound and title', [a.awayNote('', 'ask', 'T'), heard - h0], [true, 1]); N.bad = false;
-    await click(false); shown.length = 0; now += 1e5; a.awayNote('', 'ask', 'T'); eq('switched off again', [shown.length, asked], [0, 2]);
-    set('isSecureContext', false); eq('no https: no choice', a.tellChoice('Tell me'), ''); set('isSecureContext', true); away(false); await wait();
+    await click(false); shown.length = 0; now += 1e5; a.awayNote('', 'ask', 'T'); eq('switched off again', [shown.length, asked, chosen], [0, 2, false]);
+    await click(true); set('isSecureContext', false); now += 1e5; a.awayNote('', 'ask', 'T'); eq('no https: no choice, and an old one does not count', [a.tellChoice('Tell me'), chosen], ['', false]); set('isSecureContext', true); away(false); await wait();
 
     // what the server says -> what the player hears
     set('Worker', class { terminate() {} });

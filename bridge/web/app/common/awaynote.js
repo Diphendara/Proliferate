@@ -4,7 +4,7 @@
 const KEY = 'app.joinNote', ICON = new URL('../assets/brand/proliferate-bloom-256.png', import.meta.url).href;
 const GAP = 20000, AGAIN = 60000;   // one sound for many requests at once; and who asks over and over is not said each time
 /** Replaced in the page checks. */
-export const parts = { play: () => import('./audio.js').then(a => a.playAway()).catch(() => {}), now: () => Date.now() };
+export const parts = { play: chosen => import('./audio.js').then(a => a.playAway(chosen)).catch(() => {}), now: () => Date.now() };
 
 /** The player has this window in front. */
 export const looking = () => !document.hidden && (typeof document.hasFocus !== 'function' || document.hasFocus());
@@ -30,7 +30,7 @@ export function awayNote(key, kind, title, text = '', run = null) {
   said.set(key, { at: now, gone: false });
   if (looking()) return false;
   const loud = now - (sounded.get(kind) ?? -1e9) >= GAP;
-  if (loud) { sounded.set(kind, now); parts.play(); }
+  if (loud) { sounded.set(kind, now); parts.play(telling()); }   // (ticked: heard also with "Silent when Proliferate is in the background")
   setTitle(title);
   tell(title, text, run, loud);
   return true;
@@ -73,8 +73,8 @@ function tell(title, body, run, loud) {
     n.onclick = () => { try { window.focus(); n.close(); } catch { /* gone */ } run?.(); };
   } catch { /* the browser has them, but not for pages */ }
 }
-/** The quiet choice, '' where there is nothing to choose: sound and title need no permission. */
-export const tellChoice = label => canTell() ? `<label class="ol-check ol-tell" title="A message on your screen while another window is in front"><input type="checkbox" data-tell ${telling() ? 'checked' : ''}><span>${label} <span data-tellsays role="status"></span></span></label>` : '';
+/** The quiet choice, '' where there is nothing to choose: there the title tells it, and the sound if it is not silent in the background. */
+export const tellChoice = label => canTell() ? `<label class="ol-check ol-tell" title="A sound and a message on your screen while another window is in front"><input type="checkbox" data-tell ${telling() ? 'checked' : ''}><span>${label} <span data-tellsays role="status"></span></span></label>` : '';
 async function choose(box) {
   const says = box.closest('label')?.querySelector('[data-tellsays]'), word = t => { if (says) says.textContent = t; };
   word('');
@@ -83,7 +83,7 @@ async function choose(box) {
   if (p === 'default') { box.checked = false; p = await new Promise(r => { const x = Notification.requestPermission(r); x?.then?.(r, () => r('default')); }); }   // (Safari once had only the callback)
   box.checked = p === 'granted';
   if (p === 'granted') wish(true);
-  else if (p === 'denied') word('· Your browser blocks messages from this page. You still hear a sound.');
+  else if (p === 'denied') word('· Your browser blocks messages from this page. The title of this window still tells you.');
 }
 
 if (typeof document !== 'undefined' && document.addEventListener) {
