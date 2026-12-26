@@ -1,4 +1,4 @@
-// "Change printing" (common/printfacts.js): what is found, how the game's list and Scryfall's go together, which set code is asked
+// "Change art" (common/printfacts.js): what is found, how the game's list and Scryfall's go together, which set code is asked
 export default async ({ eq, page }) => {
   const m = await page('common/printfacts.js');
   eq('sets the game names otherwise', ['MB1', 'cfx', 'UGF', 'C21'].map(m.scrySet), ['plst', 'con', 'ugin', 'c21']);

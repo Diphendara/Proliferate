@@ -299,7 +299,7 @@
 .dbk .side .at { color: var(--ink); min-height: 1.42em; }
 .dbk .side .at b { font-weight: 600; }
 .dbk .side .at .mk { margin-right: 5px; }
-.dbk .ks { display: flex; gap: 6px; }
+.dbk .ks { display: flex; flex-wrap: wrap; gap: 6px; }
 .dbk .ks .btn[aria-pressed="true"] { border-color: var(--gold); color: #ffe7bb; }
 .dbk .low { display: flex; flex-direction: column; gap: 5px; }
 .dbk .low h4 { margin-top: 3px; }
@@ -698,7 +698,7 @@ dialog.dbk.modal .m-body, dialog.dbk.modal .m-body:focus-visible { outline: 0; b
   .dbk .sumsay .btn { flex: none; }
 }
 @media (max-width: 760px) {
-  .dbk .acts .primary { grid-column: 1 / -1; }
+  .dbk .acts .primary, .dbk .acts .artb { grid-column: 1 / -1; }
   .dbk .ftb .fnums { flex-wrap: wrap; }
   .dbk .ftb .fnums span { flex: 0 0 auto; order: 0; }
   .dbk .hd .dname { font-size: 18px; }
