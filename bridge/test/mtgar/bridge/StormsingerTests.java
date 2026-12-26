@@ -21,20 +21,21 @@ import com.google.gson.JsonObject;
  * Harmonic Prodigy (each trigger twice) n x 4^n. A big number, but it ends.
  *   stormsinger1 ... stormsinger6      without the Prodigy: 2, 8, 64, 384
  *   stormsingerProdigy1 / 2 / 4        with it: 4, 32, 1024
+ *   stormsingerPodNo4         ... and No to "the rest of these too?" twice: not offered a third time in that combat (it came seven times)
  *   stormsingerPod2 / 4, PodProdigy2   three opponents: before, every single token asked whom it attacks (60 questions for 4); now five times
  */
 final class StormsingerTests {
     private StormsingerTests() {}
 
     static final String[][] TESTS = { {"stormsinger1", "always"}, {"stormsinger2", "always"}, {"stormsinger4", "always"}, {"stormsinger6", "always"},
-        {"stormsingerProdigy1", "always"}, {"stormsingerProdigy2", "always"}, {"stormsingerProdigy4", "always"}, {"stormsingerPod2", "always"}, {"stormsingerPod4", "always"}, {"stormsingerPodProdigy2", "always"}, {"stormsingerMixed", "always"}, {"stormsingerAi", "always"}, {"stormsingerPodProdigy4", "named"}, {"stormsingerLeave5", "named"}, {"stormsingerAi4", "named"}, {"stormsingerPrecon", "named"}, {"stormsingerProdigy5", "named"}, {"stormsingerProdigy6", "named"}, {"stormsinger8", "named"}, {"stormsinger10", "named"} };
+        {"stormsingerProdigy1", "always"}, {"stormsingerProdigy2", "always"}, {"stormsingerProdigy4", "always"}, {"stormsingerPod2", "always"}, {"stormsingerPod4", "always"}, {"stormsingerPodProdigy2", "always"}, {"stormsingerPodNo4", "always"}, {"stormsingerMixed", "always"}, {"stormsingerAi", "always"}, {"stormsingerPodProdigy4", "named"}, {"stormsingerLeave5", "named"}, {"stormsingerAi4", "named"}, {"stormsingerPrecon", "named"}, {"stormsingerProdigy5", "named"}, {"stormsingerProdigy6", "named"}, {"stormsinger8", "named"}, {"stormsinger10", "named"} };
 
     static void run(String name) throws Exception {
         if (name.equals("stormsingerMixed")) { mixed(); return; }
         if (name.startsWith("stormsingerAi")) { ai(name.endsWith("4") ? 4 : 3); return; }
         if (name.equals("stormsingerPrecon")) { precon(); return; }
         int n = Integer.parseInt(name.replaceAll("\\D", ""));
-        attack(n, name.contains("Prodigy") || name.contains("Leave"), name.contains("Pod"), name.contains("Leave"));
+        attack(n, name.contains("Prodigy") || name.contains("Leave"), name.contains("Pod"), name.contains("Leave"), name.contains("No"));
     }
 
     private static int tokens(JsonObject d) {
@@ -46,7 +47,7 @@ final class StormsingerTests {
         return n;
     }
 
-    private static void attack(int n, boolean prodigy, boolean pod, boolean leave) throws Exception {
+    private static void attack(int n, boolean prodigy, boolean pod, boolean leave, boolean no) throws Exception {
         int[] cast = { 0 }, had = { 0 }, got = { -1 };
         long[] at = { 0, 0 };
         List<JsonObject> windows = new ArrayList<>(), whom = new ArrayList<>();
@@ -54,7 +55,7 @@ final class StormsingerTests {
             if (d.has("loopStop")) { windows.add(d); return pick(d, opt(d, "Let it go on 200")); }
             if (at[0] > 0 && !is(d, "priority") && !is(d, "order") && !is(d, "attack")) {
                 whom.add(d);
-                return pick(d, opt(d, "Yes") >= 0 ? opt(d, "Yes") : 0);
+                return pick(d, opt(d, "Yes") < 0 ? 0 : opt(d, no ? "No" : "Yes"));
             }
             if (at[0] > 0 && is(d, "priority") && !BoardsQaTests.stackEmpty(d)) return pick(d, opt(d, "Pass"));
             if (at[0] > 0 && is(d, "priority")) {   // (Shock in hand: a stop as soon as the last trigger is done)
@@ -99,6 +100,12 @@ final class StormsingerTests {
                 + ", heap " + (rt.totalMemory() - rt.freeMemory()) / 1048576 + " MB, " + you.stats + " draw=" + r.get("draw") + " " + r.get("drawReason"));
         check(cast[0] == n && had[0] == n, "the tokens were made: " + cast[0] + " " + had[0]);
         check(!r.has("timedOut") && !r.get("draw").getAsBoolean() && windows.isEmpty(), "it ends by itself, no question, no draw");
+        if (no) {
+            long offered = whom.stream().filter(d -> is(d, "confirm")).count();
+            check(offered == 2 && whom.size() == want - n + 2, "two times No to one answer for the rest: each token is asked for, but that is not offered again: " + offered + " of " + whom.size());
+            check(got[0] == want, "all are there: " + got[0]);
+            return;
+        }
         check(whom.size() == (pod && want > n + 1 ? 5 : 0), "whom the tokens attack: four times, and once for all the others: " + whom.size());
         check(got[0] == want, "the copies don't trigger again: " + got[0] + ", not " + want);
     }

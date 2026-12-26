@@ -4,7 +4,7 @@
 
 import { el, esc, icon, grantedFrom, grantedText, shortLabel, isLand, cleanForge, saveOrder, isEffectOrder, ordersAll, offerVerb, manaPips, richText, promptKey, appDialogOpen, questionHasTab, aboutCards } from './util.js';
 import { goalOf, okWaits, costWords, assistOf, cantPay, autoCosts, handPay } from './casting.js';
-import { capFirst, noRemember, rememberKey, unlessSkippable } from './decide.js';   // R15 table-prompts2: noRemember; R15 table-polish: unlessSkippable
+import { capFirst, isRestAttack, noRemember, rememberKey, unlessSkippable } from './decide.js';   // R15 table-prompts2: noRemember; R15 table-polish: unlessSkippable
 
 const TITLES = {
   mulligan: 'Keep this hand?', mulliganBottom: 'Put cards on the bottom', confirm: 'Question', order: 'Put these in order',
@@ -853,7 +853,7 @@ export function createDialogs(ctx) {
     const noDefault = d.defaultNo ? (answers.find(o => o.button === 'cancel') || answers.find(o => /^no$/i.test(lab(o)))) : null;
     backButton(d, f);   // R18 undo
     for (const o of answers) {
-      const b = optButton(d, o, noDefault ? (o === noDefault ? 'tw-primary' : '') : !yn && o.button !== 'pass' && /^(yes|ok|keep|play|accept|command)/i.test(o.label) ? 'tw-primary' : '', () => {
+      const b = optButton(d, isRestAttack(d) && /^no$/i.test(lab(o)) ? { ...o, label: 'No, I\'ll choose for each one' } : o, noDefault ? (o === noDefault ? 'tw-primary' : '') : !yn && o.button !== 'pass' && /^(yes|ok|keep|play|accept|command)/i.test(o.label) ? 'tw-primary' : '', () => {
         if (rem && rem.querySelector('input').checked) { ctx.settings.remembered[memKey] = o.label; ctx.saveSettings(); }
         ctx.choose([o.id]);
       });

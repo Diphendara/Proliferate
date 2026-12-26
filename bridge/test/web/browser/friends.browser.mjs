@@ -252,8 +252,8 @@ cases['rest of the tokens'] = async b => {
     const say = m => host.sockets.at(-1).send(JSON.stringify(m)), said = () => host.got.filter(m => Array.isArray(m.choose)).map(m => m.choose);
     say({ type: 'welcome', name: 'Ann', seat: 2, token: 'T1' }); await sleep(300); say(d); await p.waitForSelector('.tw-modal .tw-dlg'); await sleep(phone ? 1200 : 700);
     const seen = await p.evaluate(() => { const m = document.querySelector('.tw-modal .tw-dlg'), on = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; };
-      return { words: m.innerText.includes('attack B too? No: you choose for each one.'), answers: [...m.querySelectorAll('footer button')].filter(e => /^(yes|no)\b/i.test(e.innerText.trim())).map(e => [e.innerText.trim().split(/\s/)[0], on(e)]), all: document.querySelectorAll('.tw-same-all').length, always: /Always give this answer/.test(m.innerText), wide: document.scrollingElement.scrollWidth > innerWidth }; });
-    eq(`${name}: the question, Yes and No on the screen, no "all 3", nothing to keep`, seen, { words: true, answers: [['No', true], ['Yes', true]], all: 0, always: false, wide: false });
+      return { words: m.innerText.includes('Send the rest of these tokens at B too?'), answers: [...m.querySelectorAll('footer button')].filter(e => /^(yes|no)\b/i.test(e.innerText.trim())).map(e => [e.innerText.replace(/\s+[YN]$/, '').trim(), on(e)]), all: document.querySelectorAll('.tw-same-all').length, always: /Always give this answer/.test(m.innerText), wide: document.scrollingElement.scrollWidth > innerWidth }; });
+    eq(`${name}: the question, Yes and No on the screen, no "all 3", nothing to keep`, seen, { words: true, answers: [['No, I\'ll choose for each one', true], ['Yes', true]], all: 0, always: false, wide: false });
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `rest of the tokens ${name}.png`) });
     await p.locator('.tw-modal footer button', { hasText: /^\s*Yes/ }).click(); await sleep(300);
     eq(`${name}: one Yes goes to the host`, said(), [[0]]);

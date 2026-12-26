@@ -1093,17 +1093,20 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
     private GameEntity attacked;
     private boolean attackAll;
     private int attackAsked;
+    private final Map<String, Integer> attackNo = new java.util.HashMap<>();   // said No in this combat, by card
 
-    /** After four tokens of one card in a combat: may all that still come attack the same one? Yes: that one. No: null, asked for each, and again after ten. */
+    /** After four tokens of one card in a combat: may all that still come attack the same one? Yes: that one. No: null, asked for each, and once more after ten; a second No stands for the combat. */
     @SuppressWarnings("unchecked")
     private <T extends GameEntity> T restAttacks(forge.util.collect.FCollectionView<T> defenders, SpellAbility sa) {
         forge.game.combat.Combat now = getGame().getCombat();
         String source = sa.getHostCard().getName();
+        if (now != attackCombat) attackNo.clear();
         if (now != attackCombat || !source.equals(attackSource)) { attackCombat = now; attackSource = source; attacked = null; attackAll = false; attackAsked = 0; }
         if (attacked == null || !defenders.contains((T) attacked)) { attackAll = false; return null; }
-        if (!attackAll && attackAsked % 10 == 4) {
+        if (!attackAll && attackAsked % 10 == 4 && attackNo.getOrDefault(source, 0) < 2) {
             attackAsked++;
-            attackAll = confirmAction(sa, null, "Should this token and all the others that " + source + " still makes in this combat attack " + attacked.getName() + " too? No: you choose for each one.", List.of(), null, null);
+            attackAll = confirmAction(sa, null, "Send the rest of these tokens at " + attacked.getName() + " too?", List.of(), null, null);
+            if (!attackAll) attackNo.merge(source, 1, Integer::sum);
         }
         return attackAll ? (T) attacked : null;
     }
