@@ -68,7 +68,7 @@ if (want('over')) await crew(sizes, async (o, [w, h]) => {
 if (want('fold')) await crew(sizes, async (o, [w, h]) => {
   const p = o.page; await p.setViewportSize({ width: w, height: h }); await table(p, 'r29-lands');
   for (const f of ['.tw-myfield', '.tw-oppfield']) {
-    const q = await p.evaluate(f => { const e = document.querySelector(f + ' .tw-p2-lstack .tw-card:last-child'); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, f);
+    const q = await p.evaluate(f => { const e = document.querySelector(f + ' .tw-p2-lstack'); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, f);
     if (!q) continue;
     await p.touchscreen.tap(...q); await sleep(500); await still(p); await shot(p, `fold-${f.slice(4)}-${w}x${h}`);
     eq(`lands open ${f} ${w}x${h}`, await p.evaluate(() => [document.querySelectorAll('.tw-p2-lopen').length, [...document.querySelectorAll('.tw-p2-lfold:not([hidden])')].every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0; })]), [1, true]);
@@ -102,7 +102,7 @@ if (want('lite')) await crew(sizes, async (o, [w, h]) => {
   await p.goto(`${ORIGIN}/app/?lite=1#/home`); await p.waitForSelector('.lt-menu'); await look('home');
   eq(`${w}x${h}: Home has its three ways and Settings, nothing else`, await p.evaluate(() => [...document.querySelectorAll('#app a, #app button')].filter(e => e.checkVisibility()).map(e => e.getAttribute('aria-label') || e.querySelector('b')?.textContent)), ['Settings', 'Play vs AI', 'Join friends', 'My decks']);
   eq(`${w}x${h}: Home needs no scrolling`, await p.evaluate(() => { const m = document.getElementById('main'); return m.scrollHeight - m.clientHeight <= 1; }), true);
-  await p.goto('about:blank'); await p.goto(`${ORIGIN}/app/?lite=1#/settings`); await p.waitForSelector('.m-back:not([hidden])'); await p.tap('.m-back'); await p.waitForSelector('.lt-menu'); eq(`${w}x${h}: Settings opened straight away lead Home`, await p.evaluate(() => location.hash), '#/home');
+  await p.evaluate(() => sessionStorage.clear()); await p.goto('about:blank'); await p.goto(`${ORIGIN}/app/?lite=1#/settings`); await p.waitForSelector('.m-back:not([hidden])'); await p.tap('.m-back'); await p.waitForSelector('.lt-menu'); eq(`${w}x${h}: Settings opened straight away lead Home`, await p.evaluate(() => location.hash), '#/home');
   await p.tap('.lt-go[href="#/play"]'); await p.waitForSelector('.lt-start:not(:disabled)'); await look('play');
   eq(`${w}x${h}: Start is in sight without scrolling`, await p.evaluate(() => document.querySelector('.lt-start').getBoundingClientRect().bottom <= innerHeight), true);
   await p.tap('.lt-mydeck .lt-deck'); await look('choose'); await p.fill('.lt-page input', 'gold'); await look('choose-search');

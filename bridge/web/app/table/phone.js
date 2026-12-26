@@ -283,7 +283,7 @@ export function createPhone(ctx, { root, signal }) {
     const field = land.closest('.tw-field');
     if (land.classList.contains('tw-p2-lstack')) {
       ev.stopImmediatePropagation(); ev.preventDefault();   // (R29 m6: never also "can't be targeted")
-      openLands.add(field); ctx.refit?.(); requestAnimationFrame(() => requestAnimationFrame(placeFolds));
+      openLands.add(field); ctx.refit?.(); requestAnimationFrame(() => requestAnimationFrame(placeFolds)); for (const t of [120, 350, 700]) setTimeout(placeFolds, t);   // (the boards share the height anew, and slide)
     } else if (land.classList.contains('tw-p2-lopen') && ev.target === land && openLands.has(field)) {
       ev.stopPropagation();
       openLands.delete(field); ctx.refit?.(); placeFolds();
