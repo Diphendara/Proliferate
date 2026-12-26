@@ -353,7 +353,7 @@ window.addEventListener('pagehide', e => {
   if (e.persisted || document.documentElement.classList.contains('android')) return;
   try { navigator.sendBeacon('/api/app/closed', ''); } catch { /* the server may already be gone */ }
 });
-startUpdateNotices();
+if (!lite) startUpdateNotices();
 startLeaveGuard();
 // 2026-12-18 QA m4: outside links (Ko-fi, GitHub, Scryfall, EDHREC, stores...) open in the default browser. They opened
 // inside the app window's own browser profile, and a window left open that way also kept the server running after the

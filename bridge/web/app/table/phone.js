@@ -445,8 +445,8 @@ export function createPhone(ctx, { root, signal }) {
     const free = btns && btns.width ? Math.floor(btns.left - leftEnd - 12) : 0;
     // R30b (M9): with less room (740 px wide) it still goes in the strip, folded to its card and count ("STACK 3"), rather
     // than hanging over the top right of the opponent's board
-    const mini = free >= 50 && free < 130;
-    const inStrip = free >= 130 || mini;
+    const mini = free >= 50 && free < (root.classList.contains('tw-pf') ? 150 : 130);
+    const inStrip = free >= 50;
     root.classList.toggle('tw-p2-pillstrip', inStrip);
     root.classList.toggle('tw-p2-pillmini', mini);
     if (inStrip) { set('--p2-pill-r', Math.round(rr.right - btns.left + 12) + 'px'); set('--p2-pill-w', Math.min(free, 300) + 'px'); }

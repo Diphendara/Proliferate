@@ -54,6 +54,7 @@
 /* ------------------------------------------------------------------ 3. letters of 12 px at least, everything you tap 44 px */
 .tw-table.tw-pf.tw-pf.tw-pf.tw-pf :is(.tw-turn-num, .tw-otab-av, .tw-chip, .tw-otab-tgtn, .tw-okey, .tw-stack h4, .tw-stack-n, .tw-st, .tw-st i, .tw-pip, .tw-tk-in, .tw-pz-tag, .tw-pz-head, .tw-atk-n, .tw-tapbadge, .tw-vbadge, .tw-variants small, .tw-cblk em, .tw-tile-name, .tw-oname, .tw-holdbar, .tw-sect, .tw-sect b, .tw-grp-n, .tw-over small, .tw-dlg small, .tw-lift small, .tw-pin small) { font-size: 12px !important; }
 .tw-table.tw-pf .tw-stack:not(.tw-p2-sopen) h4, .tw-table.tw-pf .tw-stack:not(.tw-p2-sopen) h4::after, .tw-table.tw-pf .tw-stack:not(.tw-p2-sopen) h4 .tw-stack-n { font-size: 12px !important; }
+.tw-table.tw-pf.tw-p2-pillmini .tw-stack:not(.tw-p2-sopen) h4 { font-size: 0 !important; }
 .tw-table.tw-pf.tw-p2-pillmini .tw-stack:not(.tw-p2-sopen) h4 .tw-stack-n { font-size: 16px !important; }
 .tw-table.tw-pf.tw-p2-pillstrip .tw-stack:not(.tw-p2-sopen) { height: 44px; top: calc(var(--p2-stage-y, 0px) + var(--p2-top-y, 0px)); border-radius: 22px; }
 .tw-table.tw-pf .tw-p2-sheeted .tw-stat[data-zone]::after { font-size: 12px !important; }
@@ -72,3 +73,8 @@
 .tw-table.tw-pf .tw-variants.tw-vcollapsed .tw-vsec:has(.tw-vteam, .tw-vteams) .tw-vrow, .tw-table.tw-pf .tw-variants.tw-vcollapsed :is(.tw-vteam, .tw-vteams) { display: none; }   /* (each player's chip shows the team's life) */
 .tw-table.tw-pf .tw-loop-offer :is(input, .tw-btn) { min-width: 44px !important; }
 .tw-table.tw-pf .tw-me:not(.tw-p2-sheeted) .tw-pool { pointer-events: none; }
+
+/* ------------------------------------------------------------------ 4. Undo beside the main button while there is something to take back */
+.tw-table.tw-pf .tw-actions:not(.tw-p2-menu) > .tw-undo.tw-on:not(:disabled) { display: grid !important; place-items: center; position: absolute; top: auto !important; right: calc(var(--p2-act-w, 163px) + 5px); bottom: 0; width: 44px; height: 44px !important; min-width: 0; padding: 0; border-radius: 12px; background: color-mix(in srgb, var(--t-bg1) 94%, transparent); border: 1px solid var(--t-line); }
+.tw-table.tw-pf.tw-m-land .tw-actions:not(.tw-p2-menu) > .tw-undo.tw-on:not(:disabled) { right: 0; bottom: 50px; }
+.tw-table.tw-pf .tw-actions:not(.tw-p2-menu) > .tw-undo .tw-undo-l, .tw-table.tw-pf .tw-actions:not(.tw-p2-menu) > .tw-undo .tw-p2-why { display: none; }
