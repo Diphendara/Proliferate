@@ -301,6 +301,7 @@ public class LiveTests {
         run("tournamentCrashKeepsPods", only, TournamentTests::tournamentCrashKeepsPods);       // 0.3.3: saved after every pod, "unfinished" in Past runs
         run("tournamentDeckRenamed", only, TournamentTests::tournamentDeckRenamed);             // 0.3.3: decks are read once, at the start
         run("tournamentFailedGame", only, TournamentTests::tournamentFailedGame);               // 0.3.3: a failed game is said, not hidden
+        run("hungTestGameEnds", only, TournamentTests::hungTestGameEnds);   // 0.3.8 (Thor): one hung game of a deck test
         run("restartSavesTests", only, TournamentTests::restartSavesTests);                     // 0.3.3: Quit / Restart now stop and save first
         run("youtubeLinksOpen", only, YouTubeLinkTests::youtubeLinksOpen);        // 2026-12-20: links to the YouTube channel open (YouTubeLinkTests)
         run("youtubeNoTracking", only, YouTubeLinkTests::youtubeNoTracking);      // 2026-12-20: plain links, no embeds, one prompt per launch
@@ -473,6 +474,7 @@ public class LiveTests {
         run("starterDecksOnce", only, ReleaseTests::starterDecksOnce);   // 0.3.3
         run("oneStartAtATime", only, ReleaseTests::oneStartAtATime);   // 0.3.3
         run("secondClickLeaves", only, ReleaseTests::secondClickLeaves);   // 0.3.3
+        run("stuckServerIsEnded", only, ReleaseTests::stuckServerIsEnded);   // 0.3.8 (Thor)
         run("busyAppIsWaitedFor", only, ReleaseTests::busyAppIsWaitedFor);   // 0.3.3
         run("logOfRunningCopyStays", only, ReleaseTests::logOfRunningCopyStays);   // 0.3.3
         run("otherInstallBusy", only, ReleaseTests::otherInstallBusy);   // 0.3.3
