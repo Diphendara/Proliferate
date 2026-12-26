@@ -227,6 +227,7 @@ export const DEFAULTS = {
     enabled: true, myStops: ['MAIN1', 'MAIN2'], theirStops: [], stopWhenTargeted: true, stopWhenAttacked: true,
     stopOnMassEffects: true, stopBeforeMyTurn: true, stopOnEveryOpponentSpell: false, endTurnInterrupts: true, aiPaceMs: 600,
     autoEndTurn: true,    // R14: "End my turn automatically when I have nothing to play" (server SmartStops.autoEndTurn)
+    stopToPlay: true,     // fb-0401: "Once in my turn, while I can still play a card" (server SmartStops.stopToPlay)
     yieldTo: [],          // card names whose spells/abilities always resolve without a stop (unless they target you)
     oppPace: 'smart',     // 0.3.6: the speed of anybody who never chose one (a saved choice stays)
     payMode: 'smart',     // R26 mana: auto-pay's plan: 'smart' (keeps instants castable) or 'forge' (server SmartStops.payMode)

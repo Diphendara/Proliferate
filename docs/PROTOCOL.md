@@ -733,6 +733,10 @@ main phases, and every real decision still stop. Once a turn the server sends
 `{"type":"autoPassed","reason":"Nothing to play: turn passed","idle":true,"turn":3,"phase":"MAIN1","count":12}`;
 clients show it as a short calm caption. (`"Nothing to play: on to attacks"` arrives as a plain `autoPassed`.)
 
+**A turn never runs past a card you can play (fb-0401):** smart-stops setting `"stopToPlay"` (default `true`; echoed). When no main
+phase of your turn has stopped and you hold a land or a card you can pay for, a main phase stops although `myStops` does not list it.
+Once a turn (it goes on asking in that same phase after a play); never after `endTurn`.
+
 Mass effects no longer cancel End turn (only being targeted or attacked does); "affects everyone" now means this item's
 own text has a board-wide verb (destroy/exile/return all, damage to each creature, each player sacrifices/discards, all
 creatures get -N).

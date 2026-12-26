@@ -61,6 +61,7 @@ export function render(view, params = {}) {
           ${sw('stopOnMassEffects', 'Stop on board wipes and mass effects', 'Only when you hold something you could answer with. To see every action, turn on "Show each action in the middle of the table" in the table\'s Settings' + key + '.', play.stops.stopOnMassEffects)}
           ${sw('stopBeforeMyTurn', 'Stop at the end of the turn before mine', 'Your last chance to cast instants before your turn.', play.stops.stopBeforeMyTurn)}
           ${sw('stopOnEveryOpponentSpell', 'Stop on every opponent spell', 'Slower, but you see everything as it is cast.', play.stops.stopOnEveryOpponentSpell)}
+          ${sw('stopToPlay', 'Stop once in my turn while I can still play a card', 'For a turn without a stop in your main phases. Not after you press End turn.', play.stops.stopToPlay !== false)}
           ${sw('endTurnInterrupts', '"End turn" still stops for threats', 'When you skip to the end of the turn, a targeted spell or an attack still stops you.', play.stops.endTurnInterrupts)}
           <button type="button" class="btn sm m-adv-btn ph-only" aria-expanded="false" aria-controls="stepGrid">Advanced: steps where the game stops</button><!-- R29 screens: folded on a phone -->
           <div class="set-row m-adv" style="align-items:flex-start"><div class="lbl"><b>Steps where the game stops for you</b><span>When you have something to play then. On your turn and on opponents' turns.</span></div></div>
@@ -158,7 +159,7 @@ export function render(view, params = {}) {
   const saveApp = () => { saveAppSettings(app); applyAppSettings(app); };
 
   // stops + automation
-  const stopKeys = ['stopWhenTargeted', 'stopWhenAttacked', 'stopOnMassEffects', 'stopBeforeMyTurn', 'stopOnEveryOpponentSpell', 'endTurnInterrupts'];
+  const stopKeys = ['stopWhenTargeted', 'stopWhenAttacked', 'stopOnMassEffects', 'stopBeforeMyTurn', 'stopOnEveryOpponentSpell', 'endTurnInterrupts', 'stopToPlay'];
   for (const k of stopKeys) $('#' + k).onchange = e => { play.stops[k] = e.target.checked; savePlay(); };
   $('#stopsEnabled').onchange = e => { play.stops.enabled = e.target.checked; savePlay(); };
   $('#autoPay').onchange = e => { play.autoPay = e.target.checked; savePlay(); };

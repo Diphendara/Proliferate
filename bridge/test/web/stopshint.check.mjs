@@ -84,6 +84,10 @@ export default async ({ eq, page, root }) => {
     eq("... at Hold's stop: tapped", land({ held: true }), [8, false]);
     eq('... automatic payment off: tapped, as before', land({ auto: false }), [8, false]);
     const s = read('views/settings.js');
+    // fb-0401: the stop in a turn without stops: on unless switched off, in both places the words send you to; a phone shows the words too
+    const stopWords = fs.readFileSync(path.join(root, 'bridge/src/mtgar/bridge/SmartStops.java'), 'utf8').match(/CAN_STILL_PLAY = "([^"]+)"/)[1];
+    eq('"Once in my turn, while I can still play a card": both settings pages, on by default', [/stopToPlay: true/.test(read('table/util.js')), /chk\('stopToPlay'/.test(read('table/table.js')), /sw\('stopToPlay'.*stopToPlay !== false/.test(s), /stopKeys = .*'stopToPlay'/.test(s)], [true, true, true, true]);
+    eq('... and a phone shows why it stopped', new RegExp(read('table/phone.js').match(/SAYS_WHY = \/(.+?)\/;/)[1]).test(stopWords), true);
     eq("the setting is called that, under Stops, and says what needs it", [/<h2 id="h-stops">Stops<\/h2>/.test(s), /'Smart stops', '[^']*Off: [^']*End turn, Resolve all, Hold, your ticked steps and Opponent pace do nothing/.test(s)], [true, true]);
   } finally {
     for (const k in was) { if (was[k]) Object.defineProperty(globalThis, k, was[k]); else delete globalThis[k]; }

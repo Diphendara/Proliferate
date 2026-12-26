@@ -34,6 +34,7 @@ const ZOOM = '<svg class="tw-ic" viewBox="0 0 24 24" aria-hidden="true"><circle 
 const CLOSE = '<svg class="tw-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const FOLD = '<svg class="tw-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14l5-5 5 5"/></svg>';
 
+const SAYS_WHY = /^You can still play a card this turn|mana you make now stays/;   // SmartStops.CAN_STILL_PLAY, BridgeController.keptManaStop
 export function createPhone(ctx, { root, signal }) {
   const $ = s => root.querySelector(s);
   // after mlayout.css (table.js loads it first): phone.css wins ties. R29 (B3): a remount puts table.css / frame.css
@@ -369,12 +370,13 @@ export function createPhone(ctx, { root, signal }) {
     const opt = !!acts.querySelector('.tw-optrow')?.children.length;
     const chips = !!acts.querySelector('.tw-chips')?.children.length;
     const out = !!(ctx.isOut && ctx.isOut());
+    // (fb-0401, fb-0394: a stop you didn't ask for says why)
     // the banner: a question that is not a plain "you may play" stop, an offer (loop, hold-up), choices, or a notice
     // "Waiting…" / "X is thinking…" (also between your answer and the next question): no banner, no main button; the
     // thinking dot is on the opponent's chip. A stalled game ("Still waiting", Reconnect) or a loop running does show.
     const idleP = !d && !acts.querySelector('.tw-prompt.tw-loop-run, .tw-prompt.tw-out-prompt, .tw-prompt.tw-bad-prompt') && !dynN
       || (!!acts.querySelector('.tw-prompt.tw-idle:not(.tw-loop-run):not(.tw-out-prompt)') && !dynN);   // R29 (m3): no "Waiting…" banner
-    const ask = !idleP && (!!d && (d.kind !== 'priority' || opt || chips || d.canBlock != null) || out || dynN > 0 || !!acts.querySelector('.tw-prompt.tw-loop-run'));
+    const ask = !idleP && (!!d && (d.kind !== 'priority' || opt || chips || d.canBlock != null || SAYS_WHY.test(d.stop || '')) || out || dynN > 0 || !!acts.querySelector('.tw-prompt.tw-loop-run'));
     if (root.classList.contains('tw-p2-ask') !== ask) requestAnimationFrame(() => ctx.refit?.());   // R30 (M3): the hand's room changes with the banner
     root.classList.toggle('tw-p2-ask', ask);
     root.classList.toggle('tw-p2-idle', (!d || idleP) && !out);

@@ -4693,6 +4693,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   function renderSettings() {
     const s = ctx.settings.stops, panel = $('.tw-settings');
     if (s.autoEndTurn === undefined) s.autoEndTurn = true;   // R14 engine: server default is on
+    if (s.stopToPlay === undefined) s.stopToPlay = true;     // fb-0401: here too
     const chk = (key, label, note, obj = 'stops') => {
       const v = obj === 'stops' ? s[key] : ctx.settings[key];
       return `<label class="tw-check"><input type="checkbox" data-key="${key}" data-obj="${obj}" ${v ? 'checked' : ''}><span>${label}${note ? `<small>${note}</small>` : ''}</span></label>`;
@@ -4708,6 +4709,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       ${chk('stopBeforeMyTurn', 'End step of the player before me', 'The usual moment for instant-speed plays')}
       ${chk('stopOnEveryOpponentSpell', 'Every opponent spell', 'Full control: many more stops')}
       ${chk('endTurnInterrupts', '"End turn" still stops if I am targeted or attacked, or for a spell that hits everyone')}
+      ${chk('stopToPlay', 'Once in my turn, while I can still play a card', 'For a turn without a stop in your main phases below. Not after you press End turn')}
       ${chk('autoEndTurn', 'End my turn automatically when I have nothing to play', 'No land drop, nothing affordable, no attackers: the turn passes with a short note')}
       <label class="tw-field-l" title="How long each opponent action (attack, target, spell resolving) stays on screen. The AI still thinks at full speed. Smart: quick when it doesn't concern you, slower for big plays and attacks on you.${ctx.phone?.active ? '' : ' The top bar has the same choice.'}">${pace.watching() ? 'Game speed' : 'Opponent pace'} <select class="tw-pace">${[['smart', 'Smart'], ['relaxed', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']].map(([v, l]) => `<option value="${v}" ${(pace.watching() ? pace.speed() === l.toLowerCase() : (s.oppPace || 'normal') === v) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <h4>Extra stops</h4>

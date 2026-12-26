@@ -2075,7 +2075,7 @@ final class OnlineHost {
     private static Map<String, Character> friendStopKinds() {
         Map<String, Character> m = new java.util.HashMap<>();
         for (String k : List.of("enabled", "stopWhenTargeted", "stopWhenAttacked", "stopOnMassEffects", "stopBeforeMyTurn", "stopOnEveryOpponentSpell",
-                "endTurnInterrupts", "hold", "resolveAll", "autoEndTurn", "loopStop", "endTurn", "packStack", "packCards")) m.put(k, 'b');
+                "endTurnInterrupts", "hold", "resolveAll", "autoEndTurn", "stopToPlay", "loopStop", "endTurn", "packStack", "packCards")) m.put(k, 'b');
         for (String k : List.of("myStops", "theirStops", "yieldTo", "holdUp")) m.put(k, 'a');
         for (String k : List.of("aiPaceMs", "oppPace", "payMode", "animSpeed")) m.put(k, 'v');
         return m;

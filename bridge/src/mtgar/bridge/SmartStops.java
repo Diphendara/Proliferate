@@ -88,6 +88,12 @@ public final class SmartStops {
     // R14 engine: "End my turn automatically when I have nothing to play" (default on). On your own turn, with an empty
     // stack, the default main-phase stops (MAIN1/MAIN2) pass when nothing you could do is affordable (see decide()).
     private boolean autoEndTurn = true;
+    /** fb-0401: your turn never goes by without a main phase stop while you hold a land or a card you can pay for. */
+    private boolean stopToPlay = true;
+    static final String CAN_STILL_PLAY = "You can still play a card this turn. Asked once a turn: switch it off in Settings";
+    private boolean cardToPlay = false;               // fb-0401: such a card is there now (BridgeController.cardToPlay)
+    private int mainStopTurn = -1;                    // fb-0401: the last turn of yours with a main phase stop, and which one
+    private String mainStopPhase = null;
 
     // Round 8 "Opponent pace" (Round 9: Fast 0.5): multiplier for the presentation pauses after opponent actions (see Decider pacing).
     // -1 = not sent (old clients): Normal (1.0) unless their aiPaceMs is 0 ("None"), which turns the pauses off.
@@ -178,6 +184,7 @@ public final class SmartStops {
             yieldTo = sent;
         }
         if (s.has("autoEndTurn")) autoEndTurn = s.get("autoEndTurn").getAsBoolean();   // R14 engine
+        if (s.has("stopToPlay")) stopToPlay = s.get("stopToPlay").getAsBoolean();   // fb-0401
         // R26 loops: the table's Stop for a loop repeating for the player (one-shot; LiveGame's settings sink delivers it while
         // the game runs on its own; Decider.askRaw reads it before the next question)
         if (s.has("loopStop") && s.get("loopStop").isJsonPrimitive() && s.get("loopStop").getAsBoolean()) loopStop = true;
@@ -235,6 +242,7 @@ public final class SmartStops {
         o.addProperty("resolveAll", resolveAll);
         o.add("yieldTo", toArray(yieldTo));
         o.addProperty("autoEndTurn", autoEndTurn);   // R14 engine
+        o.addProperty("stopToPlay", stopToPlay);
         o.addProperty("aiPaceMs", aiPaceMs);
         if (oppPaceName != null) o.addProperty("oppPace", oppPaceName);
         else if (oppPace >= 0) o.addProperty("oppPace", oppPace);
@@ -326,6 +334,20 @@ public final class SmartStops {
 
     private Held held = Held.NONE;
 
+    /** fb-0401: said before each decide: does the player hold a land or a card they can pay for? */
+    public synchronized void cardToPlay(boolean b) { cardToPlay = b; }
+
+    /**
+     * fb-0401 (stops ticked on opponents' turns only: the game ran through the player's own turn, lands in hand, to "Discard to
+     * 7"): a main phase nobody ticked stops too while a card can be played and no main phase of this turn has stopped. After a
+     * play it goes on asking in that same phase, as a ticked one does. "End turn" is decided before this.
+     */
+    private boolean lastCallToPlay(int turn, String phase) {
+        if (!stopToPlay || !cardToPlay || !phase.startsWith("MAIN")) return false;
+        if (mainStopTurn == turn) return phase.equals(mainStopPhase);
+        return !("MAIN1".equals(phase) && myStops.contains("MAIN2"));
+    }
+
     public synchronized Verdict decide(Game game, Player player, boolean hasActions, boolean worthResponding, String otherZone, Idle idle,
                                        boolean couldPay, String answerTop, Held held) {
         this.held = held;
@@ -342,6 +364,11 @@ public final class SmartStops {
             else { repeatKey = key; repeatCount = 1; }
         }
         if (v.ask() && top == null) chancesSeen(game, player);
+        PhaseHandler ph = game.getPhaseHandler();
+        if (v.ask() && top == null && ph.isPlayerTurn(player) && String.valueOf(ph.getPhase()).startsWith("MAIN")) {
+            mainStopTurn = ph.getTurn();
+            mainStopPhase = String.valueOf(ph.getPhase());
+        }
         return v;
     }
 
@@ -672,6 +699,7 @@ public final class SmartStops {
             String strikes = betweenStrikes(game, player, phase);
             if (strikes != null) return Verdict.stop(strikes);
             if (otherZone != null) return Verdict.stop(otherZone);
+            if (lastCallToPlay(ph.getTurn(), phase)) return Verdict.stop(CAN_STILL_PLAY);
             return Verdict.pass("Not one of your stops");
         }
         // 0.3.3 (formats audit #9): a step the player ticked for opponents' turns stops even when the affordability answer says

@@ -38,6 +38,7 @@ import java.util.TreeMap;
  *                      mana before Rakdos Carnarium's trigger returned it
  *   handTap            fb-0394: a land tapped from its menu with automatic payment on: the game waits, the mana can be used
  *   keptMana           fb-0394: Leyline Tyrant, only lands to tap: no stop came before your turn, with Hold neither
+ *   turnWithoutStops   fb-0401: stops ticked on opponents' turns only: your own turn went by with a land and a payable card in hand
  *   holdWhileCasting   fb-0173 / GitHub 13: Molten Duplication, Dualcaster Mage in answer, Mages without end, with Hold pressed while
  *                      casting. (The server did this before too; the grey button is checked in web/stopshint.check.mjs)
  *   privateDeckMissing fb-0317: somebody who builds from the source got errors, because some tests need a deck that is not in the
@@ -440,6 +441,57 @@ final class PlayerReportTests {
             long stops = seen.stream().filter(x -> x.contains("Last chance before your turn: red mana you make now stays until you use it")).count();
             check(stops == (keeps ? 2 : 0) && (keeps ? red[0] == 2 : seen.isEmpty()), keeper + ": a stop for each Mountain (none for the Forest), and the mana stays: " + seen + " " + red[0]);
         }
+    }
+
+    /** {name, settings, your hand, the stops in your turn 3 ("new" = the one of fb-0401)} */
+    static void turnWithoutStops() throws Exception {
+        String land = "Plains", none = "'myStops':[],'theirStops':['UPKEEP','MAIN1','END_OF_TURN']";
+        String[][] cases = {
+            { "land in hand", none, land, "MAIN1 new" },
+            { "a card you can pay for", none, "Raging Goblin", "MAIN1 new" },
+            { "land, then a card", none, land + ";Raging Goblin", "MAIN1 new,MAIN1 new" },
+            { "nothing to play", none, "Shivan Dragon", "" },
+            { "an ability is no card", none, "Shivan Dragon", "" },
+            { "only main phase 2", "'myStops':['MAIN2']", land, "MAIN2" },
+            { "only main phase 1", "'myStops':['MAIN1']", land, "MAIN1" },
+            { "both", "'myStops':['MAIN1','MAIN2']", "Raging Goblin", "MAIN1" },
+            { "not automatic end", none + ",'autoEndTurn':false", land, "MAIN1 new" },
+            { "switched off", none + ",'stopToPlay':false", land, "" },
+            { "end turn", none, land + ";Raging Goblin", "MAIN1 new" },
+            { "smart stops off", "'enabled':false,'myStops':[]", land, "MAIN1" },
+        };
+        List<String> bad = new ArrayList<>();
+        for (String[] c : cases) {
+            List<String> seen = new ArrayList<>();
+            boolean end = c[0].equals("end turn"), pump = c[0].startsWith("an ability");
+            Bot you = new Bot(d -> {
+                if (turn(d) >= 4) return concede();
+                if (!is(d, "priority") || turn(d) != 3 || !BoardsQaTests.stackEmpty(d)) return null;
+                String stop = ScriptPolicy.str(d, "stop");
+                seen.add(ScriptPolicy.str(d.getAsJsonObject("state"), "phase") + (stop != null && stop.startsWith("You can still play a card") ? " new" : ""));
+                int play = end ? -1 : Math.max(opt(d, "Play Plains"), opt(d, "Cast Raging Goblin"));
+                return play >= 0 ? pick(d, play) : null;
+            }) {
+                @Override
+                public synchronized JsonObject onMessage(JsonObject m) {
+                    JsonObject r = super.onMessage(m);
+                    if (r != null && !r.has("concede")) {
+                        JsonObject s = BoardsQaTests.j("{'enabled':true,'oppPace':'off'," + c[1] + "}");
+                        if (end && is(m, "priority") && turn(m) == 3) s.addProperty("endTurn", true);
+                        r.add("smartStops", s);
+                    }
+                    return r;
+                }
+            };
+            you.smartStops = true;
+            // turn 1 is only there to bring the settings; the one looked at is turn 3
+            BoardsQaTests.play(BigNumberTests.board("p0life=20", "p0hand=" + c[2], "p0battlefield=Mountain" + (pump ? ";Shivan Dragon" : ""), "p0library=" + BoardsQaTests.many("Shivan Dragon", 8),
+                    "p1life=20", "p1hand=", "p1battlefield=Island", "p1library=" + BoardsQaTests.many("Island", 8)), 60,
+                    new BoardsQaTests.S("You", you), new BoardsQaTests.S("Opponent", null));
+            System.out.println("  " + c[0] + ": " + seen);
+            if (!String.join(",", seen).equals(c[3])) bad.add(c[0] + ": expected [" + c[3] + "], got " + seen);
+        }
+        check(bad.isEmpty(), String.valueOf(bad));
     }
 
     static void holdWhileCasting() throws Exception {

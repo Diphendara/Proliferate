@@ -1615,6 +1615,7 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
         if (sacrificePays(playable) != null) hasActions = couldPay = worthResponding = true;   // fb-0256: as any free ability
         String elsewhere = otherZoneStop(game, playable);
         if (elsewhere != null) hasActions = true;   // fb-0100: also when the only thing to do is a mana outlet (Ashnod's Altar)
+        decider.stops.cardToPlay(cardToPlay(game, playable));
         SmartStops.Verdict v = decider.stops.decide(game, player, hasActions, worthResponding, elsewhere,
                 idleOnMyTurn(game, playable), couldPay, canAnswerTop(game, playable), heldFor(game, playable));   // R14 engine: undo / Practice stops below still win over an idle pass
         // fb-0197: asked with something on the stack only to say what you could play (a repeating combo passes it: CycleRepeat)
@@ -1877,6 +1878,14 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
         player.runWithController(() -> { board[0] = ChainPay.board(player); mana[0] = Math.max(estimate, CastBack.genericCapacity(player, p.sa(), board)); },
                 new PlayerControllerAi(getGame(), player, player.getOriginalLobbyPlayer()));
         return StackCost.helpOnStack(p.sa(), player, p.price(), Math.min(mana[0], 1000), board[0]);
+    }
+
+    /** fb-0401: in your own main phase, a land or a card you can really pay for now (abilities don't count). */
+    private boolean cardToPlay(Game game, List<Playable> playable) {
+        if (!game.getStack().isEmpty() || !game.getPhaseHandler().isPlayerTurn(player) || !game.getPhaseHandler().getPhase().isMain()) return false;
+        for (Playable p : playable)
+            if ((p.sa().isLandAbility() || p.sa().isSpell()) && !p.onlyZero() && (p.affordable() || p.chain() == ChainPay.Verdict.YES) && !CastWhy.onlyMineAlready(p.sa(), player)) return true;
+        return false;
     }
 
     private SmartStops.Idle idleOnMyTurn(Game game, List<Playable> playable) {
