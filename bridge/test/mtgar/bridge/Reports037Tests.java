@@ -17,6 +17,7 @@ import static mtgar.bridge.LiveTests.check;
  *   freeWithCommander  fb-0419 Fierce Guardianship and Deflecting Swat for {0} with the commander out and every land tapped
  *   keptOwnTurn        fb-0418 Vivi Ornitier beside Electro: your main phase waits for mana that stays
  *   modesOnAFullTable  fb-0421 the text of a modal card beside 1,000 tokens is read at once, with the same modes as before
+ *   leftTheGraveyard   fb-0424 Athreos and the like leave a card alone that is no longer in the graveyard
  *   landfallPile       fb-0421 (named) thousands of landfall triggers: seconds, questions, messages
  */
 final class Reports037Tests {
@@ -27,6 +28,7 @@ final class Reports037Tests {
             case "punchDrawsOnce" -> punch();
             case "freeWithCommander" -> free();
             case "keptOwnTurn" -> kept();
+            case "leftTheGraveyard" -> left();
             case "modesOnAFullTable" -> modes();
             case "landfallPile" -> pile();
             default -> throw new IllegalArgumentException("no such test " + name);
@@ -228,6 +230,48 @@ final class Reports037Tests {
         int n = 0;
         while (m.find()) n = Math.max(n, Integer.parseInt(m.group(1)));
         return n;
+    }
+
+    private static int count(JsonObject state, String zone, String card) {
+        int n = 0;
+        if (state != null && player(state, "You").has(zone)) for (JsonElement e : player(state, "You").getAsJsonArray(zone)) if (card.equals(ScriptPolicy.str(e.getAsJsonObject(), "name"))) n++;
+        return n;
+    }
+
+    private static void left() throws Exception {
+        List<String> bad = new ArrayList<>();
+        // {what returns it, what dies, how you answer, on the battlefield, in hand}
+        String[][] cases = {
+            { "Athreos, God of Passage", "Reassembling Skeleton", "", "0", "1" },
+            { "Athreos, God of Passage", "Reassembling Skeleton", "Reassembling Skeleton", "1", "0" },
+            { "Athreos, God of Passage", "Grizzly Bears", "Makeshift Mannequin", "1", "0" },
+            { "Pia's Revolution", "Ornithopter", "", "0", "1" },
+            { "Pia's Revolution", "Ornithopter", "Makeshift Mannequin", "1", "0" },
+        };
+        for (String[] c : cases) {
+            JsonObject[] end = { null };
+            int[] n = { 0, 0 };
+            Bot you = new Bot(d -> {
+                JsonObject st = d.getAsJsonObject("state");
+                if (turn(d) > 1) return concede();
+                if (is(d, "target")) { int o = opt(d, "Opponent"); if (o < 0) o = opt(d, c[1]); return o >= 0 ? pick(d, o) : null; }
+                if (!is(d, "priority")) { int o = opt(d, c[1]); return o >= 0 && ScriptPolicy.str(d, "kind").equals("select") ? pick(d, o) : null; }
+                if (stackEmpty(d)) {
+                    if (n[0] == 0) { int o = opt(d, "Viscera Seer"); if (o >= 0) { n[0]++; return pick(d, o); } return null; }
+                    end[0] = st.deepCopy();
+                    return concede();
+                }
+                boolean trigger = st.getAsJsonArray("stack").toString().contains(c[0]);
+                if (trigger && n[1] == 0 && !c[2].isEmpty()) { int o = opt(d, c[2]); if (o >= 0) { n[1]++; return pick(d, o); } }
+                return null;
+            });
+            play(BigNumberTests.board("p0life=20", "p0hand=" + (c[2].startsWith("Make") ? c[2] : ""), "p0battlefield=" + c[0] + ";Viscera Seer;" + c[1] + ";" + many("Swamp", 5), "p1life=2", "p1hand=", "p1battlefield=Island"), 60,
+                    new S("You", you), new S("Opponent", null));
+            int b = count(end[0], "battlefield", c[1]), h = count(end[0], "hand", c[1]);
+            System.out.println("  " + c[0] + ", " + c[1] + " dies" + (c[2].isEmpty() ? "" : ", answered with " + c[2] + " (" + n[1] + ")") + ": battlefield " + b + ", hand " + h);
+            if (b != Integer.parseInt(c[3]) || h != Integer.parseInt(c[4]) || n[1] != (c[2].isEmpty() ? 0 : 1)) bad.add(String.join(" / ", c) + ": got " + b + " and " + h + ", answers " + n[1]);
+        }
+        check(bad.isEmpty(), String.valueOf(bad));
     }
 
     private static void modes() throws Exception {
