@@ -11,7 +11,7 @@ import com.google.gson.JsonObject;
 final class Reports036Tests {
     private Reports036Tests() {}
 
-    static final String[][] TESTS = { { "attackSaysWhyNot", "always" }, { "payNumberNotKnownYet", "always" }, { "sameCardTwoGraveyards", "always" }, { "deckForeignNames", "always" }, { "noIsNotCancel", "always" }, { "builderCommanderBan", "always" } };
+    static final String[][] TESTS = { { "attackSaysWhyNot", "always" }, { "payNumberNotKnownYet", "always" }, { "sameCardTwoGraveyards", "always" }, { "deckForeignNames", "always" }, { "noIsNotCancel", "always" }, { "builderCommanderBan", "always" }, { "optimizeRoles", "always" } };
 
     static void run(String name) throws Exception {
         switch (name) {
@@ -21,6 +21,7 @@ final class Reports036Tests {
             case "deckForeignNames" -> deckForeignNames();
             case "noIsNotCancel" -> noIsNotCancel();
             case "builderCommanderBan" -> builderCommanderBan();
+            case "optimizeRoles" -> optimizeRoles();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
@@ -105,6 +106,21 @@ final class Reports036Tests {
         LiveTests.check(bolt.contains("Lightning Bolt deals 3 damage to Opponent. Pay Mana Cost"), "a plain number stays: " + bolt);
         String x = pay(cast("Blaze", mine("Blaze", BoardsQaTests.many("Mountain", 4))));
         LiveTests.check(x.contains("deals 2 damage to Opponent"), "a chosen X stays: " + x);
+    }
+
+    /** fb-0372: a card that protects only itself, or only when something was exiled first, is no protection card; a land drop is no card draw. */
+    static void optimizeRoles() {
+        LiveGame.initForge();
+        List<String> bad = new ArrayList<>();
+        for (String[] w : new String[][] { { "Blink Dog", "proactive", "-protection" }, { "Eater of Virtue", "proactive", "-protection" }, { "Raiders' Karve", "proactive", "-draw", "+ramp" },
+                { "Congregation at Dawn", "tutor" }, { "Boros Charm", "reactive", "+protection" }, { "Bilbo's Ring", "proactive", "+protection" }, { "Swiftfoot Boots", "proactive", "+protection" },
+                { "Teferi's Protection", "reactive", "+protection" }, { "Selfless Spirit", "proactive", "+protection" }, { "Slip Out the Back", "reactive", "+protection" }, { "Smuggler's Copter", "draw" }, { "Coiling Oracle", "ramp" }, { "Thrasios, Triton Hero", "draw" } }) {
+            RealCurve.Info i = RealCurve.of(forge.model.FModel.getMagicDb().getCommonCards().getCard(w[0]).getRules());
+            boolean ok = i.role().equals(w[1]);
+            for (int k = 2; k < w.length; k++) ok &= i.tags().contains(w[k].substring(1)) == (w[k].charAt(0) == '+');
+            if (!ok) bad.add(w[0] + ": " + i.role() + " " + i.tags());
+        }
+        LiveTests.check(bad.isEmpty(), "roles: " + bad);
     }
 
     private static JsonObject built(JsonObject q) throws Exception {

@@ -398,7 +398,7 @@ export function renderOptimize(body, ctx) {
   }
 
   function cardRow(c) {
-    const gain = c.gain ? `<span class="op-gain ${c.gain > 0 ? 'up' : 'down'}" title="${esc(c.ringLabel)} ring, points">${c.gain > 0 ? '+' + c.gain : '−' + (-c.gain)} ${esc(shortRing(c.ringLabel))}</span>` : '';   // R19 screens: a real minus, as in the score table below
+    const gain = c.gain ? `<span class="op-gain ${c.gain > 0 ? 'up' : 'down'}" title="${esc(c.ringLabel)} ring, points${c.role === 'tutor' ? '. It counts cards that draw and cards that search your library' : ''}">${c.gain > 0 ? '+' + c.gain : '−' + (-c.gain)} ${esc(c.role === 'tutor' && c.ring === 'draw' ? 'tutor' : shortRing(c.ringLabel))}</span>` : '';   // R19 screens: a real minus, as in the score table below
     const syn = c.synergy ? `<div>Synergy: ${esc(c.synergy.label)}</div>` : (c.onPlan ? '<div>Part of this style\'s plan.</div>' : '');
     const buy = c.action === 'add' ? `<a class="op-buy" href="${esc(buyLink(c))}" target="_blank" rel="noopener" title="Shops set their own prices: this one can be dearer or cheaper than the estimate here. Opens the card's store page (${esc(STORES[c.buy && c.buy.tcgplayer ? 'tcgplayer' : c.buy && c.buy.cardkingdom ? 'cardkingdom' : 'cardmarket'] || 'Scryfall')})">Buy</a>` : '';
     // R17 lab (owner): no "what it does" line under each card any more (it was cut off; hovering the name shows the card)

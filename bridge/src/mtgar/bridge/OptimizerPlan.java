@@ -1022,6 +1022,8 @@ final class OptimizerPlan {
     private static JsonObject addCard(Ctx c, OptimizerPool.Cand x, String why, boolean commit, String forRing) {
         String ring = forRing != null && fills(x.info(), forRing) ? forRing : ringOf(x.info());
         int g = ring == null ? 0 : gain(c, ring, +1);
+        // fb-0372: a tutor (Congregation at Dawn) read "+8 card draw": the ring counts both, and the card says which one it is
+        if ("draw".equals(ring) && x.info().role().equals(RealCurve.TUTOR)) why = "it finds the card you need (searching counts with card draw): " + why;
         JsonObject o = card(c, x.card().getRules(), x.info(), "add", why, ring, ring == null ? null : g);
         JsonObject syn = new JsonObject();
         Fit f = fit(c, x);
