@@ -128,3 +128,5 @@
 /* why a card can't be played stands on the sheet that opens with the tap: not once more across the hand */
 .tw-table.tw-pf .tw-hand > .tw-card[data-why]::after { content: none !important; }
 .tw-table.tw-pf.tw-pf.tw-p2 :is(.tw-tile-apart, .tw-reveal-txt p) { font-size: 12px !important; }
+/* tiles take their new size at once: growing slowly, a row did not fit its board for a moment and broke in two */
+.tw-table.tw-pf .tw-field .tw-card { transition-property: none; }

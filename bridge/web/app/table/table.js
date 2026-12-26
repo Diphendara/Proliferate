@@ -3301,7 +3301,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         const b = phoneBoards();
         if (b) {   // a phone's tiles: the hand may take what the boards leave once their tiles are a good size
           base = Math.min(base, innerHeight < 370 ? 84 : 100); free = base;
-          for (let h = Math.round(stageH * 0.6); h > base; h -= 6) { const q = bestShare({ ...b, T: stageH - h }); if (!q.short && q.w >= 58) { free = h; break; } }
+          find: for (const least of [72, 58]) for (let h = Math.round(stageH * 0.6); h > (least === 72 ? Math.max(base, 124) : base); h -= 6) { const q = bestShare({ ...b, T: stageH - h }); if (!q.short && q.w >= least) { free = h; break find; } }   // (few cards about: bigger tiles before a bigger hand)
         }
         const padY = (m.padY || 0) + 6, sc = Math.min(handScale(), 1.1), maxCw = 132 * sc;
         // (one row never so big that its cards must scroll sideways: at least half of each card shows)
