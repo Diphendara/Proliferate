@@ -161,8 +161,8 @@ export async function render(view, params = {}) {
             </div>
             <div class="opt-house" id="houseBox" role="group" aria-labelledby="hrLbl"><!-- 2026-12-17: house rules, per game, never remembered -->
               <div class="opt-line opt-sw"><span class="opt-label" id="hrLbl">House rules</span>
-                <label class="switch small" title="Rule 0: play cards from the format's banned list in YOUR deck, by agreement. AI rivals keep legal decks. Off again for every new setup."><input type="checkbox" id="houseRules"><span class="track"></span><span>Allow banned cards</span></label></div>
-              <p class="small dim opt-help" id="houseNote">Rule 0, by agreement: your deck may use cards from the banned list. AI rivals keep legal decks. These games count apart from your win–loss record.</p>
+                <label class="switch small" title="Rule 0: play cards from the format's banned list, by agreement: in your deck and in the decks you give the AIs. Off again for every new setup."><input type="checkbox" id="houseRules"><span class="track"></span><span>Allow banned cards</span></label></div>
+              <p class="small dim opt-help" id="houseNote">Rule 0, by agreement: your deck, and a deck of yours that an AI plays, may use cards from the banned list. These games count apart from your win–loss record.</p>
             </div>
           </div>
         </section>
@@ -937,10 +937,22 @@ export async function render(view, params = {}) {
       : `${name} is not legal in ${fullLabel(st.format)}: pick another deck or format, or fix it in the Deck Lab.`);
   }
 
-  /** The server refuses a rival's own list with banned cards, whatever is answered here: said before any "Play it anyway". */
-  function rivalBanned(r, who, name) {
-    const b = st.format !== 'constructed' && r.banned || [];
-    if (b.length) throw new Error(`${who} contains ${b.length} banned card${b.length === 1 ? '' : 's'} (${b.join(', ')}). House rules cover only your own deck: give ${name} another deck.`);
+  /**
+   * fb-0400: a list of yours for an AI with cards from the banned list: which cards, and "Play it anyway" turns on House rules › Allow
+   * banned cards for this game (the server refuses it otherwise). Answers the check that goes on: with house rules, the other rules only.
+   */
+  async function rivalBanned(r, who, name, text, commanders) {
+    const b = st.format !== 'constructed' && r.banned || [], one = b.length === 1;
+    if (!b.length) return r;
+    if (!houseRules) {
+      const d = await dialog({ title: one ? 'Banned card' : 'Banned cards',
+        body: `<p>${esc(who)} has ${one ? 'a card' : `${b.length} cards`} on the ${esc(fullLabel(st.format))} banned list: <b>${b.map(esc).join('</b>, <b>')}</b>.</p><p>You can play it anyway: that turns on House rules › Allow banned cards, for this game only. The game then counts apart from your win–loss record.</p>`,
+        buttons: [{ label: 'Cancel', value: false }, { label: 'Play it anyway', value: true, kind: 'primary' }] });
+      if (!(d && d.value)) throw new Error(`${who} has ${one ? 'a banned card' : `${b.length} banned cards`} (${b.join(', ')}). Take ${one ? 'it' : 'them'} out, or give ${name} another deck.`);
+      houseRules = true; $('#houseRules').checked = true; summary();
+    }
+    try { const again = await api.check(text, st.format, commanders || [], undefined, { houseRules: true }); if (again && again.ok) return again; } catch { /* the check there is */ }
+    return r;
   }
   const rivalOk = new Set();   // rival lists already answered "Play it anyway" on this visit
   async function validateOpp(i) {
@@ -967,17 +979,17 @@ export async function render(view, params = {}) {
       if (c.error) throw new Error(`${who} could not be read: ${c.error}`);
       if (lacksCommander(c.result)) throw new Error(`${who} has no commander. Pick one in the Deck Lab and save it, or give ${AI_NAMES[i]} another deck.`);
       if (!c.result || !c.result.ok) throw new Error(`${who} has problems: fix them in the Deck Lab, or give ${AI_NAMES[i]} another deck.`);
-      rivalBanned(c.result, who, AI_NAMES[i]);
+      const checked = await rivalBanned(c.result, who, AI_NAMES[i], c.text);
       const key = `${st.format}|${legalInName(st.format)}|f:${file}|${c.text}`;
-      if (!rivalOk.has(key)) { await legalOk(c.result, who, false, AI_NAMES[i]); rivalOk.add(key); }
+      if (!rivalOk.has(key)) { await legalOk(checked, who, false, AI_NAMES[i]); rivalOk.add(key); }
       return { file };
     }
     const ed = oppEds[i];
     if (!ed.text().trim()) throw new Error(`Paste a list for ${AI_NAMES[i]}.`);
-    const r = ed.ok() ? ed.result : await ed.check();
+    let r = ed.ok() ? ed.result : await ed.check();
     if (!r || !r.ok) { if (r) ed.focus(); throw new Error(ed.whyNot(`${AI_NAMES[i]}'s list has problems — fix them first.`)); }
     // 0.3.3 (formats audit): a 7-card rival list started and lost on turn 1 without a word: the same question as for yours
-    rivalBanned(r, `${AI_NAMES[i]}'s list`, AI_NAMES[i]);
+    r = await rivalBanned(r, `${AI_NAMES[i]}'s list`, AI_NAMES[i], ed.text(), ed.commanders);
     const key = `${st.format}|${legalInName(st.format)}|${ed.text()}|${(ed.commanders || []).join('|')}`;
     if (!rivalOk.has(key)) { await legalOk(r, `${AI_NAMES[i]}'s list`, false, AI_NAMES[i]); rivalOk.add(key); }
     return { text: ed.text(), commanders: ed.commanders };
@@ -1008,7 +1020,7 @@ export async function render(view, params = {}) {
       btn.innerHTML = `<span class="spinner"></span> Starting game…`;
       const seed = st.seed === '' || st.seed == null ? null : Number(st.seed);
       const body = { format: st.format, ...variantBody(st), you: { name: watchRun ? 'Your AI' : 'You', deck: you.deck }, opponents, seed, strongAi: st.strongAi, aiMulligans: st.aiMulligans };   // R10 formats: variant fields
-      if (houseRules && st.format !== 'constructed') body.houseRules = true;   // 2026-12-17: banned cards allowed in your deck, this game only
+      if (houseRules && st.format !== 'constructed') body.houseRules = true;   // 2026-12-17: banned cards allowed, this game only
       if (st.spreadAttacks && canSpread()) body.spreadAttacks = true;   // 0.3.4 (fb-0119, fb-0186)
       if (st.freeMulligan && canFreeMull()) body.freeMulligan = true;   // 0.3.6 (fb-0242)
       if (startingLife()) body.startingLife = startingLife();

@@ -145,9 +145,15 @@ final class HouseRulesTests {
             JsonObject no = app.start(OnlineTests.obj("{'format':'commander','you':{'deck':{'file':'house.txt'}},'opponents':[{'name':'Ashling','deck':{'random':true}}],'seed':5}"));
             check(!no.get("ok").getAsBoolean() && no.get("error").getAsString().contains("1 banned card: Mana Crypt")
                     && no.get("error").getAsString().contains("House rules"), "refused without house rules: " + no);
-            JsonObject rival = app.start(OnlineTests.obj("{'format':'commander','houseRules':true,'you':{'deck':{'file':'legal.txt'}},'opponents':[{'name':'Ashling','deck':{'file':'rival.txt'}}],'seed':5}"));
-            check(!rival.get("ok").getAsBoolean() && rival.get("error").getAsString().contains("Ashling's deck contains"),
-                    "an AI rival's own list with banned cards is refused even with house rules: " + rival);
+            JsonObject rival = app.start(OnlineTests.obj("{'format':'commander','you':{'deck':{'file':'legal.txt'}},'opponents':[{'name':'Ashling','deck':{'file':'rival.txt'}}],'seed':5}"));
+            check(!rival.get("ok").getAsBoolean() && rival.get("error").getAsString().contains("Ashling's deck contains 1 banned card: Mana Crypt. Turn on House rules"),
+                    "a list of yours for an AI: refused without house rules, with the card and the way out: " + rival);
+            // fb-0400: with them it plays, the banned card still in it
+            JsonObject anyway = app.start(OnlineTests.obj("{'format':'commander','houseRules':true,'you':{'deck':{'file':'legal.txt'}},'opponents':[{'name':'Ashling','deck':{'file':'rival.txt'}}],'seed':5}"));
+            check(anyway.get("ok").getAsBoolean() && anyway.get("houseRules").getAsBoolean(), "with house rules the AI plays it: " + anyway);
+            Deck crypt = DeckImport.parse("t", DECK, true, List.of("The Wise Mothman")).deck(), plain = DeckImport.parse("t", DECK.replace("Mana Crypt", "Island"), true, List.of("The Wise Mothman")).deck();
+            check(!AppServer.bannedProblem("commander", List.of(plain, crypt), List.of(OnlineTests.obj("{'file':'a'}"), OnlineTests.obj("{'file':'b'}")), List.of("You", "Ashling"), false, false).isEmpty()
+                    && AppServer.bannedProblem("commander", List.of(plain, crypt), List.of(OnlineTests.obj("{'file':'a'}"), OnlineTests.obj("{'file':'b'}")), List.of("You", "Ashling"), true, false) == null, "the next game of the match asks the same");
             JsonObject ok = app.start(OnlineTests.obj("{'format':'commander','houseRules':true,'you':{'deck':{'file':'house.txt'}},'opponents':[{'name':'Ashling','deck':{'random':true}}],'seed':5}"));
             check(ok.get("ok").getAsBoolean() && ok.get("houseRules").getAsBoolean()
                     && ok.get("bannedWarning").getAsString().contains("allowed by house rules"), "started with house rules: " + ok);
