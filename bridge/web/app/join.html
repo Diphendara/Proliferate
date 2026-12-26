@@ -51,6 +51,7 @@
       <div class="ol-quick" id="quick"></div>
     </div>
     <div id="door" class="notice" role="status" hidden><span class="spinner"></span><div><b id="doorWhat">The host is asked whether you may join.</b><br><span class="small">This table is open to anyone, so the host says yes to each new player. Keep this page open.</span></div><button type="button" class="btn sm" id="doorNo">Stop waiting</button></div>
+    <div id="tell"></div>
     <div id="err" style="margin-top:12px"></div>
   </section>
   <!-- (below the way in: most friends who open the link have no app, and one thing to press is enough) -->
@@ -62,8 +63,11 @@
 <script type="module">
 import { connectLobby, rememberSeat, QUICK_CHAT, seatLine, saveRoom, savedSeats, forgetRoom, seatGone, muted, muteButton, talk } from '/app/common/lobby.js';
 import { phoneNote } from '/app/common/phonenote.js';
+import { awayNote, plainName, tellChoice } from '/app/common/awaynote.js';
 const $ = s => document.querySelector(s);
 phoneNote($('#nameRow'));
+$('#tell').innerHTML = tellChoice('Tell me when the host answers or starts the game');
+let asked = false;   // the host is being asked about us: the answer is said when another window is in front
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const path = location.pathname.split('/').filter(Boolean), atHost = path[0] === 'r' && path.length > 1;   // /r/<CODE> = from the host's PC, /<CODE> = from the relay
 const code = (path[atHost ? 1 : 0] || '').toUpperCase();
@@ -153,17 +157,18 @@ $('#goCode').onclick = () => { const back = $('#backCode').value.trim(); if (bac
 $('#backCode').addEventListener('keydown', e => { if (e.key === 'Enter') $('#goCode').click(); });
 // from a message on Discord (seek.html): the host said yes a moment ago, with this pass
 let pass = '';
-try { const p = JSON.parse(sessionStorage.getItem('join.pass') || 'null'); if (!atHost && p && p.code === code) pass = String(p.pass || ''); sessionStorage.removeItem('join.pass'); } catch { /* private mode */ }
+try { const p = JSON.parse(sessionStorage.getItem('join.pass') || 'null'); if (!atHost && p && p.code === code) pass = String(p.pass || ''); asked = !!pass; sessionStorage.removeItem('join.pass'); } catch { /* private mode */ }
 $('#go').onclick = () => { const name = $('#name').value.trim() || 'Friend'; localStorage.setItem('join.name', name); go(name, tabKey()); };
 function go(name, key, back = '') {
   note('#err', '', '');
   $('#nameRow').hidden = $('#backRow').hidden = $('#codeRow').hidden = true;
+  import('/app/common/audio.js').catch(() => {});   // (the soft sound: ready before the player goes to another window)
   room = null; deckBad = false;   // the room is shown when it answers: a wrong code never looked like one
   $('#findingWhat').textContent = 'Looking for the room…'; $('#finding').hidden = false;
   lobby = connectLobby(url, { room: code, name, key, back, pass,
     onStatus: (st, t) => { if (!room) { if (st === 'reconnecting') $('#findingWhat').textContent = /^You are offline/.test(t || '') ? t : "The room doesn't answer yet. Trying again…"; return; } $('#status').textContent = st === 'waiting' || st === 'closed' ? '' : st === 'open' ? 'Connected' : t || (st === 'reconnecting' ? 'Reconnecting…' : 'Connecting…'); },
-    onWaiting: t => { if (t) $('#doorWhat').textContent = t; if (/^An AI/.test(t || '')) $('#door .small').textContent = 'Keep this page open. If they say yes you come in by yourself.'; $('#lobby').hidden = $('#finding').hidden = true; $('#door').hidden = false; },
-    onLobby: m => { $('#door').hidden = $('#finding').hidden = true; if (!room) $('#status').textContent = 'Connected'; $('#lobby').hidden = false; if (wasPlaying && !m.started && closeTable) { closeTable(); note('#deckNote', '', 'Back in the room. Keep your deck or pick another one, then press I\'m ready.'); } wasPlaying = !!m.started; sessionStorage.setItem('join.key.' + code, m.key); saveRoom(url, { code, name: m.name, key: m.key }); paint(m); if (!atHost) checkVersion(m.app); },
+    onWaiting: t => { asked = true; if (t) $('#doorWhat').textContent = t; if (/^An AI/.test(t || '')) $('#door .small').textContent = 'Keep this page open. If they say yes you come in by yourself.'; $('#lobby').hidden = $('#finding').hidden = true; $('#door').hidden = false; },
+    onLobby: m => { if (asked) { asked = false; awayNote('', 'answer', 'The host lets you in', `${plainName(m.host, 'The host')} lets you in. Come back to the table.`); } $('#door').hidden = $('#finding').hidden = true; if (!room) $('#status').textContent = 'Connected'; $('#lobby').hidden = false; if (wasPlaying && !m.started && closeTable) { closeTable(); note('#deckNote', '', 'Back in the room. Keep your deck or pick another one, then press I\'m ready.'); } wasPlaying = !!m.started; sessionStorage.setItem('join.key.' + code, m.key); saveRoom(url, { code, name: m.name, key: m.key }); paint(m); if (!atHost) checkVersion(m.app); },
     onDeckOk: m => { deckBad = false; if (room) paint(room); $('#ownList').hidden = true; $('#ownDeck').setAttribute('aria-expanded', 'false'); note('#deckNote', 'good', `${m.name}${m.commander ? ' · ' + m.commander : ''} · ${m.cards} cards${m.legality ? ' (not format-legal: ' + m.legality + ')' : ''}${m.banned ? '. ' + m.banned : ''}`); },
     onDeckError: (t, maybe = [], keeps = false) => {
       if (!sentForAi && !keeps) deckBad = maybe.length ? 'ask' : true;   // (a list for an AI, or "too fast": their own deck stays)
@@ -177,6 +182,7 @@ function go(name, key, back = '') {
     onChat: m => { if (muted.has(m.from)) return; if (room) (room.chat ||= []).push(m); if ($('#chat').querySelector('.dim')) $('#chat').textContent = ''; const d = document.createElement('div'); d.innerHTML = `<b>${esc(m.from)}</b> ${esc(m.text)}`; $('#chat').append(d); },
     onNotice: t => { if (!/^The game started without you/.test(t)) note('#err', '', t); },   // (that one stands on top: paint)
     onGone: (t, why) => {   // R15 live-friends: can try again
+      if (asked) { asked = false; awayNote('', 'answer', 'No seat at this table', "The host said no or didn't answer."); }
       if (seatGone(why)) { sessionStorage.removeItem('join.key.' + code); forgetRoom(url, (lobby && lobby.key) || 'none'); }
       // (the words of the app, and of the host's, say "update Proliferate": here is none, only this page)
       if (!atHost && (why === 'version' || /can't play together/.test(t))) t = "Your host's Proliferate and this page are too far apart to play together. Ask your host to update Proliferate, then reload this page.";
@@ -187,6 +193,7 @@ function go(name, key, back = '') {
     onStart: async m => {
       if (!$('#tableLayer').hidden) return;
       rememberSeat(url, m.token);
+      awayNote('', 'start', 'The game is starting', `${plainName(room && room.host, 'The host')} starts the game.`);
       const layer = $('#tableLayer');
       layer.hidden = false; $('#page').hidden = true;
       const box = document.createElement('div'); box.style.cssText = 'position:absolute;inset:0'; layer.append(box);

@@ -31,7 +31,7 @@ const misfits = (p, touch) => p.evaluate(touch => {
   const bad = [], W = innerWidth, wide = document.scrollingElement.scrollWidth;
   if (wide > W) bad.push(`scrolls sideways: ${wide} > ${W}`);
   for (const e of document.querySelectorAll('button, a.btn, input, textarea, h1, h2, h3, p, .ol-row, .ol-who, .ol-badges, .notice')) {
-    const r = e.getBoundingClientRect(); if (!r.width || !r.height) continue;
+    const r = (e.type === 'checkbox' && e.closest('label') || e).getBoundingClientRect(); if (!r.width || !r.height) continue;   // (a box is tapped with its words)
     const n = (e.textContent || e.placeholder || '').trim().slice(0, 30);
     if (r.right > W + 1 || r.left < -1) bad.push('outside: ' + n);
     if (e.scrollWidth > e.clientWidth + 1 && !/TEXTAREA|INPUT/.test(e.tagName)) bad.push('cut off: ' + n);

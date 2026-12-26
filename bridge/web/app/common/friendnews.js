@@ -3,6 +3,7 @@
 import { post } from './api.js';
 import { toast } from './ui.js';
 import { gameMounted } from './game.js';
+import { askNews } from './joinnotes.js';
 
 const said = new Set();
 let playing = null, first = true;
@@ -14,6 +15,7 @@ export function friendNews(p) {
   if (!n) b?.remove();
   else if (nav) { if (!b) { b = document.createElement('span'); b.className = 'fr-badge'; nav.append(b); } b.textContent = n; b.setAttribute('aria-label', `${n} new`); }
   if (!p) return;
+  askNews(p.knocks);   // (another window is in front: a sound and the title)
   const now = gameMounted();   // friends see "In a game" and don't expect an answer
   if (now !== p.playing && now !== playing) { playing = now; post('/api/online/friends/state', { playing: now }).catch(() => {}).then(() => { playing = null; }); }
   const news = [...p.invites.map(i => ['i' + i.id + i.at, `${i.name} invites you to a game`, 'Join', '#/online?invite=' + encodeURIComponent(i.id)]),

@@ -303,6 +303,61 @@ cases['the browser page at an open table'] = async b => {
   ws0.send(JSON.stringify({ type: 'lobby', room: ROOM, format: 'commander', host: 'Hana', name: 'Gus', key: 'KEY', protocol: 1, app: '0.3.6', chat: [], quick: true, seats: [{ seat: 1, kind: 'host', name: 'Hana' }, { seat: 2, kind: 'friend', name: 'Gus', you: true }] })); await p.waitForSelector('#seats .ol-row');
   eq('let in', [await p.locator('#door').isVisible(), await p.locator('#lobby').isVisible()], [false, true]); await close();
 };
+/** Another window in front (or this one again), a Notification that only writes down, and how often the soft sound was asked for (nothing is heard: --mute-audio). */
+const watchAway = p => p.evaluate(() => {
+  const w = window; w.__away = false; w.__notes = []; w.__asked = 0;
+  Object.defineProperty(document, 'hidden', { get: () => w.__away, configurable: true }); Object.defineProperty(document, 'visibilityState', { get: () => w.__away ? 'hidden' : 'visible', configurable: true }); document.hasFocus = () => !w.__away;
+  w.Notification = class { static permission = 'default'; static requestPermission() { w.__asked++; w.Notification.permission = 'granted'; return Promise.resolve('granted'); } constructor(t, o) { w.__notes.push([t, o.body]); } close() {} };
+});
+const away = (p, on) => p.evaluate(v => { window.__away = v; document.dispatchEvent(new Event('visibilitychange')); }, on);
+const told = p => p.evaluate(() => ({ title: document.title, notes: window.__notes, sounds: window.__sfxLog.filter(x => x.bus === 'away' && !x.dropped).length, silent: window.__sfxLog.some(x => x.bus === 'away' && x.silent) }));
+cases['another window is in front'] = async b => {
+  const T = { title: 'Play with friends · Proliferate', notes: [], sounds: 0, silent: false };
+  const { s, p, socks, answers, lobby, close } = await app(b, { w: 1366, h: 768, F: { ...EMPTY(), tables: TABLES }, room: { format: 'commander', open: true, seats: [{ kind: 'friend' }, { kind: 'friend' }] } });
+  await watchAway(p); const title0 = await p.title(); T.title = title0;
+  await to(p, 'friends'); await to(p, 'host'); await sleep(300);
+  eq('the choice is there, off, and nobody was asked', [await p.locator('#olTell [data-tell]').isChecked(), await p.evaluate(() => window.__asked)], [false, 0]);
+  await p.click('#olTell label'); await sleep(200); eq('a click asks the browser, once', [await p.locator('#olTell [data-tell]').isChecked(), await p.evaluate(() => window.__asked)], [true, 1]);
+  if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'tell me host 1366.png') });
+  s.F = { ...s.F, knocks: [person('N', 'Ben')] }; await sleep(news); eq('in front: nothing extra', await told(p), T);
+  s.F = { ...s.F, knocks: [] }; await sleep(news); await away(p, true);
+  s.F = { ...s.F, knocks: [person('P', '<b>Olga</b>')] }; await sleep(2600); eq('behind: the page still asks the server; sound, title, message, a name without markup', await told(p), { title: 'Someone wants to join · Proliferate', notes: [['Someone wants to join', 'b Olga /b wants to join your table.']], sounds: 1, silent: false });
+  s.F = { ...s.F, knocks: [person('P', 'Olga'), person('Q', 'Kim'), person('R', 'Dan')] }; await sleep(4500); eq('more of them: one sound', [(await told(p)).sounds, (await told(p)).notes.length], [1, 3]);
+  await away(p, false); await sleep(news); eq('back: the title too', await p.title(), title0);
+  s.room = null; s.F = { ...EMPTY(), tables: TABLES }; await sleep(news); await to(p, 'find'); await sleep(300);
+  if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'tell me find 1366.png') });
+  eq('Find a game: the choice is kept', await p.locator('#olBody [data-tell]').isChecked(), true);
+  // my own request: turned down, then let in (and in I go, also with the page behind)
+  const knock = (state, more) => { s.F = { ...s.F, knock: { table: 'table-aaaa', name: 'Pal', state, ...more } }; };
+  knock('waiting'); await sleep(news); await away(p, true); await p.evaluate(() => { window.__notes = []; }); knock('no'); await sleep(2600);
+  eq('turned down', [(await told(p)).title, (await told(p)).notes, (await told(p)).sounds], ['The host said no · Proliferate', [['The host said no', 'The host said no this time. Try another table.']], 2]);
+  await away(p, false); knock('waiting'); await sleep(news); await away(p, true);
+  answers((ws, m) => { if (m.type === 'hello') ws.send(JSON.stringify(lobby())); }); knock('in', { code: ROOM, pass: 'P'.repeat(24) }); await sleep(3000);
+  eq('let in: said, and in', [(await told(p)).title, (await told(p)).notes.at(-1), socks.length, await p.locator('#olGList .ol-row').count() > 0], ['The host lets you in · Proliferate', ['The host lets you in', 'Pal lets you in. Come back to the table.'], 1, true]);
+  await away(p, false); await sleep(200); eq('the choice in the room', await p.locator('#olBody [data-tell]').count(), 1);
+  await close();
+  // on another page of the app, without a yes to messages
+  const y = await app(b, { F: EMPTY(), room: { format: 'commander', seats: [{ kind: 'friend' }] } }); await watchAway(y.p); await sleep(300); await go(y.p, '#/decks'); await away(y.p, true);
+  y.s.room.seats[0].kind = 'ai'; y.s.F = { ...EMPTY(), knocks: [person('N', 'Ben')] }; await sleep(2700); eq('on another page: sound and title', [await y.p.title(), (await told(y.p)).notes, (await told(y.p)).sounds], ['Someone wants to join · Proliferate', [], 1]); await y.close();
+  // muted: no sound at all; and a browser without messages has no choice to make
+  const z = await app(b, { F: EMPTY(), phone: true, w: 390, h: 844, state: { 'app.audio': '{"muted":true,"vol2":1}' }, room: { format: 'commander', open: true, seats: [{ kind: 'friend' }] } }); await watchAway(z.p); await to(z.p, 'friends'); await to(z.p, 'host'); await sleep(300);
+  eq('390 wide: it fits', await misfits(z.p), []); if (SHOTS) { await z.p.locator('#olTell').scrollIntoViewIfNeeded(); await z.p.screenshot({ path: path.join(SHOTS, 'tell me host 390.png') }); }
+  await away(z.p, true); z.s.F = { ...EMPTY(), knocks: [person('N', 'Ben')] }; await sleep(2600); eq('muted stays muted', [(await told(z.p)).title, (await told(z.p)).silent], ['Someone wants to join · Proliferate', true]);
+  await away(z.p, false); await z.p.evaluate(() => { delete window.Notification; window.Notification = undefined; }); await to(z.p, 'friends'); await to(z.p, 'host'); await sleep(300); eq('no messages in this browser: no choice, no error', await z.p.locator('[data-tell]').count(), 0);
+  await z.close();
+};
+cases['the browser page, another window in front'] = async b => {
+  const { ctx, page: p, close } = await b.open(fakeServer(), { web: WEB, phone: true }); let ws0;
+  await ctx.route(/\/r\/[A-Z0-9]{6}$/, r => r.fulfill({ body: fs.readFileSync(path.join(WEB, 'app/join.html')), contentType: 'text/html' }));
+  await ctx.routeWebSocket(/\/r\/[A-Z0-9]{6}$/, ws => { ws0 = ws; ws.onMessage(t => { if (JSON.parse(t).type === 'hello') ws.send('{"type":"waiting","text":"The host is asked."}'); }); });
+  const open = async () => { await p.goto(`${ORIGIN}/r/${ROOM}`); await watchAway(p); await p.evaluate(async () => { window.__sfxLog ||= []; document.querySelector('#tell').innerHTML = (await import('/app/common/awaynote.js')).tellChoice('Tell me when the host answers or starts the game'); }); await p.fill('#name', 'Gus'); await p.click('#go'); await p.waitForSelector('#door:not([hidden])'); await sleep(400); };
+  await open(); eq('the choice stands under the wait', await p.locator('#tell label').isVisible(), true); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'tell me browser 390.png') });
+  await away(p, true); ws0.send(JSON.stringify({ type: 'lobby', room: ROOM, format: 'commander', host: 'Hana', name: 'Gus', key: 'KEY', protocol: 1, app: '0.3.6', chat: [], seats: [{ seat: 1, kind: 'host', name: 'Hana' }, { seat: 2, kind: 'friend', name: 'Gus', you: true, deck: 'A deck' }] })); await sleep(500);
+  eq('let in', [(await told(p)).title, (await told(p)).sounds], ['The host lets you in · Proliferate', 1]);
+  ws0.send('{"type":"start","seat":2,"token":"T"}'); await sleep(900); const t = await told(p); eq('the game starts', [t.title, t.sounds], ['The game is starting · Proliferate', 2]);
+  await p.evaluate(() => sessionStorage.clear()); await open(); await away(p, true); ws0.send('{"type":"closed","text":"The host said no this time."}'); await sleep(500); eq('turned down', (await told(p)).title, 'No seat at this table · Proliferate');
+  await close();
+};
 for (const [name, w, h, phone] of [['2560x1440', 2560, 1440], ['1920x1080', 1920, 1080], ['1280x720', 1280, 720], ['phone', 390, 844, true]]) cases['screen ' + name] = async b => {
   const shot = (p, what) => SHOTS ? p.screenshot({ path: path.join(SHOTS, `${what} ${name}.png`) }) : null;
   const x = await app(b, { w, h, phone, F: { ...FULL(), tables: TABLES } }), { p } = x; await sleep(200);
