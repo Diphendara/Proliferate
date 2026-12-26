@@ -378,7 +378,10 @@ final class GameWatchdog {
         return n;
     }
 
-    private void end(String why) {
+    /** fb-0390: LoopStop ended a loop that Forge's own rule (50 rounds) would have drawn: a plain draw, not a game that had to be stopped. */
+    volatile boolean byRules = false;
+
+    void end(String why) {
         endedBecause = why;
         endedAt = System.currentTimeMillis();
         System.err.println("[watchdog] " + why);

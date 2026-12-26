@@ -535,6 +535,7 @@ public class LiveTests {
         if (!only.isEmpty()) for (String t : QaCardsTests.TESTS) if (!t.equals("qaCardsProbe")) run(t, only, () -> QaCardsTests.run(t));
         // R26 loops (LoopTests.java): "This looks like a loop. Keep repeating?" (Vito + Exquisite Blood vs three opponents)
         for (String[] t : LoopTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> LoopTests.run(t[0]));
+        for (String[] t : LoopStopTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> LoopStopTests.run(t[0]));   // fb-0390
         // 0.3.3 (EndgameTests.java): finite trigger piles finish, endless loops are draws, records and end screen say how it ended
         for (String[] t : EndgameTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> EndgameTests.run(t[0]));
         for (String[] t : Reports3Tests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> Reports3Tests.run(t[0]));   // 0.3.3: player reports fb-0066 to fb-0068

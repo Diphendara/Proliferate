@@ -489,6 +489,7 @@ public class PlayerControllerAi extends PlayerController {
         // 0.3.6: "you may choose new targets": yes, and SmartRedirect.choose leaves them when there is nothing better
         if (sa != null && sa.getApi() == ApiType.ChangeTargets && !sa.isTrigger() && SmartCasts.ignoresMark(player, sa)) return true;
         if (sa != null && sa.getApi() == ApiType.Repeat && SmartMore.again(player, sa)) return true;
+        if (sa != null && RunawayLoop.deep.test(player)) return false; // Proliferate (fb-0390): an endless loop ends with its first optional part
         return getAi().confirmAction(sa, mode, message, params);
     }
 
@@ -569,7 +570,7 @@ public class PlayerControllerAi extends PlayerController {
         if (wrapper.isMandatory()) {
             return true;
         }
-        if (RunawayLoop.triggerExceeded(player, sa)) {
+        if (RunawayLoop.triggerExceeded(player, sa) || RunawayLoop.deep.test(player)) {
             return false; // an optional trigger that keeps causing itself (two Enduring Scalelords) has to stop somewhere
         }
         // Store/replace target choices more properly to get this SA cleared.
@@ -621,6 +622,7 @@ public class PlayerControllerAi extends PlayerController {
 
     @Override
     public boolean confirmReplacementEffect(ReplacementEffect replacementEffect, SpellAbility effectSA, GameEntity affected, String question) {
+        if (RunawayLoop.deep.test(player) || RunawayLoop.replacedOften(player, replacementEffect)) return false; // Proliferate (fb-0390): Activated Sleeper copying itself for ever
         Card host = replacementEffect.getHostCard();
         if (host.hasAlternateState()) {
             host = host.getGame().getCardState(host);

@@ -248,13 +248,16 @@ public class LiveGame {
         for (Decider d : deciders.values()) game.subscribeToEvents(d);   // pushes "update" messages
         List<Decider> inOrder = new ArrayList<>(deciders.values());
         inOrder.sort(Decider.BY_SEAT);
+        LoopStop[] way = { null };
         game.getPhaseHandler().beforePriority = () -> {
             for (Decider d : inOrder) d.leaveSubgame(game, null);   // 0.3.3 (SG-1): a subgame that broke off half-way
             Decider.takeOut(inOrder);   // 0.3.3 (J-2)
+            if (way[0] != null) way[0].beforePriority();   // fb-0390
         };
         pause.bind(game);   // R19 pause
         GameWatchdog watchdog = new GameWatchdog(game, deciders.values());   // R14 engine: AI stalls / endless loops never freeze a game
         game.subscribeToEvents(watchdog);
+        if (!inOrder.isEmpty()) way[0] = new LoopStop(game, inOrder, watchdog);   // fb-0390: a loop always has a way out
         match.subscribeToEvents(new Subgames(inOrder, watchdog));   // 0.3.3 (SG-1)
         Watcher watcher = new Watcher(game, maxTurns);
         watcher.seats = deciders;   // 2026-12-18 final QA (8): the turn a seat conceded on
@@ -427,7 +430,7 @@ public class LiveGame {
         result.addProperty("turnCapReached", watcher.capReached);
         result.add("eliminated", watcher.eliminated);   // [{"player","reason","how","turn"}] in order
         if (timedOut) result.addProperty("timedOut", true);
-        if (watchdog.endedBecause != null) result.addProperty("stoppedBy", watchdog.endedBecause);   // R14 engine
+        if (watchdog.endedBecause != null && !watchdog.byRules) result.addProperty("stoppedBy", watchdog.endedBecause);   // R14 engine
         if (watchdog.stuck) result.addProperty("stuck", true);   // 0.3.3 (E-1): stopped because of a player who left: no draw for the others
         result.add("cast", watcher.cast);               // {"player":["Sol Ring",...]} spells each player cast
         result.add("stats", mana.stats);                // {"player":{openingHand, turns[], drawn[], commanderCast}}

@@ -62,6 +62,12 @@ import java.util.stream.Collectors;
  */
 public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbilityStackInstance> {
     private static final int MAX_TRIGGER_REPEATS = 50;
+    private int maxTriggerRepeats = MAX_TRIGGER_REPEATS;
+    /** Proliferate (fb-0390): a game with people asks them first (the bridge's LoopStop). */
+    public final void setMaxTriggerRepeats(final int most) { maxTriggerRepeats = most; }
+    private boolean repeating = false;
+    /** A mandatory trigger came back more than MAX_TRIGGER_REPEATS times: Forge's own sign of an endless loop, see isRepeatingTrigger. */
+    public final boolean isRepeating() { return repeating; }
     // Proliferate: how far the stack may grow by itself (Forge's limit), and how much of one pile of triggers that were
     // all waiting at the same time is allowed on top of that, see stackLimit()
     private static final int MAX_STACK_SIZE = 999;
@@ -683,6 +689,7 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
         }
         if (libraryShrank()) {
             triggerRepeats.clear();
+            repeating = false;
         }
         if (!sp.isMandatory() || sp.usesTargeting()) {
             return false;
@@ -700,11 +707,13 @@ public class MagicStack /* extends MyObservable */ implements Iterable<SpellAbil
         for (final int n : repeats.values()) {
             total += n;
         }
-        return total > MAX_TRIGGER_REPEATS;
+        repeating |= total > MAX_TRIGGER_REPEATS;
+        return total > maxTriggerRepeats;
     }
 
     public final void clearTriggerRepeats() {
         triggerRepeats.clear();
+        repeating = false;
         smallestLibraries.clear();
     }
 

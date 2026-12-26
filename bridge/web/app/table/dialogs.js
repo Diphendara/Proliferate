@@ -567,6 +567,7 @@ export function createDialogs(ctx) {
     // own clear windows (the asking card, what each answer does, no keyboard default where the answer matters)
     if (d.kind === 'payMana' && (d.unless || d.optional)) { const a = payAskInfo(d); const f = frame(d, a.title, { src: null, prompt: a.prompt }); payAsk(d, f, a); hints(f); arm(f); return; }
     if (d.kind === 'confirm' && d.commanderMove && !d.reveal) { const a = commanderInfo(d); const f = frame(d, a.title, { src: null, prompt: a.prompt }); commanderAsk(d, f, a); hints(f); arm(f); return; }
+    if (d.loopStop) { const f = frame(d, 'This keeps repeating', { src: d.loopStop.card || null, prompt: String(d.prompt || '').split('\n')[0] }); loopAsk(d, f); hints(f); arm(f); return; }
     const offer = offerOf(d);   // R14 table: "Cast Lightning Bolt?" (Chandra's +1, cascade, "you may cast that card")
     if (offer) { const f = frame(d, offer.title, { src: offer.src, prompt: offer.prompt }); offerConfirm(d, f, offer); hints(f); return; }
     if (d.kind === 'order') d._team = itemOwners(d).size > 1 && !!ctx.state?.variant?.teams;   // 0.3.3 (hunt): an ally's triggers are ordered with yours
@@ -594,6 +595,30 @@ export function createDialogs(ctx) {
     build(d, f);
     hints(f);
     arm(f);
+  }
+  /** fb-0390: the way out of a loop (LoopStop.java): end it, answer it, or let it go on for a number of rounds; Concede is here too. */
+  function loopAsk(d, f) {
+    const ls = d.loopStop, most = Number(ls.most) || 1000;
+    for (const line of String(d.prompt || '').split('\n').slice(1)) f.body.append(el('div', 'tw-loopask-text', esc(line)));
+    const row = el('div', 'tw-loopask-go'), n = el('input', 'tw-cycle-n');
+    n.type = 'number'; n.min = '1'; n.max = String(most); n.step = '1'; n.value = '25'; n.inputMode = 'numeric';
+    n.setAttribute('aria-label', 'How many more times');
+    for (const ev of ['keyup', 'keypress', 'pointerdown']) n.addEventListener(ev, e => e.stopPropagation());
+    const go = () => {
+      const v = Math.floor(Number(n.value));
+      if (!(v >= 1)) { ctx.toast('Type how many times (1 or more).'); n.focus(); return; }
+      ctx.decide.reply({ choose: [ls.go], rounds: Math.min(most, v) });
+    };
+    n.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    const b = button('Let it go on', 'tw-btn', go);
+    row.append(b, n, el('span', '', 'more times'));
+    f.body.append(row);
+    if (ctx.askConcede) { const c = button(`${icon('flag')} Concede`, 'tw-btn-concede', () => ctx.askConcede()); c.title = 'Concede this game'; f.left.append(c); }
+    for (const o of d.options.filter(o => o.id < ls.go).reverse()) {
+      const x = button(esc(o.label), o.id === 0 ? 'tw-primary' : '', () => ctx.choose([o.id]));
+      if (ls.how === 'mandatory' && o.id === 0) x.dataset.nodefault = '';   // a draw is clicked, never a Space too many
+      f.right.append(x);
+    }
   }
   /** R14 table (trap sweep): a Space / Enter / Esc already on its way (passing quickly) never answers a question that just appeared. */
   function arm(f) {
