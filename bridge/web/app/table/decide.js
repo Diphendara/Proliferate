@@ -250,6 +250,16 @@ export function createDecider(ctx) {
     // has (fitPrompt), measured after layout and again whenever the panel or its rows change size
     if (what || text) fitSoon();
   }
+  // fb-0401: the stop in a turn without stops says where it is switched off, in the first three turns it comes
+  let toldTurn = null;
+  function toPlayHint(d, st) {
+    if (d.stop !== 'You can still play a card this turn') return '';
+    if (toldTurn !== st.turn) {
+      if ((ctx.settings.toPlayTold || 0) >= 3) return '';
+      toldTurn = st.turn; ctx.settings.toPlayTold = (ctx.settings.toPlayTold || 0) + 1; ctx.saveSettings();
+    }
+    return 'Asked once a turn. Switch it off in Settings. ';
+  }
   let promptRO = null, fitRaf = 0;
   function fitSoon() {
     if (!promptRO && typeof ResizeObserver === 'function' && els.prompt.parentElement) {
@@ -932,7 +942,7 @@ export function createDecider(ctx) {
     const can = root.classList.contains('tw-offline') ? '' : playable ? `${playable} card${playable > 1 ? 's' : ''} can be played${maybe ? ` (+${maybe} you may not afford)` : ''}. ` : maybe ? `Nothing affordable (${maybe} marked "?"). ` : cant ? 'Nothing you can afford yet. ' : '';
     const byHand = ctx.settings.autoPay && handMana(d) && d.options.some(o => o.mana) ? `${ctx.phone?.active ? 'Tap' : 'Click'} a land to tap it for mana. ` : '';
     const next = top || d.canBlock == null ? '' : d.canBlock ? 'Next you choose your blockers. ' : d.noBlock ? `${d.noBlock} ` : '';   // fb-0324
-    setPrompt(why, `${next}${can}${byHand}Space: ${label}`);
+    setPrompt(why, `${toPlayHint(d, st)}${next}${can}${byHand}Space: ${label}`);
     // R17 finish: the mid-table banner showed exactly the dock's tag ("Bob attacks you with 3 creatures") a second time;
     // the dock says it (and the arrows show it), so the banner stays hidden here
   }

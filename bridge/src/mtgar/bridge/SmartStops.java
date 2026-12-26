@@ -90,7 +90,7 @@ public final class SmartStops {
     private boolean autoEndTurn = true;
     /** fb-0401: your turn never goes by without a main phase stop while you hold a land or a card you can pay for. */
     private boolean stopToPlay = true;
-    static final String CAN_STILL_PLAY = "You can still play a card this turn. Asked once a turn: switch it off in Settings";
+    static final String CAN_STILL_PLAY = "You can still play a card this turn";
     private boolean cardToPlay = false;               // fb-0401: such a card is there now (BridgeController.cardToPlay)
     private int mainStopTurn = -1;                    // fb-0401: the last turn of yours with a main phase stop, and which one
     private String mainStopPhase = null;

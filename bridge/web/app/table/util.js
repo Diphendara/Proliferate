@@ -232,6 +232,7 @@ export const DEFAULTS = {
     oppPace: 'smart',     // 0.3.6: the speed of anybody who never chose one (a saved choice stays)
     payMode: 'smart',     // R26 mana: auto-pay's plan: 'smart' (keeps instants castable) or 'forge' (server SmartStops.payMode)
   },
+  toPlayTold: 0,          // fb-0401: how often the grey line said where to switch that stop off (three turns, then never again)
   midCaptions: false,     // fb-0177: "Show each action in the middle of the table" (captions.js)
   landsApart: false,      // fb-0121: "Show each of my lands on its own" (no piles for them)
   autoPay: true,

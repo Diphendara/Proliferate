@@ -88,6 +88,9 @@ export default async ({ eq, page, root }) => {
     const stopWords = fs.readFileSync(path.join(root, 'bridge/src/mtgar/bridge/SmartStops.java'), 'utf8').match(/CAN_STILL_PLAY = "([^"]+)"/)[1];
     eq('"Once in my turn, while I can still play a card": both settings pages, on by default', [/stopToPlay: true/.test(read('table/util.js')), /chk\('stopToPlay'/.test(read('table/table.js')), /sw\('stopToPlay'.*stopToPlay !== false/.test(s), /stopKeys = .*'stopToPlay'/.test(s)], [true, true, true, true]);
     eq('... and a phone shows why it stopped', new RegExp(read('table/phone.js').match(/SAYS_WHY = \/(.+?)\/;/)[1]).test(stopWords), true);
+    const tp = table(true), prompt = tp.ctx.root.at['.tw-prompt'], told = [];
+    for (const turn of [3, 3, 5, 7, 9]) { tp.ctx.state.turn = turn; tp.ctx.decision = { type: 'decision', seq: 100 + told.length, min: 1, max: 1, kind: 'priority', prompt: 'x', stop: stopWords, options: [{ id: 7, label: 'Pass', button: 'pass' }] }; tp.decide.render(); told.push(/Asked once a turn\. Switch it off in Settings\./.test(prompt.textContent)); }
+    eq('... where to switch it off is said in the first three turns only', told, [true, true, true, true, false]);
     eq("the setting is called that, under Stops, and says what needs it", [/<h2 id="h-stops">Stops<\/h2>/.test(s), /'Smart stops', '[^']*Off: [^']*End turn, Resolve all, Hold, your ticked steps and Opponent pace do nothing/.test(s)], [true, true]);
   } finally {
     for (const k in was) { if (was[k]) Object.defineProperty(globalThis, k, was[k]); else delete globalThis[k]; }
