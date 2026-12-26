@@ -463,7 +463,7 @@ export function createDecider(ctx) {
     if (d.askAgain || d.loopStop) { keptRun.n = 0; return false; }   // fb-0390: a kept answer keeps a loop going: ask
     // R30 (m11): on a phone, an opponent's end step with an empty stack and nothing you can play is not worth a stop
     if (ctx.phone?.active && d.kind === 'priority' && ctx.state && ctx.state.activePlayer !== ctx.me && ctx.state.phase === 'END_OF_TURN'
-      && !(ctx.state.stack || []).length && !pending.hold && !d.held && !(d.options || []).some(o => o.card && !o.mana && o.kindOf !== 'mana' && o.affordable !== false)) {
+      && !(ctx.state.stack || []).length && !pending.hold && !d.held && !/^Last chance before your turn: /.test(d.stop || '') && !(d.options || []).some(o => o.card && !o.mana && o.kindOf !== 'mana' && o.affordable !== false)) {
       const pass = passOption(d);
       if (pass) { ctx.metrics.autoAnswered++; choose(pass.id, false); return true; }
     }

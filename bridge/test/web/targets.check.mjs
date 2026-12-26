@@ -346,6 +346,11 @@ export default async ({ eq, page, root }) => {
       const notSure = q('Alice loses life', 'Alice loses life'); for (const o of notSure.options) o.lifeNotSure = true;
       const ns = table(); ns.feed(notSure); eq('order: the same words, but the server is not sure: asked', [ns.sent.length, needed({ ...egg('Alice loses life'), lifeNotSure: true }, { ...egg('Alice loses life'), lifeNotSure: true })], [0, [2, 3]]);
     }
+    { // fb-0394 on a phone: its own quiet pass of an opponent's end step leaves the stop for mana that stays alone
+      const end = stop => { const t = table(); Object.assign(t.ctx, { phone: { active: true } }); Object.assign(t.ctx.state, { phase: 'END_OF_TURN', activePlayer: 'Alice' });
+        t.feed({ type: 'decision', kind: 'priority', seq: ++seq, min: 0, max: 1, prompt: 'Priority', stop, options: [{ id: 0, label: 'Pass priority', button: 'pass' }, { id: 1, label: 'Tap for mana: Mountain', mana: 'R', kindOf: 'mana', card: { id: 57, name: 'Mountain' } }] }); return t.sent.length; };
+      eq('phone, end step before your turn: asked for mana that stays', [end('Last chance before your turn: red mana you make now stays until you use it'), end("End step (Alice's turn)")], [0, 1]);
+    }
     eq('order: different targets', needed({ effect: GAIN, label: 'Soul Warden (200): x [Target: Bear]' }, { effect: GAIN, label: 'Soul Warden (201): x [Target: Wurm]' }), [2, 3]);
     eq('order: it is about somebody else', has(order({ lifeOrder: 'lethal' }, 'Each opponent loses 1 life.', 'Each opponent gains 1 life.'), 'The wrong order could kill a player.', 'Auto is off'), [true, true]);
     { // CA-N2: the cast menu says the discard behind the mana symbols, not only afterwards
