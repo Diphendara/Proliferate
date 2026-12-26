@@ -356,7 +356,7 @@ final class SmartMore {
         }
         int best = 0, all = 0;
         for (final Card c : ai.getCardsIn(ZoneType.Graveyard)) {
-            if (!(c.isInstant() || c.isSorcery()) || c.getCMC() == 0 || c.getCMC() > left || !usable(ai, c) || c == sa.getHostCard()) {
+            if (!(c.isInstant() || c.isSorcery()) || c.getCMC() == 0 || c.getCMC() > left || !usable(ai, c) || c.getName().equals(sa.getHostCard().getName())) { // (two of them there: each asked what the other is worth, without end)
                 continue;
             }
             final SpellAbility spell = c.getFirstSpellAbility();
