@@ -1363,6 +1363,7 @@ final class InstallTests {
                 send(port[i], "/api/app/closed", "");
                 if (i == 1) send(port[i], "/api/deck/save", "{\"name\":\"Late\",\"text\":\"1 Sol Ring\",\"format\":\"constructed\"}");
                 else send(port[i], "/api/prefs", save);
+                if (i == 0) send(port[i], "/api/phone/send/stop", "");   // the page was showing Send to phone: said at the same moment
             }
             long from = System.nanoTime();
             for (int s = 0; s < 30; s++) {

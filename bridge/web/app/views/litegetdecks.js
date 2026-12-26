@@ -24,6 +24,7 @@ export async function render(view, params = {}) {
     going = true; err.textContent = ''; btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Getting your decks…';
     try {
       const said = await getDecks(what);
+      if (!said) return;   // (the player looked and said no)
       await decks(true).catch(() => {});
       if (!alive) return;
       toast(said, 'good');

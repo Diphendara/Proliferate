@@ -533,7 +533,7 @@ public final class TesterServer {
         }
         synchronized (exitLock) {
             // 0.3.7: a closing window hands over its last save next to its "closed"; handled second, it is stored, but no page came back
-            if (!AppServer.ending && path.startsWith("/api/")) { lastPageCall = System.currentTimeMillis(); if (!AppServer.saves(ex.getRequestMethod(), path)) pageClosed = false; }
+            if (!AppServer.ending && path.startsWith("/api/")) { lastPageCall = System.currentTimeMillis(); if (!AppServer.saves(ex.getRequestMethod(), path) && !path.equals("/api/phone/send/stop")) pageClosed = false; }
         }
         if (AppServer.ending && (path.equals("/api/status") || path.equals("/app/"))) {   // fb-0246
             send(ex, 503, "text/plain", "closing".getBytes());
@@ -557,6 +557,7 @@ public final class TesterServer {
             if (quiet) st.addProperty("quiet", true);   // --quiet: test servers; the page plays no sound at all
             st.addProperty("platform", Platform.name());   // R21 android: the web app hides desktop-only items on "android"
             st.addProperty("os", Platform.os());   // 2026-12-20 Mac app: a few hints are worded for Windows or the Mac
+            if (Release.phoneEnabled()) st.addProperty("sendToPhone", true);   // common/decklink.js
             st.addProperty("online", Release.onlineEnabled());   // false = a build without online play: "Coming soon"
             st.addProperty("flavour", Release.flavour());        // "public" | "friends" = which updates it takes (release.properties flavour=)
             st.addProperty("pageLoads", AppServer.pageLoads.get());

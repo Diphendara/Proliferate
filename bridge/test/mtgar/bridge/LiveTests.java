@@ -480,6 +480,9 @@ public class LiveTests {
         run("releaseExtractCleansUp", only, ReleaseTests::extractCleansUp);
         run("releaseBodyCap", only, ReleaseTests::bodyCap);   // R15 release (D20)
         run("phoneDecks", only, PhoneDeckTests::sendAndGet);   // decks from the PC to the phone (PhoneDecks)
+        run("phoneClosesWithWindow", only, PhoneDeckTests::closesWithTheWindow);
+        run("phoneSilentCallers", only, PhoneDeckTests::silentCallers);
+        run("phoneHidden", only, PhoneDeckTests::hiddenUntilSwitchedOn);
         run("platformSeams", only, PlatformTests::seams);     // R21 arch: Platform + ForgeHeadlessGui (docs/ANDROID-PLAN.md)
         run("platformGuiDefaults", only, PlatformTests::guiDefaults);   // R22 artsweep: IGuiGame defaults without invokeDefault (Android)
         run("netFacade", only, NetTests::facade);             // R21 android: Net (JdkNet / PortableNet), IoCompat, stackHas

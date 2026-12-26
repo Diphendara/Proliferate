@@ -35,15 +35,20 @@ import com.google.gson.JsonParser;
 /**
  * Decks from the PC to the phone over the home Wi-Fi. Nothing leaves the house, no account, nothing kept anywhere else.
  *
- * PC: POST /api/phone/send {"files":[...]} opens a small port (7782, or a free one) for OPEN_MINUTES and answers with a code and
- * a link http://<this PC>:7782/d/<CODE>, shown as a QR code. Only the decks picked, only while it is open, only to this network,
- * only with the code; too many wrong codes close it.
- * Phone: POST /api/phone/get {"link"} (scanned or opened) or {"code"} (typed: the PC is found on the Wi-Fi) puts them all into
- * the phone's decks. A deck the phone already has with other cards is only replaced with "replace":true, and its old list is kept
- * (DeckUpdate). Test: PhoneDeckTests.
+ * PC: POST /api/phone/send {"files":[...]} opens a small port (7782, or a free one) and answers with a code and a link
+ * http://<this PC>:7782/d/<CODE>, shown as a QR code. Only the decks picked, only to this network, only with the code; too many
+ * wrong codes close it. Open while the window with the code is: the page asks GET /api/phone/send every 2 s and says stop when it
+ * goes; without either it closes after leaseMs, and after OPEN_MINUTES in any case. Off unless release.properties says phone=on.
+ * Phone: POST /api/phone/get {"link"} (scanned or opened) or {"code"} (typed: the PC is found on the Wi-Fi) only looks: the
+ * computer's name and the decks' names. {"take":true} then puts what was shown into the phone's decks. A deck the phone already has
+ * with other cards is only replaced with "replace":true, and its old list is kept (DeckUpdate). Test: PhoneDeckTests.
  */
 final class PhoneDecks {
     static final int PORT = 7782, OPEN_MINUTES = 15, MAX_WRONG = 40;
+    /** The window with the code asks every 2 s (a covered one about once a minute): nobody asked for so long = it is gone. */
+    static volatile long leaseMs = 60_000;
+    /** A caller has this long to say what it wants; more than MAX_SILENT of them at once: the one that waits longest goes. */
+    static final int READ_MS = 2000, MAX_SILENT = 16;
     /** The question a phone asks on the Wi-Fi with a typed code; only the PC with that code answers. */
     static volatile int findPort = Integer.getInteger("proliferate.phoneFindPort", 7783);
     private static final String ASK = "proliferate-decks/1 ", ANSWER = "proliferate-decks-here/1 ";
@@ -52,18 +57,21 @@ final class PhoneDecks {
 
     private final File decks;
     private Sender sender;
+    /** The phone: what the computer sent last, until the player has said yes to it. */
+    private byte[] offer;
+    private String offerFrom;
 
     PhoneDecks(File decks) { this.decks = decks; }
 
     JsonObject api(HttpCall ex, String path, String method, JsonObject body) throws IOException {
         boolean post = method.equals("POST");
         switch (path) {
-            case "/api/phone/send": return post ? send(body) : status();
+            case "/api/phone/send": if (!Release.phoneEnabled()) return null; return post ? send(body) : status();
             case "/api/phone/send/stop":
-                if (!post) return null;
+                if (!post || !Release.phoneEnabled()) return null;
                 stop();
                 return status();
-            case "/api/phone/get": return post ? get(body) : null;
+            case "/api/phone/get": return post && (Platform.ANDROID || Release.phoneEnabled()) ? get(body) : null;
             default: return null;
         }
     }
@@ -88,6 +96,7 @@ final class PhoneDecks {
         stop();
         JsonObject all = new JsonObject();
         all.addProperty("proliferate", 1);
+        all.addProperty("pc", pcName());
         all.add("decks", out);
         sender = new Sender(all.toString().getBytes(StandardCharsets.UTF_8), out.size());
         return status();
@@ -103,6 +112,7 @@ final class PhoneDecks {
         o.addProperty("ok", true);
         Sender s = sender;
         boolean open = s != null && s.open();
+        if (open) s.asked = System.currentTimeMillis();
         o.addProperty("open", open);
         if (s != null) {
             o.addProperty("decks", s.count);
@@ -126,7 +136,9 @@ final class PhoneDecks {
         final ServerSocket http;
         DatagramSocket find;
         volatile int taken, wrong;
-        private final Semaphore room = new Semaphore(8);
+        volatile long asked = System.currentTimeMillis();
+        private final java.util.concurrent.LinkedBlockingDeque<Socket> silent = new java.util.concurrent.LinkedBlockingDeque<>();
+        private final Semaphore answering = new Semaphore(8);
 
         Sender(byte[] decks, int count) throws IOException {
             this.decks = decks;
@@ -157,7 +169,10 @@ final class PhoneDecks {
             return s;
         }
 
-        boolean open() { return !http.isClosed() && System.currentTimeMillis() < until && wrong < MAX_WRONG; }
+        boolean open() {
+            long now = System.currentTimeMillis();
+            return !http.isClosed() && now < until && now - asked < leaseMs && wrong < MAX_WRONG;
+        }
 
         void close() {
             try { http.close(); } catch (IOException e) { /* closed */ }
@@ -168,8 +183,10 @@ final class PhoneDecks {
             while (open()) {
                 try {
                     Socket c = http.accept();
-                    if (!LanDiscovery.lanSource(c.getInetAddress()) || !room.tryAcquire()) { c.close(); continue; }
-                    daemon("phone-decks-call", () -> { try (c) { one(c); } catch (IOException | RuntimeException e) { /* that phone is gone */ } finally { room.release(); } });
+                    if (!LanDiscovery.lanSource(c.getInetAddress()) || !open()) { c.close(); continue; }
+                    silent.add(c);
+                    if (silent.size() > MAX_SILENT) { Socket first = silent.poll(); if (first != null) first.close(); }   // callers that say nothing never keep a phone out
+                    daemon("phone-decks-call", () -> { try (c) { one(c); } catch (IOException | RuntimeException e) { /* that phone is gone */ } finally { silent.remove(c); } });
                 } catch (SocketTimeoutException e) {
                     // again: closes itself when the time is over
                 } catch (IOException e) {
@@ -181,19 +198,33 @@ final class PhoneDecks {
 
         /** One request: the page a phone's browser opens, or the decks for the app. */
         private void one(Socket c) throws IOException {
-            c.setSoTimeout(5000);
+            long end = System.nanoTime() + READ_MS * 1_000_000L;
             InputStream in = c.getInputStream();
             StringBuilder head = new StringBuilder();
-            for (int b; head.length() < 8192 && !head.toString().endsWith("\r\n\r\n") && (b = in.read()) >= 0; ) head.append((char) b);
-            String[] first = head.toString().split("\r\n", 2)[0].split(" ");
-            String path = first.length > 1 ? first[1] : "", want = path.replaceFirst("^/(d|decks)/", "").toUpperCase(Locale.ROOT);
-            if (first.length < 2 || !first[0].equals("GET") || !path.matches("/(d|decks)/[A-Za-z0-9]{6}")) { reply(c, "404 Not Found", "text/plain", "Not here"); return; }
+            while (head.length() < 8192 && (head.length() < 4 || head.indexOf("\r\n\r\n", head.length() - 4) < 0)) {
+                long left = (end - System.nanoTime()) / 1_000_000;
+                if (left <= 0) return;   // all of it within READ_MS: a letter now and then does not count
+                c.setSoTimeout((int) left);
+                int b = in.read();
+                if (b < 0) break;
+                head.append((char) b);
+            }
+            if (!silent.remove(c) || !answering.tryAcquire()) return;
+            try { answer(c, head.toString()); } finally { answering.release(); }
+        }
+
+        private void answer(Socket c, String head) throws IOException {
+            String[] first = head.split("\r\n", 2)[0].split(" ");
+            String path = first.length > 1 ? first[1] : "", want = path.replaceFirst("^/(d|decks|got)/", "").toUpperCase(Locale.ROOT);
+            if (first.length < 2 || !first[0].equals("GET") || !path.matches("/(d|decks|got)/[A-Za-z0-9]{6}")) { reply(c, "404 Not Found", "text/plain", "Not here"); return; }
             if (!want.equals(code)) {
                 wrong++;
-                reply(c, "404 Not Found", path.startsWith("/d/") ? "text/html" : "text/plain", path.startsWith("/d/") ? page("These decks are no longer being sent", "Open Send decks to my phone on your computer again and scan the new code.", null) : "Wrong code");
+                reply(c, "404 Not Found", path.startsWith("/d/") ? "text/html" : "text/plain", path.startsWith("/d/") ? page("These decks are no longer being sent", "Press Send to phone on your computer again and scan the new code.", null) : "Wrong code");
             } else if (path.startsWith("/decks/")) {
                 reply(c, "200 OK", "application/json", decks);
+            } else if (path.startsWith("/got/")) {   // the player said yes on the phone
                 taken++;
+                reply(c, "200 OK", "text/plain", "Thanks");
             } else {
                 String host = c.getLocalAddress().getHostAddress() + ":" + port;
                 reply(c, "200 OK", "text/html", page(count == 1 ? "1 deck from your computer" : count + " decks from your computer",
@@ -239,26 +270,76 @@ final class PhoneDecks {
 
     // ------------------------------------------------------------------ the phone takes
 
-    private JsonObject get(JsonObject b) throws IOException {
+    private synchronized JsonObject get(JsonObject b) throws IOException {
+        if (b.has("take")) {
+            if (offer == null) return AppServer.error("Get the decks from your computer again.");
+            JsonObject o = keep(offer, b.has("replace") && b.get("replace").getAsBoolean());
+            if (o.has("ok") && o.get("ok").getAsBoolean() && offerFrom != null) { ask(offerFrom); offerFrom = null; }
+            return o;
+        }
+        offer = null;
         String link = str(b, "link").trim(), code = str(b, "code").trim().toUpperCase(Locale.ROOT).replace(" ", "").replace("-", ""), host = null;
         if (!link.isEmpty()) {
             var m = java.util.regex.Pattern.compile("(?:http://|proliferate://decks/)?(\\d{1,3}(?:\\.\\d{1,3}){3}:\\d{1,5})/(?:d/)?([A-Za-z0-9]{6})/?").matcher(link);
-            if (!m.matches()) return AppServer.error("That is not a code from Send decks to my phone.");
+            if (!m.matches()) return AppServer.error("That is not a code from Send to phone.");
             host = m.group(1);
             code = m.group(2).toUpperCase(Locale.ROOT);
         }
         if (!code.matches(CODE)) return AppServer.error("The code has 6 letters and numbers.");
         // only ever asks the home network: a link from somewhere else gets nothing from this phone
-        if (host != null && !LanDiscovery.lanSource(InetAddress.getByName(host.substring(0, host.indexOf(':'))))) return AppServer.error("That is not a code from Send decks to my phone.");
+        if (host != null && !LanDiscovery.lanSource(InetAddress.getByName(host.substring(0, host.indexOf(':'))))) return AppServer.error("That is not a code from Send to phone.");
         byte[] got = null;
         for (int i = 0; host != null && got == null && i < 2; i++) got = fetch(host, code);   // twice: a list cut short on a bad Wi-Fi is refused
         if (got == null && (host = find(code)) != null) got = fetch(host, code);   // the PC has several addresses, or only the code is known
         if (got == null) {
-            JsonObject o = AppServer.error("Your computer was not found. Keep Send decks to my phone open there, and have both on the same Wi-Fi.");
+            JsonObject o = AppServer.error("Your computer was not found. Keep the Send to phone window open there, and have both on the same Wi-Fi.");
             o.addProperty("notFound", true);
             return o;
         }
-        return keep(got, b.has("replace") && b.get("replace").getAsBoolean());
+        JsonObject o = look(got);
+        if (o.has("decks")) { offer = got; offerFrom = "http://" + host + "/got/" + code; }
+        return o;
+    }
+
+    /** What the computer sends, without keeping any of it. */
+    private static JsonObject look(byte[] got) {
+        JsonArray names = new JsonArray();
+        String pc;
+        try {
+            JsonObject all = JsonParser.parseString(new String(got, StandardCharsets.UTF_8)).getAsJsonObject();
+            pc = str(all, "pc").replaceAll("\\p{Cntrl}", "").trim();
+            for (JsonElement e : all.getAsJsonArray("decks")) if (e.isJsonObject() && names.size() < MAX_DECKS && AppServer.isDeckName(str(e.getAsJsonObject(), "file"))) names.add(str(e.getAsJsonObject(), "file"));
+        } catch (RuntimeException e) {
+            return AppServer.error("Your computer sent something this version cannot read. Update Proliferate on both.");
+        }
+        if (names.isEmpty()) return AppServer.error("There are no decks in what your computer sent.");
+        JsonObject o = new JsonObject();
+        o.addProperty("ok", true);
+        o.addProperty("pc", pc.length() > 60 ? pc.substring(0, 60) : pc);
+        o.add("decks", names);
+        return o;
+    }
+
+    /** The computer hears that its decks arrived; nothing depends on it. */
+    private static void ask(String url) {
+        daemon("phone-decks-got", () -> {
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection(java.net.Proxy.NO_PROXY);
+                c.setConnectTimeout(4000);
+                c.setReadTimeout(4000);
+                c.getResponseCode();
+                c.disconnect();
+            } catch (IOException | RuntimeException e) { /* it says "waiting" a little longer */ }
+        });
+    }
+
+    /** This computer's name, as its owner knows it ("" when it takes too long to find out). */
+    private static String pcName() {
+        String n = System.getenv("COMPUTERNAME");
+        if (n != null && !n.isBlank()) return n.trim();
+        var name = new java.util.concurrent.CompletableFuture<String>();
+        daemon("phone-decks-name", () -> { try { name.complete(InetAddress.getLocalHost().getHostName().replaceFirst("\\.(local|lan|home)$", "")); } catch (IOException | RuntimeException e) { name.complete(""); } });
+        try { return name.get(1, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException | java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) { return ""; }
     }
 
     private static byte[] fetch(String host, String code) {

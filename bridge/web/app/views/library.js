@@ -51,7 +51,7 @@ export async function render(view, params) {
     } catch (e) { toast(e.message, 'bad'); }
   };
 
-  // the phone app: this computer can hand its decks over (only a server that knows /api/phone/send; common/decklink.js)
+  // the phone app: this computer can hand its decks over (off until that app is out: release.properties phone=off; common/decklink.js)
   import('../common/decklink.js').then(async m => {
     if (!await m.canSend() || !alive || $('#toPhone')) return;
     $('#openFolder').insertAdjacentHTML('afterend', '<button class="btn" id="toPhone" title="Copy your decks to Proliferate on your phone, over your Wi-Fi">Send to phone</button>');
