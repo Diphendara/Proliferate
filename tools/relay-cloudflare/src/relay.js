@@ -9,8 +9,9 @@
 //   attachments    on each WebSocket: who it is (host/friend, room, number, address), and on the host's its room's counters. Survives sleep, not a lost link.
 //   storage        one small row per open room (code, the host's key, times, bytes) and per closed code. Survives a restart or a move of the object, where
 //                  all links drop: the host takes its room back with its key, friends who are quicker are told to wait. No addresses, names or messages.
-//                  And one for each host who looks for players on Discord (seek.js).
+//                  And one for each host who looks for players on Discord (seek.js), and one for each day's totals (count.js, if it is on).
 import { DurableObject } from 'cloudflare:workers';
+import { Counts } from './count.js';
 import { FRAME as FRIEND_FRAME, People } from './friends.js';
 import { Seeking } from './seek.js';
 
@@ -49,6 +50,7 @@ export class Relay extends DurableObject {
     this.usage = new Map();                                // address -> {since, bytes}
     this.news = new Map(); this.unknown = new Map();       // address -> times
     this.blocked = new Map();                              // address -> until
+    this.counts = new Counts(this.kv, env);                // totals of the day; never throws, never in a game's way
     this.people = new People(this, { rate, same, lines: Number(env.FRIEND_LINES) });        // friends' lines and open tables
     this.seeking = new Seeking(this, env);                 // "Look for players on Discord"
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('P', 'P'));   // the host's "are you there?" is answered without waking us
@@ -66,7 +68,9 @@ export class Relay extends DurableObject {
     }
     for (const ws of this.ctx.getWebSockets()) this.adopt(ws);
     this.people.relink();
-    for (const r of this.rooms.values()) if (!r.host && !r.gone) { r.seen = now; this.hostLeft(r); }
+    let cut = 0;
+    for (const r of this.rooms.values()) if (!r.host && !r.gone) { cut++; r.seen = now; this.hostLeft(r); }
+    if (cut) this.counts.add('restart');
     if (this.seeking.rows.size) this.seeking.check(now);
   }
 
@@ -75,7 +79,7 @@ export class Relay extends DurableObject {
     const a = ws.deserializeAttachment();
     if (!a) return null;
     if (a.gone) { this.leaving.set(ws, a.gone); return null; }   // (closed by us: its goodbye comes late)
-    const c = { ws, kind: a.kind, ip: a.ip, at: a.at, seen: a.seen, saved: a.seen, id: a.id, room: null, ...fresh() };
+    const c = { ws, kind: a.kind, ip: a.ip, at: a.at, seen: a.seen, saved: a.seen, id: a.id, web: a.web, room: null, ...fresh() };
     const u = this.usage.get(a.ip);
     if (a.used && (!u || a.used.bytes > u.bytes)) this.usage.set(a.ip, a.used);
     if (c.kind === 'friend') { this.conns.set(ws, c); this.people.unpack(c, a); return c; }
@@ -83,7 +87,7 @@ export class Relay extends DurableObject {
     if (a.room && !r) return null;
     if (r) {
       c.room = r;
-      if (c.kind === 'host') Object.assign(r, { host: c, hostIp: a.ip, gone: 0, next: a.next, bytes: a.bytes, seen: a.roomSeen });
+      if (c.kind === 'host') Object.assign(r, { host: c, hostIp: a.ip, gone: 0, next: a.next, bytes: a.bytes, seen: a.roomSeen, ...(a.n ? { n: a.n } : {}) });
       else r.guests.set(c.id, c);
     }
     this.conns.set(ws, c);
@@ -97,13 +101,13 @@ export class Relay extends DurableObject {
     const a = { kind: c.kind, ip: c.ip, at: c.at, seen: c.seen, used: this.usage.get(c.ip) };
     if (c.kind === 'friend') Object.assign(a, this.people.pack(c));
     const r = c.room;
-    if (r) { a.room = r.code; a.id = c.id; if (c.kind === 'host') Object.assign(a, { next: r.next, bytes: r.bytes, roomSeen: r.seen }); }
+    if (r) { a.room = r.code; a.id = c.id; if (c.kind === 'host') Object.assign(a, { next: r.next, bytes: r.bytes, roomSeen: r.seen, ...(r.n ? { n: r.n } : {}) }); else if (c.web) a.web = true; }
     try { c.ws.serializeAttachment(a); } catch { /* closed */ }
   }
 
   store(r) {
     r.stored = r.bytes;
-    this.kv.put('room:' + r.code, { key: r.key, created: r.created, seen: r.seen, gone: r.gone, next: r.next, bytes: r.bytes, talk: r.talk, talkAt: r.talkAt });
+    this.kv.put('room:' + r.code, { key: r.key, created: r.created, seen: r.seen, gone: r.gone, next: r.next, bytes: r.bytes, talk: r.talk, talkAt: r.talkAt, ...(r.n ? { n: r.n } : {}) });
   }
 
   // ------------------------------------------------------------------ a new connection
@@ -111,8 +115,11 @@ export class Relay extends DurableObject {
   async fetch(request) {
     const now = Date.now(), ip = request.headers.get('x-relay-ip'), path = new URL(request.url).pathname;
     if (path === '/health') return new Response('ok\n');   // (?rooms: worker.js)
-    if (this.blocked.get(ip) > now || this.blocked.get((path === '/host' ? 'host' : path.startsWith('/g/') ? 'guest' : '') + ip) > now) return refuse(429, 'slow down');
-    if (!rate(this.news, ip, MAX_NEW_PER_MIN, MIN, now)) return refuse(429, 'slow down');
+    if (path === '/numbers') return Response.json(this.counts.answer() || {}, { headers: { 'Cache-Control': 'no-store' } });   // (worker.js asked for the key)
+    if (this.blocked.get(ip) > now || this.blocked.get((path === '/host' ? 'host' : path.startsWith('/g/') ? 'guest' : '') + ip) > now || !rate(this.news, ip, MAX_NEW_PER_MIN, MIN, now)) {
+      this.turnedAway(path, ip, 'limit');
+      return refuse(429, 'slow down');
+    }
     if (path.startsWith('/talk/')) return this.talk(path.slice(6).toUpperCase(), Number(request.headers.get('x-relay-tables')) || 0, ip, now);
     if (path.startsWith('/t/')) return this.table(path.slice(3, 19).toUpperCase(), path.slice(20), Number(request.headers.get('x-relay-tables')) || 0, ip, now);
     if (path === '/friends') {
@@ -130,17 +137,18 @@ export class Relay extends DurableObject {
     let mine = 0, all = this.leaving.size;                 // (friends' lines have limits of their own: they never take a game's place)
     for (const c of this.conns.values()) if (c.kind !== 'friend') { all++; if (c.ip === ip) mine++; }
     for (const x of this.leaving.values()) if (x === ip) mine++;
-    if (mine >= MAX_CONNS_PER_IP || all >= MAX_CONNS || this.behind > BEHIND_ALL && this.tooFull()) return refuse(429, 'too many connections');
+    if (mine >= MAX_CONNS_PER_IP || all >= MAX_CONNS || this.behind > BEHIND_ALL && this.tooFull()) { this.turnedAway(path, ip, 'limit'); return refuse(429, 'too many connections'); }
     let room = null;
     if (path !== '/host') {
       const code = path.slice(3).toUpperCase();
       room = this.rooms.get(code);
       if (!room) {
+        this.turnedAway(path, ip);
         if (this.guessing(code, now) && !rate(this.unknown, ip, MAX_UNKNOWN_CODES, UNKNOWN_MS, now)) this.blocked.set(ip, now + UNKNOWN_MS);
         return refuse(404, 'no such room');
       }
       if (!room.host) return refuse(404, 'the host is reconnecting');
-      if (room.guests.size >= MAX_GUESTS) return refuse(503, 'room full');
+      if (room.guests.size >= MAX_GUESTS) { this.turnedAway(path, ip, 'full'); return refuse(503, 'room full'); }
     }
     const [client, ws] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(ws);
@@ -149,12 +157,23 @@ export class Relay extends DurableObject {
     if (room) {
       c.id = room.next++;
       room.guests.set(c.id, c);
+      c.web = sameSite(request);
+      this.counts.came(room, c, now);
       this.keep(room.host, now, true);                     // (the next number: two friends must never get the same one)
       this.send(room.host, 'O' + c.id);
     }
     this.keep(c, now, true);
     await this.lookAgain(SWEEP);
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /** Somebody could not come in, or not open a room: for the day's totals. */
+  turnedAway(path, ip, why) {
+    if (!this.counts.on) return;
+    try {
+      if (path === '/host') this.counts.once('open.limit', ip);
+      else if (path.startsWith('/g/')) this.counts.once('no.' + (why || (this.known(path.slice(3).toUpperCase(), Date.now()) ? 'over' : 'code')), ip);
+    } catch { /* only a number */ }
   }
 
   /** The link of a message on Discord (seek.js): what it says ("info"), or its table's voice room ("talk"). Its number can't be guessed. */
@@ -183,10 +202,11 @@ export class Relay extends DurableObject {
     if (!(r.talk > 0 && r.talk <= tables)) {
       const all = [...this.rooms.values()], same = r.hostIp && all.find(x => x !== r && x.hostIp === r.hostIp && x.talk > 0 && x.talk <= tables);
       const n = same ? same.talk : this.freeTalk(all, tables, now);
-      if (!n) return refuse(503, 'all taken');
+      if (!n) { this.counts.add('talk.full'); return refuse(503, 'all taken'); }
       r.talk = n;
     }
     r.talkAt = now;
+    this.counts.add('talk');
     this.store(r);
     return new Response(String(r.talk));
   }
@@ -212,10 +232,9 @@ export class Relay extends DurableObject {
 
   /** Friends who keep trying while their host is away are not guessing: the codes of the last half hour are known, and in the very first minutes nobody's is. */
   guessing(code, now) {
-    if (now - this.started <= START) return false;
-    const known = this.kv.get('code:' + code);
-    return !(known && known.until > now);
+    return now - this.started > START && !this.known(code, now);
   }
+  known(code, now) { const known = this.kv.get('code:' + code); return !!known && known.until > now; }
 
   // ------------------------------------------------------------------ messages
 
@@ -291,8 +310,12 @@ export class Relay extends DurableObject {
     } else if (k === 'C' && colon > 1) {
       if (!g) return;
       const rest = t.slice(colon + 1), i = rest.indexOf(':');
+      const code = Number(i < 0 ? rest : rest.slice(0, i)), why = i < 0 ? '' : rest.slice(i + 1);
+      this.look(r, c.seen);
       r.guests.delete(g.id);                               // (the host knows: no "C" back)
-      this.end(g, Number(i < 0 ? rest : rest.slice(0, i)), i < 0 ? '' : rest.slice(i + 1));
+      if (code === 1008 && why === 'refused') this.counts.once('no.host', g.ip);
+      if (code === 1001 && why === 'no answer') this.lost(r, g);
+      this.end(g, code, why);
     } else if (k === 'P') this.send(c, 'P');               // (only if it was not answered on the way)
     else if (k !== 'H') this.end(c, 1002, 'unknown frame');
   }
@@ -304,7 +327,7 @@ export class Relay extends DurableObject {
     if (colon < 0 || t[0] !== 'H') return this.end(c, 1002, 'expected H<room>:<key>');
     const packs = t.endsWith(':b');                        // may this host send packed messages? (Relay.java says the same; an older relay says nothing)
     const code = t.slice(1, colon).toUpperCase(), key = t.slice(colon + 1, packs ? -2 : undefined);
-    const no = (e, status, why) => { this.send(c, 'E' + e); this.end(c, status, why); };
+    const no = (e, status, why) => { if (['limit', 'full', 'toomany'].includes(e)) this.counts.once('open.limit', c.ip); this.send(c, 'E' + e); this.end(c, status, why); };
     if (!/^[A-Z0-9]{6}$/.test(code) || key.length < 16 || key.length > 64) return no('bad', 1002, 'bad room');
     const old = this.kv.get('code:' + code);
     if (old && old.spent && old.until > now) return no('limit', 1013, 'traffic limit');
@@ -317,7 +340,8 @@ export class Relay extends DurableObject {
       if (mine >= this.roomsPerIp) return no('toomany', 1013, 'too many rooms from this address');
       r = { code, key, host: null, hostIp: '', guests: new Map(), next: 1, created: now, seen: now, gone: 0, bytes: 0, minute: now, msgs: 0 };
       this.rooms.set(code, r);
-    }
+      this.counts.add('rooms');
+    } else if (r.host || r.gone) this.counts.back(r);
     const before = r.host;
     Object.assign(r, { host: c, hostIp: c.ip, gone: 0, seen: now });
     c.room = r;
@@ -330,8 +354,14 @@ export class Relay extends DurableObject {
     this.sendAway(r, 'host is back');                      // its friends were known to the old link only: they connect again, to this one, at once
   }
 
+  /** Who is at this table, for the day's totals. More than ever before is written down (a few times in a room's life). */
+  look(r, now) { try { if (this.counts.look(r, now)) { this.store(r); this.keep(r.host, now, true); } } catch { /* only a number */ } }
+  /** A friend's link broke, without a goodbye. */
+  lost(r, c) { const now = Date.now(); if (this.counts.lost(r, c, now)) this.keep(r.host, now, true); }
+
   /** The host's link is gone: the room waits two minutes for it, its friends a few seconds; then they are told, and try again by themselves. */
   hostLeft(r) {
+    this.look(r, Date.now());
     r.host = null;
     r.gone = Date.now();
     this.store(r);
@@ -341,6 +371,7 @@ export class Relay extends DurableObject {
   }
 
   sendAway(r, why) {
+    this.look(r, Date.now());
     const all = [...r.guests.values()];
     r.guests.clear();
     for (const g of all) this.end(g, 1012, why);
@@ -348,6 +379,7 @@ export class Relay extends DurableObject {
 
   closeRoom(r, why, spent) {
     if (this.rooms.get(r.code) !== r) return;
+    this.look(r, Date.now());
     this.rooms.delete(r.code);
     this.people.changed();
     this.kv.delete('room:' + r.code);
@@ -358,6 +390,7 @@ export class Relay extends DurableObject {
     r.guests.clear();
     if (host) this.end(host, 1000, 'room ' + why);
     for (const g of all) this.end(g, 1001, 'room ' + why);
+    this.counts.over(r, why);
   }
 
   // ------------------------------------------------------------------ traffic budgets (nobody uses the relay as a free pipe)
@@ -410,6 +443,7 @@ export class Relay extends DurableObject {
   end(c, code, reason) {
     if (!this.conns.has(c.ws)) return;
     const bad = !(code >= 1000 && code < 5000) || [1004, 1005, 1006, 1015].includes(code);
+    c.lost = code === 1013;                                // (too slow: it comes back)
     this.forget(c);
     this.leaving.set(c.ws, c.ip);
     try { c.ws.serializeAttachment({ gone: c.ip }); } catch { /* closed */ }
@@ -428,13 +462,13 @@ export class Relay extends DurableObject {
     while (c.waiting.length && this.rooms.get(r.code) === r) this.next(c, now);   // what it said before it left still counts
     c.waiting = [];
     if (c.kind === 'host') { if (r.host !== c) return; if (c.over) { r.host = null; this.closeRoom(r, 'closed by its host'); } else this.hostLeft(r); }
-    else if (r.guests.get(c.id) === c) { r.guests.delete(c.id); this.send(r.host, 'C' + c.id); }
+    else if (r.guests.get(c.id) === c) { this.look(r, now); r.guests.delete(c.id); if (c.lost) this.lost(r, c); this.send(r.host, 'C' + c.id); }
   }
 
   /** A host that closes its room says so (1000 "closed"): the room goes at once and doesn't count for its address any more. A lost link waits. */
   webSocketClose(ws, code, reason) {
     const c = this.conns.get(ws) || this.adopt(ws);
-    if (c) c.over = code === 1000 && reason === 'closed';
+    if (c) { c.over = code === 1000 && reason === 'closed'; c.lost = ![1000, 1001, 1005].includes(code); }
     this.leaving.delete(ws);
     if (c) this.forget(c);
     try { ws.close(); } catch { /* closed already */ }
@@ -452,6 +486,8 @@ export class Relay extends DurableObject {
     let codes = 0;
     for (const [k, v] of [...this.kv.list({ prefix: 'code:' })]) if (v.until <= now) this.kv.delete(k); else codes = Math.min(codes || Infinity, v.until);
     this.people.sweep(now);
+    this.counts.sweep(now);
+    for (const r of this.rooms.values()) { this.look(r, now); this.counts.late(r, now); }
     this.seeking.check(now);
     for (const c of [...this.conns.values()]) {
       if (c.kind === 'friend') continue;
@@ -477,6 +513,9 @@ export class Relay extends DurableObject {
     if (next < Infinity) await this.ctx.storage.setAlarm(next);
   }
 }
+
+/** Does this page come from the relay itself (a friend in a web browser), or from an installed app? */
+function sameSite(q) { try { return new URL(q.headers.get('Origin')).host === new URL(q.url).host; } catch { return false; } }
 
 /** The pace of a new link: a full bucket, nothing waiting. */
 function fresh() { return { tokens: GUEST_BURST, last: Date.now(), waiting: [], waitingBytes: 0, timer: 0, sent: 0, behind: 0 }; }

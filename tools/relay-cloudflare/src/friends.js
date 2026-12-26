@@ -389,6 +389,7 @@ const DO = new Map(Object.entries({
     if (typeof link === 'string') return no(link);
     const h = link ? (link === c ? null : link) : [...this.by.values()].find(q => q !== c && q.p.table && q.p.table.id === m.table);
     if (!h || !this.open(h) || this.apart(c, h)) return no('gone');
+    if (link && c.p.knock !== h.p.id) this.relay.counts.add('seek.ask');
     if (c.p.knock !== h.p.id || c.p.at) this.leaves(c);
     c.p.knock = h.p.id;
     this.save(c);

@@ -92,6 +92,7 @@ export class Seeking {
     const r = { id, who: c.p.id, until: now + minutes * this.minute, talk: m.talk === true && this.voices, msg: '', sum: 0, over: '', away: 0, next: 0, tries: 0, out: false, edited: 0, busy: false };
     this.rows.set(id, r);
     this.save(r);
+    this.relay.counts.add('seek');
     log.push({ a: now, w: who, i: ip, r: id });
     this.kv.put('seeks', log);
     this.tell(c);

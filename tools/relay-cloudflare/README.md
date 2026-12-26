@@ -9,6 +9,7 @@ protocol"). It never knows the rules of the game and decides nothing.
 |---|---|
 | `src/worker.js` | the front door: health check, join page, everything that is no relay traffic is refused here |
 | `src/relay.js` | the rooms: one Durable Object |
+| `src/count.js` | the totals of each day, off unless `COUNT_DAYS` is set ("How many", below) |
 | `src/address.js` | whose limits count (an IPv6 home counts as one address) |
 | `scripts/build-public.mjs` | puts the join page and the table's files from `bridge/web/app` into `public/` |
 | `wrangler.jsonc` | the settings; names and addresses are placeholders |
@@ -81,7 +82,7 @@ PC serves (`OnlineHost.staticAllowed`), as static files, which cost nothing. Car
 
 The relay writes no log and stores no messages, names or addresses. In memory: each link's address for the limits, gone at the latest a day
 after its last use. Stored: see "Restart" (deleted when the room ends; a closed code after 30 minutes, 12 hours if it ran over its traffic). It could
-read the messages passing through, like every relay (`docs/MULTIPLAYER.md`); it doesn't. `observability` is off, so Cloudflare keeps no
+read the messages passing through, like every relay (`docs/MULTIPLAYER.md`); it doesn't. With `COUNT_DAYS` it also keeps the totals below. `observability` is off, so Cloudflare keeps no
 log of single requests for us. Cloudflare itself handles every visitor's address and counts requests, errors, bytes and running time for
 the account's statistics (and, for the domain, visits by country and address-based security events).
 
@@ -130,3 +131,24 @@ What is stored: one row for each search (the host's public id, the end, the mess
 Cost: about 25 row writes and 15 requests for a search (a look each minute); each person who opens the link costs 3 requests. A thousand searches a day stay far inside the free plan (100,000 of each).
 
 Known gap: if Cloudflare moves the object in the moment between "Discord has the message" and "its number is here", that one message stays until somebody deletes it. Its countdown and link are over.
+
+## How many (`src/count.js`)
+
+Is "Play with friends" used, and does it work? With `COUNT_DAYS` above 0 the relay keeps one row for each day (US Eastern) with the totals in `KEYS`, for so many days, and nothing else: no name, code, address, id,
+or time of a single event. `"0"` (as it comes) counts nothing and deletes what was counted. **The privacy text comes first, then the switch.**
+
+- Rooms opened; rooms a friend joined; the most people in them at once (2 to 6 or more); friends in a web browser or in the app (does the page come from this relay?); how long, in five steps.
+- How rooms ended; hosts and friends whose connection broke and who came back within two minutes, or (friends) didn't; restarts of the relay with rooms open.
+- Tries to join refused, by reason; rooms that could not be opened because of a limit; presses on the voice room link; searches for players on Discord and seats asked for through them.
+
+How far it can be trusted. No message is read, so links are counted: a friend = an internet address with a link in the room for ten seconds (at the table each friend has two links). Two friends in one home are one; somebody who waits at the door of an
+open table is a friend for that room, let in or not. Whoever comes into a room within two minutes after a friend was lost counts as that friend coming back. "By the host's app" can be another version, no free seat, a running game or the host's no: the relay doesn't know which. "New code" opens a second room.
+A page that tries again by itself is one try in ten minutes, unless the relay slept in between.
+
+While a room is open its own row has a few numbers more (most friends, how many of them in a browser, first and last seen, breaks not yet over); they go with the room.
+
+Cost: no request more, except each look at the numbers. About 4 rows written more for a room with three friends (measured: 7 instead of 3), at most one save every 20 seconds. The timer for it can keep the object awake up to 20 seconds longer. A restart loses what came in the last 20 seconds.
+Whatever goes wrong while counting is swallowed.
+
+`GET /numbers` with `Authorization: Bearer <key>` says them. The key is the secret `NUMBERS_KEY` (32 letters or more); without the secret, or with a wrong key, the address is a page that isn't there (404).
+Put it there together with the deploy, `wrangler deploy --secrets-file <file>` (the other secrets stay): `wrangler secret put` deploys at once by itself.
