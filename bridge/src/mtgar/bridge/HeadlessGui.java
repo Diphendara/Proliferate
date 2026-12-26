@@ -1363,6 +1363,12 @@ public final class HeadlessGui implements InvocationHandler {
                 }
             }
             if (offer != null) extra = offer;
+            Card asked = offer == null && input instanceof InputConfirm ? sylvanCard(input) : null;   // fb-0423: which of the two cards
+            if (asked != null) {
+                if (extra == null) extra = new JsonObject();
+                extra.addProperty("important", true);   // asked each time: a kept answer would pay for every card
+                extra.add("card", ViewJson.card(asked, me()));
+            }
             // R15 live-practice: surveil 1 asks "Put Island on the top of library or graveyard?" about YOUR library's top card
             // (Forge shows it to you for the question); only the source (Consider) was sent, so the card itself never showed
             if (offer == null && input instanceof InputConfirm sc && !(input instanceof InputConfirmMulligan)) {
@@ -1582,6 +1588,7 @@ public final class HeadlessGui implements InvocationHandler {
                 if (moved != ask) { ask = moved; extra = merge(extra, cm); }
             }
             ask = plainerPrompt(input, ask);   // 0.3.3 (staples audit #8)
+            if (asked != null) ask = "Sylvan Library: pay 4 life to keep " + asked.getName() + "? (No: it goes back on top of your library.)";
             if (input instanceof InputSelectTargets && field(input, "sa") instanceof SpellAbility aim) {   // 0.3.3 (F-18, F-22)
                 Player by = aim.getActivatingPlayer();
                 if (by != null) ask = ChoiceWords.caster(ask, by.getName(), by == controller.getPlayer());
@@ -3033,6 +3040,18 @@ public final class HeadlessGui implements InvocationHandler {
             return "Auto would " + what + ": " + total + " damage or life to you at " + me.getLife() + " life is lethal. Pay your own way, or Cancel.";
         } catch (RuntimeException e) {
             return null;
+        }
+    }
+
+    /** fb-0423: the card Sylvan Library asks 4 life for right now (its script imprints one at a time), or null. */
+    private Card sylvanCard(Input input) {
+        try {
+            SpellAbility sa = field(input, "sa") instanceof SpellAbility s ? s : controller.currentSource();
+            if (sa == null || sa.getHostCard() == null || !sa.getHostCard().getName().equals("Sylvan Library") || !"Imprinted".equals(sa.getParam("RememberObjects"))) return null;
+            Card c = com.google.common.collect.Iterables.getFirst(sa.getHostCard().getImprintedCards(), null);
+            return c == null ? null : game().findById(c.getId());
+        } catch (RuntimeException e) {
+            return null;   // the plain question
         }
     }
 

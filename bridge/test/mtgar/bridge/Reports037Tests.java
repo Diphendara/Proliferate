@@ -18,6 +18,7 @@ import static mtgar.bridge.LiveTests.check;
  *   keptOwnTurn        fb-0418 Vivi Ornitier beside Electro: your main phase waits for mana that stays
  *   modesOnAFullTable  fb-0421 the text of a modal card beside 1,000 tokens is read at once, with the same modes as before
  *   leftTheGraveyard   fb-0424 Athreos and the like leave a card alone that is no longer in the graveyard
+ *   sylvanLibrary      fb-0423 Sylvan Library asks about each of the two cards, and shows it
  *   landfallPile       fb-0421 (named) thousands of landfall triggers: seconds, questions, messages
  */
 final class Reports037Tests {
@@ -29,6 +30,7 @@ final class Reports037Tests {
             case "freeWithCommander" -> free();
             case "keptOwnTurn" -> kept();
             case "leftTheGraveyard" -> left();
+            case "sylvanLibrary" -> sylvan();
             case "modesOnAFullTable" -> modes();
             case "landfallPile" -> pile();
             default -> throw new IllegalArgumentException("no such test " + name);
@@ -273,6 +275,73 @@ final class Reports037Tests {
         }
         check(bad.isEmpty(), String.valueOf(bad));
     }
+
+    private static void sylvan() throws Exception {
+        List<String> bad = new ArrayList<>();
+        // {your life, what you say about Island and about Mountain, the two that go back in this order, your hand, your life after, questions}
+        String[][] cases = {
+            { "20", "Yes", "Yes", "", "Island,Mountain,Shock", "12", "2" },
+            { "20", "Yes", "No", "Mountain", "Island,Shock", "16", "2" },
+            { "20", "No", "Yes", "Island", "Mountain,Shock", "16", "2" },
+            { "20", "No", "No", "Island,Mountain", "Shock", "20", "2" },
+            { "20", "No", "No", "Mountain,Island", "Shock", "20", "2" },
+            { "7", "Yes", "Yes", "Mountain", "Island,Shock", "3", "1" },   // three life can't pay for the second one
+        };
+        for (String[] c : cases) {
+            List<String> said = new ArrayList<>(), hand = new ArrayList<>(), top = new ArrayList<>();
+            int[] life = { -1 };
+            Bot[] me = { null };
+            Bot you = me[0] = new Bot(d -> {
+                if (turn(d) < 3) return null;
+                String kind = ScriptPolicy.str(d, "kind"), ask = ScriptPolicy.str(d, "prompt");
+                if (is(d, "priority")) {
+                    if (!phase(d).startsWith("MAIN")) return null;
+                    JsonObject p = player(d.getAsJsonObject("state"), "You");
+                    for (JsonElement e : p.getAsJsonArray("hand")) hand.add(ScriptPolicy.str(e.getAsJsonObject(), "name"));
+                    life[0] = p.get("life").getAsInt();
+                    var lib = Decider.forChannel(me[0].server).game().getPlayers().get(0).getCardsIn(forge.game.zone.ZoneType.Library);
+                    for (int i = 0; i < 2; i++) top.add(lib.get(i).getName());
+                    return concede();
+                }
+                if (kind.equals("select")) return pick(d, opt(d, "Island"), opt(d, "Mountain"));
+                if (kind.equals("confirm") && ask.startsWith("Sylvan Library: pay 4 life")) {
+                    String card = d.has("card") ? ScriptPolicy.str(d.getAsJsonObject("card"), "name") : "no card";
+                    said.add(card);
+                    if (!ask.contains("keep " + card + "?") || !d.has("important")) bad.add("the question names and shows the card: " + ask);
+                    return pick(d, opt(d, c[card.equals("Island") ? 1 : 2]));
+                }
+                if (kind.equals("confirm")) return pick(d, opt(d, "Yes"));
+                String[] back = c[3].split(",");
+                if (back.length == 2 && opt(d, back[0]) >= 0) { said.add(kind); return order(d, opt(d, back[0]), opt(d, back[1])); }
+                return null;
+            });
+            play(BigNumberTests.board("p0life=" + c[0], "p0hand=", "p0battlefield=Sylvan Library;Badlands", "p0library=Island;Mountain;Shock;Opt;Forest;Forest;Forest", "p1life=20", "p1hand=", "p1battlefield=Island"), 60, new S("You", you), new S("Opponent", null));
+            hand.sort(null);
+            int back = c[3].isEmpty() ? 0 : c[3].split(",").length;
+            String got = String.join(",", top.subList(0, Math.min(back, top.size())));
+            long asked = said.stream().filter(x -> x.equals("Island") || x.equals("Mountain")).count();
+            System.out.println("  Library, life " + c[0] + ", " + c[1] + " and " + c[2] + ": asked " + said + ", hand " + hand + ", on top " + top + ", life " + life[0]);
+            if (!got.equals(c[3]) || !String.join(",", hand).equals(c[4]) || life[0] != Integer.parseInt(c[5]) || asked != Integer.parseInt(c[6]))
+                bad.add(String.join(" / ", c) + ": got top " + got + ", hand " + hand + ", life " + life[0] + ", " + said);
+        }
+        // an AI with the Library: its turns go on, it puts the two worst cards back and keeps its life
+        int[] ai = { -1, -1, -1 };
+        Bot you = new Bot(d -> {
+            if (turn(d) < 5) return null;
+            JsonObject p = player(d.getAsJsonObject("state"), "Opponent");
+            ai[0] = p.get("life").getAsInt();
+            ai[1] = p.get("handSize").getAsInt();
+            ai[2] = turn(d);
+            return is(d, "priority") ? concede() : null;
+        });
+        play(BigNumberTests.board("p0life=20", "p0hand=", "p0battlefield=Island", "p1life=20", "p1hand=", "p1battlefield=Sylvan Library", "p1library=" + many("Shivan Dragon", 20)), 90, new S("You", you), new S("Opponent", null));
+        System.out.println("  Library of the AI, turn " + ai[2] + ": life " + ai[0] + ", hand " + ai[1]);
+        if (ai[2] < 5 || ai[0] != 20 || ai[1] != 2) bad.add("the AI's Library after two of its turns: life " + ai[0] + ", hand " + ai[1] + ", turn " + ai[2]);
+        check(bad.isEmpty(), String.valueOf(bad));
+    }
+
+    /** The order of the cards that go back: the first one named ends on top. */
+    private static JsonObject order(JsonObject d, int first, int second) { return pick(d, first, second); }
 
     private static void modes() throws Exception {
         List<String> bad = new ArrayList<>();
