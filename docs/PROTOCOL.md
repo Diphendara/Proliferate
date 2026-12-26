@@ -625,6 +625,8 @@ next turn) and `resolveAll` (pass until the stack is empty; still stops if an op
 `yieldTo` (card names whose spells/abilities always resolve without a stop unless they target you). A smart-stop `priority` decision lists every playable option (with `affordable:false`, `kindOf`
 spell/land/ability/mana and `cost`), a `Pass` option with `"button":"pass"`, plus `stop` (why it stopped),
 `smartStops` (current settings) and `autoPassed` (priorities passed without asking so far).
+A mana option (`"mana":true`) with a cost of its own is a move of its own, not only a way to pay: `"outlet":true` = it gives
+something up (a sacrifice, a discard, an exile, a counter), `"byHand":true` = only life, energy or tapping others (fb-0151, fb-0412).
 R15 (table-polish): over the game WebSocket a client may also send `{"type":"settings","smartStops":{...}}` at any time,
 with or without an open decision. It is applied at once (so a setting changed during the opponents' turns, such as
 `autoEndTurn` or `oppPace`, already counts for the turn in progress) and is never taken as an answer; `endTurn` is

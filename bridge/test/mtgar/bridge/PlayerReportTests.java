@@ -39,6 +39,8 @@ import java.util.TreeMap;
  *   handTap            fb-0394: a land tapped from its menu with automatic payment on: the game waits, the mana can be used
  *   keptMana           fb-0394: Leyline Tyrant, only lands to tap: no stop came before your turn, with Hold neither
  *   turnWithoutStops   fb-0401: stops ticked on opponents' turns only: your own turn went by with a land and a payable card in hand
+ *   costlyMana         fb-0412: Squandered Resources, Skirge Familiar (Gitrog): a mana ability that costs a sacrifice, a discard or life is a
+ *                      move of its own: marked for the table's menu, and the game doesn't run on between two uses
  *   holdWhileCasting   fb-0173 / GitHub 13: Molten Duplication, Dualcaster Mage in answer, Mages without end, with Hold pressed while
  *                      casting. (The server did this before too; the grey button is checked in web/stopshint.check.mjs)
  *   privateDeckMissing fb-0317: somebody who builds from the source got errors, because some tests need a deck that is not in the
@@ -491,6 +493,67 @@ final class PlayerReportTests {
             System.out.println("  " + c[0] + ": " + seen);
             if (!String.join(",", seen).equals(c[3])) bad.add(c[0] + ": expected [" + c[3] + "], got " + seen);
         }
+        check(bad.isEmpty(), String.valueOf(bad));
+    }
+
+    static void costlyMana() throws Exception {
+        // {card, the rest of your board, your hand, the mark, uses in one main phase, questions at priority on your turn when you never use it}
+        String[][] cases = {
+            { "Squandered Resources", "The Gitrog Monster;Mountain;Mountain;Mountain", "Raging Goblin;Shivan Dragon", "outlet", "3" },
+            { "Skirge Familiar", "Mountain", "Raging Goblin;Shivan Dragon;Shivan Dragon;Shivan Dragon", "outlet", "4" },
+            { "Skirge Familiar;Squandered Resources", "Mountain;Mountain;Mountain", "Raging Goblin", "outlet", "4" },   // nothing but mana to make after the first
+            { "Phyrexian Altar", "Mountain;Grizzly Bears;Grizzly Bears", "Raging Goblin", "outlet", "2" },
+            { "Ashnod's Altar", "Mountain;Grizzly Bears;Grizzly Bears", "Raging Goblin", "outlet", "2" },
+            { "Lion's Eye Diamond", "Mountain", "Raging Goblin", "outlet", "1" },
+            { "Mana Confluence", "Mountain", "Raging Goblin", "byHand", "1" },
+            { "Forest", "Mountain", "Raging Goblin", "", "1" },
+        };
+        List<String> bad = new ArrayList<>();
+        for (String[] c : cases) for (boolean use : new boolean[] { true, false }) for (String plan : use ? new String[] { "smart", "forge" } : new String[] { "smart" }) {
+            List<String> marks = new ArrayList<>(), stops = new ArrayList<>();
+            int[] n = { 0, 0 };
+            Bot you = new Bot(d -> {
+                if (turn(d) > 1) return concede();
+                if (ScriptPolicy.str(d, "kind").equals("select") || is(d, "choose")) { int o = opt(d, "Raging Goblin"); return o >= 0 ? pick(d, o) : null; }   // the discard: what could be cast goes first
+                if (!is(d, "priority")) return null;
+                stops.add(ScriptPolicy.str(d, "stop"));
+                for (com.google.gson.JsonElement e : d.getAsJsonArray("options")) {
+                    JsonObject o = e.getAsJsonObject();
+                    if (!o.has("card") || !o.has("mana") || !List.of(c[0].split(";")).contains(ScriptPolicy.str(o.getAsJsonObject("card"), "name"))) continue;
+                    String m = o.has("outlet") ? "outlet" : o.has("byHand") ? "byHand" : "";
+                    if (!marks.contains(m)) marks.add(m);
+                    if (use) { n[0]++; return pick(d, o.get("id").getAsInt()); }
+                }
+                return null;
+            }) {
+                @Override
+                public synchronized JsonObject onMessage(JsonObject m) {
+                    JsonObject r = super.onMessage(m);
+                    if (r != null && r.has("smartStops")) r.getAsJsonObject("smartStops").addProperty("payMode", plan);
+                    return r;
+                }
+            };
+            you.smartStops = true;
+            BoardsQaTests.play(BigNumberTests.board("p0life=20", "p0hand=" + c[2], "p0battlefield=" + c[0] + ";" + c[1], "p1life=20", "p1hand=", "p1battlefield=Island"), 60,
+                    new BoardsQaTests.S("You", you), new BoardsQaTests.S("Opponent", null));
+            System.out.println("  " + c[0] + (use ? ", used, " + plan : ", never used") + ": marks " + marks + ", uses " + n[0] + ", stops " + stops);
+            if (!marks.equals(List.of(c[3]))) bad.add(c[0] + ": mark [" + c[3] + "], got " + marks);
+            if (use && n[0] != Integer.parseInt(c[4])) bad.add(c[0] + ": " + c[4] + " uses, got " + n[0]);
+            if (!use && stops.size() > 2) bad.add(c[0] + ": not used, no more stops than your two main phases: " + stops);
+        }
+        // Hold, hand empty, only an Altar to use: the game waits
+        List<String> held = new ArrayList<>();
+        Bot holds = holder(d -> {
+            if (turn(d) > 1) return concede();
+            if (!is(d, "priority")) return null;
+            int goblin = opt(d, "Cast Raging Goblin");
+            if (goblin < 0 && BoardsQaTests.stackEmpty(d)) held.add(ScriptPolicy.str(d.getAsJsonObject("state"), "phase") + " " + ScriptPolicy.str(d, "stop"));
+            return held(goblin >= 0 ? pick(d, goblin) : pick(d, 0));
+        });
+        BoardsQaTests.play(BigNumberTests.board("p0life=20", "p0hand=Raging Goblin", "p0battlefield=Ashnod's Altar;Mountain;Mountain", "p1life=20", "p1hand=", "p1battlefield=Island"), 60,
+                new BoardsQaTests.S("You", holds), new BoardsQaTests.S("Opponent", null));
+        System.out.println("  Hold, only the Altar to use: marks " + held);
+        if (held.isEmpty() || !held.get(0).equals("MAIN1 " + SmartStops.HOLDING)) bad.add("Hold with only the Altar to use: " + held);
         check(bad.isEmpty(), String.valueOf(bad));
     }
 

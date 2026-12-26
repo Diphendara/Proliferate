@@ -1535,7 +1535,7 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
             JsonObject from = playFrom(sa, card);   // R11: a card played from exile / a graveyard / the top of a library
             if (from != null) extra.add("playFrom", from);
             if (sa.isManaAbility()) extra.addProperty("mana", true);
-            if (manaOutlet(sa) || sacrificesItself(sa)) extra.addProperty("outlet", true);   // fb-0151, fb-0256: offered with automatic payment on too
+            ownUse(sa, extra);   // fb-0151, fb-0256, fb-0412: offered with automatic payment on too
             if (!p.affordable()) {
                 extra.addProperty("affordable", false);
                 // ChainPay: no "?" when surely not; R19 rules (#9): "?" only when it may really be payable
@@ -1612,6 +1612,7 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
         // fb-0394 (Leyline Tyrant): also with an empty stack while a card keeps your unspent mana
         if (!hasActions && decider.stops.holding() && (!game.getStack().isEmpty() || !forge.game.staticability.StaticAbilityUnspentMana.getManaToKeep(player).isEmpty()))
             for (Playable p : playable) if (p.sa().isManaAbility()) { hasActions = true; break; }
+        if (!hasActions && decider.stops.holding() && givesUpNow(playable) != null) hasActions = true;   // fb-0412: Hold, and only Skirge Familiar to use
         if (sacrificePays(playable) != null) hasActions = couldPay = worthResponding = true;   // fb-0256: as any free ability
         String elsewhere = otherZoneStop(game, playable);
         if (elsewhere != null) hasActions = true;   // fb-0100: also when the only thing to do is a mana outlet (Ashnod's Altar)
@@ -1649,6 +1650,11 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
             if (why != null) v = new SmartStops.Verdict(true, why);
         }
         askAfterSandbox = false;
+        // fb-0412: with nothing else to play the game ran on after the first use: the same moment comes back until you pass
+        if (!v.ask() && game.getStack().isEmpty() && stepOf(game).equals(gaveUpAt)) {
+            SpellAbility more = givesUpNow(playable);
+            if (more != null) v = new SmartStops.Verdict(true, "You can still use " + more.getHostCard().getName());
+        }
         // R15 final-table (acceptance F4, the owner's Jeska's Will complaint): the priority in which cards became playable from
         // exile is never passed without asking (End my turn automatically, End turn, any smart stop): the player sees them once
         // (with an empty stack it is also the reason shown: "You may play Counterspell and Island from exile ...", not "Main phase 1")
@@ -1683,7 +1689,7 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
             JsonObject from = playFrom(sa, card);   // R11: a card played from exile / a graveyard / the top of a library
             if (from != null) extra.add("playFrom", from);
             if (sa.isManaAbility()) extra.addProperty("mana", true);
-            if (manaOutlet(sa) || sacrificesItself(sa)) extra.addProperty("outlet", true);   // fb-0151, fb-0256: offered with automatic payment on too
+            ownUse(sa, extra);   // fb-0151, fb-0256, fb-0412: offered with automatic payment on too
             if (!p.affordable()) {
                 extra.addProperty("affordable", false);
                 // ChainPay: no "?" when surely not; R19 rules (#9): "?" only when it may really be payable
@@ -1718,8 +1724,10 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
         Integer asked = askPriority(v.reason(), options, extra);
         if (asked == null) return List.of();   // Round 10: undone; Forge asks again
         int choice = asked;
-        if (choice == pass) { undo.chose(null); return null; }
-        undo.chose(playable.get(choice - first).sa());
+        if (choice == pass) { undo.chose(null); gaveUpAt = null; return null; }
+        SpellAbility used = playable.get(choice - first).sa();
+        if (givesUp(used)) gaveUpAt = stepOf(game);
+        undo.chose(used);
         return List.of(playable.get(choice - first).sa());
     }
 
@@ -1736,7 +1744,7 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
      */
     private boolean manaOutlet(SpellAbility sa) {
         try {
-            if (!sa.isManaAbility() || sa.getPayCosts() == null) return false;
+            if (!sa.isManaAbility() || sa.getPayCosts() == null || ChainPay.setByItsCost(sa)) return false;   // (fb-0412: Squandered Resources is offered, but is no reason to stop)
             boolean other = false;
             for (forge.game.cost.CostPart c : sa.getPayCosts().getCostParts())
                 if ((c instanceof forge.game.cost.CostSacrifice || c instanceof forge.game.cost.CostExile) && !c.payCostFromSource()) other = true;
@@ -1754,6 +1762,46 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
         for (forge.game.cost.CostPart c : sa.getPayCosts().getCostParts()) if (c instanceof forge.game.cost.CostSacrifice && c.payCostFromSource()) return true;
         return false;
     }
+
+    /**
+     * fb-0412 (Squandered Resources and Skirge Familiar in a Gitrog deck: the sacrificed land or the discard is the point): a mana
+     * ability with a cost of its own is a move of its own, marked for the table's menu. "outlet" = something is given up (a
+     * sacrifice, a discard, an exile, a counter); "byHand" = only life, energy or tapping others.
+     */
+    private static void ownUse(SpellAbility sa, JsonObject extra) {
+        if (givesUp(sa)) extra.addProperty("outlet", true);
+        else if (sa.isManaAbility() && sa.getPayCosts() != null)
+            for (forge.game.cost.CostPart c : sa.getPayCosts().getCostParts()) if (!plainCost(c)) { extra.addProperty("byHand", true); return; }
+    }
+
+    private static boolean plainCost(forge.game.cost.CostPart c) {
+        return c instanceof forge.game.cost.CostPartMana || c instanceof forge.game.cost.CostTap || c instanceof forge.game.cost.CostUntap;
+    }
+
+    private static boolean givesUp(SpellAbility sa) {
+        if (!sa.isManaAbility() || sa.getPayCosts() == null) return false;
+        for (forge.game.cost.CostPart c : sa.getPayCosts().getCostParts())
+            if (!plainCost(c) && !(c instanceof forge.game.cost.CostPayLife || c instanceof forge.game.cost.CostPayEnergy || c instanceof forge.game.cost.CostTapType
+                    || c instanceof forge.game.cost.CostReveal || c instanceof forge.game.cost.CostPutCounter)) return true;
+        return false;
+    }
+
+    /** fb-0412: a mana ability that gives something up and can be used now, or null. */
+    private SpellAbility givesUpNow(List<Playable> playable) {
+        for (Playable p : playable) {
+            SpellAbility sa = p.sa();
+            if (!givesUp(sa)) continue;
+            try {
+                sa.setActivatingPlayer(player);
+                if (forge.game.cost.CostPayment.canPayAdditionalCosts(sa.getPayCosts(), sa, false)) return sa;
+            } catch (RuntimeException e) { /* not offered as a reason */ }
+        }
+        return null;
+    }
+
+    private String gaveUpAt;       // fb-0412: the step in which such an ability was used by hand, until you pass
+
+    private static String stepOf(Game game) { return game.getPhaseHandler().getTurn() + "|" + game.getPhaseHandler().getPhase(); }
 
     /** What sacrificing for mana sets off: the first card that can go, how many can, and the triggers of your other cards. */
     private record Payoff(Card first, int cards, Set<forge.game.trigger.Trigger> triggers) {}

@@ -299,12 +299,18 @@ final class ChainPay {
         try {
             if (ma.getSubAbility() != null) return false;
             ma.setActivatingPlayer(p);
+            if (setByItsCost(ma)) return false;   // fb-0412
             if (ma.getApi() == ApiType.ManaReflected) return CardUtil.getReflectableManaColors(ma).isEmpty();
             AbilityManaPart m = ma.getManaPart();
             return ma.getApi() == ApiType.Mana && m != null && m.isComboMana() && m.getComboColors(ma).isBlank();
         } catch (RuntimeException e) {
             return false;
         }
+    }
+
+    /** fb-0412 (Squandered Resources was never offered): the mana comes from what is sacrificed or untapped to pay for it, so before that there is none yet. */
+    static boolean setByItsCost(SpellAbility ma) {
+        return ma.getApi() == ApiType.ManaReflected && ma.getParamOrDefault("Valid", "").matches("(Defined\\.(Sacrificed|Untapped)|Activated\\.).*");
     }
 
     static Board board(Player player) { return board(player, null); }

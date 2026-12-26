@@ -1009,11 +1009,11 @@ export function createDecider(ctx) {
     switch (d.kind) {
       case 'priority': {
         // fb-0151: Krark-Clan Ironworks, Ashnod's Altar ("outlet"): sacrificing is a move of its own, not only a way to pay
-        const real = handMana(d) ? opts : opts.filter(o => !o.mana || o.outlet || planetMana(o, ctx.findCard(id)));
+        const real = handMana(d) || ownUse(opts) ? opts : opts.filter(o => !o.mana || planetMana(o, ctx.findCard(id)));
         const how = !real.length && (ctx.player(ctx.me)?.battlefield || []).some(c => c.id === id) && stationHow(ctx.findCard(id));
         if (how) { ctx.toast(how); return; }
         // fb-0394 (the third to miss it, after fb-0204 and fb-0307): with automatic payment on, a land or a Treasure clicked at priority offers "Tap for mana" (it said how to: Hold or a setting)
-        if (!real.length && opts.some(o => o.mana)) return openMenu(ev, opts.filter(o => o.mana), id, 'Lands are tapped for you when you play a card. You can also do it yourself:');
+        if (!handMana(d) && opts.length && opts.every(o => o.mana && !o.outlet && !planetMana(o, ctx.findCard(id)))) return openMenu(ev, opts, id, 'Lands are tapped for you when you play a card. You can also do it yourself:');
         // R17 mana: the land you just tapped for mana (its mana still floating), clicked again, untaps: Forge's undo of that tap
         const tc = !real.length && ctx.findCard(id);
         // 0.3.3 (undo audit #6): matched by the card's id when the server sends it: with two Forests tapped, clicking the
@@ -2791,6 +2791,8 @@ export function createDecider(ctx) {
    * Hold is on: you asked for the moment to act, and floating mana (before a bounce land returns the Mountain) is part of it.
    */
   const handMana = d => !ctx.settings.autoPay || !!pending.hold || !!d?.held;
+  /** fb-0412: a mana ability of this card that costs more than a tap (a sacrifice, a discard, life) is offered from the card, with everything else it can do. */
+  const ownUse = opts => opts.some(o => o.outlet || o.byHand);
   /** fb-0394: mana tapped by hand with automatic payment on: the game waits (Hold), so the mana can be used, and the next land needs one click. */
   function handTap(o) {
     if (ctx.decision?.kind === 'priority' && o && o.mana && !o.outlet && !handMana(ctx.decision)) pending.hold = true;
@@ -2904,5 +2906,6 @@ export function createDecider(ctx) {
     noteSkipped() { if (targetSession) targetSession.names.push('(none)'); },
     get holdOn() { return !!pending.hold; },
     handMana,
+    ownUse,
   };
 }

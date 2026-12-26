@@ -180,6 +180,7 @@ public class LiveTests {
         run("holdFloatsMana", only, PlayerReportTests::holdFloatsMana);
         run("handTap", only, PlayerReportTests::handTap);   // fb-0394
         run("keptMana", only, PlayerReportTests::keptMana);   // fb-0394
+        run("costlyMana", only, PlayerReportTests::costlyMana);   // fb-0412
         run("turnWithoutStops", only, PlayerReportTests::turnWithoutStops);   // fb-0401
         run("holdWhileCasting", only, PlayerReportTests::holdWhileCasting);
         run("sproutSwarm", only, RepeatsTests::sproutSwarm);   // fb-0131, fb-0138

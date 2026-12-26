@@ -79,7 +79,7 @@ export function createTouch(ctx, { root, signal }) {
     : e.closest('.tw-stack') ? 'stack' : e.closest('.tw-field, .tw-opp, .tw-myfield') ? 'field' : 'other';
   const optsFor = (d, id) => !d || d.kind !== 'priority' ? [] : d.options.filter(o => o.card && (o.card.id === id || ctx.pileMembers(id).includes(o.card.id)));
   /** The options a lifted card offers (mana abilities only when auto-pay is off, as the desktop click). */
-  const realOpts = (d, id) => { const o = optsFor(d, id); return ctx.decide.handMana(d) ? o : o.filter(x => x.outlet || !x.mana && x.kindOf !== 'mana' || planetMana(x, ctx.findCard(id))); };   // outlet: fb-0151 (decide.js)
+  const realOpts = (d, id) => { const o = optsFor(d, id); return ctx.decide.handMana(d) || ctx.decide.ownUse(o) ? o : o.filter(x => !x.mana && x.kindOf !== 'mana' || planetMana(x, ctx.findCard(id))); };   // outlet: fb-0151 (decide.js)
   /** fb-0394: on a card of yours in play that offers nothing else, its button taps it for mana (the second tap still puts it back). */
   const shownOpts = (d, id, zone) => { const r = realOpts(d, id); return r.length || zone !== 'field' ? r : optsFor(d, id).filter(o => o.mana || o.kindOf === 'mana'); };
 
@@ -116,8 +116,8 @@ export function createTouch(ctx, { root, signal }) {
     if (!d) { const id = lifted.id; close(); ctx.decide.onCardClick(id, {}); return; }   // waiting: queued like a desktop click
     const real = realOpts(d, lifted.id);
     const ok = real.filter(o => o.affordable !== false);
+    if (!real.length || !ctx.decide.handMana(d) && real.every(o => o.mana && !o.outlet && !planetMana(o, ctx.findCard(lifted.id)))) { close(); return; }   // just reading: a tap puts it back
     if (real.length === 1 && ok.length === 1 && !real[0].outlet) { play(real[0]); return; }
-    if (!real.length) { close(); return; }                // just reading: a tap puts it back
     const acts = sheet.querySelector('.tw-lift-acts');    // several ways (or "not enough mana"): pick one of the buttons
     if (acts) { acts.classList.remove('tw-lift-nudge'); void acts.offsetWidth; acts.classList.add('tw-lift-nudge'); }
   }

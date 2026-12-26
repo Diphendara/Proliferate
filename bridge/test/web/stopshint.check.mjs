@@ -83,6 +83,17 @@ export default async ({ eq, page, root }) => {
     eq('... with Hold on: tapped', land({ press: true }), [8, false]);
     eq("... at Hold's stop: tapped", land({ held: true }), [8, false]);
     eq('... automatic payment off: tapped, as before', land({ auto: false }), [8, false]);
+    // fb-0412: a mana ability that costs a discard, a sacrifice or life is a move of its own: always a menu first with automatic payment on, with all the card can do
+    const own = (opts, o = {}) => { const t = table(true), m = t.ctx.root.at['.tw-menu']; m.hidden = true; t.ctx.settings.autoPay = o.auto ?? true;
+      t.ctx.decision = { type: 'decision', seq: 93, min: 1, max: 1, kind: 'priority', prompt: 'x', options: [{ id: 7, label: 'Pass', button: 'pass' }, ...opts.map((x, i) => ({ id: 8 + i, label: 'x', card: { id: 5, name: 'Card' }, ...x }))] };
+      t.decide.render(); t.sent.length = 0; t.decide.onCardClick(5, {}); const rows = m.hidden ? [] : m.kids.map(k => (k.innerHTML.match(/<b>(.*?)<\/b>/) || [, 'note'])[1]);
+      if (o.take != null) m.kids.filter(k => /<b>/.test(k.innerHTML))[o.take].onclick({ stopPropagation() {} });
+      return [rows, t.sent.at(-1)?.choose?.[0] ?? null, !!t.sent.at(-1)?.smartStops?.hold]; };
+    eq('Skirge Familiar clicked: "Use for mana", nothing discarded before that', own([{ mana: true, outlet: true, ability: 'Add {B}.' }]), [['Use for mana'], null, false]);
+    eq('... pressed: used, without holding every trigger after it', own([{ mana: true, outlet: true, ability: 'Add {B}.' }], { take: 0 })[1], 8);
+    eq('Mana Confluence: as any land', own([{ mana: true, byHand: true, ability: 'Add one mana of any color.' }], { take: 0 }), [['note', 'Tap for mana'], 8, true]);
+    eq('Horizon Canopy: its mana is in the menu beside the sacrifice (the click sacrificed it)', own([{ mana: true, byHand: true, ability: 'Add {G} or {W}.' }, { kindOf: 'ability', ability: 'Draw a card.' }])[0], ['Tap for mana', 'Activate']);
+    eq('a plain land with an ability: as before', own([{ mana: true, ability: 'Add {C}.' }, { kindOf: 'ability', ability: 'Draw a card.' }])[1], 9);
     const s = read('views/settings.js');
     // fb-0401: the stop in a turn without stops: on unless switched off, in both places the words send you to; a phone shows the words too
     const stopWords = fs.readFileSync(path.join(root, 'bridge/src/mtgar/bridge/SmartStops.java'), 'utf8').match(/CAN_STILL_PLAY = "([^"]+)"/)[1];
