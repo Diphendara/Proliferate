@@ -525,8 +525,11 @@ final class ReleaseTests {
         int ok = http.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:" + port + "/api/run/cancel"))
                 .POST(java.net.http.HttpRequest.BodyPublishers.ofString("{}")).build(), java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode();
         check(ok == 200, "a small POST still answers 200 (" + ok + ")");
-        int st = http.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:" + port + "/api/status")).build(),
-                java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode();
+        java.net.http.HttpResponse<Void> status = http.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:" + port + "/api/status?t=1.1")).build(),
+                java.net.http.HttpResponse.BodyHandlers.discarding());
+        int st = status.statusCode();
         check(st == 200, "GET /api/status still 200 after the refused bodies (" + st + ")");
+        // 0.3.8 (Thor, fb-0415): a browser that keeps it shows a test long gone after a restart
+        check("no-store".equals(status.headers().firstValue("Cache-Control").orElse("")), "no browser keeps /api/status: " + status.headers().map());
     }
 }
