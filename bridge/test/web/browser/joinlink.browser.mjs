@@ -48,10 +48,10 @@ cases['the button'] = async b => {
   await sleep(2900);
   eq('nobody there: the page stays, and says what now', [p.url(), await sees('#ownAppNo'), await sees('#go'), await wide(p)], [at, true, true, false]);
   await shot(p, 'friend page without the app');
-  await p.click('#ownAppOpen'); eq('again: the same frame', await p.locator('iframe').count(), 1);
-  eq('nothing joined by itself', joins, []);
   // (where the app is installed, Chrome now asks "Open Proliferate?"; hidden, nobody can answer, and a page under that question gets no mouse)
-  await p.fill('#name', 'Gus'); await p.focus('#go'); await p.keyboard.press('Enter'); await p.waitForSelector('#seats .ol-row');
+  await p.evaluate(() => document.querySelector('#ownAppOpen').click()); eq('again: the same frame', await p.locator('iframe').count(), 1);
+  eq('nothing joined by itself', joins, []);
+  await p.fill('#name', 'Gus'); await p.evaluate(() => document.querySelector('#go').click()); await p.waitForSelector('#seats .ol-row');
   eq('the browser way goes on; the app is not offered to somebody who sits here', [joins.length, await sees('#ownApp'), await sees('#ownAppNo')], [1, false, false]);
   await close();
 };
