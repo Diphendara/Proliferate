@@ -113,4 +113,12 @@
 .tw-table.tw-pf .tw-otabs-list > .tw-otab:is(:nth-child(4), :has(~ .tw-otab:nth-child(4)), .tw-otab:nth-child(4) ~ .tw-otab) > .tw-otab-av { display: none !important; }
 .tw-table.tw-pf .tw-otabs-list > .tw-otab:is(:nth-child(4), :has(~ .tw-otab:nth-child(4)), .tw-otab:nth-child(4) ~ .tw-otab) > .tw-otab-id { flex: none !important; max-width: 100%; min-width: 0; margin: 0; }
 .tw-table.tw-pf .tw-otabs-list > .tw-otab:is(:nth-child(4), :has(~ .tw-otab:nth-child(4)), .tw-otab:nth-child(4) ~ .tw-otab) > .tw-otab-id > b { display: block; font-size: 12px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.tw-table.tw-pf.tw-m-land .tw-otabs-list:has(> .tw-otab:nth-child(4)) { margin: 0 !important; }
+.tw-table.tw-pf.tw-m-land .tw-otabs-list:has(> .tw-otab:nth-child(4)) { margin: 0 !important; padding-top: 0 !important; }
+.tw-table.tw-pf .tw-otab-id > b { line-height: 1.35 !important; padding-bottom: 1px; }
+/* reading a card: on a small phone upright the buttons stand beside it; "Save mana for it", Details and Back share one line sideways */
+.tw-table.tw-pf .tw-lift.tw-lift-row2 .tw-lift-row > :is(.tw-lift-more, .tw-lift-x) > .tw-ic { display: none; }
+.tw-table.tw-pf .tw-lift.tw-lift-row2:not(.tw-lift-narrow) .tw-lift-row { flex-wrap: nowrap; }
+.tw-table.tw-pf .tw-lift.tw-lift-row2:not(.tw-lift-narrow) .tw-lift-hold { flex: 2 0 auto; }
+.tw-table.tw-pf .tw-lift.tw-lift-narrow { width: var(--lift-w) !important; }
+.tw-table.tw-pf .tw-lift.tw-lift-narrow .tw-lift-side { flex: 1 1 0 !important; width: auto !important; justify-content: flex-end; }
+.tw-table.tw-pf .tw-lift.tw-lift-narrow .tw-lift-why { font-size: 13px; }

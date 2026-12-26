@@ -474,7 +474,7 @@ export function createPhone(ctx, { root, signal }) {
       t.style.removeProperty('font-size'); tk.classList.remove('tw-tk-nofit');
       if (!on() || tk.hidden) return;
       let ok = false;
-      for (const px of [11.5, 11]) { t.style.setProperty('font-size', px + 'px', 'important'); if (t.scrollHeight <= t.clientHeight + 1 && t.scrollWidth <= t.clientWidth + 1) { ok = true; break; } }
+      for (const px of root.classList.contains('tw-pf') ? [12] : [11.5, 11]) { t.style.setProperty('font-size', px + 'px', 'important'); if (t.scrollHeight <= t.clientHeight + 1 && t.scrollWidth <= t.clientWidth + 1) { ok = true; break; } }
       tk.classList.toggle('tw-tk-nofit', !ok); };
     if (tk) { let raf = 0; const go = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fit); };
       const mo = new MutationObserver(go); mo.observe(tk, { childList: true, attributes: true, attributeFilter: ['hidden'] });
