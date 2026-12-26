@@ -21,6 +21,18 @@ export default async ({ eq, page, root }) => {
     eq('sacrifice: tokens are marked, no words', [s.chips, s.words, s.ok().textContent], [[true, true, false], ['', '', ''], 'OK']);
     eq('cards that are not in play say nothing', open(ask('Discard a card', [{ id: 1, name: 'Opt', types: ['Instant'] }, { id: 2, name: 'Opt', types: ['Instant'] }])).words, ['', '']);
   });
+  // fb-0356: a target list over the table (Sink into Stupor: a spell or a permanent): the same token of several players says whose it is
+  const { createDialogs } = await page('table/dialogs.js');
+  await withDialogs(page, async ({ seat, ask }) => {
+    const fog = (id, controller, more) => ({ id, name: 'Fog Bank', types: ['Creature'], token: true, tapped: false, controller, ...more });
+    const words = cards => {
+      const ctx = seat(); ctx.visibleEl = () => ({}); createDialogs(ctx).open(ask('Select target spell or nonland permanent an opponent controls', cards));
+      return ctx.root.at['.tw-modal'].at['.tw-dlg-body'].kids.find(k => k.cls.has('tw-tiles')).kids.map(t => t.kids.filter(k => k.cls.has('tw-tile-apart')).map(k => k.textContent).join('|'));
+    };
+    eq('one token of each opponent: whose it is', words([fog(1, 'Ashling'), fog(2, 'Brannoc'), fog(3, 'You')]), ['Ashling\u2019s', 'Brannoc\u2019s', 'Yours']);
+    eq('with the card itself among them', words([fog(1, 'Ashling', { token: false }), fog(2, 'Brannoc')]), ['Ashling\u2019s \u00b7 The card, not a token', 'Brannoc\u2019s \u00b7 Token']);
+    eq('all of one player: nothing', words([fog(1, 'Ashling'), fog(2, 'Ashling')]), ['', '']);
+  });
   // (a phone's board shows two marks at most on a card, so the word is only in its questions and in the card's details there)
   const css = fs.readFileSync(path.join(root, 'bridge/web/app/table/table.css'), 'utf8');
   eq('the mark is the same size in every question', /\.tw-tile \.tw-st-token \{ font-size: 12px; \}/.test(css), true);

@@ -1108,6 +1108,9 @@ export function createDialogs(ctx) {
       return m ? m[1].trim() : '';
     };
     const apart = apartWords(units.map(u => u.rep.card));   // fb-0191
+    // fb-0356 (Sink into Stupor, a Fog Bank token of each opponent): cards in play of more than one player say whose they are
+    // (where some are not on the table the caption says it already)
+    const ofMany = isCards && !offCards && itemOwners(d).size > 1;
     for (const [ui, u] of units.entries()) {
       const o = u.rep;
       const hint = isCards ? '' : optHint(rowText(o));
@@ -1121,7 +1124,8 @@ export function createDialogs(ctx) {
       if (!isCards && o.affordable === false) { t.classList.add('tw-cant-now'); t.append(el('span', 'tw-opt-hint', `${icon('warn')} ${esc(o.reason || 'Not enough mana')}`)); }
       if (nameTile) { nameTile.append(el('div', 'tw-tile-name', `<b>${esc(rowText(o))}</b>`)); nameTile.title = `${rowText(o)} · hover to read`; }
       if (offCards) caption(t, o, d);
-      if (apart[ui]) t.append(el('div', 'tw-tile-lab tw-tile-apart', esc(apart[ui])));
+      const by = ofMany ? ownerOf(o) : null, says = [by && (by === ctx.me ? 'Yours' : `${by}\u2019s`), apart[ui]].filter(Boolean).join(' \u00b7 ');
+      if (says) t.append(el('div', 'tw-tile-lab tw-tile-apart', esc(says)));
       // R15 live-practice: a creature already chosen to help pay (server "selected"): marked, since choosing it again untaps it
       if (d.kind === 'convoke' && o.selected) {
         t.classList.add('tw-convoked');

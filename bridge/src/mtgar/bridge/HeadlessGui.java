@@ -1064,7 +1064,9 @@ public final class HeadlessGui implements InvocationHandler {
             // Those you may look at go by their real name; the others stay apart, one tile each
             String name = c.isFaceDown() ? ViewJson.downName(c, me()) : c.getName();
             if (name == null || name.isBlank()) continue;
-            keys[i] = "g:" + name + (c.isFaceDown() ? " (face down)" : "");
+            // fb-0356: the same card of two players (a graveyard each) is two tiles: which of them you take matters
+            String whose = c.getOwner() == null || c.getOwner().getView().equals(me()) ? "" : " (" + c.getOwner().getName() + ")";
+            keys[i] = "g:" + name + (c.isFaceDown() ? " (face down)" : "") + whose;
             count.merge(keys[i], 1, Integer::sum);
         }
         for (int i = 0; i < keys.length && i < o.json.size(); i++) {
