@@ -150,6 +150,7 @@ public class LiveGame {
             UndoSupport.closeJournals(made[0]);
             SandboxSupport.forget(made[0]);
             Formats.forget(made[0]);
+            LoopStop.forget(made[0]);
         }
     }
 

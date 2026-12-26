@@ -97,6 +97,9 @@ final class LoopStop {
 
     Game game() { return game; }
 
+    /** The game is over: ALL holds this LoopStop, which holds the game, so the weak key alone never let it go. */
+    static void forget(Game game) { if (game != null) ALL.remove(game); }
+
     // ---------------------------------------------------------------- what comes from what
     @Subscribe
     public void onCast(GameEventSpellAbilityCast e) {
