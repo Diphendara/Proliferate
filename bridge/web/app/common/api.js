@@ -29,10 +29,18 @@ const FRIENDLY = {
   '/api/deck/restore': 'Restoring decks needs a newer server (restart Proliferate).',
 };
 
+/**
+ * 0.3.8 (Thor, fb-0415: "2 of 100 games, 5:21 elapsed" even after a PC restart): a tab that Firefox brings back after a restart is
+ * answered from the browser's disk for as long as it stays open, so it showed the last answer of a test long gone and never asked
+ * the server. Nothing the server says is read from there, and a status has an address of its own every time (old answers are still on the disk).
+ */
+let asks = 0;
+const fresh = (path, opts) => fetch(url(path) + (!opts.method && /\/status$/.test(path) ? `?t=${Date.now()}.${++asks}` : ''), { cache: 'no-store', ...opts });
+
 async function request(path, opts = {}) {
   let res;
   try {
-    res = await fetch(url(path), opts);
+    res = await fresh(path, opts);
   } catch (e) {
     throw new ApiError(`Can't reach the Proliferate server${API_BASE ? ' at ' + API_BASE : ''}. Is it running?`, 'offline');
   }

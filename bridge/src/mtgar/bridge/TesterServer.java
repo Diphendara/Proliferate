@@ -1395,6 +1395,7 @@ public final class TesterServer {
 
     private static void send(HttpCall ex, int code, String type, byte[] body) throws IOException {
         ex.getResponseHeaders().set("Content-Type", type);
+        ex.getResponseHeaders().set("Cache-Control", "no-store");   // 0.3.8 (Thor): a restored tab showed the /api/status of a test long gone, from the browser's disk
         ex.sendResponseHeaders(code, body.length);
         ex.getResponseBody().write(body);
         ex.close();
