@@ -25,6 +25,9 @@ export default async ({ eq, page }) => {
     eq('40 triggers in a pile, each finds a smaller stack: never asked', pile.run(40, i => { pile.ctx.state.stack = Array(40 - i).fill({}); }), -1);
     const turns = table(); turns.run(15); turns.ctx.state.turn++;
     eq('the next turn counts from zero', turns.run(16), 15);
+    const rest = table(), q = { card: undefined, source: { id: 9, name: 'Redoubled Stormsinger' }, prompt: 'Should this token and all the others that Redoubled Stormsinger still makes in this combat attack B too? No: you choose for each one.' };
+    rest.ctx.settings.remembered[rememberKey({ ...ask, ...q })] = 'Yes';
+    eq('fb-0392: whom the rest of the tokens attack is asked in every combat, a kept Yes is not used', [rest.comes(q), rest.sent.length], [false, 0]);
     // the server has a way out of its own (LoopStop.java: it asks after 10, then lets it go on as often as you said): the 15 here must not ask in between
     const both = table(), chain = (running, done) => both.decide.onLoop({ type: 'loop', running, chain: true, source: 'Activated Sleeper', done });
     both.run(6); chain(true, 6); both.run(4); chain(false, 0);

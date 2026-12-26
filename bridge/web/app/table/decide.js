@@ -9,12 +9,15 @@ import { grantWords, cancelWords, whyCant, cardWhy, targetText, askSingle, keepB
 /** Round 6: server-sent prompts and reasons are shown with a capital first letter (only the first letter changes,
  *  so card names inside the text are untouched). */
 export const capFirst = s => { const t = String(s ?? ''); const i = t.search(/\S/); return i >= 0 && /[a-z]/.test(t[i]) ? t.slice(0, i) + t[i].toUpperCase() + t.slice(i + 1) : t; };
+/** fb-0392: "... all the others that <card> still makes in this combat attack <player> too?" (BridgeController.restAttacks) is about this combat:
+ *  kept, a Yes would send the tokens of a later game to whoever got the last one, and Yes is for all of them already (no "Yes (all 3)"). */
+export const isRestAttack = d => d?.kind === 'confirm' && /^Should this token and all the others that .+ still makes in this combat attack .+ too\?/.test(String(d.prompt || ''));
 /** R15 table-prompts2 (coordinator, live-practice report): questions whose answer is never remembered nor replayed. A remembered
  *  answer is keyed with every number blanked (promptKey), so "Pay 3 life?" (Toxic Deluge) would later also answer "Pay 20
  *  life?": no remember for anything that pays (mana, life, a cost), carries a number, or that the server marks important,
  *  unless / optional (pay-or-else), an offer to cast a card, a commander move, or a reveal. 0.3.6: nor for turning a card over
  *  (Ajani, Nacatl Pariah): a kept No was silent in every later game, and he never became a planeswalker again. */
-export const noRemember = d => !!(d && (d.important || d.commanderMove || d.unless || d.optional || d.reveal || offerVerb(d)
+export const noRemember = d => !!(d && (isRestAttack(d) || d.important || d.commanderMove || d.unless || d.optional || d.reveal || offerVerb(d)
   || /\b(?:transform|convert)(?:s|ed)?\b/i.test(`${d.prompt} ${d.abilityTrigger || d.abilityText}`)
   || /\bpay|\blife\b|\{[^}]*\}|\d/i.test(String(d.prompt || '').replace(/\(\s*#?\d+\s*\)|#\d+/g, ''))));
 
@@ -889,7 +892,7 @@ export function createDecider(ctx) {
         primary('Answer above', null, { quiet: true });
         if (ctx.dialogs.current !== d) ctx.dialogs.open(d);
     }
-    if (d.sameOffer) renderSameOffer(d);   // fb-0137: many identical triggers wait
+    if (d.sameOffer && !isRestAttack(d)) renderSameOffer(d);   // fb-0137: many identical triggers wait
     if (d.loopOffer && !(loopPick && loopPick.seq === d.seq)) renderLoopOffer(d);   // R26 loops
     else if (d.cycleOffer) renderCycleOffer(d);   // 0.3.3: combos the player drives
     ctx.arrows.follow(30);

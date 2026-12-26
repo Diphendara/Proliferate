@@ -242,6 +242,25 @@ cases['back to the room'] = async b => {
   await close();
 };
 
+/* fb-0392: "send the rest the same way" at a friend's own table (the question as the engine sent it to Ann, seat 2 of 4). Yes is for all of them and for
+   this combat only: no second "for all", nothing to keep (a kept Yes sent the tokens of the next game to whoever got the last one) */
+cases['rest of the tokens'] = async b => {
+  const d = JSON.parse(fs.readFileSync(path.join(root, 'bridge/test/web/browser/restattack.json'), 'utf8'));
+  for (const [name, w, h, phone] of [['PC', 1366, 768, false], ['phone', 390, 844, true], ['phone on its side', 844, 390, true]]) {
+    const { p, host, close } = await joinPage(b, { phone, w, h }); await join(p); await p.waitForSelector('#seats .ol-row');
+    const lobby = host.sockets.at(-1); host.started = true; host.lobby(); lobby.send(JSON.stringify({ type: 'start', seat: 2, name: 'Ann', token: 'T1' })); await p.waitForSelector('.tw-table', { timeout: 10000 }); await sleep(500);
+    const say = m => host.sockets.at(-1).send(JSON.stringify(m)), said = () => host.got.filter(m => Array.isArray(m.choose)).map(m => m.choose);
+    say({ type: 'welcome', name: 'Ann', seat: 2, token: 'T1' }); await sleep(300); say(d); await p.waitForSelector('.tw-modal .tw-dlg'); await sleep(phone ? 1200 : 700);
+    const seen = await p.evaluate(() => { const m = document.querySelector('.tw-modal .tw-dlg'), on = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; };
+      return { words: m.innerText.includes('attack B too? No: you choose for each one.'), answers: [...m.querySelectorAll('footer button')].filter(e => /^(yes|no)\b/i.test(e.innerText.trim())).map(e => [e.innerText.trim().split(/\s/)[0], on(e)]), all: document.querySelectorAll('.tw-same-all').length, always: /Always give this answer/.test(m.innerText), wide: document.scrollingElement.scrollWidth > innerWidth }; });
+    eq(`${name}: the question, Yes and No on the screen, no "all 3", nothing to keep`, seen, { words: true, answers: [['No', true], ['Yes', true]], all: 0, always: false, wide: false });
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `rest of the tokens ${name}.png`) });
+    await p.locator('.tw-modal footer button', { hasText: /^\s*Yes/ }).click(); await sleep(300);
+    eq(`${name}: one Yes goes to the host`, said(), [[0]]);
+    await close();
+  }
+};
+
 const b = await browser();
 for (const [name, run] of Object.entries(cases)) if (!only.length || only.includes(name)) try { await run(b); } catch (e) { failed++; console.log(`FAIL ${name} stopped: ${String(e.message || e).slice(0, 400)}`); }
 eq('no page error', b.errors, []);
