@@ -1281,6 +1281,7 @@ export function createDecider(ctx) {
     const instr = what && !d.retarget ? targetInstr(tp0, d) : null;
     const tp = instr ? '' : tp0;
     let why = d.retarget ? 'New targets?' : instr ? instr.replace(/\.$/, '') + (d._slots ? ` (${d._step} of ${d._slots})` : '') : d._slots ? `Choose a target (${d._step} of ${d._slots})` : 'Choose a target';
+    if (d.sacrificeNext && !d._slots && !d.retarget) why = why.replace(/^(Choose|Select) an? (.+)$/i, (m, c, x) => /\btarget\b/i.test(x) ? m : `${c} the target: ${/^[aeiou]/i.test(x) ? 'an' : 'a'} ${x}`);   // fb-0425
     // R29 phone (owner: "I couldn't target a player"): the banner says plainly what to tap
     const pOpts = ctx.phone?.active && !d.retarget ? d.options.filter(o => o.player && !o.button && !ctx.player(o.player)?.eliminated) : [];
     if (pOpts.length) {

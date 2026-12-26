@@ -366,6 +366,12 @@ export default async ({ eq, page, root }) => {
         eq('cast menu: the same without the "{0}"', all('Discard a card'), [`1RCast${T}`, `0Cast${T}`]); }
       eq('cast menu: in front of a long text', two(L), [`1RCastalso: discard a card \u00b7 ${L}`, `0Castalso: discard a card \u00b7 ${L}`]);
     }
+    { // fb-0425: when a sacrifice follows, the first question says that this click is the target
+      const why = (line, extra = {}) => { const t = table(); t.feed({ type: 'decision', kind: 'target', seq: ++seq, min: 1, max: 1, targeted: [], prompt: `Yawgmoth, Thran Physician - Pay 1 life, Sacrifice another creature: Put a counter. \n\n${line}`, abilityText: 'Put a -1/-1 counter on up to one target creature and draw a card.', options: [{ id: 0, label: 'Cancel', button: 'cancel' }, { id: 1, label: 'Bear', card: { id: 7, name: 'Bear', types: ['Creature'] } }], ...extra }); return t.title(); };
+      const next = { sacrificeNext: true };
+      eq('sacrifice next: the target is named', ['Select target creature', 'Select target artifact or creature', 'Select any target'].map(l => /^(Choose (?:the target: an? [a-z]+|any target))/.exec(why(l, next))?.[1]), ['Choose the target: a creature', 'Choose the target: an artifact', 'Choose any target']);
+      eq('no sacrifice: as before', /^Choose a creature/.test(why('Select target creature')), true);
+    }
     { // CA-N1: a long Spree or Tiered row is cut before its price, never the price; other long rows as before
       const fire = 'Caught in the Crossfire deals 2 damage to each outlaw creature. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws.)';
       const rows = (phone, ...labels) => { const t = table(); if (phone) t.ctx.phone = { active: true }; t.ask({ type: 'decision', kind: 'choose', seq: ++seq, min: 1, max: 2, prompt: 'Choose one or more', options: labels.map((label, id) => ({ id, label })) });

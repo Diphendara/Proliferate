@@ -19,6 +19,7 @@ import static mtgar.bridge.LiveTests.check;
  *   modesOnAFullTable  fb-0421 the text of a modal card beside 1,000 tokens is read at once, with the same modes as before
  *   leftTheGraveyard   fb-0424 Athreos and the like leave a card alone that is no longer in the graveyard
  *   sylvanLibrary      fb-0423 Sylvan Library asks about each of the two cards, and shows it
+ *   targetAndSacrifice fb-0425 the question for the target says so when a sacrifice follows, and the sacrifice names the target
  *   landfallPile       fb-0421 (named) thousands of landfall triggers: seconds, questions, messages
  */
 final class Reports037Tests {
@@ -31,6 +32,7 @@ final class Reports037Tests {
             case "keptOwnTurn" -> kept();
             case "leftTheGraveyard" -> left();
             case "sylvanLibrary" -> sylvan();
+            case "targetAndSacrifice" -> targetAndSacrifice();
             case "modesOnAFullTable" -> modes();
             case "landfallPile" -> pile();
             default -> throw new IllegalArgumentException("no such test " + name);
@@ -342,6 +344,44 @@ final class Reports037Tests {
 
     /** The order of the cards that go back: the first one named ends on top. */
     private static JsonObject order(JsonObject d, int first, int second) { return pick(d, first, second); }
+
+    /**
+     * fb-0425 (Yawgmoth, Thran Physician: the creature aimed at was then sacrificed, so the ability did nothing): the first question
+     * is marked when a sacrifice follows that could be one of its targets, and the second says which creature is already the target.
+     */
+    private static void targetAndSacrifice() throws Exception {
+        // board, hand, what is used, what it is aimed at, a sacrifice is announced, the words at the sacrifice (null: none of them)
+        Object[][] cases = {
+            { "Yawgmoth, Thran Physician", "", "Yawgmoth", "Bloated Contaminator", true, "Bloated Contaminator is the target: if you sacrifice it, the ability does nothing." },
+            { "Yawgmoth, Thran Physician", "", "Yawgmoth", "Hill Giant", true, null },
+            { "Goblin Bombardment", "", "Goblin Bombardment", "Bloated Contaminator", true, "Bloated Contaminator is the target: if you sacrifice it, the ability does nothing." },
+            { "Mountain;Mountain", "Fling", "Fling", "Bloated Contaminator", true, "Bloated Contaminator is the target: if you sacrifice it, the spell does nothing." },
+            { "Prodigal Sorcerer", "", "Prodigal Sorcerer", "Bloated Contaminator", false, null },
+            { "Mogg Fanatic", "", "Mogg Fanatic", "Bloated Contaminator", false, null },
+            { "Sylvan Safekeeper;Forest", "", "Sylvan Safekeeper", "Bloated Contaminator", false, null },
+        };
+        StringBuilder bad = new StringBuilder();
+        for (Object[] c : cases) {
+            String use = (String) c[2], aim = (String) c[3];
+            boolean[] used = { false }, seen = { false, false };
+            String[] sacrifice = { null };
+            Bot you = new Bot(d -> {
+                if (is(d, "priority")) {
+                    if (!used[0] && opt(d, use) >= 0) { used[0] = true; return pick(d, opt(d, use)); }
+                    return used[0] && stackEmpty(d) ? concede() : null;
+                }
+                if (is(d, "target")) { seen[0] = true; seen[1] = d.has("sacrificeNext"); return pick(d, opt(d, aim)); }
+                if (is(d, "select") && d.get("prompt").getAsString().contains("to sacrifice")) { sacrifice[0] = d.get("prompt").getAsString(); return pick(d, opt(d, use.contains("Safekeeper") ? "Forest" : "Grizzly Bears")); }
+                return null;
+            });
+            play(BigNumberTests.board("p0life=20", "p0hand=" + c[1], "p0battlefield=" + c[0] + ";Bloated Contaminator;Grizzly Bears", "p1life=20", "p1hand=", "p1battlefield=Hill Giant;Island"), 60, new S("You", you), new S("Opponent", null));
+            System.out.println("  " + use + " at " + aim + ": marked " + seen[1] + ", then: " + (sacrifice[0] == null ? "no question" : sacrifice[0].substring(sacrifice[0].lastIndexOf('\n') + 1)));
+            String words = (String) c[5];
+            boolean said = sacrifice[0] != null && sacrifice[0].contains("if you sacrifice");
+            if (!seen[0] || seen[1] != (Boolean) c[4] || (words == null ? said : sacrifice[0] == null || !sacrifice[0].contains("\n" + words))) bad.append("\n    ").append(use).append(" at ").append(aim).append(": ").append(seen[1]).append(" / ").append(sacrifice[0]);
+        }
+        LiveTests.check(bad.length() == 0, "the target and the sacrifice are told apart:" + bad);
+    }
 
     private static void modes() throws Exception {
         List<String> bad = new ArrayList<>();

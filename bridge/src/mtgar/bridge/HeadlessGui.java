@@ -1601,6 +1601,11 @@ public final class HeadlessGui implements InvocationHandler {
             ask = CastQuestions.withoutReminder(input instanceof InputSelectTargets && field(input, "sa") instanceof SpellAbility part ? part
                     : input instanceof InputPayMana && field(input, "saPaidFor") instanceof SpellAbility paid ? paid : null, ask);   // 0.3.3 (row CA-25)
             if (mustTarget != null) ask = ask + "\n" + mustTarget;   // 0.3.3 (row E-6)
+            // fb-0425: a sacrifice follows, so the page says that this click is the target
+            if (input instanceof InputSelectTargets && controller.retargetFrom == null && field(input, "sa") instanceof SpellAbility aims && ChoiceWords.sacrificeNext(aims, controller.getPlayer())) {
+                if (extra == null) extra = new JsonObject();
+                extra.addProperty("sacrificeNext", true);
+            }
             if (kindOf(input).equals("convoke")) ask = helpersNeeded(input, ask);   // 0.3.3 (A106)
             if (input instanceof InputConfirmMulligan) ask = teamFirst(input, ask);   // 0.3.3 (D216)
             if (refusedIn == input && refusal != null) {   // R15 sweep (G-9): why Forge refused the last click
@@ -2413,7 +2418,8 @@ public final class HeadlessGui implements InvocationHandler {
         } catch (RuntimeException e) {
             // only a running total
         }
-        List<Integer> ids = decider.ask("select", plainerPrompt(list, prompt) + (few != null ? "" : " (choose " + range + ")"), options,   // 0.3.3: plainer words
+        String both = String.valueOf(prompt).contains(" to sacrifice") && field(list, "sa") instanceof SpellAbility pays ? ChoiceWords.targetToSacrifice(pays, choices) : null;   // fb-0425
+        List<Integer> ids = decider.ask("select", plainerPrompt(list, prompt) + (both == null ? "" : "\n" + both) + (few != null ? "" : " (choose " + range + ")"), options,   // 0.3.3: plainer words
                 canCancel ? Math.min(min, 1) : min, canCancel ? Math.max(max, 1) : max, false, pickExtra);
         if (decider.hasConceded()) return;
         if (ids.contains(cancel) && ids.size() > 1) {   // Cancel plus cards: treat as cards only
