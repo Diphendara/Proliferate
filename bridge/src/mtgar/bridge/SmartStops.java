@@ -77,6 +77,7 @@ public final class SmartStops {
     private boolean endTurnInterrupts = true;
     static final String HOLDING = "You're holding priority";
     static final String KEEPS_MANA = "Last chance before your turn: ";   // fb-0394 (BridgeController.keptManaStop)
+    static final String MANA_STAYS = "Your turn: ";   // fb-0418 (BridgeController.keptManaNow)
     private boolean hold = false;                     // hold priority (one stop, then it clears)
     private int holdTurn = -1;                        // 0.3.3 (A82): the turn Hold was armed in (-1: at the next look)
     private boolean resolveAll = false;               // pass until the stack is empty (one-shot)
@@ -333,6 +334,9 @@ public final class SmartStops {
     }
 
     private Held held = Held.NONE;
+
+    /** fb-0418: is this a step of your own turn you want to be asked in? */
+    synchronized boolean mine(String phase) { return enabled && myStops.contains(phase); }
 
     /** fb-0401: said before each decide: does the player hold a land or a card they can pay for? */
     public synchronized void cardToPlay(boolean b) { cardToPlay = b; }
@@ -685,7 +689,7 @@ public final class SmartStops {
                 allySeen = held.ally();
                 allyAgain = false;
                 // 0.3.3 (B97): a land that can only be played now is worth more than the step's name
-                if (otherZone != null && otherZone.startsWith("Last chance")) return Verdict.stop(otherZone);
+                if (otherZone != null && (otherZone.startsWith("Last chance") || otherZone.startsWith(MANA_STAYS))) return Verdict.stop(otherZone);
                 return Verdict.stop(stepName(phase) + " (" + LogWords.turnOf(player) + ")");   // 0.3.3 (G-15)
             }
             // 0.3.3 (priority audit): your attack was blocked and you hold a response (a pump, a sacrifice...)

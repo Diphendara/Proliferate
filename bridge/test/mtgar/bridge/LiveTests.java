@@ -579,6 +579,8 @@ public class LiveTests {
         run("aiPaysWardFirst", only, AiReports036Tests::paysWardFirst);   // fb-0351
         run("mulliganFreeFirst", only, FreeMulliganTests::freeFirst);   // fb-0242
         for (String[] t : AiChoiceTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> AiChoiceTests.run(t[0]));
+        for (String t : List.of("punchDrawsOnce", "freeWithCommander", "keptOwnTurn")) run(t, only, () -> Reports037Tests.run(t));   // fb-0420, fb-0419, fb-0418
+        if (!only.isEmpty()) run("landfallPile", only, () -> Reports037Tests.run("landfallPile"));   // fb-0421
         run("aiCommanderTax", only, () -> CommanderTaxTests.run("aiCommanderTax"));   // fb-0417
         if (!only.isEmpty()) run("aiCommanderTaxPods", only, () -> CommanderTaxTests.run("aiCommanderTaxPods"));
         for (String[] t : AiPlanTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> AiPlanTests.run(t[0]));

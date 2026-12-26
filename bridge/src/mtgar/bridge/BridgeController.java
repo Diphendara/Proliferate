@@ -2896,6 +2896,8 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
         if (round != null) return round;
         String kept = keptManaStop(game, playable);
         if (kept != null) return kept;
+        String now = keptManaNow(game, playable);
+        if (now != null) return now;
         boolean floating = !player.getManaPool().isEmpty();
         boolean myMain2 = game.getStack().isEmpty() && game.getPhaseHandler().isPlayerTurn(player) && game.getPhaseHandler().getPhase() == forge.game.phase.PhaseType.MAIN2;
         boolean myEnd = game.getPhaseHandler().isPlayerTurn(player) && game.getPhaseHandler().getPhase() == forge.game.phase.PhaseType.END_OF_TURN;
@@ -2936,6 +2938,26 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
             if (!sa.isManaAbility() || sa.getPayCosts() == null || !sa.getPayCosts().hasOnlySpecificCostType(forge.game.cost.CostTap.class)) continue;
             for (byte b : keep) if (sa.canProduce(forge.card.MagicColor.toShortString(b)))
                 return SmartStops.KEEPS_MANA + (keep.size() == 1 ? forge.card.MagicColor.toLongString(b) + " mana" : "mana") + " you make now stays until you use it";
+        }
+        return null;
+    }
+
+    /**
+     * fb-0418 (Vivi Ornitier beside Electro, Assaulting Battery, no target for the cards in hand: both main phases went by although they
+     * were ticked): a free mana ability that works only on your turn, or once a turn, while a card keeps that mana: a chance that is gone
+     * with the turn. Said in the steps the player wants to be asked in. A land can wait for keptManaStop.
+     */
+    private String keptManaNow(Game game, List<Playable> playable) {
+        if (!game.getStack().isEmpty() || !game.getPhaseHandler().isPlayerTurn(player) || !decider.stops.mine(String.valueOf(game.getPhaseHandler().getPhase()))) return null;
+        java.util.Collection<Byte> keep = forge.game.staticability.StaticAbilityUnspentMana.getManaToKeep(player);
+        if (keep.isEmpty()) return null;
+        for (Playable p : playable) {
+            SpellAbility sa = p.sa();
+            if (!sa.isManaAbility() || !(sa.hasParam("PlayerTurn") || sa.hasParam("ActivationLimit")) || sa.getPayCosts() == null) continue;
+            if (!sa.getPayCosts().hasOnlySpecificCostType(forge.game.cost.CostPartMana.class) || !sa.getPayCosts().getTotalMana().isZero()) continue;
+            if (sa.hasParam("Amount") && forge.game.ability.AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParam("Amount"), sa) < 1) continue;
+            for (byte b : keep) if (sa.canProduce(forge.card.MagicColor.toShortString(b)))
+                return SmartStops.MANA_STAYS + nameOf(sa.getHostCard()) + " can make " + (keep.size() == 1 ? forge.card.MagicColor.toLongString(b) + " mana" : "mana") + " that stays until you use it";
         }
         return null;
     }

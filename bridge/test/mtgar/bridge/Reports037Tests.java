@@ -1,0 +1,263 @@
+// mtg-ar bridge tests. Copyright (C) 2026 Tyler Domingue. GPL-3.0-or-later (see bridge/LICENSE).
+package mtgar.bridge;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.TreeMap;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+
+import static mtgar.bridge.BoardsQaTests.*;
+import static mtgar.bridge.LiveTests.check;
+
+/**
+ * Player reports from Discord on December 26, 2026 (0.3.7).
+ *   punchDrawsOnce     fb-0420 Dhalsim / Tadeas: one card for each player hit, however many creatures connect
+ *   freeWithCommander  fb-0419 Fierce Guardianship and Deflecting Swat for {0} with the commander out and every land tapped
+ *   keptOwnTurn        fb-0418 Vivi Ornitier beside Electro: your main phase waits for mana that stays
+ *   landfallPile       fb-0421 (named) thousands of landfall triggers: seconds, questions, messages
+ */
+final class Reports037Tests {
+    private Reports037Tests() {}
+
+    static void run(String name) throws Exception {
+        switch (name) {
+            case "punchDrawsOnce" -> punch();
+            case "freeWithCommander" -> free();
+            case "keptOwnTurn" -> kept();
+            case "landfallPile" -> pile();
+            default -> throw new IllegalArgumentException("no such test " + name);
+        }
+    }
+
+    private static int hand(JsonObject state) { return player(state, "You").get("handSize").getAsInt(); }
+
+    private static void punch() throws Exception {
+        List<String> bad = new ArrayList<>();
+        pod(bad);
+        String tadeas = "Dhalsim, Pliable Pacifist";
+        // {board, cards drawn}
+        String[][] cases = {
+            { tadeas + "|IsCommander;Giant Spider;Giant Spider;Giant Spider", "1" },
+            { tadeas + ";Giant Spider;Silklash Spider;Grizzly Bears;Hill Giant", "1" },
+            { tadeas + ";Giant Spider;Youthful Knight;Giant Spider", "2" },            // first strike damage, then the rest: twice
+            { tadeas + ";Furnace of Rath;Gratuitous Violence;Giant Spider;Giant Spider;Giant Spider", "1" },   // damage changed on the way
+            { tadeas + ";Archetype of Imagination;Beastmaster Ascension;Giant Spider;Giant Spider;Giant Spider", "1" },
+            { tadeas + ";Toski, Bearer of Secrets;Giant Spider;Giant Spider", "5" },   // Toski's own words: one for each creature, and Tadeas' one
+            { tadeas + ";Giant Spider;Vampire Nighthawk;Glistener Elf;Giant Spider", "1" },   // lifelink, deathtouch and poison among them
+        };
+        for (String[] c : cases) {
+            int[] n = { -1, -1 };
+            Bot you = new Bot(d -> {
+                JsonObject st = d.getAsJsonObject("state");
+                if (is(d, "attack")) {
+                    n[0] = hand(st);
+                    List<Integer> ids = new ArrayList<>();
+                    for (JsonElement e : d.getAsJsonArray("options")) if (!e.getAsJsonObject().has("button")) ids.add(e.getAsJsonObject().get("id").getAsInt());
+                    return pick(d, ids.stream().mapToInt(Integer::intValue).toArray());
+                }
+                if (is(d, "priority") && phase(d).equals("MAIN2") && turn(d) == 1) { n[1] = hand(st); return concede(); }
+                return turn(d) > 1 ? concede() : null;
+            });
+            play(BigNumberTests.board("p0life=20", "p0hand=", "p0battlefield=" + c[0], "p1life=60", "p1hand=", "p1battlefield=Island"), 60, new S("You", you), new S("Opponent", null));
+            System.out.println("  " + c[0] + ": hand " + n[0] + " -> " + n[1]);
+            if (n[0] < 0 || n[1] - n[0] != Integer.parseInt(c[1])) bad.add(c[0] + ": " + c[1] + " drawn, got " + (n[1] - n[0]));
+        }
+        check(bad.isEmpty(), String.valueOf(bad));
+    }
+
+    /** Four players, your attackers divided: a card for each player hit, none for the one nobody attacked. */
+    private static void pod(List<String> bad) throws Exception {
+        for (int defenders = 1; defenders <= 3; defenders++) {
+            int[] n = { -1, -1 };
+            int hit = defenders;
+            Bot you = new Bot(d -> {
+                JsonObject st = d.getAsJsonObject("state");
+                if (is(d, "attack")) {
+                    n[0] = hand(st);
+                    java.util.Map<Integer, Integer> of = new java.util.LinkedHashMap<>();   // each creature: the next player in turn
+                    for (JsonElement e : d.getAsJsonArray("options")) {
+                        JsonObject o = e.getAsJsonObject();
+                        if (o.has("button") || !o.has("card")) continue;
+                        int c = o.getAsJsonObject("card").get("id").getAsInt();
+                        if (("Opp" + (c % hit + 1)).equals(ScriptPolicy.str(o, "defender"))) of.put(c, o.get("id").getAsInt());
+                    }
+                    List<Integer> ids = new ArrayList<>(of.values());
+                    return pick(d, ids.stream().mapToInt(Integer::intValue).toArray());
+                }
+                if (is(d, "priority") && phase(d).equals("MAIN2") && turn(d) == 1) { n[1] = hand(st); return concede(); }
+                return turn(d) > 1 ? concede() : null;
+            });
+            List<String> b = new ArrayList<>(List.of("p0life=40", "p0hand=", "p0battlefield=Dhalsim, Pliable Pacifist|IsCommander;" + many("Giant Spider", 5)));
+            for (int i = 1; i <= 3; i++) b.addAll(List.of("p" + i + "life=40", "p" + i + "hand=", "p" + i + "battlefield=Island", "p" + i + "library=" + many("Island", 20)));
+            play(BigNumberTests.board(b.toArray(new String[0])), 60, new S("You", you), new S("Opp1", null), new S("Opp2", null), new S("Opp3", null));
+            System.out.println("  Pod, " + hit + " attacked by six reach creatures: hand " + n[0] + " -> " + n[1]);
+            if (n[1] - n[0] != hit) bad.add("pod: " + hit + " players hit, " + (n[1] - n[0]) + " drawn");
+        }
+    }
+
+    private static void free() throws Exception {
+        List<String> bad = new ArrayList<>();
+        whyNot(bad);
+        String tapped = "Island|Tapped;Mountain|Tapped;Island|Tapped";
+        // {your free card, theirs, your commander on the battlefield, asked}
+        String[][] cases = {
+            { "Fierce Guardianship", "Divination", "Vivi Ornitier|IsCommander", "yes" },
+            { "Fierce Guardianship", "Lightning Bolt", "Vivi Ornitier|IsCommander", "yes" },
+            { "Fierce Guardianship", "Sol Ring", "Vivi Ornitier|IsCommander", "yes" },
+            { "Deflecting Swat", "Lightning Bolt", "Vivi Ornitier|IsCommander", "yes" },
+            { "Deflecting Swat", "Ancestral Recall", "Vivi Ornitier|IsCommander", "yes" },
+            { "Fierce Guardianship", "Divination", "Vivi Ornitier", "no" },   // no commander: {2}{U}, and every land is tapped
+            { "Fierce Guardianship", "Hill Giant", "Vivi Ornitier|IsCommander", "no" },   // a creature spell
+        };
+        for (String[] c : cases) {
+            List<String> seen = new ArrayList<>();
+            boolean[] cast = { false };
+            JsonObject[] end = { null };
+            Bot you = new Bot(d -> {
+                if (turn(d) > 1) { if (end[0] == null) end[0] = d.getAsJsonObject("state").deepCopy(); return concede(); }
+                if (is(d, "target") && cast[0]) { int o = opt(d, c[1]); return o >= 0 ? pick(d, o) : null; }
+                if (!is(d, "priority") || stackEmpty(d)) return null;
+                StringBuilder all = new StringBuilder();
+                int o = -1;
+                String cost = "";
+                for (JsonElement e : d.getAsJsonArray("options")) {
+                    JsonObject x = e.getAsJsonObject();
+                    if (!x.has("card") || !ScriptPolicy.str(x.getAsJsonObject("card"), "name").equals(c[0])) continue;
+                    JsonObject y = x.deepCopy(); y.remove("card"); all.append(y);
+                    if (!x.has("affordable") || x.get("affordable").getAsBoolean()) { o = x.get("id").getAsInt(); cost = ScriptPolicy.str(x, "cost"); }
+                }
+                if (System.getProperty("rep.all") != null) System.out.println("  Options " + all);
+                if (!cast[0]) seen.add(ScriptPolicy.str(d, "stop") + (o < 0 ? " NOT OFFERED" : " " + cost));
+                if (!cost.equals("{0}") || cast[0]) return null;
+                cast[0] = true;
+                return pick(d, o);
+            });
+            you.smartStops = true;
+            play(BigNumberTests.board("activeplayer=p1", "p0life=20", "p0hand=" + c[0], "p0battlefield=" + c[2] + ";" + tapped, "p1life=20", "p1hand=" + c[1],
+                    "p1battlefield=" + many("Island", 3) + ";" + many("Mountain", 4)), 60, new S("You", you), new S("Opponent", null));
+            // cast for {0}, and it went to the graveyard; Fierce Guardianship: theirs did too, without its effect
+            boolean asked = cast[0] && inGraveyard(end[0], "You", c[0]);
+            System.out.println("  " + c[0] + " against " + c[1] + ", " + c[2] + ": " + seen + (asked ? ", cast and resolved" : ""));
+            if (cast[0] && c[0].startsWith("Fierce") && !inGraveyard(end[0], "Opponent", c[1])) bad.add(c[1] + " was not countered");
+            if (cast[0] && c[1].equals("Lightning Bolt") && c[0].startsWith("Fierce") && !end[0].toString().contains("Vivi Ornitier")) bad.add("the Bolt still hit");
+            if (asked != c[3].equals("yes")) bad.add(c[0] + " against " + c[1] + " with " + c[2] + ": cast " + c[3] + ", got " + asked + " " + seen);
+        }
+        check(bad.isEmpty(), String.valueOf(bad));
+    }
+
+    /** What the card in hand says while there is nothing to counter, every land tapped. */
+    private static void whyNot(List<String> bad) throws Exception {
+        for (String c : new String[] { "Fierce Guardianship", "Deflecting Swat" }) {
+            String[] why = { null };
+            play(BigNumberTests.board("p0life=20", "p0hand=" + c, "p0battlefield=Vivi Ornitier|IsCommander;Island|Tapped;Mountain|Tapped", "p1life=20", "p1hand=", "p1battlefield=Island"), 60, new S("You", new Bot(d -> {
+                if (!is(d, "priority")) return null;
+                if (phase(d).equals("MAIN1")) why[0] = ScriptPolicy.str(player(d.getAsJsonObject("state"), "You").getAsJsonArray("hand").get(0).getAsJsonObject(), "cantCast");
+                return concede();
+            })), new S("Opponent", null));
+            System.out.println("  " + c + ", nothing on the stack: " + why[0]);
+            if (why[0] == null || why[0].contains("mana")) bad.add(c + " with nothing on the stack says: " + why[0]);
+        }
+    }
+
+    private static boolean inGraveyard(JsonObject state, String who, String card) {
+        if (state != null) for (JsonElement e : player(state, who).getAsJsonArray("graveyard")) if (card.equals(ScriptPolicy.str(e.getAsJsonObject(), "name"))) return true;
+        return false;
+    }
+
+    private static void kept() throws Exception {
+        List<String> bad = new ArrayList<>();
+        String vivi = "Vivi Ornitier|Counters:P1P1=8", electro = "Electro, Assaulting Battery", hand = "Fierce Guardianship;Deflecting Swat";
+        // {board, your settings, your hand, stops of your main phases when you use it, when you never do}
+        String[][] cases = {
+            { vivi + ";" + electro + ";Mountain", "", hand, "MAIN1 kept", "MAIN1 kept,MAIN2 kept" },
+            { vivi + ";" + electro + ";Mountain", "'myStops':['MAIN2']", hand, "MAIN2 kept", "MAIN2 kept" },
+            { "Vivi Ornitier;" + electro + ";Mountain", "", hand, "", "" },   // no power, no mana
+            { vivi + ";" + electro + ";Mountain", "'myStops':[]", hand, "", "" },
+            { vivi + ";" + electro + ";Mountain", "'myStops':['END_OF_TURN']", hand, "END_OF_TURN kept", "END_OF_TURN kept" },
+            { vivi + ";Hill Giant;Mountain", "", hand, "", "" },       // nothing keeps the mana: it would be gone at once
+            { electro + ";Mountain;Mountain", "", hand, "", "" },      // lands can wait for the end step before your turn (fb-0394)
+            { vivi + ";" + electro + ";Mountain", "'endTurn':true", hand, "MAIN1 kept", "MAIN1 kept" },
+        };
+        for (String[] c : cases) for (boolean use : new boolean[] { true, false }) {
+            List<String> stops = new ArrayList<>();
+            int[] red = { 0 };   // on the opponent's turn
+            boolean[] later = { false };
+            Bot you = new Bot(d -> {
+                JsonObject st = d.getAsJsonObject("state");
+                if (turn(d) > 1) { if (!later[0]) red[0] = red(st); later[0] = true; return concede(); }
+                if (ScriptPolicy.str(d, "kind").equals("divide")) {   // all of it red
+                    JsonObject a = new JsonObject(), n = new JsonObject();
+                    for (JsonElement e : d.getAsJsonArray("options")) if (ScriptPolicy.str(e.getAsJsonObject(), "label").toLowerCase().contains("red")) n.addProperty(e.getAsJsonObject().get("id").getAsString(), 8);
+                    a.addProperty("seq", d.get("seq").getAsInt());
+                    a.add("amounts", n);
+                    return a;
+                }
+                if (!is(d, "priority") || !stackEmpty(d)) return null;
+                String why = ScriptPolicy.str(d, "stop");
+                if (turn(d) == 1 && red(st) == 0) stops.add(phase(d) + (why.contains("Vivi Ornitier") && why.contains("stays") ? " kept" : ""));
+                if (!use) return null;
+                for (JsonElement e : d.getAsJsonArray("options")) {
+                    JsonObject o = e.getAsJsonObject();
+                    if (o.has("mana") && o.has("card") && ScriptPolicy.str(o.getAsJsonObject("card"), "name").equals("Vivi Ornitier")) return pick(d, o.get("id").getAsInt());
+                }
+                return null;
+            }) {
+                @Override public synchronized JsonObject onMessage(JsonObject m) {
+                    if (m.has("state") && !later[0]) red[0] = red(m.getAsJsonObject("state"));
+                    JsonObject r = super.onMessage(m);
+                    if (r != null && r.has("smartStops") && !c[1].isEmpty()) for (var e : j("{" + c[1] + "}").entrySet()) if (!e.getKey().equals("endTurn") || turn(m) == 1) r.getAsJsonObject("smartStops").add(e.getKey(), e.getValue());
+                    return r;
+                }
+            };
+            you.smartStops = true;
+            play(BigNumberTests.board("p0life=20", "p0hand=" + c[2], "p0battlefield=" + c[0], "p1life=20", "p1hand=", "p1battlefield=Island"), 60, new S("You", you), new S("Opponent", null));
+            String got = String.join(",", stops), want = c[use ? 3 : 4];
+            System.out.println("  " + c[0] + " " + c[1] + (use ? ", used" : ", never used") + ": [" + got + "], red mana " + red[0]);
+            if (!got.equals(want)) bad.add(c[0] + " " + c[1] + (use ? ", used" : ", never used") + ": stops [" + want + "], got [" + got + "]");
+            if (use && !want.isEmpty() && red[0] != 8) bad.add(c[0] + ": eight red mana stays, got " + red[0]);
+        }
+        check(bad.isEmpty(), String.valueOf(bad));
+    }
+
+    private static int red(JsonObject state) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"R\":(\\d+)").matcher(player(state, "You").toString());
+        int n = 0;
+        while (m.find()) n = Math.max(n, Integer.parseInt(m.group(1)));
+        return n;
+    }
+
+    private static void pile() throws Exception {
+        String lands = many("Forest", Integer.getInteger("pile.lands", 40));
+        String[] boards = { many("Scute Swarm", 25), "Avenger of Zendikar;Rampaging Baloths;Tireless Tracker;Courser of Kruphix;Retreat to Kazandu;" + many("Scute Swarm", 20),
+            many("Scute Swarm;Rampaging Baloths", 13) };
+        for (String b : boards) {
+            long[] t = { 0, 0, 0, 0, 0 };   // began, ended, questions, messages, most on the stack
+            boolean[] cast = { false };
+            Bot you = new Bot(d -> {
+                if (cast[0] && !stackEmpty(d)) t[2]++;
+                if (!is(d, "priority")) return null;
+                if (!cast[0] && opt(d, "Cast Splendid Reclamation") >= 0) { cast[0] = true; t[0] = System.currentTimeMillis(); return pick(d, opt(d, "Cast Splendid Reclamation")); }
+                if (cast[0] && stackEmpty(d)) { t[1] = System.currentTimeMillis(); return concede(); }
+                return null;
+            }) {
+                @Override public synchronized JsonObject onMessage(JsonObject m) {
+                    if (cast[0] && t[1] == 0) t[3]++;
+                    StackPack.unpackAny(m);
+                    if (m.has("state")) t[4] = Math.max(t[4], m.getAsJsonObject("state").getAsJsonArray("stack").size());
+                    JsonObject a = super.onMessage(m);
+                    if (a != null) { a.addProperty("packStack", true); a.addProperty("packCards", true); }
+                    return a;
+                }
+            };
+            you.smartStops = true;
+            JsonObject r = play(BigNumberTests.board("p0life=20", "p0hand=Splendid Reclamation", "p0graveyard=" + lands, "p0battlefield=" + many("Forest", 7) + ";" + b, "p1life=20", "p1hand=", "p1battlefield=Island"),
+                    400, new S("You", you), new S("Opponent", null));
+            TreeMap<String, Integer> kinds = new TreeMap<>();
+            for (JsonElement e : player(you.lastState, "You").getAsJsonArray("battlefield")) kinds.merge(ScriptPolicy.str(e.getAsJsonObject(), "name"), 1, Integer::sum);
+            System.out.println("  " + b.substring(0, Math.min(90, b.length())) + ": " + (t[1] == 0 ? "NOT FINISHED" : (t[1] - t[0]) + " ms") + ", " + t[2] + " questions, " + t[3] + " messages, up to " + t[4] + " on the stack; "
+                    + kinds + " " + r.get("stoppedBy"));
+        }
+    }
+}
