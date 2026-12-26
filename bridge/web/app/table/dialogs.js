@@ -168,6 +168,15 @@ export function apartWords(cards) {
 }
 
 /**
+ * fb-0356 (Sink into Stupor with a Fog Bank token on every side): whose each permanent is, when a window lets you choose among
+ * those of several players. owners: one player's name per card, null for a card that is not in play. '' = nothing to say.
+ */
+export function whoseWords(owners, me) {
+  if (new Set(owners.filter(Boolean)).size < 2) return owners.map(() => '');
+  return owners.map(w => !w ? '' : w === me ? 'Yours' : `${w}\u2019s`);
+}
+
+/**
  * fb-0198 (Signal the Clans with one creature chosen: no card at all): the server's "allOrNothing" of a search that does nothing
  * with fewer cards than it wants: {guide: how to choose, warn: what is missing with the cards chosen so far, '' = enough}.
  */
@@ -1108,6 +1117,7 @@ export function createDialogs(ctx) {
       return m ? m[1].trim() : '';
     };
     const apart = apartWords(units.map(u => u.rep.card));   // fb-0191
+    const whose = whoseWords(units.map(u => u.rep.card?.tapped != null ? ctx.controllerOf?.(u.rep.card.id) || u.rep.card.controller : null), ctx.me);   // fb-0356 (tapped: only what is in play)
     for (const [ui, u] of units.entries()) {
       const o = u.rep;
       const hint = isCards ? '' : optHint(rowText(o));
@@ -1121,6 +1131,7 @@ export function createDialogs(ctx) {
       if (!isCards && o.affordable === false) { t.classList.add('tw-cant-now'); t.append(el('span', 'tw-opt-hint', `${icon('warn')} ${esc(o.reason || 'Not enough mana')}`)); }
       if (nameTile) { nameTile.append(el('div', 'tw-tile-name', `<b>${esc(rowText(o))}</b>`)); nameTile.title = `${rowText(o)} · hover to read`; }
       if (offCards) caption(t, o, d);
+      if (whose[ui] && !(offCards && zoneOf(o.card, d))) t.append(el('div', 'tw-tile-lab tw-tile-apart tw-tile-whose', esc(whose[ui])));   // (a gallery's caption names the player already)
       if (apart[ui]) t.append(el('div', 'tw-tile-lab tw-tile-apart', esc(apart[ui])));
       // R15 live-practice: a creature already chosen to help pay (server "selected"): marked, since choosing it again untaps it
       if (d.kind === 'convoke' && o.selected) {
