@@ -14,6 +14,7 @@ import { canUnpack, harmless, readPacked } from '../common/packed.js';   // 0.3.
 import { createPulse } from '../common/pulse.js';   // 0.3.6
 import { hostIsBack } from '../common/lobby.js';   // 0.3.6
 import { createOpenWatch, createJoinKey, longWait } from './openwatch.js';   // 0.3.3 (J-38)
+import { layField, countField, bestShare } from './phonefield.js';   // phone: the boards as square tiles
 import { createRowGuide } from './rowguide.js';   // 0.3.3 (J-36)
 import { reducedMotion } from './commander-fx.js';
 import { createCards } from './cards.js';
@@ -2753,6 +2754,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const [cre, pw, oth, land] = ['cre', 'pw', 'oth', 'land'].map(n => field.querySelector(`[data-row="${n}"]`));
     const back = field.querySelector('.tw-band-back');
     const lst = !!ctx.phone?.landStack(field, land, paying);   // R28 phone: the lands as one stack ("Lands 7"): one card wide
+    if (ctx.phone?.tiles) { layField(field, { lst, W, H, big: Math.min(max, 96) }); return []; }   // a phone: square tiles, all in sight (phonefield.js)
     const uc = unitsOf(cre, paying), up = unitsOf(pw, paying), uo = unitsOf(oth, paying), ul = lst ? 1 : unitsOf(land, paying);
     const nc = cre.children.length, np = pw.children.length, nb = oth.children.length + (lst ? 1 : land.children.length);
     const nf = nc + np, uf = uc + up;
@@ -2913,6 +2915,21 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       if (oc._cw !== cw) { oc._cw = cw; oc.style.setProperty('--cw', cw + 'px'); }
     }
   }
+  /** A phone: what the two boards on the screen hold and how much height is theirs together (phonefield.js); null = not laid out yet. */
+  function phoneBoards() {
+    const opps = $('.tw-opps'), mid = $('.tw-mid'), myF = $('.tw-myfield'), oppF = root.querySelector('.tw-opp:not(.tw-out):not([hidden]) .tw-oppfield');
+    if (!ctx.phone?.tiles || !myF || !oppF || !opps || !mid) return null;
+    const oh = opps.offsetHeight, mh = mid.offsetHeight, paying = isPaying();
+    const side = (f, h) => ({ ...countField(f, !!ctx.phone.landStack(f, f.querySelector('[data-row="land"]'), f === myF && paying)), W: f.clientWidth - 8, off: h - f.clientHeight + 8, was: f._mode || '' });
+    return oh + mh < 120 ? null : { T: oh + mh, theirs: side(oppF, oh), mine: side(myF, mh) };
+  }
+  /** ... and shares it so that the cards of both are as big as they can be. */
+  function sharePhone() {
+    const b = phoneBoards(), stage = $('.tw-stage');
+    if (!b) return;
+    const { s } = bestShare({ ...b, was: stage._pfShare || 0 });
+    if (stage._pfShare !== s) { stage._pfShare = s; stage.style.setProperty('--pf-opp', s + 'fr'); stage.style.setProperty('--pf-me', (100 - s) + 'fr'); }
+  }
   function fitRows() {
     const paying = isPaying();
     const n = Number($('.tw-opps').dataset.n) || 1;
@@ -2923,6 +2940,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     // one layout pass, then write. Each field used to read its size right after the previous field's style writes.
     const myF = $('.tw-myfield');
     const oppFs = [...root.querySelectorAll('.tw-opp:not(.tw-out):not([hidden]) .tw-oppfield')];
+    if (ctx.phone?.tiles) sharePhone();
     const dims = new Map([myF, ...oppFs].filter(Boolean).map(f => [f, { W: f.clientWidth, H: f.clientHeight }]));
     // R19 layout (owner: the lands / artifacts row must never reach under your life / commander box or the decision
     // panel; "it narrows instead"): your back band sits between them, centred under your creatures (equal margins)
@@ -3231,7 +3249,17 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       // fb-0262: 20 cards in three rows need seven side by side; six fit, so a fourth row slid under the buttons: one row that scrolls then
       const rows = n > want * fits ? 1 : want;
       hand.classList.toggle('tw-p2-hrows', port && rows > 1);
-      if (port && rows === 1 && n > 5) root.style.removeProperty('--p2-hand-h');
+      if (port && rows === 1 && n > 5) {
+        root.style.removeProperty('--p2-hand-h');
+        // a phone with crowded boards: the hand gives up height until the tiles of both boards are a good size, down to cards 72 px wide
+        const b = phoneBoards();
+        if (b) {
+          const h0 = hand.clientHeight, H = b.T + h0;
+          let h = h0;
+          while (h > 72 * CH + (m.padY || 0) + 4) { const q = bestShare({ ...b, T: H - h }); if (!q.short && q.w >= 54) break; h -= 6; }
+          if (h < h0) { root.style.setProperty('--p2-hand-h', Math.round(h) + 'px'); m = { ...m, ch: h }; requestAnimationFrame(() => fitRows()); }
+        }
+      }
       if (port && (rows > 1 || n <= 5)) {
         const per = Math.max(1, Math.ceil(n / rows));
         const perRowH = innerHeight * (rows === 1 ? 0.2 : rows === 2 ? 0.165 : 0.13);
@@ -3244,7 +3272,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         kids.forEach((k, i) => { k.style.setProperty('--fan-r', '0deg'); k.style.setProperty('--fan-y', '0px'); k.style.zIndex = i + 1; });
         return;
       }
-      if (root.style.getPropertyValue('--p2-hand-h')) root.style.removeProperty('--p2-hand-h');
+      if (!port && root.style.getPropertyValue('--p2-hand-h')) root.style.removeProperty('--p2-hand-h');
       // R30b (M3): on its side the phone table's hand takes the height the boards leave free: what the two boards shown
       // need (a creature band about 64 px wide cards, a lands / others band smaller) is measured from what is on them, the
       // rest goes to the hand, as one row of bigger cards or two rows of whole cards (no overlap), whichever shows more
@@ -3262,8 +3290,13 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
           return Math.max(46, Math.min(items <= 4 ? 58 : 64, each)) * CH * (each < 46 ? 1.6 : 1) + 24;
         };
         const oppF = $('.tw-opps > .tw-opp:not([hidden]) .tw-oppfield'), myF = $('.tw-myfield');
-        const base = Math.min(128, Math.max(84, (stageH + 50) * 0.31));
-        const free = Math.max(base, Math.min(stageH * 0.62, stageH - Math.max(70, need(oppF)) - Math.max(60, need(myF))));
+        let base = Math.min(128, Math.max(84, (stageH + 50) * 0.31));
+        let free = Math.max(base, Math.min(stageH * 0.62, stageH - Math.max(70, need(oppF)) - Math.max(60, need(myF))));
+        const b = phoneBoards();
+        if (b) {   // a phone's tiles: the hand may take what the boards leave once their tiles are a good size
+          base = Math.min(base, innerHeight < 370 ? 84 : 100); free = base;
+          for (let h = Math.round(stageH * 0.6); h > base; h -= 6) { const q = bestShare({ ...b, T: stageH - h }); if (!q.short && q.w >= 58) { free = h; break; } }
+        }
         const padY = (m.padY || 0) + 6, sc = Math.min(handScale(), 1.1), maxCw = 132 * sc;
         // (one row never so big that its cards must scroll sideways: at least half of each card shows)
         const cw1 = Math.max(52, Math.min(maxCw, (free - padY) / CH, n > 1 ? W / (1 + (n - 1) * 0.58) : maxCw));
@@ -3275,7 +3308,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         const same = [n, innerWidth, innerHeight, $('.tw-pz-cards').children.length].join();
         const fits2 = cw2 > 0 && (W - 4 * (per - 1)) / per >= cw2 && cw2 >= Math.min(cw1, vis1 * 1.6) * 0.95;   // (two rows, never three)
         if (!fits2 && hand._two === same) hand._one = same;
-        const two = fits2 && hand._one !== same;
+        const two = fits2 && hand._one !== same && (!b || 2 * cw2 * CH + 8 + padY <= free + 4);
         hand._two = two ? same : null;
         const useH = Math.ceil(Math.max(base, two ? 2 * cw2 * CH + 6 + padY + 2 : cw1 * CH + padY + 2));
         const hv = useH + 'px';

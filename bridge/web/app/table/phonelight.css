@@ -1,0 +1,74 @@
+/* Proliferate: the light phone table. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
+   Loaded by phone.js after phone.css. Every rule is scoped to .tw-table.tw-pf: a PHONE (never a tablet or a PC window), with the
+   phone table v2 on. 1 the boards as square tiles (phonefield.js); 2 upright; 3 on its side; 4 hand and corner. */
+
+/* ------------------------------------------------------------------ 1. tiles */
+.tw-table.tw-pf .tw-field .tw-card { --ch: var(--cw); }
+.tw-table.tw-pf .tw-field .tw-card > .tw-face { border-radius: 7px; }
+.tw-table.tw-pf .tw-field .tw-card > .tw-face > .tw-frame { border-radius: inherit; overflow: hidden; }
+/* the name line and the picture: the upper part of the card */
+.tw-table.tw-pf .tw-field .tw-card > .tw-face > img { object-fit: cover; object-position: 50% 2%; border-radius: 7px; }
+.tw-table.tw-pf .tw-field .tw-card > .tw-face > .tw-ring { border-radius: 9px; }
+.tw-table.tw-pf .tw-field .tw-card.tw-tapped > .tw-face::after { opacity: .42; }
+.tw-table.tw-pf .tw-field .tw-band { display: flex; flex-flow: row wrap; justify-content: center; align-content: center; align-items: flex-end; gap: 6px 4px; grid-template-columns: none; margin: 0 !important; padding: 0; min-width: 0; }
+.tw-table.tw-pf .tw-field .tw-band > .tw-row { display: contents; }
+.tw-table.tw-pf .tw-field .tw-row > .tw-card { margin: 0 !important; }
+.tw-table.tw-pf .tw-field.tw-noback > .tw-band-back, .tw-table.tw-pf .tw-field.tw-nocre.tw-nopw > .tw-band-front { display: none; }
+.tw-table.tw-pf .tw-field .tw-r-land.tw-p2-lstack { display: block; flex: none; width: var(--cw); min-height: 0; padding: 0 !important; margin: 0 !important; max-width: none !important; }
+.tw-table.tw-pf .tw-field .tw-r-land.tw-p2-lopen { display: flex; flex-wrap: wrap; flex: 0 0 100%; justify-content: center !important; gap: 6px 4px; min-height: 0; padding: 0; margin: 0 !important; max-width: none !important; }
+.tw-table.tw-pf .tw-field { gap: 6px !important; padding: 4px !important; margin-top: 0 !important; justify-content: center; }
+.tw-table.tw-pf .tw-myfield::after { display: none; }
+.tw-table.tw-pf .tw-field.tw-pf-side { flex-direction: row !important; align-items: center; gap: 14px !important; }
+.tw-table.tw-pf .tw-field.tw-pf-side > .tw-band-front { flex: none; width: var(--pf-fw); }
+.tw-table.tw-pf .tw-field.tw-pf-side > .tw-band-back { flex: none; width: var(--pf-rw); }
+/* more than fits even at a finger's width: the board scrolls up and down */
+.tw-table.tw-pf .tw-field.tw-pf-over { overflow-y: auto; justify-content: flex-start; overscroll-behavior: contain; scrollbar-width: none; }
+.tw-table.tw-pf .tw-field.tw-pf-over .tw-card { touch-action: pan-y; }
+/* attached cards: thin strips above the tile */
+.tw-table.tw-pf .tw-field .tw-tuck { --ts: 12px; }
+/* a pile's count, power / toughness: 12 px, inside the tile */
+.tw-table.tw-pf .tw-field .tw-card > .tw-ov :is(.tw-st-pt, .tw-st-loy), .tw-table.tw-pf .tw-field .tw-card.tw-tapped > .tw-ov :is(.tw-st-pt, .tw-st-loy) { left: auto !important; right: 1px !important; bottom: 1px !important; font-size: 12.5px !important; line-height: 1.25; padding: 0 4px; border-radius: 6px; }
+.tw-table.tw-pf .tw-field .tw-card > .tw-countb { font-size: 12px !important; left: -3px; top: -5px; }
+.tw-table.tw-pf .tw-field .tw-card > .tw-ov .tw-st-dmg { font-size: 12px !important; left: 1px; right: auto; bottom: 1px; top: auto; }
+/* attackers and blockers lean out of the line a little, never into the next one */
+.tw-table.tw-pf .tw-field .tw-card:is(.tw-attacking, .tw-incombat-a, .tw-selected) > .tw-face { transform: none; }
+/* the stack of lands: its count on a band over the picture's foot */
+.tw-table.tw-pf .tw-field .tw-r-land.tw-p2-lstack::after { content: attr(data-t) !important; top: auto; bottom: 2px; left: 2px; right: 2px; font-size: 13px !important; font-weight: 800; padding: 0; line-height: 1.4 !important; border-radius: 6px; }
+.tw-table.tw-pf .tw-field .tw-r-land.tw-p2-lstack > .tw-card:first-child::after { border-radius: 7px; }
+
+/* the two boards share the height by what they hold (table.js sharePhone) */
+.tw-table.tw-pf.tw-m-port .tw-stage.tw-stage, .tw-table.tw-pf.tw-m-port:not(.tw-watching) .tw-stage.tw-stage { grid-template-rows: var(--p2-strip) minmax(0, var(--pf-opp, 45fr)) minmax(0, var(--pf-me, 55fr)) auto !important; }
+.tw-table.tw-pf.tw-m-land .tw-stage.tw-stage { grid-template-rows: var(--p2-strip) minmax(0, var(--pf-opp, 45fr)) minmax(0, var(--pf-me, 55fr)) var(--p2-hand) !important; }
+.tw-table.tw-pf .tw-field:not(.tw-pf-side) > .tw-band { width: 100%; max-width: 100%; box-sizing: border-box; flex: none; }
+
+/* ------------------------------------------------------------------ 2. your line above the hand (upright), the corner on its side */
+/* floating mana: a small pill above your chip, at the free left end of your last line; "..." keeps its place beside the main button */
+.tw-table.tw-pf.tw-m-port .tw-me:not(.tw-p2-sheeted) .tw-pool { position: absolute !important; left: 4px !important; right: auto !important; top: auto !important; bottom: calc(100% + 2px) !important; }
+.tw-table.tw-pf.tw-m-port .tw-actions > .tw-btnrow { flex-wrap: nowrap; }
+.tw-table.tw-pf.tw-m-port .tw-actions.tw-p2-menu > .tw-btnrow { flex-wrap: wrap; }
+/* upright your commander is a tile too: as tall as your chip, clear of the question above it */
+.tw-table.tw-pf.tw-m-port .tw-me-cmd .tw-card { --ch: var(--cw); }
+.tw-table.tw-pf.tw-m-port .tw-me-cmd .tw-card > .tw-face { border-radius: 8px; }
+.tw-table.tw-pf.tw-m-port .tw-me-cmd .tw-card > .tw-face > img { object-fit: cover; object-position: 50% 2%; border-radius: 8px; }
+
+/* ------------------------------------------------------------------ 3. letters of 12 px at least, everything you tap 44 px */
+.tw-table.tw-pf.tw-pf.tw-pf.tw-pf :is(.tw-turn-num, .tw-otab-av, .tw-chip, .tw-otab-tgtn, .tw-okey, .tw-stack h4, .tw-stack-n, .tw-st, .tw-st i, .tw-pip, .tw-tk-in, .tw-pz-tag, .tw-pz-head, .tw-atk-n, .tw-tapbadge, .tw-vbadge, .tw-variants small, .tw-cblk em, .tw-tile-name, .tw-oname, .tw-holdbar, .tw-sect, .tw-sect b, .tw-grp-n, .tw-over small, .tw-dlg small, .tw-lift small, .tw-pin small) { font-size: 12px !important; }
+.tw-table.tw-pf .tw-stack:not(.tw-p2-sopen) h4, .tw-table.tw-pf .tw-stack:not(.tw-p2-sopen) h4::after, .tw-table.tw-pf .tw-stack:not(.tw-p2-sopen) h4 .tw-stack-n { font-size: 12px !important; }
+.tw-table.tw-pf.tw-p2-pillmini .tw-stack:not(.tw-p2-sopen) h4 .tw-stack-n { font-size: 16px !important; }
+.tw-table.tw-pf.tw-p2-pillstrip .tw-stack:not(.tw-p2-sopen) { height: 44px; top: calc(var(--p2-stage-y, 0px) + var(--p2-top-y, 0px)); border-radius: 22px; }
+.tw-table.tw-pf .tw-p2-sheeted .tw-stat[data-zone]::after { font-size: 12px !important; }
+.tw-table.tw-pf .tw-okey { display: none; }   /* number keys: there are none here */
+.tw-table.tw-pf .tw-loop-offer input { min-height: 44px; min-width: 64px; box-sizing: border-box; font-size: 16px; text-align: center; }
+/* "Playable now", upright: tiles too, with where they are from in two short lines */
+.tw-table.tw-pf.tw-m-port .tw-bottom > .tw-playzone { --cw: 58px !important; height: 116px; padding: 3px 6px 2px; }
+.tw-table.tw-pf.tw-m-port .tw-bottom:has(> .tw-playzone:not([hidden])) { grid-template-rows: 52px 116px var(--p2-hand-h); }
+.tw-table.tw-pf.tw-m-port .tw-bottom:has(> .tw-playzone:not([hidden])) .tw-actions { bottom: calc(var(--p2-hand-h) + 120px) !important; }
+.tw-table.tw-pf.tw-m-port .tw-playzone .tw-card { --ch: var(--cw); }
+.tw-table.tw-pf.tw-m-port .tw-playzone .tw-card > .tw-face > img { object-fit: cover; object-position: 50% 2%; border-radius: 7px; }
+.tw-table.tw-pf .tw-playzone .tw-pz-tag { line-height: 1.1 !important; }
+/* Planechase, Archenemy and teams (a friend's table): the plane's or team's bar has a line of its own above your board */
+.tw-table.tw-pf .tw-mid:has(> .tw-variants:not([hidden]).tw-vcollapsed) { padding-top: 46px !important; }
+.tw-table.tw-pf .tw-variants:not([hidden]).tw-vcollapsed { position: absolute !important; top: 1px !important; left: 50% !important; right: auto !important; bottom: auto !important; translate: -50% 0; width: auto !important; max-width: calc(100% - 8px) !important; height: 44px; margin: 0 !important; box-sizing: border-box; }
+.tw-table.tw-pf .tw-variants.tw-vcollapsed .tw-vsec:has(.tw-vteam, .tw-vteams) .tw-vrow, .tw-table.tw-pf .tw-variants.tw-vcollapsed :is(.tw-vteam, .tw-vteams) { display: none; }   /* (each player's chip shows the team's life) */
+.tw-table.tw-pf .tw-loop-offer :is(input, .tw-btn) { min-width: 44px !important; }
+.tw-table.tw-pf .tw-me:not(.tw-p2-sheeted) .tw-pool { pointer-events: none; }

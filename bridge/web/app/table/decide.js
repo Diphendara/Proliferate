@@ -904,7 +904,7 @@ export function createDecider(ctx) {
     const mine = st.activePlayer === ctx.me;
     let label;
     // N7: an opponent's item "resolves", it is not you resolving their creature
-    if (top) label = top.controller !== ctx.me ? 'Let it resolve' : top.spell === false ? 'Resolve ability' : `Resolve ${shortName(top.source?.name || 'top')}`;
+    if (top) label = top.controller !== ctx.me ? 'Let it resolve' : top.spell === false ? 'Resolve ability' : ctx.phone?.tiles ? 'Resolve' : `Resolve ${shortName(top.source?.name || 'top')}`;
     else if (mine) label = ({ MAIN1: hasAttackers() ? 'To combat' : 'To main 2', COMBAT_DECLARE_ATTACKERS: 'To blocks', COMBAT_DECLARE_BLOCKERS: 'To damage', MAIN2: 'End turn', END_OF_TURN: 'Pass' })[st.phase] || 'Next';
     // R15 newcomer: attacked, with an untapped creature: "Pass" read like giving up; the next step is your block
     else label = d.canBlock != null ? (d.canBlock ? 'To blocks' : 'Pass')   // fb-0324: the server knows whether blocks come next

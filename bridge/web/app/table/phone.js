@@ -23,7 +23,10 @@
 //   - root classes for the prompt banner: tw-p2-ask (you must decide: the banner shows), tw-p2-idle (nobody asks you)
 //   - Android: sticky immersive (status and navigation bars hidden) while the table is open (MainActivity.setImmersive)
 
+import { device } from '../common/device.js';
+
 const CSS_HREF = new URL('./phone.css', import.meta.url).href;
+const LIGHT_HREF = new URL('./phonelight.css', import.meta.url).href;
 const MODE_KEY = 'tw.phoneLayout';
 const DOTS = '<svg class="tw-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.2"/></svg>';
 const PIN = '<svg class="tw-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3zM12 14v6"/></svg>';
@@ -39,6 +42,9 @@ export function createPhone(ctx, { root, signal }) {
     const l = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: CSS_HREF });
     l.setAttribute('data-tw-phone', '');
     document.head.append(l);
+    const t = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: LIGHT_HREF });   // after phone.css: the phone's tiles
+    t.setAttribute('data-tw-phone', 'light');
+    document.head.append(t);
   }
   // "?phone=classic" in the page address (or the stored key) keeps the R27 layout: before / after comparisons, an escape hatch
   const wanted = () => { try { return new URLSearchParams(location.search).get('phone') !== 'classic' && localStorage.getItem(MODE_KEY) !== 'classic'; } catch { return true; } };
@@ -302,6 +308,12 @@ export function createPhone(ctx, { root, signal }) {
       }
       b.hidden = false;
       // R30b (m4): right of the row when there is room, else just above its right end (it covered the last land)
+      if (root.classList.contains('tw-pf')) {   // tiles: right after the last land (phonefield.js keeps two tiles' room)
+        const q = land.lastElementChild.getBoundingClientRect(), px = Math.round(q.right - R.left + 6) + 'px', py = Math.round(q.top - R.top + (q.height - 44) / 2) + 'px';
+        if (b.style.left !== px) b.style.left = px;
+        if (b.style.top !== py) b.style.top = py;
+        continue;
+      }
       const room = r.right - R.left + 6 + 80 <= R.width;
       const x = Math.round(room ? r.right - R.left + 6 : Math.max(0, r.right - R.left - 80)) + 'px';
       const y = Math.round(room ? Math.max(0, r.top - R.top + Math.max(2, (r.height - 36) / 2)) : (r.top - R.top >= 42 ? r.top - R.top - 40 : r.bottom - R.top + 4)) + 'px';
@@ -480,11 +492,12 @@ export function createPhone(ctx, { root, signal }) {
   /** table.js mobileMode: the phone classes changed (or the table mounted). */
   function sync() {
     const want = root.classList.contains('tw-m') && wanted();
+    root.classList.toggle('tw-pf', want && device.phone);   // square tiles: phones only, a tablet upright keeps whole cards
     if (want !== on()) { root.classList.toggle('tw-p2', want); if (!want) { closeSheet(); stack.classList.remove('tw-p2-sopen'); sclose.hidden = true; } }
     placeMore(); endTurnLabel();
     if (want) ctx.p2ScanLabels?.();   // R31 (6)
     if (!want) { for (const l of root.querySelectorAll('.tw-r-land')) { l.classList.remove('tw-p2-lstack', 'tw-p2-lopen'); delete l.dataset.n; delete l.dataset.open; } placeFolds(); }
   }
 
-  return { sync, landStack, after: () => { if (on()) classes(); }, closeSheet, placeFolds, get active() { return on(); } };
+  return { sync, landStack, after: () => { if (on()) classes(); }, closeSheet, placeFolds, get active() { return on(); }, get tiles() { return on() && device.phone; } };
 }
