@@ -11,7 +11,7 @@ import com.google.gson.JsonObject;
 final class Reports036Tests {
     private Reports036Tests() {}
 
-    static final String[][] TESTS = { { "attackSaysWhyNot", "always" }, { "payNumberNotKnownYet", "always" }, { "sameCardTwoGraveyards", "always" }, { "deckForeignNames", "always" }, { "noIsNotCancel", "always" }, { "builderCommanderBan", "always" }, { "optimizeRoles", "always" }, { "grantedAbilityNamed", "always" } };
+    static final String[][] TESTS = { { "attackSaysWhyNot", "always" }, { "payNumberNotKnownYet", "always" }, { "sameCardTwoGraveyards", "always" }, { "deckForeignNames", "always" }, { "noIsNotCancel", "always" }, { "builderCommanderBan", "always" }, { "optimizeRoles", "always" }, { "grantedAbilityNamed", "always" }, { "allIsDust", "always" } };
 
     static void run(String name) throws Exception {
         switch (name) {
@@ -23,6 +23,7 @@ final class Reports036Tests {
             case "builderCommanderBan" -> builderCommanderBan();
             case "optimizeRoles" -> optimizeRoles();
             case "grantedAbilityNamed" -> grantedAbilityNamed();
+            case "allIsDust" -> allIsDust();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
@@ -146,6 +147,24 @@ final class Reports036Tests {
             if (!asked.toString().equals(b[3]) || b[4] != null && !stack.toString().equals(b[4])) bad.add(b[0] + ": " + asked + " | " + stack);
         }
         LiveTests.check(bad.isEmpty(), "the card an ability comes from: " + bad);
+    }
+
+    /** fb-0337 (All Is Dust with Zhulodok, Void Gorger): only what has a color goes; lands, artifacts and Eldrazi stay. */
+    static void allIsDust() throws Exception {
+        java.util.Set<String> after = new java.util.TreeSet<>();
+        BoardsQaTests.Bot you = new BoardsQaTests.Bot(d -> {
+            JsonObject me = d.getAsJsonObject("state").getAsJsonArray("players").get(0).getAsJsonObject();
+            if (d.getAsJsonObject("state").getAsJsonArray("stack").isEmpty() && me.has("graveyard") && me.get("graveyard").toString().contains("\"All Is Dust\"")) {
+                for (JsonElement p : d.getAsJsonObject("state").getAsJsonArray("players")) for (JsonElement c : p.getAsJsonObject().getAsJsonArray("battlefield")) if (c.getAsJsonObject().has("name")) after.add(ScriptPolicy.str(c.getAsJsonObject(), "name"));
+                return BoardsQaTests.concede();
+            }
+            if (BoardsQaTests.turn(d) >= 2) return BoardsQaTests.concede();
+            int i = ScriptPolicy.str(d, "kind").equals("priority") ? BoardsQaTests.opt(d, "Cast All Is Dust") : -1;
+            return i >= 0 ? BoardsQaTests.pick(d, i) : null;
+        });
+        BoardsQaTests.play(BigNumberTests.board("p0life=40", "p1life=40", "p0hand=All Is Dust", "p0battlefield=Zhulodok, Void Gorger;Grizzly Bears;Ornithopter;" + "Wastes;".repeat(7) + "Rhystic Study", "p1battlefield=Hill Giant;Sol Ring;Forest;Boros Reckoner"), 40,
+                new BoardsQaTests.S("You", you), new BoardsQaTests.S("Bob", new BoardsQaTests.Bot(d -> null)));
+        LiveTests.check(after.toString().equals("[Forest, Ornithopter, Sol Ring, Wastes, Zhulodok, Void Gorger]"), "after All Is Dust: " + after);
     }
 
     private static String from(JsonObject o) {
