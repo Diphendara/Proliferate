@@ -16,6 +16,7 @@ import static mtgar.bridge.LiveTests.check;
  *   punchDrawsOnce     fb-0420 Dhalsim / Tadeas: one card for each player hit, however many creatures connect
  *   freeWithCommander  fb-0419 Fierce Guardianship and Deflecting Swat for {0} with the commander out and every land tapped
  *   keptOwnTurn        fb-0418 Vivi Ornitier beside Electro: your main phase waits for mana that stays
+ *   modesOnAFullTable  fb-0421 the text of a modal card beside 1,000 tokens is read at once, with the same modes as before
  *   landfallPile       fb-0421 (named) thousands of landfall triggers: seconds, questions, messages
  */
 final class Reports037Tests {
@@ -26,6 +27,7 @@ final class Reports037Tests {
             case "punchDrawsOnce" -> punch();
             case "freeWithCommander" -> free();
             case "keptOwnTurn" -> kept();
+            case "modesOnAFullTable" -> modes();
             case "landfallPile" -> pile();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
@@ -228,15 +230,60 @@ final class Reports037Tests {
         return n;
     }
 
+    private static void modes() throws Exception {
+        List<String> bad = new ArrayList<>();
+        String cards = "Izzet Charm;Boros Charm;Dimir Charm;Retreat to Kazandu;Cryptic Command;Kolaghan's Command;Abzan Charm";
+        // the opponent's board: nothing, one creature you can't target, creatures, a full table
+        for (String theirs : new String[] { "Island", "Island;Gladecover Scout", "Island;Hill Giant;Grizzly Bears|Tapped;Sol Ring", "Island;" + many("Hill Giant", 1000) }) {
+            StringBuilder said = new StringBuilder();
+            long[] ms = { -1 };
+            Bot[] me = { null };
+            Bot you = me[0] = new Bot(d -> {
+                if (!is(d, "priority") || ms[0] >= 0) return is(d, "priority") ? concede() : null;
+                forge.game.Game game = Decider.forChannel(me[0].server).game();
+                forge.game.player.Player p = game.getPlayers().get(0);
+                List<forge.game.card.Card> all = new ArrayList<>(p.getCardsIn(forge.game.zone.ZoneType.Hand));
+                p.getCardsIn(forge.game.zone.ZoneType.Battlefield).forEach(all::add);
+                for (forge.game.card.Card c : all) {
+                    List<forge.game.spellability.SpellAbility> charms = new ArrayList<>();
+                    for (forge.game.spellability.SpellAbility sa : c.getSpellAbilities()) if (sa.getApi() == forge.game.ability.ApiType.Charm) charms.add(sa);
+                    for (forge.game.trigger.Trigger t : c.getTriggers()) if (t.ensureAbility() != null && t.getOverridingAbility().getApi() == forge.game.ability.ApiType.Charm) charms.add(t.getOverridingAbility());
+                    for (forge.game.spellability.SpellAbility sa : charms) {
+                        sa.setActivatingPlayer(p);
+                        List<String> want = new ArrayList<>(), got = new ArrayList<>();
+                        for (forge.game.spellability.AbilitySub m : sa.getAdditionalAbilityList("Choices"))
+                            if (!m.usesTargeting() || m.getMinTargets() == 0 || m.getTargetRestrictions().getNumCandidates(m) > 0) want.add(m.getDescription());
+                        for (forge.game.spellability.AbilitySub m : forge.game.ability.effects.CharmEffect.makePossibleOptions(sa)) got.add(m.getDescription());
+                        said.append(c.getName()).append(' ').append(got.size()).append(", ");
+                        if (!got.equals(want)) bad.add(c.getName() + ": modes " + want + ", got " + got);
+                    }
+                    if (c.getName().equals("Retreat to Kazandu")) {
+                        long t = System.currentTimeMillis();
+                        for (int i = 0; i < 40; i++) c.getAbilityText();
+                        ms[0] = System.currentTimeMillis() - t;
+                    }
+                }
+                return concede();
+            });
+            play(BigNumberTests.board("p0life=99999", "p0hand=" + cards.replace("Retreat to Kazandu;", ""), "p0battlefield=Retreat to Kazandu", "p1life=20", "p1hand=", "p1battlefield=" + theirs), 60, new S("You", you), new S("Opponent", null));
+            System.out.println("  Beside " + theirs.substring(0, Math.min(50, theirs.length())) + ": " + said + "the text 40 times in " + ms[0] + " ms");
+            if (said.length() == 0) bad.add("no modal card looked at");
+            if (ms[0] < 0 || ms[0] > 300) bad.add("the text 40 times took " + ms[0] + " ms");
+        }
+        check(bad.isEmpty(), String.valueOf(bad));
+    }
+
     private static void pile() throws Exception {
         String lands = many("Forest", Integer.getInteger("pile.lands", 40));
         String[] boards = { many("Scute Swarm", 25), "Avenger of Zendikar;Rampaging Baloths;Tireless Tracker;Courser of Kruphix;Retreat to Kazandu;" + many("Scute Swarm", 20),
             many("Scute Swarm;Rampaging Baloths", 13) };
+        if (Integer.getInteger("pile.only") != null) boards = new String[] { boards[Integer.getInteger("pile.only")] };
         for (String b : boards) {
             long[] t = { 0, 0, 0, 0, 0 };   // began, ended, questions, messages, most on the stack
             boolean[] cast = { false };
+            TreeMap<String, Integer> asked = new TreeMap<>();
             Bot you = new Bot(d -> {
-                if (cast[0] && !stackEmpty(d)) t[2]++;
+                if (cast[0] && !stackEmpty(d)) { t[2]++; asked.merge(ScriptPolicy.str(d, "kind") + " " + ScriptPolicy.str(d, "prompt").replaceAll("\\d+", "#"), 1, Integer::sum); }
                 if (!is(d, "priority")) return null;
                 if (!cast[0] && opt(d, "Cast Splendid Reclamation") >= 0) { cast[0] = true; t[0] = System.currentTimeMillis(); return pick(d, opt(d, "Cast Splendid Reclamation")); }
                 if (cast[0] && stackEmpty(d)) { t[1] = System.currentTimeMillis(); return concede(); }
@@ -257,7 +304,7 @@ final class Reports037Tests {
             TreeMap<String, Integer> kinds = new TreeMap<>();
             for (JsonElement e : player(you.lastState, "You").getAsJsonArray("battlefield")) kinds.merge(ScriptPolicy.str(e.getAsJsonObject(), "name"), 1, Integer::sum);
             System.out.println("  " + b.substring(0, Math.min(90, b.length())) + ": " + (t[1] == 0 ? "NOT FINISHED" : (t[1] - t[0]) + " ms") + ", " + t[2] + " questions, " + t[3] + " messages, up to " + t[4] + " on the stack; "
-                    + kinds + " " + r.get("stoppedBy"));
+                    + kinds + " " + r.get("stoppedBy") + " asked " + asked);
         }
     }
 }

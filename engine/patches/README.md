@@ -14,6 +14,8 @@ Copied over a fresh Forge checkout (the commit in `engine/FORGE_COMMIT`) before 
   (`android/app/build.gradle.kts`: `compileForgePatches`, `forgeGamePatched`).
 - `forge-game/.../ability/effects/DamageAllEffect.java` (0.3.6): Arcbond on a creature that dies of the damage broke off the whole game (its
   effect had already forgotten the creature); the trigger still knows it, so the damage is dealt. Test: `LiveTests aiCastChances`.
+- `forge-game/.../ability/effects/CharmEffect.java` (fb-0421): a mode is possible as soon as one legal target is found. Counting all of them, each
+  time the card's text is read, made a pile of 2,000 landfall triggers beside Retreat to Kazandu take minutes. Test: `modesOnAFullTable`.
 - `forge-game/.../ability/effects/LifeLoseEffect.java` (0.3.3, F-2): the text on the stack uses the card's words only when
   they are about losing life; Exsanguinate said "each lose life equal to the life lost this way" (from its "You gain life
   equal to ...") and now says how much.
