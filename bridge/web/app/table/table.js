@@ -755,6 +755,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   function showWaiting(m) { friends.waiting(gameOver ? null : m); }
 
   const againBtn = () => $('.tw-over .tw-over-again') || $('.tw-over .tw-wagain');
+  const againText = () => device.phone ? 'Play again' : 'Rematch';   // (on a phone: what you want next, in plain words)
   let lostAt = 0;
   /** 0.3.3: the connection dropped on the result screen: Rematch waits while the table reconnects (up to two minutes). */
   function overLost() {
@@ -779,7 +780,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     // the rematch is on its way, or the server is still saving this game's result: then it says "waiting" next
     resultPending = !!(st && st.status && st.status !== 'over');
     if (resultPending) { again.textContent = 'Starting…'; return; }
-    again.disabled = false; again.textContent = 'Rematch';
+    again.disabled = false; again.textContent = againText();
   }
   /**
    * 0.3.3 (J-18): the server sends the result again to a page that comes back after the end: true = it is this one, already
@@ -839,6 +840,12 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     ended = true;
     clearTimeout(reconnectTimer); reconnectTimer = 0;
     const again = againBtn();
+    // a phone's big button is never a dead one: a new game, or back to the friend's room page
+    if (again && device.phone && again.matches('.tw-over-again')) {
+      again.disabled = false; again.title = text; again.classList.remove('tw-over-wait'); again.textContent = isRemote ? 'Back to the room page' : 'New game';
+      again.onclick = () => { exit(); if (!isRemote) setTimeout(() => { location.hash = '#/play'; }, 50); };
+      const quiet = $('.tw-over .tw-over-note'); if (quiet) quiet.textContent = isRemote ? text : ''; return;
+    }
     if (again) { again.disabled = true; again.textContent = 'Game closed'; again.title = text; }
     const note = $('.tw-over .tw-over-note');
     if (note) note.textContent = isRemote ? text + ' Exit takes you back to the room page.' : text + ' Start a new game from Home.';
@@ -1077,7 +1084,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         }
         if (gameOver && !isRemote) {   // 0.3.3: a rematch the server refused (a rival's deck is gone): say why, and let the player go on
           const again = againBtn(), note = $('.tw-over .tw-over-note');
-          if (again && /Starting/.test(again.textContent)) { again.disabled = false; again.textContent = 'Rematch'; if (note) note.textContent = capFirst(m.error || m.text || ''); again.focus({ preventScroll: true }); toast(capFirst(m.error || m.text || 'Error'), 'bad'); break; }
+          if (again && /Starting/.test(again.textContent)) { again.disabled = false; again.textContent = againText(); if (note) note.textContent = capFirst(m.error || m.text || ''); again.focus({ preventScroll: true }); toast(capFirst(m.error || m.text || 'Error'), 'bad'); break; }
         }
         if (Date.now() < resendSilentUntil && /resend|unknown|reply needs|no open|not expected/i.test(String(m.error || m.text || ''))) break;
         toast(capFirst(m.error || m.text || 'Error'), 'bad');   // R6 QA: server socket errors start lower-case
@@ -4774,7 +4781,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       ${supportNote(m, ctx.me)}
       ${(m.eliminated || []).length ? `<h4 class="tw-over-elim-h">Out of the game, in order</h4><ul class="tw-over-elim">${m.eliminated.map(e => `<li><b>${esc(e.player === ctx.me ? 'You' : e.player)}</b> — ${esc(outHow(e, ctx.me))}${e.turn ? `, turn ${e.turn}` : ''}</li>`).join('')}</ul>` : ''}
       <p class="tw-dim tw-over-note"></p>
-      <div class="tw-over-btns"><button class="tw-btn tw-over-board">${icon('eye')} View board</button><button class="tw-btn tw-over-exit">${icon('exit')} Exit</button>${canSaveLog ? `<button class="tw-btn tw-over-log" title="Save the whole game as a text file (to read later or give to an AI)">${icon('download')} Save log</button>` : ''}<button class="tw-primary-btn tw-ready tw-over-again">Rematch</button></div>
+      <div class="tw-over-btns"><button class="tw-btn tw-over-board">${icon('eye')} View board</button><button class="tw-btn tw-over-exit">${icon('exit')} Exit</button>${canSaveLog ? `<button class="tw-btn tw-over-log" title="Save the whole game as a text file (to read later or give to an AI)">${icon('download')} Save log</button>` : ''}<button class="tw-primary-btn tw-ready tw-over-again">${againText()}</button></div>
     </div>`;
     over.hidden = false;
     led.forEach((c, i) => import('./images.js').then(x => x.imageUrl(c)).then(url => { const p = over.querySelectorAll('.tw-over-pic')[i]; if (p && url) { p.onload = () => { p.hidden = false; }; p.src = url; } }).catch(() => { /* no picture */ }));
@@ -4784,7 +4791,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     showWaiting(null);
     if (isRemote) {   // R10 online: only the host starts the next game (it starts for everyone)
       const again = over.querySelector('.tw-over-again');
-      again.disabled = true; again.textContent = 'Waiting for the host'; again.title = 'The host starts the next game for everyone';
+      again.disabled = true; again.textContent = 'Waiting for the host'; again.title = 'The host starts the next game for everyone'; again.classList.add('tw-over-wait');
     }
     else if (withFriends) {   // 0.3.6: everybody back to the room, the same people and code, for a game with other decks
       const b = el('button', 'tw-btn tw-over-room', 'Back to the room'); b.title = 'Same friends, same code. Everybody can take another deck.';
@@ -4799,6 +4806,14 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       over.querySelector('.tw-over-btns').insertBefore(b, over.querySelector('.tw-over-again'));
     }
     friends.closePanel(); friends.goodGame(over.querySelector('.tw-over-btns'));
+    if (device.phone) {   // a phone: who won, your deck, the three numbers and what comes next; everything else behind "Details"
+      const box = over.firstElementChild, more = el('details', 'tw-over-det'); more.append(el('summary', '', 'Details'));
+      const last = box.querySelector('.tw-over-stats'), log = box.querySelector('.tw-over-log');
+      for (const e of [...box.children].slice([...box.children].indexOf(last) + 1)) if (!e.matches('.tw-over-btns, .tw-over-note, .tw-support, [class*=support]')) more.append(e);
+      if (log) more.append(log);
+      last.after(more); more.querySelector('.tw-over-more')?.setAttribute('open', '');
+      box.scrollTop = 0; setTimeout(() => { box.scrollTop = 0; }, 60);
+    }
     over.querySelector('.tw-over-exit').onclick = () => exit();
     const saveLog = over.querySelector('.tw-over-log');
     if (saveLog) saveLog.onclick = () => downloadGameLog();

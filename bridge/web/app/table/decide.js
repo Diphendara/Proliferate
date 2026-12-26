@@ -2380,9 +2380,9 @@ export function createDecider(ctx) {
     if (refusedB) els.banner.hidden = true;
     const whose = d.blocksFor ? `${d.blocksFor}'s` : 'your';   // 0.3.3 (D-31): Odric: you choose another player's blocks
     setPrompt(refusedB ? 'Block refused' : d.blocksFor ? `You block for ${d.blocksFor}` : 'Declare blockers', (refusedB ? `${capFirst(refusedB.replace(/^Forge says /i, '').replace(/\.?$/, '.'))} ` : '') + (blockFocus == null
-      ? (blocks.size ? `${set}Click another attacker to block it, or press Block (${blockCount()}).` : `Click an attacker, then ${whose} blocker(s) — or drag a blocker onto an attacker.`)
+      ? (blocks.size ? `${set}Click another attacker to block it, or press Block (${blockCount()}).` : ctx.phone?.tiles ? `Click an attacker, then ${whose} blockers.` : `Click an attacker, then ${whose} blocker(s) — or drag a blocker onto an attacker.`)
       : focusPile.length > 1 ? `${inPile ? `${inPile} of ${focusPile.length}` : `None of the ${focusPile.length}`} ${ctx.findCard(blockFocus)?.name || 'attackers'} blocked. ${blockGang && inPile ? 'The next blockers join the one you blocked last.' : 'Each blocker you click takes the next one.'}`
-      : onFocus ? `${set}${onFocus} on ${focusName}. Add more blockers, pick another attacker, or press Block (${blockCount()}).`
+      : onFocus ? ctx.phone?.tiles ? 'Add blockers, or click another attacker.' : `${set}${onFocus} on ${focusName}. Add more blockers, pick another attacker, or press Block (${blockCount()}).`
         : `Now click the creature(s) that block ${focusName}.`), refusedB ? 'tw-bad-prompt' : '');
     if (refusedB) els.prompt.title = 'Forge refused the last block declaration: ' + refusedB;
     // 0.3.3: the extra blocks of a multi-blocker each get a chip too

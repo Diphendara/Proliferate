@@ -946,6 +946,7 @@ export async function render(view, params = {}) {
     if (onPhone()) {
       const keep = () => { const b = body.querySelector('#olJoin'); if (b && document.activeElement && document.activeElement.id === 'olJCode') b.scrollIntoView({ block: 'nearest' }); };
       const vv = window.visualViewport;
+      body.querySelector('#olJCode').addEventListener('click', e => { if (e.target.value === (opts.join || '') && e.target.selectionStart === e.target.selectionEnd) e.target.select(); });   // the invite of last time: the new one takes its place
       body.querySelector('#olJCode').addEventListener('focus', () => { setTimeout(keep, 350); setTimeout(keep, 800); });
       if (vv) { vv.addEventListener('resize', keep); const off = () => vv.removeEventListener('resize', keep); window.addEventListener('hashchange', off, { once: true }); }
     }
@@ -1025,7 +1026,7 @@ export async function render(view, params = {}) {
         rememberSeat(url, m.token);
         guardStatus();
         if (gameMounted()) return;   // the lobby reconnected during the game: the table is already up
-        toast(`The game is starting: you're seat ${m.seat}`, 'good');
+        if (!document.documentElement.classList.contains('phone')) toast(`The game is starting: you're seat ${m.seat}`, 'good');   // (on a phone it lay over Keep and Mulligan; the table says it too)
         mountGame(url);
       },
       onGone: (text, why) => {

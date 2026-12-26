@@ -11,7 +11,7 @@ const FIX = (process.env.FIX || `attack block target payMana qa6-board4 r14b-att
   divide assignDamage qa-select-big qa-bighand r14b-triggers30 r15p2-nameacard r15p2-unless-ward r18u-kicker r18u-delve qa3-gameover r10-gameover r26-holdup-warn r27-loopoffer r29-mill4 r29-lands r15-planechase r15-team
   r15-archenemy priority-playzone r10-status r10-piles qa3-stack-target qa-modes qa2-x r16p-charm sweep-04-chooseAbility sweep-73-inputInputSelectCardToRemoveCounter`).split(/\s+/);
 let passed = 0, failed = 0;
-const eq = (name, got, exp) => { if (JSON.stringify(got) === JSON.stringify(exp)) { passed++; return; } failed++; console.log(`FAIL ${name}\n     ${[].concat(got).join('\n     ')}`); };
+const eq = (name, got, exp) => { if (JSON.stringify(got) === JSON.stringify(exp)) { passed++; return; } failed++; console.log(`FAIL ${name}\n     ${[].concat(got).map(x => typeof x === 'object' ? JSON.stringify(x) : x).join('\n     ')}`); };
 const b = await browser();
 const shot = (p, n) => process.env.SHOTS && p.screenshot({ path: path.join(process.env.SHOTS, n + '.png') });
 /** Until the cards have stopped gliding. */
@@ -52,6 +52,28 @@ if (want('answer')) await crew([[390, 844], [360, 640], [640, 360]].filter(s => 
 });
 
 // six players: every opponent in sight without scrolling, attack buttons for all of them, and Clear beside the main button
+// the result: who won at the very top in big letters, what comes next as the big button (never a dead one), the lists behind "Details"
+if (want('over')) await crew(sizes, async (o, [w, h]) => {
+  const p = o.page, n = `result ${w}x${h}`; await p.setViewportSize({ width: w, height: h });
+  const list = more => o.ctx.route('**/fixtures/made-up.json', r => r.fulfill({ json: [...[].concat(JSON.parse(fs.readFileSync(path.join(root, 'bridge/web/app/table/fixtures/qa3-gameover.json'), 'utf8'))).filter(m => m.type !== 'ended'), ...more] }));
+  const look = () => p.evaluate(() => { const at = q => { const e = document.querySelector(q); if (!e) return null; const r = e.getBoundingClientRect(); return r.width && r.top >= 0 && r.bottom <= innerHeight + 1 ? Math.round(r.top) : 'out of sight'; };
+    const box = document.querySelector('.tw-over-box'), b = document.querySelector('.tw-over-again'); return { top: box.scrollTop, title: at('.tw-over-box h2') < innerHeight * .25, big: parseFloat(getComputedStyle(document.querySelector('.tw-over-box h2')).fontSize) >= 30, next: typeof at('.tw-over-again') === 'number', says: b.textContent, works: !b.disabled, exit: typeof at('.tw-over-exit') === 'number', folded: document.querySelector('.tw-over-det')?.open }; });
+  const good = { top: 0, title: true, big: true, next: true, works: true, exit: true, folded: false };
+  await list([]); await table(p, 'made-up'); await shot(p, `over-${w}x${h}`); const a = await look(), said = a.says; delete a.says; eq(n, a, good); eq(`${n}: the next step`, said, 'Play again'); eq(`${n}: nothing covered`, await p.evaluate(audit, {}), []);
+  await o.ctx.unroute('**/fixtures/made-up.json'); await list([{ type: 'ended', text: 'The game server closed this game.' }]); await table(p, 'made-up'); const c = await look(), then = c.says; delete c.says; eq(`${n}: the server closed it`, c, good); eq(`${n}: then`, then, 'New game');
+  await o.ctx.unroute('**/fixtures/made-up.json');
+});
+
+// Settings, Text size 130 %: still nothing cut or covered
+if (want('text')) await crew(sizes, async (o, [w, h]) => {
+  const p = o.page; await p.setViewportSize({ width: w, height: h });
+  for (const f of ['priority', 'block', 'target', 'attack', 'mulligan', 'order']) {
+    await table(p, f); await p.addStyleTag({ url: '/app/common/a11y.css' }); await p.evaluate(() => { document.documentElement.dataset.textSize = '130'; dispatchEvent(new Event('resize')); }); await sleep(700); await still(p);
+    eq(`text 130 % ${f} ${w}x${h}`, await p.evaluate(audit, {}), []);
+    if (f === 'mulligan' && h > w) eq(`text 130 % ${w}x${h}: the count of lands in sight`, await p.evaluate(() => { const r = document.querySelector('.tw-mull-sum').getBoundingClientRect(); return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('.tw-mull-sum'); }), true);
+  }
+});
+
 if (want('six')) await crew(sizes, async (o, [w, h]) => {
   const p = o.page, f = [].concat(JSON.parse(fs.readFileSync(path.join(root, 'bridge/web/app/table/fixtures/attack.json'), 'utf8'))), d = f[0], S = d.state.players;
   for (const name of ['Christopherus', 'Bartholomew']) { S.push({ ...structuredClone(S[1]), name }); for (const x of d.options.filter(x => x.defender === 'Player 2')) d.options.push({ ...x, id: 9000 + d.options.length, defender: name }); }

@@ -130,3 +130,34 @@
 .tw-table.tw-pf.tw-pf.tw-p2 :is(.tw-tile-apart, .tw-reveal-txt p) { font-size: 12px !important; }
 /* tiles take their new size at once: growing slowly, a row did not fit its board for a moment and broke in two */
 .tw-table.tw-pf .tw-field .tw-card { transition-property: none; }
+/* Settings, Text size 115 and 130 %: words grow, but the players' names stay whole, windows fit a phone on its side, and the opening hand is seen at once */
+html[data-text-size] .tw-table.tw-pf .tw-otab { zoom: 1; }
+html[data-text-size] .tw-table.tw-pf.tw-m-land .tw-dlg { zoom: 1.08; }
+html[data-text-size] .tw-table.tw-pf.tw-m-port .tw-tiles:has(+ .tw-mull-sum) { zoom: calc(1 / var(--a11y-zoom)); }
+/* the count of lands above the opening hand: below it a small phone cut it off */
+.tw-table.tw-pf.tw-m-port :has(> .tw-mull-sum) { display: flex; flex-direction: column; }
+.tw-table.tw-pf.tw-m-port .tw-mull-sum { order: -1; margin: 0 0 10px; }
+.tw-table.tw-pf.tw-pf.tw-m-port .tw-tiles:has(+ .tw-mull-sum) { margin-top: 0 !important; padding-top: 0 !important; row-gap: 8px !important; }
+.tw-table.tw-pf.tw-pf.tw-m-port .tw-tiles:has(+ .tw-mull-sum) .tw-tile { padding-block: 0 !important; }
+@media (max-height: 700px) { .tw-table.tw-pf.tw-pf.tw-m-port .tw-tiles:has(+ .tw-mull-sum) .tw-card { --cw: 88px !important; } }
+/* the result: who won at the top in big letters, then what you want next; the rest waits behind "Details" */
+.tw-table.tw-pf.tw-pf .tw-over-box h2 { font-size: clamp(32px, 10vmin, 42px) !important; line-height: 1.12; overflow-wrap: anywhere; }
+.tw-table.tw-pf .tw-over-det { margin: 0 0 10px; }
+.tw-table.tw-pf .tw-over-det > summary { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; list-style: none; cursor: pointer; color: var(--t-dim); font-size: 14px; font-weight: 600; }
+.tw-table.tw-pf .tw-over-det > summary::-webkit-details-marker { display: none; }
+.tw-table.tw-pf .tw-over-det > summary::after { content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -2px; }
+.tw-table.tw-pf .tw-over-det[open] > summary::after { rotate: 225deg; translate: 0 2px; }
+.tw-table.tw-pf .tw-over-det .tw-over-seats { margin-top: 0; }
+.tw-table.tw-pf .tw-over-det > .tw-over-log { min-height: 44px; margin: 0 auto 8px; }
+.tw-table.tw-pf.tw-pf .tw-over:not(.tw-peek) .tw-over-btns { display: flex !important; flex-flow: row wrap !important; gap: 8px; }
+.tw-table.tw-pf.tw-pf .tw-over-btns > .tw-over-again { order: -1; flex: 1 0 100%; min-height: 52px; font-size: 17px; }
+.tw-table.tw-pf.tw-pf .tw-over-btns > .tw-btn { flex: 1 1 28%; min-height: 44px; font-size: 14px; padding: 0 8px; }
+.tw-table.tw-pf.tw-pf .tw-over-btns > .tw-over-board { background: none; border-color: transparent; color: var(--t-dim); }
+.tw-table.tw-pf.tw-pf .tw-over-btns > .tw-over-again.tw-over-wait { min-height: 28px; background: none !important; border: 0; box-shadow: none !important; transition: none; color: var(--t-dim) !important; opacity: 1; font-size: 14px; font-weight: 600; }
+.tw-table.tw-pf.tw-pf.tw-m-land .tw-over:not(.tw-peek) .tw-over-btns { flex-wrap: nowrap !important; }
+.tw-table.tw-pf.tw-pf.tw-m-land .tw-over-icon { display: none; }
+.tw-table.tw-pf.tw-pf.tw-m-land .tw-over-stats { margin: 8px 0; }
+.tw-table.tw-pf.tw-pf.tw-m-land .tw-over-btns > .tw-btn { white-space: nowrap; }
+.tw-table.tw-pf.tw-pf.tw-m-land .tw-over-btns > .tw-over-again { order: 9; flex: 2 1 40%; min-height: 48px; }
+/* "LETHAL" is the most important sentence on the screen: solid and steady, it doesn't fade in and out */
+.tw-table.tw-pf.tw-pf .tw-actions .tw-chip.tw-chip-bad { animation: none; opacity: 1; background: #b3262b; border-color: #ff7a76; color: #fff; font-size: 14px; font-weight: 700; }
