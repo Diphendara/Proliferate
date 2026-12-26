@@ -74,7 +74,12 @@ export default async ({ eq, page, root }) => {
     const land = (o = {}) => { const t = table(true); t.ctx.settings.autoPay = o.auto ?? true;
       t.ctx.decision = { type: 'decision', seq: 91, min: 1, max: 1, kind: 'priority', prompt: 'x', held: o.held, options: [{ id: 7, label: 'Pass', button: 'pass' }, { id: 8, label: 'Tap for mana: Mountain', mana: true, card: { id: 5, name: 'Mountain' } }] };
       t.decide.render(); if (o.press) t.decide.toggleHold(); t.toasts.length = 0; t.decide.onCardClick(5, {}); return [t.sent.at(-1)?.choose?.[0] ?? null, t.toasts.some(x => /press Hold/.test(x))]; };
-    eq('a land clicked, automatic payment on: says how', land(), [null, true]);
+    // fb-0394: it only said how (Hold, or a setting), and three people missed it
+    const menu = (() => { const t = table(true), m = t.ctx.root.at['.tw-menu']; t.ctx.settings.autoPay = true;
+      t.ctx.decision = { type: 'decision', seq: 92, min: 1, max: 1, kind: 'priority', prompt: 'x', options: [{ id: 7, label: 'Pass', button: 'pass' }, { id: 8, label: 'Tap for mana: Mountain', mana: true, card: { id: 5, name: 'Mountain' } }] };
+      t.decide.render(); t.sent.length = 0; t.decide.onCardClick(5, {}); const open = !m.hidden, before = t.sent.length, b = m.kids.find(x => /Tap for mana/.test(x.innerHTML)), words = m.kids[0]?.innerHTML;
+      b?.onclick({ stopPropagation() {} }); return [open, before, words, t.sent.at(-1)?.choose, t.sent.at(-1)?.smartStops?.hold]; })();
+    eq('a land clicked, automatic payment on: "Tap for mana" is offered, and the game waits after it', menu, [true, 0, 'Lands are tapped for you when you play a card. You can also do it yourself:', [8], true]);
     eq('... with Hold on: tapped', land({ press: true }), [8, false]);
     eq("... at Hold's stop: tapped", land({ held: true }), [8, false]);
     eq('... automatic payment off: tapped, as before', land({ auto: false }), [8, false]);

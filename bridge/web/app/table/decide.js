@@ -3,7 +3,7 @@
 
 import { damageToYou, mateMayBlock, bandsOf } from './combatmath.js';
 import { splitOf, sendTo, attackRules, tooMany, trimAttack, goadRoom, sendRest, limitSaid, setSplit, splitEven, canAttack, aimLabel, whoGoes } from './split.js';
-import { el, esc, icon, planetMana, stationHow, grantedFrom, grantedText, manaPips, shortLabel, priceHtml, isCreature, isLand, isType, promptKey, taxWords, extraWords, cleanForge, readableTypes, joinGeneric, applySavedOrder, isEffectOrder, ordersAll, aboutCards, movesCard, gainLifeFirst, orderSaid, offerVerb, commanderHomeText, PHASES } from './util.js';
+import { el, esc, icon, planetMana, stationHow, grantedFrom, grantedText, manaPips, shortLabel, priceHtml, isCreature, isLand, isType, promptKey, taxWords, extraWords, cleanForge, richText, readableTypes, joinGeneric, applySavedOrder, isEffectOrder, ordersAll, aboutCards, movesCard, gainLifeFirst, orderSaid, offerVerb, commanderHomeText, PHASES } from './util.js';
 import { grantWords, cancelWords, whyCant, cardWhy, targetText, askSingle, keepButton, stepTargets, someTargeted, autoLimit, cantPay, autoCosts, handPay } from './casting.js';
 
 /** Round 6: server-sent prompts and reasons are shown with a capital first letter (only the first letter changes,
@@ -1002,8 +1002,8 @@ export function createDecider(ctx) {
         const real = handMana(d) ? opts : opts.filter(o => !o.mana || o.outlet || planetMana(o, ctx.findCard(id)));
         const how = !real.length && (ctx.player(ctx.me)?.battlefield || []).some(c => c.id === id) && stationHow(ctx.findCard(id));
         if (how) { ctx.toast(how); return; }
-        // R15 live-practice: unless Auto-pay is "Let me pick each time" (the name in the table settings, fb-0204), clicking a land or a Treasure at priority did nothing at all
-        if (!real.length && opts.some(o => o.mana)) { ctx.toast('Mana is tapped for you when you pay. To tap this by hand, press Hold (H) first, or set Auto-pay to "Let me pick each time" in the table settings (S).'); return; }
+        // fb-0394 (the third to miss it, after fb-0204 and fb-0307): with automatic payment on, a land or a Treasure clicked at priority offers "Tap for mana" (it said how to: Hold or a setting)
+        if (!real.length && opts.some(o => o.mana)) return openMenu(ev, opts.filter(o => o.mana), id, 'Lands are tapped for you when you play a card. You can also do it yourself:');
         // R17 mana: the land you just tapped for mana (its mana still floating), clicked again, untaps: Forge's undo of that tap
         const tc = !real.length && ctx.findCard(id);
         // 0.3.3 (undo audit #6): matched by the card's id when the server sends it: with two Forests tapped, clicking the
@@ -1075,6 +1075,7 @@ export function createDecider(ctx) {
     ctx.lastSource = cardId ?? o.card?.id ?? null;
     ctx.lastSourceCard = o.card || null;
     ctx.lastSourceAt = performance.now();   // R30 (m3)
+    handTap(o);
     choose(o.id);
   }
 
@@ -1087,7 +1088,7 @@ export function createDecider(ctx) {
     for (const w of ['Saddle', 'Crew']) for (const k of all.matchAll(new RegExp(`\\b${w}[ :](\\d+)`, 'gi'))) if (!need || k[1] === need) return `${w} ${k[1]}`;
     return '';
   }
-  function openMenu(ev, opts, cardId) {
+  function openMenu(ev, opts, cardId, note = '') {
     const m = els.menu;
     const seq = ctx.decision?.seq;
     m.innerHTML = '';
@@ -1120,7 +1121,7 @@ export function createDecider(ctx) {
       const detail = o.kindOf === 'spell' || o.kindOf === 'land'
         ? [...(String(face).length > 60 ? [extraWords(o, face), face] : [face, extraWords(o)]), o.zone && o.zone !== 'Hand' ? `from ${o.zone.toLowerCase()}` : '', grantWords(o), taxWords(o)].filter(Boolean).join(' · ')
         : (o.ability || shortLabel(o.label));
-      b.innerHTML = `<span class="tw-menu-cost">${priceHtml(o)}</span><b>${what}</b><span class="tw-menu-detail">${esc(cleanForge(detail))}</span>${o.affordable === false ? `<i>${esc(whyCant(o, opts))}</i>` : ''}`;   // R19 rules (#9); 0.3.3: the server's own reason
+      b.innerHTML = `<span class="tw-menu-cost">${priceHtml(o)}</span><b>${what}</b><span class="tw-menu-detail">${(o.mana ? richText : esc)(cleanForge(detail))}</span>${o.affordable === false ? `<i>${esc(whyCant(o, opts))}</i>` : ''}`;   // R19 rules (#9); 0.3.3: the server's own reason
       b.onclick = e => {
         e.stopPropagation(); closeMenu();
         // the game moved on while the menu was open: its options belong to an old question
@@ -1129,6 +1130,7 @@ export function createDecider(ctx) {
       };
       m.append(b);
     }
+    if (note) m.prepend(el('div', 'tw-menu-note', esc(note)));
     m.hidden = false;
     // R23 table: on a phone the menu is an action sheet at the bottom (table.css) titled with the card's name; a tap outside
     // it only closes it (it used to fall through and play / open the card under the finger)
@@ -2779,6 +2781,10 @@ export function createDecider(ctx) {
    * Hold is on: you asked for the moment to act, and floating mana (before a bounce land returns the Mountain) is part of it.
    */
   const handMana = d => !ctx.settings.autoPay || !!pending.hold || !!d?.held;
+  /** fb-0394: mana tapped by hand with automatic payment on: the game waits (Hold), so the mana can be used, and the next land needs one click. */
+  function handTap(o) {
+    if (ctx.decision?.kind === 'priority' && o && o.mana && !o.outlet && !handMana(ctx.decision)) pending.hold = true;
+  }
   function toggleHold() {
     if (ctx.isOut && ctx.isOut()) return;
     if (!pending.hold && !pending.stopNext && stopsOff('Hold does nothing', true)) return;   // not armed: its banner would promise a stop, so only these words answer the press

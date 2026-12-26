@@ -76,6 +76,7 @@ public final class SmartStops {
     private boolean stopOnEveryOpponentSpell = false; // "full control" for opponents' spells
     private boolean endTurnInterrupts = true;
     static final String HOLDING = "You're holding priority";
+    static final String KEEPS_MANA = "Last chance before your turn: ";   // fb-0394 (BridgeController.keptManaStop)
     private boolean hold = false;                     // hold priority (one stop, then it clears)
     private int holdTurn = -1;                        // 0.3.3 (A82): the turn Hold was armed in (-1: at the next look)
     private boolean resolveAll = false;               // pass until the stack is empty (one-shot)
@@ -548,6 +549,7 @@ public final class SmartStops {
                     // 0.3.3 (A69, settled): End turn keeps the last window before your turn for an instant or flash card you can pay
                     if (why == null && top == null && !myTurn && held.trick() != null && stopBeforeMyTurn && ph.getPhase() == PhaseType.END_OF_TURN && nextOpponentTurnIsMine(game, player))
                         why = "Last chance before your turn: you can still cast " + held.trick();
+                    if (why == null && stopBeforeMyTurn && otherZone != null && otherZone.startsWith(KEEPS_MANA)) why = otherZone;   // fb-0394
                     if (why != null) { endTurnUntil = -1; return Verdict.stop(why + " (End turn was cancelled)"); }
                 }
                 noteIfTargeted(top, player);
@@ -678,6 +680,7 @@ public final class SmartStops {
         // before the affordability answer, which knows nothing of an outlet that makes mana (Ashnod's Altar)
         String chance = stopBeforeMyTurn && (ph.getPhase() == PhaseType.UPKEEP || ph.getPhase() == PhaseType.END_OF_TURN && !nextOpponentTurnIsMine(game, player)) ? newChance(game, player) : null;
         if (chance != null) return Verdict.stop(stepName(phase) + " (" + ph.getPlayerTurn().getName() + "'s turn): " + chance);
+        if (stopBeforeMyTurn && otherZone != null && otherZone.startsWith(KEEPS_MANA)) return Verdict.stop(otherZone);   // fb-0394
         if (!worthResponding) return Verdict.pass("Nothing you can afford right now");
         String attacked = attackedReason(game, player, phase);
         if (attacked != null) return Verdict.stop(attacked);
@@ -762,7 +765,7 @@ public final class SmartStops {
      * The end step before your turn. 0.3.3 (hunt batch 1 #11: never in Team battle, where the player after the active one is
      * the active player's own teammate): Forge's own answer, which knows shared team turns and extra turns.
      */
-    private static boolean nextOpponentTurnIsMine(Game game, Player player) {
+    static boolean nextOpponentTurnIsMine(Game game, Player player) {
         PhaseHandler ph = game.getPhaseHandler();
         Player next = ph.getNextTurn();
         // 0.3.3 (A83: the player before you skips their turn, so no "last chance"): whoever's turn will be skipped is passed over

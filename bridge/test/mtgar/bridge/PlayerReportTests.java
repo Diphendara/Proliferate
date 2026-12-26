@@ -36,6 +36,8 @@ import java.util.TreeMap;
  *                      again for each of them
  *   holdFloatsMana     fb-0163 / GitHub 12, fb-0105: Hold with only lands to tap was used up without a stop, so a Mountain gave no
  *                      mana before Rakdos Carnarium's trigger returned it
+ *   handTap            fb-0394: a land tapped from its menu with automatic payment on: the game waits, the mana can be used
+ *   keptMana           fb-0394: Leyline Tyrant, only lands to tap: no stop came before your turn, with Hold neither
  *   holdWhileCasting   fb-0173 / GitHub 13: Molten Duplication, Dualcaster Mage in answer, Mages without end, with Hold pressed while
  *                      casting. (The server did this before too; the grey button is checked in web/stopshint.check.mjs)
  *   privateDeckMissing fb-0317: somebody who builds from the source got errors, because some tests need a deck that is not in the
@@ -386,6 +388,58 @@ final class PlayerReportTests {
                 new BoardsQaTests.S("You", you), new BoardsQaTests.S("Opponent", null));
         System.out.println("  " + seen);
         check(seen.equals(List.of("play", "stop true", "tap", "again true", "loot")), "Hold, the bounce land, the Mountain's mana, Faithless Looting: " + seen);
+    }
+
+    /** fb-0394: what the table sends for "Tap for mana" on a land: the tap, with Hold. The game waits with the mana there, for each further land too. */
+    static void handTap() throws Exception {
+        List<String> seen = new ArrayList<>();
+        Bot you = holder(d -> {
+            if (turn(d) >= 2) return is(d, "priority") ? concede() : null;
+            if (!is(d, "priority")) return null;
+            seen.add(ScriptPolicy.str(d.getAsJsonObject("state"), "phase") + " " + d.has("held") + " " + BoardsQaTests.player(d.getAsJsonObject("state"), "You").get("manaPool"));
+            int tap = opt(d, "Tap for mana: Mountain");
+            return seen.size() == 1 && tap >= 0 ? held(pick(d, tap)) : seen.size() == 2 && tap >= 0 ? pick(d, tap) : null;
+        });
+        BoardsQaTests.play(BigNumberTests.board("p0life=20", "p0hand=Shock", "p0battlefield=Mountain;Mountain;Mountain", "p1life=20", "p1battlefield=Island"), 60,
+                new BoardsQaTests.S("You", you), new BoardsQaTests.S("Opponent", null));
+        System.out.println("  " + seen);
+        check(seen.size() >= 3 && seen.get(0).equals("MAIN1 false {}") && seen.get(1).equals("MAIN1 true {\"R\":1}") && seen.get(2).equals("MAIN1 true {\"R\":2}"), "the game waits after each land: " + seen);
+    }
+
+    /** fb-0394: Leyline Tyrant keeps red mana: your Mountains can be tapped before your turn, and the mana is there on it. */
+    static void keptMana() throws Exception {
+        for (String keeper : new String[] { "Leyline Tyrant", "Hill Giant" }) for (String hold : new String[] { "", "end turn" }) {
+            List<String> seen = new ArrayList<>();
+            int[] red = { 0 };
+            Bot you = new Bot(d -> {
+                if (turn(d) >= 3) {   // your next turn: what is left in the pool pays for this, with every land tapped again
+                    if (!is(d, "priority")) return null;
+                    red[0] = BoardsQaTests.player(d.getAsJsonObject("state"), "You").toString().contains("\"R\":2") ? 2 : 0;
+                    if (red[0] == 0) System.out.println("  your turn: " + BoardsQaTests.player(d.getAsJsonObject("state"), "You").toString().replaceAll("\"(battlefield|hand|graveyard|exile|command)\":\\[.*?\\](?=,\"[a-z])", ""));
+                    return concede();
+                }
+                if (!is(d, "priority")) return null;
+                boolean mine = turn(d) == 1;
+                if (mine) return null;
+                seen.add(ScriptPolicy.str(d.getAsJsonObject("state"), "phase") + ": " + ScriptPolicy.str(d, "stop"));
+                int tap = opt(d, "Tap for mana: Mountain");
+                return tap >= 0 ? pick(d, tap) : null;
+            }) {
+                @Override
+                public synchronized JsonObject onMessage(JsonObject m) {
+                    JsonObject r = super.onMessage(m);
+                    if (r != null && r.has("smartStops") && is(m, "priority") && turn(m) == 1 && hold.equals("end turn")) r.getAsJsonObject("smartStops").addProperty("endTurn", true);
+                    return r;
+                }
+            };
+            you.smartStops = true;
+            BoardsQaTests.play(BigNumberTests.board("p0life=20", "p0hand=" + (hold.isEmpty() ? "" : "Raging Goblin"), "p0battlefield=" + keeper + ";Mountain;Mountain;Forest", "p1life=20", "p1hand=", "p1battlefield=Island"), 60,
+                    new BoardsQaTests.S("You", you), new BoardsQaTests.S("Opponent", null));
+            System.out.println("  " + keeper + (hold.isEmpty() ? "" : ", " + hold) + ": " + seen + ", red on your turn " + red[0]);
+            boolean keeps = keeper.equals("Leyline Tyrant");
+            long stops = seen.stream().filter(x -> x.contains("Last chance before your turn: red mana you make now stays until you use it")).count();
+            check(stops == (keeps ? 2 : 0) && (keeps ? red[0] == 2 : seen.isEmpty()), keeper + ": a stop for each Mountain (none for the Forest), and the mana stays: " + seen + " " + red[0]);
+        }
     }
 
     static void holdWhileCasting() throws Exception {

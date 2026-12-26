@@ -1609,7 +1609,8 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
         }
         // fb-0163 (Rakdos Carnarium's trigger on the stack, a Mountain to float mana from, nothing else to do: Hold was used up
         // without a stop): with something on the stack, tapping for mana is something to do while you hold
-        if (!hasActions && decider.stops.holding() && !game.getStack().isEmpty())
+        // fb-0394 (Leyline Tyrant): also with an empty stack while a card keeps your unspent mana
+        if (!hasActions && decider.stops.holding() && (!game.getStack().isEmpty() || !forge.game.staticability.StaticAbilityUnspentMana.getManaToKeep(player).isEmpty()))
             for (Playable p : playable) if (p.sa().isManaAbility()) { hasActions = true; break; }
         if (sacrificePays(playable) != null) hasActions = couldPay = worthResponding = true;   // fb-0256: as any free ability
         String elsewhere = otherZoneStop(game, playable);
@@ -2836,6 +2837,8 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
         if (win != null) return win;
         String round = sacrificeBeforeOwnReturn(game, playable);
         if (round != null) return round;
+        String kept = keptManaStop(game, playable);
+        if (kept != null) return kept;
         boolean floating = !player.getManaPool().isEmpty();
         boolean myMain2 = game.getStack().isEmpty() && game.getPhaseHandler().isPlayerTurn(player) && game.getPhaseHandler().getPhase() == forge.game.phase.PhaseType.MAIN2;
         boolean myEnd = game.getPhaseHandler().isPlayerTurn(player) && game.getPhaseHandler().getPhase() == forge.game.phase.PhaseType.END_OF_TURN;
@@ -2859,6 +2862,23 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
             if (myEnd && kind.equals("turn")) return "Last chance: " + name + " (from " + from.get("where").getAsString() + ") can only be played " + from.get("until").getAsString().toLowerCase();
             // 0.3.3 (B96: no reminder at all on the real last turn)
             if (myEnd && lastTurnFor(game, p.sa(), from)) return "Last chance: " + name + " (from " + from.get("where").getAsString() + ") can only be played this turn";
+        }
+        return null;
+    }
+
+    /**
+     * fb-0394 (Leyline Tyrant: "I wanna tap any untapped lands I have before it's my turn again"; no stop came with only lands to tap, with
+     * Hold on too): the end step before your turn, a card keeps your unspent mana, and a source that only has to be tapped makes such mana.
+     */
+    private String keptManaStop(Game game, List<Playable> playable) {
+        if (!game.getStack().isEmpty() || game.getPhaseHandler().isPlayerTurn(player) || game.getPhaseHandler().getPhase() != forge.game.phase.PhaseType.END_OF_TURN) return null;
+        java.util.Collection<Byte> keep = forge.game.staticability.StaticAbilityUnspentMana.getManaToKeep(player);
+        if (keep.isEmpty() || !SmartStops.nextOpponentTurnIsMine(game, player)) return null;
+        for (Playable p : playable) {
+            SpellAbility sa = p.sa();
+            if (!sa.isManaAbility() || sa.getPayCosts() == null || !sa.getPayCosts().hasOnlySpecificCostType(forge.game.cost.CostTap.class)) continue;
+            for (byte b : keep) if (sa.canProduce(forge.card.MagicColor.toShortString(b)))
+                return SmartStops.KEEPS_MANA + (keep.size() == 1 ? forge.card.MagicColor.toLongString(b) + " mana" : "mana") + " you make now stays until you use it";
         }
         return null;
     }

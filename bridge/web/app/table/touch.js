@@ -12,7 +12,7 @@
 // A lifted card never plays from a stray touch: a tap anywhere else only puts it back (the tap itself does nothing
 // more, except on another card of your hand, which lifts that one instead).
 
-import { el, esc, icon, planetMana, stationHow, manaPips, priceHtml, shortLabel, taxWords, extraWords, manaIn, cleanForge } from './util.js';
+import { el, esc, icon, planetMana, stationHow, manaPips, priceHtml, shortLabel, taxWords, extraWords, manaIn, cleanForge, richText } from './util.js';
 import { grantWords, whyCant, cardWhy, rowWhy, onlyNote } from './casting.js';
 import { cachedUrl, imageUrl, largeUrl } from './images.js';
 
@@ -80,6 +80,8 @@ export function createTouch(ctx, { root, signal }) {
   const optsFor = (d, id) => !d || d.kind !== 'priority' ? [] : d.options.filter(o => o.card && (o.card.id === id || ctx.pileMembers(id).includes(o.card.id)));
   /** The options a lifted card offers (mana abilities only when auto-pay is off, as the desktop click). */
   const realOpts = (d, id) => { const o = optsFor(d, id); return ctx.decide.handMana(d) ? o : o.filter(x => x.outlet || !x.mana && x.kindOf !== 'mana' || planetMana(x, ctx.findCard(id))); };   // outlet: fb-0151 (decide.js)
+  /** fb-0394: on a card of yours in play that offers nothing else, its button taps it for mana (the second tap still puts it back). */
+  const shownOpts = (d, id, zone) => { const r = realOpts(d, id); return r.length || zone !== 'field' ? r : optsFor(d, id).filter(o => o.mana || o.kindOf === 'mana'); };
 
   /**
    * table.js activate(): a tap on a table card. Returns true when the touch model took it (lifted the card, played the
@@ -150,12 +152,12 @@ export function createTouch(ctx, { root, signal }) {
     if (!lifted) return;
     const d = ctx.decision, id = lifted.id;
     const c = ctx.findCard(id) || lifted.e._card;
-    const real = realOpts(d, id);
     const zone = zoneOf(lifted.e);
+    const real = shownOpts(d, id, zone);
     // why it can't be played now (decide.js data-why on hand / command zone cards, the tray's wrapper), or the server's reason
     const why = lifted.e.dataset.why || lifted.e.closest('.tw-pz-item')?.dataset.why
       || (real.length && real.every(o => o.affordable === false) ? (cardWhy(real) || 'Not enough mana') : '')
-      || (!real.length && (ctx.decide.earlyBlock?.(id) || zone === 'field' && lifted.e.closest('.tw-myfield') && stationHow(c)) || '');   // fb-0324: tapped to block with it, one step too early
+      || (!realOpts(d, id).length && (ctx.decide.earlyBlock?.(id) || zone === 'field' && lifted.e.closest('.tw-myfield') && stationHow(c)) || '');   // fb-0324: tapped to block with it, one step too early
     const url = cachedUrl(c);
     if (!url && c.name) imageUrl(c).then(u => { if (u && lifted?.id === id) { fill(); place(); } });
     const text = ctx.inspect?.textFor ? ctx.inspect.textFor(c) : (c.text || '');
@@ -177,7 +179,7 @@ export function createTouch(ctx, { root, signal }) {
       if (onlyNote(o, ctx.phone?.active)) return `<div class="tw-lift-act tw-unaff tw-lift-cant" role="note"><span class="tw-lift-cost">${priceHtml(o, costOf(o))}</span><b>${esc(optWhat(o))}: ${esc(whyCant(o, real))}</b></div>`;
       return `<button type="button" class="tw-lift-act ${un ? 'tw-unaff' : 'tw-lift-go'}" data-i="${i}">`
         + `<span class="tw-lift-cost">${priceHtml(o, costOf(o))}</span>`
-        + `<b>${esc(un ? `${optWhat(o)} anyway` : optWhat(o))}</b>${det ? `<span class="tw-lift-det">${esc(det)}</span>` : ''}</button>`;
+        + `<b>${esc(un ? `${optWhat(o)} anyway` : optWhat(o))}</b>${det ? `<span class="tw-lift-det">${(o.mana ? richText : esc)(det)}</span>` : ''}</button>`;
     }).join('');
     // R30 (m6): only a card you may cast at instant speed (an instant, or flash) can have mana kept for it
     const instantSpeed = (c.types || []).includes('Instant') || (c.keywords || []).some(k => /^flash$/i.test(String(k))) || /\bflash\b/i.test(c.text || '') && !(c.types || []).includes('Land');

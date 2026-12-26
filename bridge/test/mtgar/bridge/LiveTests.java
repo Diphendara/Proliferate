@@ -178,6 +178,8 @@ public class LiveTests {
         run("sameTriggers", only, PlayerReportTests::sameTriggers);
         if (!only.isEmpty()) run("sameTriggersBig", only, PlayerReportTests::sameTriggersBig);   // the player's 390, a measurement: only when named
         run("holdFloatsMana", only, PlayerReportTests::holdFloatsMana);
+        run("handTap", only, PlayerReportTests::handTap);   // fb-0394
+        run("keptMana", only, PlayerReportTests::keptMana);   // fb-0394
         run("holdWhileCasting", only, PlayerReportTests::holdWhileCasting);
         run("sproutSwarm", only, RepeatsTests::sproutSwarm);   // fb-0131, fb-0138
         run("statueRepeat", only, RepeatsTests::statueRepeat);   // fb-0196
