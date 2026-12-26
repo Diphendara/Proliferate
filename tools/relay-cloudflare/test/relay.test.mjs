@@ -148,6 +148,12 @@ test('the join page and its files, nothing else', async () => {
   for (const p of ['/app/shell.js', '/app/index.html', '/app/table/fixtures/index.json', '/app/data/x', '/api/game/status', '/r/K7QP4M/x', '/host', '/g/K7QP4M']) assert.ok((await get(p))[0] >= 400, p);
 });
 
+test('every page goes out as it is: Cloudflare may not write its visitor counter into it; the big files stay compressed', async () => {
+  const cc = async p => { const r = await fetch(HTTP + p); await r.arrayBuffer(); return r.headers.get('cache-control') || ''; };
+  for (const p of ['/', '/K7Q', '/K7QP4M', '/t/' + 'a'.repeat(16), '/app/join.html', '/app/seek.html', '/app/assets/brand/preview.html']) assert.match(await cc(p), /no-transform/, p);
+  for (const p of ['/app/app.css', '/app/table/table.js']) assert.doesNotMatch(await cc(p), /no-transform/, p);
+});
+
 test('a link that was cut off, or no code at all: a page in plain words', async () => {
   const r = await fetch(HTTP + '/K7Q'), t = await r.text();
   assert.equal(r.status, 404); assert.match(t, /This link is not complete/); assert.doesNotMatch(t, /K7Q[^P]/);

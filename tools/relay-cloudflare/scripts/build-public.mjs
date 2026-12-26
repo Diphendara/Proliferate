@@ -10,11 +10,14 @@ mkdirSync(join(out, 'app'), { recursive: true });
 const skip = [join(app, 'table', 'fixtures'), join(app, 'table', 'standalone.html'), join(app, 'table', 'commander-fx-preview.html')];
 for (const n of ['join.html', 'seek.html', 'app.css', 'online.css', 'version.json', 'table', 'common', 'assets']) cpSync(join(app, n), join(out, 'app', n), { recursive: true, filter: f => !skip.includes(f) });
 writeFileSync(join(out, 'pic'), 'none\n');   // the table asks for pictures here first and goes to Scryfall when it is none; as a file it costs no request
+// no-transform on the pages: without it Cloudflare writes its own visitor counter into every page, and that one sends the address with the room code
+// along. Only on the pages: it also switches off compression, which the big scripts need.
+const asIs = '\n  Cache-Control: public, max-age=0, must-revalidate, no-transform\n';
 writeFileSync(join(out, '_headers'), `/*
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   X-Robots-Tag: noindex
-`);
+${['join.html', 'seek.html', 'assets/brand/preview.html'].map(f => '/app/' + f + asIs).join('')}`);
 let files = 0, size = 0;
 for (const f of readdirSync(out, { recursive: true, withFileTypes: true })) if (f.isFile()) { files++; size += statSync(join(f.parentPath, f.name)).size; }
 console.log(`public/: ${files} files, ${(size / 1048576).toFixed(1)} MB, the pages of Proliferate ${JSON.parse(readFileSync(join(app, 'version.json'), 'utf8')).version}`);

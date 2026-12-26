@@ -17,7 +17,7 @@ const text = (status, t) => new Response(t + '\n', { status, headers: { 'Content
 /** A plain page for a person (the button opens a new tab). */
 const page = (status, head, t) => new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${head}</title>
 <body style="margin:0;min-height:100vh;display:grid;place-content:center;padding:24px;background:#0b1020;color:#e8ecf6;font:18px/1.5 system-ui,sans-serif;text-align:center"><h1 style="font-size:26px;margin:0 0 8px">${head}</h1><p style="margin:0">${t}</p></body></html>`,
-  { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" } });
+  { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" } });
 
 /** The rooms don't answer: the free plan's requests of the day are used up (until 00:00 UTC), or Cloudflare has a fault. */
 const BUSY = 'The online rooms are too busy right now';
