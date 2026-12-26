@@ -11,7 +11,7 @@ import com.google.gson.JsonObject;
 final class Reports036Tests {
     private Reports036Tests() {}
 
-    static final String[][] TESTS = { { "attackSaysWhyNot", "always" }, { "payNumberNotKnownYet", "always" }, { "sameCardTwoGraveyards", "always" }, { "deckForeignNames", "always" }, { "noIsNotCancel", "always" }, { "builderCommanderBan", "always" }, { "optimizeRoles", "always" }, { "grantedAbilityNamed", "always" }, { "allIsDust", "always" } };
+    static final String[][] TESTS = { { "attackSaysWhyNot", "always" }, { "tappedAndColor", "always" }, { "payNumberNotKnownYet", "always" }, { "sameCardTwoGraveyards", "always" }, { "deckForeignNames", "always" }, { "noIsNotCancel", "always" }, { "builderCommanderBan", "always" }, { "optimizeRoles", "always" }, { "grantedAbilityNamed", "always" }, { "allIsDust", "always" } };
 
     static void run(String name) throws Exception {
         switch (name) {
@@ -24,8 +24,40 @@ final class Reports036Tests {
             case "optimizeRoles" -> optimizeRoles();
             case "grantedAbilityNamed" -> grantedAbilityNamed();
             case "allIsDust" -> allIsDust();
+            case "tappedAndColor" -> tappedAndColor();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
+    }
+
+    /** What is asked while this land is played, and whether it is tapped then. */
+    private static List<String> landAsks(String land, String... board) throws Exception {
+        List<String> asked = new ArrayList<>();
+        BoardsQaTests.Bot you = new BoardsQaTests.Bot(d -> {
+            String kind = ScriptPolicy.str(d, "kind");
+            for (JsonElement p : d.getAsJsonObject("state").getAsJsonArray("players")) for (JsonElement c : p.getAsJsonObject().getAsJsonArray("battlefield")) {
+                JsonObject o = c.getAsJsonObject();
+                if (!ScriptPolicy.str(o, "name").equals(land)) continue;
+                asked.add(o.has("tapped") && o.get("tapped").getAsBoolean() ? "tapped" : "untapped");
+                return BoardsQaTests.concede();
+            }
+            if (BoardsQaTests.turn(d) >= 2) return BoardsQaTests.concede();
+            if (kind.equals("priority")) { int i = BoardsQaTests.opt(d, "Play " + land); return i >= 0 ? BoardsQaTests.pick(d, i) : null; }
+            System.out.println("  asked: " + kind + " " + ScriptPolicy.str(d, "prompt"));
+            if (kind.equals("confirm") || kind.startsWith("mulligan")) return null;
+            asked.add(kind.equals("order") || d.toString().contains("\"itemKind\":\"replacement\"") ? "order" : "choice");
+            return null;
+        });
+        List<String> lines = new ArrayList<>(List.of("p0life=40", "p1life=40", "p0hand=" + land + ";Opt", "p1battlefield=Forest"));
+        lines.add("p0battlefield=Island" + (board.length > 0 ? ";" + String.join(";", board) : ""));   // Opt can be cast: you are asked again right after the land
+        BoardsQaTests.play(BigNumberTests.board(lines.toArray(new String[0])), 40, new BoardsQaTests.S("You", you), new BoardsQaTests.S("Bob", new BoardsQaTests.Bot(d -> null)));
+        System.out.println("  " + land + " " + List.of(board) + ": " + asked);
+        return asked;
+    }
+
+    /** "Order the replacement effects" for a single Thriving Isle: tapped and its color, in an order that changes nothing. With Spelunking beside it the order decides whether it is tapped. */
+    static void tappedAndColor() throws Exception {
+        LiveTests.check(landAsks("Thriving Isle").equals(List.of("choice", "tapped")), "Thriving Isle asks for its color only");
+        LiveTests.check(landAsks("Thriving Isle", "Spelunking").contains("order"), "with Spelunking the order is still yours");
     }
 
     /** What the attack question says about creatures that can't attack somebody: "Hill Giant > Rival1: reason". */

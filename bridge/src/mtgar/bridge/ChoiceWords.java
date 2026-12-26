@@ -437,7 +437,23 @@ final class ChoiceWords {
         if (a.getHostCard() == null || b.getHostCard() == null || a.getHostCard().getId() != b.getHostCard().getId()) return null;
         if (a.hasParam("BattleProtector") && ownDefense(b)) return a;
         if (b.hasParam("BattleProtector") && ownDefense(a)) return b;
+        // Thriving Isle: "enters tapped" and "as it enters, choose a color" (a type, a name): neither looks at the other
+        if (entersTapped(a) && ownEntry(b)) return a;
+        if (entersTapped(b) && ownEntry(a)) return b;
         return null;
+    }
+
+    private static final java.util.Set<ApiType> OWN_ENTRY = java.util.EnumSet.of(ApiType.ChooseColor, ApiType.ChooseType, ApiType.NameCard);
+    private static final List<String> CONDITIONS = List.of("UnlessCost", "Optional", "OptionalDecider", "ConditionCheckSVar", "ConditionDefined", "ConditionPresent", "ConditionCompare");
+
+    private static boolean entersTapped(ReplacementEffect r) { return plainEntry(r) && r.ensureAbility().getApi() == ApiType.Tap; }
+    private static boolean ownEntry(ReplacementEffect r) { return plainEntry(r) && OWN_ENTRY.contains(r.ensureAbility().getApi()); }
+
+    /** What a card does to itself as it enters: one thing, always. */
+    private static boolean plainEntry(ReplacementEffect r) {
+        SpellAbility sa = r.ensureAbility();
+        return sa != null && sa.getSubAbility() == null && r.getMode() == forge.game.replacement.ReplacementType.Moved && "Card.Self".equals(r.getParam("ValidCard"))
+                && "Battlefield".equals(r.getParam("Destination")) && !r.hasParam("Optional") && CONDITIONS.stream().noneMatch(sa::hasParam);
     }
 
     private static boolean ownDefense(ReplacementEffect r) {
