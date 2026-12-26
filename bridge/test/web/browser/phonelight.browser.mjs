@@ -39,8 +39,8 @@ if (want('answer')) await crew([[390, 844], [360, 640], [640, 360]].filter(s => 
       const at = await p.evaluate(i => {
         if ((window.__replies || []).length) return 'done';
         const seen = e => { const r = e.getBoundingClientRect(), x = r.left + Math.min(r.width / 2, 22), y = r.top + r.height / 2; if (r.width < 8 || x < 0 || y < 0 || x > innerWidth || y > innerHeight) return null; const a = document.elementFromPoint(x, y); return a && (e.contains(a) || a.contains(e)) ? { x, y, n: (e.getAttribute('aria-label') || e.textContent || e.className).trim().slice(0, 30) } : null; };
-        const main = [...document.querySelectorAll('.tw-lift:not([hidden]) button.tw-primary-btn, .tw-lift:not([hidden]) .tw-btn-gold, .tw-modal .tw-primary-btn, .tw-modal .tw-btn-gold, .tw-modal .tw-btn-primary, .tw-actions .tw-primary-btn')].filter(e => !e.disabled && !e.matches('.tw-off, [aria-disabled=true]')).map(seen).filter(Boolean);
-        const picks = [...document.querySelectorAll('.tw-modal :is(.tw-tile:not(.tw-picked), .tw-optbtn, .tw-choice, [role=option], .tw-opt), .tw-modal .tw-btn:not([disabled]), .tw-dyn .tw-btn:not([disabled]), .tw-optrow .tw-btn:not([disabled]), .tw-card.tw-legal, .tw-card.tw-can, .tw-card.tw-target, .tw-otab.tw-target, .tw-otab.tw-can, .tw-me-chip.tw-target')].filter(e => !/cancel|minimi|hide|^×$/i.test(e.textContent)).map(seen).filter(Boolean);
+        const main = [...document.querySelectorAll('.tw-lift:not([hidden]) button.tw-primary-btn, .tw-lift:not([hidden]) .tw-btn-gold, .tw-modal .tw-primary, .tw-actions .tw-primary-btn')].filter(e => !e.disabled && !e.matches('.tw-off, [aria-disabled=true]')).map(seen).filter(Boolean);
+        const picks = [...document.querySelectorAll('.tw-modal :is(.tw-tile:not(.tw-picked), .tw-optbtn, .tw-choice, [role=option], .tw-opt), .tw-modal button:not([disabled], .tw-primary, .tw-min, .tw-back, .tw-btn-concede), .tw-dyn .tw-btn:not([disabled]), .tw-optrow .tw-btn:not([disabled]), .tw-card.tw-legal, .tw-card.tw-can, .tw-card.tw-targetable, .tw-card.tw-choosable, .tw-otab.tw-hastgt, .tw-otab.tw-targetable, .tw-otab.tw-can, .tw-me-chip.tw-targetable')].filter(e => !/cancel|minimi|hide|^×$/i.test(e.textContent)).map(seen).filter(Boolean);
         return (i % 2 ? main[0] : null) || picks[i % Math.max(1, picks.length)] || main[0] || null;
       }, i);
       if (at === 'done') break;
@@ -49,6 +49,16 @@ if (want('answer')) await crew([[390, 844], [360, 640], [640, 360]].filter(s => 
     }
     eq(`${f} ${w}x${h}: answered by touch`, await p.evaluate(() => (window.__replies || []).length > 0) ? [] : ['no answer after: ' + did.join(' | ')], []);
   }
+});
+
+// six players: every opponent in sight without scrolling, attack buttons for all of them, and Clear beside the main button
+if (want('six')) await crew(sizes, async (o, [w, h]) => {
+  const p = o.page, f = [].concat(JSON.parse(fs.readFileSync(path.join(root, 'bridge/web/app/table/fixtures/attack.json'), 'utf8'))), d = f[0], S = d.state.players;
+  for (const name of ['Christopherus', 'Bartholomew']) { S.push({ ...structuredClone(S[1]), name }); for (const x of d.options.filter(x => x.defender === 'Player 2')) d.options.push({ ...x, id: 9000 + d.options.length, defender: name }); }
+  await o.ctx.route('**/fixtures/made-up.json', r => r.fulfill({ json: f })); await p.setViewportSize({ width: w, height: h }); await table(p, 'made-up'); await shot(p, `six-${w}x${h}`);
+  eq(`six players ${w}x${h}`, await p.evaluate(audit, {}), []);
+  eq(`six players ${w}x${h}: five opponents in sight`, await p.evaluate(() => [...document.querySelectorAll('.tw-otab')].filter(e => { const r = e.getBoundingClientRect(), a = document.elementFromPoint(r.right - 5, r.top + 20); return r.right <= innerWidth && e.contains(a); }).length), 5);
+  await p.locator('.tw-btn-atk').nth(4).tap(); await sleep(700); eq(`six players ${w}x${h}: all attack the fifth`, [await p.evaluate(audit, {}), await p.locator('.tw-btn-clear').count()], [[], 1]);
 });
 
 if (want('lite')) await crew(sizes, async (o, [w, h]) => {

@@ -3247,7 +3247,16 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       const maxRows = busy <= 2 ? 3 : busy <= 5 ? 2 : 1;
       const want = !port ? 1 : Math.min(maxRows, n <= 5 ? 1 : n <= 12 ? 2 : 3), fits = Math.floor((W + 4) / 56);   // (52 px cards, 4 px apart)
       // fb-0262: 20 cards in three rows need seven side by side; six fit, so a fourth row slid under the buttons: one row that scrolls then
-      const rows = n > want * fits ? 1 : want;
+      let rows = n > want * fits ? 1 : want;
+      const rowCard = k => { const per = Math.max(1, Math.ceil(n / k)); return Math.max(52, Math.floor(Math.min((W - 4 * (per - 1)) / per, innerHeight * (k === 1 ? 0.2 : k === 2 ? 0.165 : 0.13) / CH, 150 * Math.min(handScale(), 1.1)))); };
+      const rowsHigh = k => Math.ceil(k * rowCard(k) * CH + (k - 1) * 6 + (m.padY || 0) + 8);
+      // a phone's tiles need less: whole cards in two or three rows as long as the tiles of both boards stay a good size
+      const tb = port && n > 5 ? phoneBoards() : null;
+      if (tb) {
+        const H = tb.T + hand.clientHeight, least = hand.classList.contains('tw-p2-hrows') ? 54 : 62;
+        rows = 1;
+        for (let k = n <= 12 ? 2 : 3; k > 1; k--) { if (n > k * fits) continue; const q = bestShare({ ...tb, T: H - rowsHigh(k) }); if (!q.short && q.w >= least) { rows = k; break; } }
+      }
       hand.classList.toggle('tw-p2-hrows', port && rows > 1);
       if (port && rows === 1 && n > 5) {
         root.style.removeProperty('--p2-hand-h');
@@ -3261,10 +3270,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         }
       }
       if (port && (rows > 1 || n <= 5)) {
-        const per = Math.max(1, Math.ceil(n / rows));
-        const perRowH = innerHeight * (rows === 1 ? 0.2 : rows === 2 ? 0.165 : 0.13);
-        const cwP = Math.max(52, Math.floor(Math.min((W - 4 * (per - 1)) / per, perRowH / CH, 150 * Math.min(handScale(), 1.1))));
-        const hh = Math.ceil(rows * cwP * CH + (rows - 1) * 6 + (m.padY || 0) + 8) + 'px';
+        const cwP = rowCard(rows), hh = rowsHigh(rows) + 'px';
         if (root.style.getPropertyValue('--p2-hand-h') !== hh) root.style.setProperty('--p2-hand-h', hh);
         hand.classList.remove('tw-hand-scroll', 'tw-squeezed');
         hand.style.setProperty('--cw', cwP + 'px');

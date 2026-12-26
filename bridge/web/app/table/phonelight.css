@@ -92,3 +92,25 @@
 .tw-table.tw-pf.tw-m-port .tw-dlg .tw-tiles:not(.tw-gallery) { --cw: clamp(84px, calc((100vw - 84px) / 3), 118px); gap: 10px 8px; }
 /* the little picture of what asks: what is noted on the card ("Named: ...") is wider than the picture */
 .tw-table.tw-pf .tw-dlg-prompt .tw-src-tile .tw-ov > :not(.tw-pt) { display: none !important; }
+.tw-table.tw-pf.tw-pf.tw-p2 .tw-tk-in { font-size: 12px !important; line-height: 1.25 !important; }
+/* two piles upright: "Take pile 1" stands on top of each pile (it was below the last card, out of sight), two cards beside each other */
+.tw-table.tw-pf.tw-m-port .tw-piles { gap: 8px; }
+.tw-table.tw-pf.tw-m-port .tw-pilebox { padding: 8px 6px; }
+.tw-table.tw-pf.tw-m-port .tw-pile-cards { order: 2; justify-content: center; gap: 6px 2px !important; --cw: clamp(62px, calc((100vw - 90px) / 4), 92px) !important; }
+.tw-table.tw-pf .tw-pile-cards { order: 2; }
+.tw-table.tw-pf.tw-m-port .tw-pile-cards > .tw-tile { padding: 1px !important; min-width: 0 !important; width: auto !important; }
+.tw-table.tw-pf .tw-pile-take kbd { display: none; }
+/* attacking: Clear beside the main button here too; four and more to attack: only the names, more than five: two lines */
+.tw-table.tw-pf .tw-actions > .tw-dyn:has(> .tw-btn-atk) > .tw-btn-clear { position: absolute; right: calc(var(--p2-act-w, 163px) + 5px); bottom: 0; width: 44px; min-width: 44px; height: 44px; margin: 0; padding: 0 !important; display: grid; place-items: center; border-radius: 12px; }
+.tw-table.tw-pf.tw-m-land .tw-actions > .tw-dyn:has(> .tw-btn-atk) > .tw-btn-clear { right: calc(var(--p2-act-w, 163px) + 5px); bottom: 0; }
+.tw-table.tw-pf .tw-dyn:has(> .tw-btn-atk:nth-child(4)) .tw-all-l { display: none; }
+.tw-table.tw-pf .tw-btn-atk .tw-all-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.tw-table.tw-pf.tw-m-port .tw-actions > .tw-dyn:has(> .tw-btn-atk:nth-child(6)) { flex-wrap: wrap !important; }
+.tw-table.tw-pf.tw-m-port .tw-actions > .tw-dyn:has(> .tw-btn-atk:nth-child(6)) > .tw-btn-atk { flex: 1 1 30% !important; }
+/* four and more opponents (friends play with up to six): name above life, all of them in sight */
+.tw-table.tw-pf .tw-otabs-list:has(> .tw-otab:nth-child(4)) { gap: 4px; width: 100%; flex: 1 1 auto !important; }
+.tw-table.tw-pf .tw-otabs-list > .tw-otab:is(:nth-child(4), :has(~ .tw-otab:nth-child(4)), .tw-otab:nth-child(4) ~ .tw-otab) { flex: 1 1 0 !important; min-width: 0 !important; max-width: 120px !important; flex-direction: column; justify-content: center; align-items: center; gap: 0; padding: 0 4px !important; border-radius: 12px; line-height: 1.15; }
+.tw-table.tw-pf .tw-otabs-list > .tw-otab:is(:nth-child(4), :has(~ .tw-otab:nth-child(4)), .tw-otab:nth-child(4) ~ .tw-otab) > .tw-otab-av { display: none !important; }
+.tw-table.tw-pf .tw-otabs-list > .tw-otab:is(:nth-child(4), :has(~ .tw-otab:nth-child(4)), .tw-otab:nth-child(4) ~ .tw-otab) > .tw-otab-id { flex: none !important; max-width: 100%; min-width: 0; margin: 0; }
+.tw-table.tw-pf .tw-otabs-list > .tw-otab:is(:nth-child(4), :has(~ .tw-otab:nth-child(4)), .tw-otab:nth-child(4) ~ .tw-otab) > .tw-otab-id > b { display: block; font-size: 12px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.tw-table.tw-pf.tw-m-land .tw-otabs-list:has(> .tw-otab:nth-child(4)) { margin: 0 !important; }

@@ -119,3 +119,4 @@ html.lite .view:not(.lt) .btn { min-height: 44px; }
 html.lite .lt-code input[type="text"] { width: 100%; box-sizing: border-box; min-height: 62px; text-align: center; font: 700 28px/1.2 var(--mono); letter-spacing: 0.22em; text-transform: uppercase; border-radius: 16px; }
 .lt-code .btn { width: 100%; justify-content: center; }
 .lt-get .lt-steps { font-size: 16px; }
+.lt-left { display: block; margin: 0 0 14px; font-size: 15px; } .lt-left p { margin: 0 0 12px; } .lt-left .row { display: flex; gap: 10px; } .lt-left .btn { flex: 1; min-height: 44px; justify-content: center; }
