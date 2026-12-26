@@ -21,6 +21,7 @@
     <div class="row" id="nameRow"><label class="field" style="flex:1">Your name<input type="text" id="name" maxlength="24" placeholder="The name others see" autocomplete="nickname" spellcheck="false"></label>
       <button type="button" class="btn primary" id="go" style="align-self:flex-end">Ask to join</button></div>
     <div id="wait" class="notice" role="status" hidden><span class="spinner"></span><div><b id="waitWho"></b><br><span class="small">You go in by yourself when they say yes. Keep this page open.</span></div><button type="button" class="btn sm" id="stop">Stop asking</button></div>
+    <div id="tell"></div>
     <p class="small dim" id="how" style="margin-top:12px">The host says yes or no to each player. No download, no account: you get a deck at the table, or paste your own list.</p>
     <div id="err" role="status" style="margin-top:12px"></div>
     <div id="voice" hidden><div class="divider"></div><p class="small">This table talks on Discord. <a class="btn sm" id="voiceA" target="_blank" rel="noopener">Go to their voice room</a></p></div>
@@ -30,8 +31,10 @@
 </main>
 <script type="module">
 import { phoneNote } from '/app/common/phonenote.js';
+import { awayNote, tellChoice } from '/app/common/awaynote.js';
 const $ = s => document.querySelector(s);
 phoneNote($('#nameRow'));
+$('#tell').innerHTML = tellChoice('Tell me when the host answers');
 const link = (location.pathname.split('/')[2] || '').toUpperCase(), at = `/t/${link}`;
 const POWER = ['any strength of deck', 'casual decks', 'strong decks', 'no limits on decks'];
 const WHY = { no: 'The host said no this time. Look in the channel on Discord for another table.', full: 'Somebody else was faster: every seat is taken right now.', away: 'The host is away for a moment. Try again in half a minute.',
@@ -75,6 +78,7 @@ function show() {
   if (asking) $('#ownApp').hidden = $('#ownAppNo').hidden = true; else if (I) paint();
 }
 function done(why) {
+  if (asking && why) awayNote('', 'answer', { no: 'The host said no', late: "The host didn't answer", full: 'Every seat is taken' }[why] || 'You are not at the table', WHY[why] || WHY.gone);   // (a yes is said by join.html)
   asking = false; clearInterval(timer);
   const w = ws; ws = null; try { w && w.close(1000, 'closed'); } catch { /* gone */ }
   if (why === 'over') I = { open: false };
@@ -82,6 +86,7 @@ function done(why) {
 }
 async function ask(name) {
   asking = true; began = Date.now(); note(''); show();
+  import('/app/common/audio.js').catch(() => {});   // (the soft sound: ready before the player goes to another window)
   try { keys ||= await crypto.subtle.generateKey(EC, false, ['sign', 'verify']); } catch { return done('old'); }
   timer = setInterval(() => { if (Date.now() - began > 180000) done('late'); else if (ws && ws.readyState === 1 && Date.now() - (ws.at || 0) > 45000) { ws.at = Date.now(); ws.send('P'); } }, 5000);
   line(name, 0);

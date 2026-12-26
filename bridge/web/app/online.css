@@ -17,6 +17,10 @@
 .ol-check { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0; font-size: 14px; line-height: 1.45; cursor: pointer; }
 .ol-check input { margin-top: 3px; accent-color: var(--accent); }
 .ol-check input:disabled + span { opacity: 0.6; }
+.ol-tell { width: fit-content; margin: 14px 0 0; font-size: 13px; color: var(--ink-dim); }   /* "Tell me when someone joins" (common/awaynote.js) */
+@media (pointer: coarse) { .ol-tell { min-height: 44px; align-items: center; margin-top: 6px; } .ol-tell input { width: 22px; height: 22px; margin: 0; font-size: 16px; } }
+#tell { display: none; }
+#lobby:not([hidden]) ~ #tell, #door:not([hidden]) ~ #tell, #wait:not([hidden]) ~ #tell { display: block; }
 .ol-bad { color: var(--bad); }
 .ol-off { color: inherit; }   /* R17 finish: "no relay set up" is a normal state, not an error (was red) */
 /* R17 finish: internet outcomes that need the host to act (router said no / no answer / shared address): calm, not red */

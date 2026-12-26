@@ -10,6 +10,8 @@ import { QUICK_CHAT, guestTarget, cleanRelay, connectLobby, rememberSeat, seatLi
 import { returnCode } from '../common/backcode.js';
 import { qrSvg } from '../common/qr.js';            // R21 connect: the invite as a QR code (made here, no outside service)
 import { androidApp } from '../common/platform.js';   // R21 connect: "this phone" wording when the phone app hosts
+import { roomNews, whileAway } from '../common/joinnotes.js';
+import { awayNote, plainName, tellChoice } from '../common/awaynote.js';
 import { createFriends, powerSeg, POWER } from './friends.js';   // 0.3.6: Friends, Find a game
 import { onlineEnabled, comingSoonHtml } from '../common/features.js';   // a build without online play shows "Coming soon"
 const DEV = androidApp ? 'phone' : document.documentElement.classList.contains('mac') ? 'Mac' : 'PC';   // 2026-12-20 Mac app: "Mac"   // R23 shell: the app on a phone says "phone" where the PC build says "PC"
@@ -257,6 +259,7 @@ export async function render(view, params = {}) {
   const names = l => l.length < 2 ? l[0] || '' : l.slice(0, -1).join(', ') + ' and ' + l.at(-1);
   const openRows = new Set();   // whose "more" is open
   body.addEventListener('toggle', e => { const n = e.target.dataset?.more; if (n) { if (e.target.open) openRows.add(n); else openRows.delete(n); } }, true);
+  let refreshRoom = null; // the host's room asks again
   let paintSeek = null;   // "Look for players on Discord", in the setup or in the room that is on the screen
   let paintDoor = null;   // the host's room is on the screen: who asks, whom to invite
   function badge(el, n) { let b = el.querySelector('.fr-badge'); if (!n) { b?.remove(); return; } if (!b) { b = document.createElement('span'); b.className = 'fr-badge'; el.append(b); } b.textContent = n; b.setAttribute('aria-label', `${n} new`); }
@@ -475,6 +478,7 @@ export async function render(view, params = {}) {
             <span class="spacer"></span>
             <button type="button" class="btn danger" id="olClose">${icon('close', 'sm')} <span>Close<span class="ol-long"> the table</span></span></button></div>
           <div id="olStartErr" style="margin-top:12px"></div>
+          <div id="olTell">${tellChoice('Tell me when someone joins')}</div>
         </section>
         <section class="panel ol-room" aria-labelledby="h-olroom">
           <div class="panel-title"><h2 id="h-olroom">Invite</h2><span class="chip" id="olFmt"></span></div>
@@ -664,6 +668,7 @@ export async function render(view, params = {}) {
     paintHard();
     function paint(v) {
       if (!alive || !v) return;
+      roomNews(v);
       if (!v.hosting) { info.hosting = false; renderTab(); return; }
       talk.link = v.talk;
       hostOpen = !!v.open; hostPower = v.power || 0; last = v;
@@ -746,7 +751,7 @@ export async function render(view, params = {}) {
       body.querySelector('#olFindRow').hidden = !!v.open || !!v.started || !v.free || !(v.online && v.online.enabled && v.online.status === 'ready');
       body.querySelector('#olAiHard').hidden = !!v.started;
       body.querySelector('#olChatBox').hidden = !(v.chat || []).length && !v.seats.some(s => s.kind === 'friend') && !(v.open && v.talk);
-      body.querySelector('#olStart').hidden = !!v.started;
+      body.querySelector('#olStart').hidden = body.querySelector('#olTell').hidden = !!v.started;
       shareWhat = { code: v.code, invite: (v.lan && v.lan.invite) || (v.internet && v.internet.invite) || '', link: (v.lan && v.lan.link) || '', web: v.online && v.online.enabled && v.online.status === 'ready' ? webLink(v) : '' };
       body.querySelector('#olBack').hidden = !v.started;
       chat.set(v.chat || [], v.quick);
@@ -765,6 +770,7 @@ export async function render(view, params = {}) {
       try { paint(await post('/api/online/kick', { id: b.dataset.kick })); } catch (e) { toast(e.message, 'bad'); }
     }
     async function refresh() { try { paint(await get('/api/online/lobby')); } catch { /* next poll */ } }
+    refreshRoom = refresh;
     /**
      * R16 upnp: "Let friends join over the internet". The router forwards the friends' port (UPnP / NAT-PMP, Upnp.java);
      * the invite is address:port/CODE, joined like a home-network address. Plain words for each outcome.
@@ -1004,10 +1010,12 @@ export async function render(view, params = {}) {
     // 0.3.6: the deck chosen before the invite, or the one played the last time, goes in by itself
     let autoDeck = tab === 'join' && !key && !back && specOf(opts.guestDeck || (opts.guestDeck = opts.deck) || '')
       ? m => { if (!m.seats.find(s => s.you)?.deck && body.querySelector('#olGSend')) body.querySelector('#olGSend').click(); } : null;
+    let door = false;   // the host is being asked about us
     lobby = connectLobby(url, {
       room: code, name, key, back, pass, prove: (room, ask) => post('/api/online/friends/proof', { room, ask }).then(r => (r && r.proof) || ''), app: info.appVersion || '',   // R15 live-friends (M3)
-      onStatus: (st, text) => { gState.status = st; gState.statusText = text || ''; if (alive && tab === 'join') paintGuest(); },
+      onStatus: (st, text) => { if (st === 'waiting') door = true; gState.status = st; gState.statusText = text || ''; if (alive && tab === 'join') paintGuest(); },
       onLobby: m => {
+        if (door) { door = false; awayNote('', 'answer', 'The host lets you in', `${plainName(m.host, 'The host')} lets you in. Come back to the table.`); }
         // 0.3.6: the host went back to the room after the game: so does this window (it stayed at the result, also when the next game began)
         if (gState.playing && !m.started && gameMounted()) { unmountGame(); history.replaceState(history.state, '', '#/online'); toast('Back in the room. Keep your deck or take another one.'); }
         gState.playing = !!m.started;
@@ -1025,11 +1033,13 @@ export async function render(view, params = {}) {
       onStart: m => {
         rememberSeat(url, m.token);
         guardStatus();
+        if (!gameMounted()) awayNote('', 'start', 'The game is starting', `${plainName(gState?.lobby?.host, 'The host')} starts the game.`);
         if (gameMounted()) return;   // the lobby reconnected during the game: the table is already up
         if (!document.documentElement.classList.contains('phone')) toast(`The game is starting: you're seat ${m.seat}`, 'good');   // (on a phone it lay over Keep and Mulligan; the table says it too)
         mountGame(url);
       },
       onGone: (text, why) => {
+        if (door) { door = false; awayNote('', 'answer', 'No seat at this table', "The host said no or didn't answer."); }
         lobby = null;
         try { sessionStorage.removeItem(SESSION); } catch { /* ignore */ }
         if (seatGone(why)) forgetRoom(url, gState?.lobby?.key || key || 'none');
@@ -1059,6 +1069,7 @@ export async function render(view, params = {}) {
             <button type="button" class="btn" id="olGSend" hidden>${icon('check', 'sm')} Use this deck</button>
             <button type="button" class="btn ghost" id="olGOffer" hidden title="The host can let an AI play it. Your own deck stays the one you chose.">Let an AI play this one</button>
             <span class="spacer"></span><button type="button" class="btn danger" id="olGLeave">Leave</button></div>
+          ${tellChoice('Tell me when the game starts')}
           <div id="olGDeckNote" style="margin-top:12px"></div>
           <div id="olGHouse" style="margin-top:12px"></div><!-- 2026-12-17: the host's house rules, seen before ready -->
           <div id="olGAdd"></div>
@@ -1161,6 +1172,12 @@ export async function render(view, params = {}) {
     restoreFetch = () => { window.fetch = orig; restoreFetch = null; };
   }
 
+  // nobody sees the page: the room and the friends list are asked all the same (common/joinnotes.js), so an answer or a new player is said, and who is let in goes in
+  const awayEnd = whileAway(hidden => {
+    if (hidden) F.poll(true);
+    if (!info.hosting) return;
+    if (tab !== 'host') get('/api/online/lobby').then(roomNews, () => {}); else if (hidden) refreshRoom?.();
+  });
   F.start();
   renderTab();
   if (seekLink) {
@@ -1179,6 +1196,7 @@ export async function render(view, params = {}) {
 
   return () => {
     alive = false;
+    awayEnd();
     clearInterval(poll);
     F.end();
     // leaving this screen keeps a room you host open (the lobby is on the server); a friend's lobby connection closes

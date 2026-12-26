@@ -118,6 +118,7 @@ listen on this PC only (127.0.0.1). Playing online needs no permission there: "C
 | Seats promised to somebody, the door, block, what strangers see | `OnlineHost.java` |
 | The two tabs, the host's door, "Add friend" and "Block" beside people | `views/friends.js`, drawn by `views/online.js` |
 | Said on every page: invites, requests, somebody at your door | `common/friendnews.js`, from `people` in `/api/status` |
+| Said while another window is in front: somebody asks or joins, the table is full, the answer to your request, the game starts | `common/awaynote.js` (one soft sound, not with "Silent when Proliferate is in the background" unless the player ticked the choice; the window's title; a message of the computer only after a click on "Tell me when someone joins"; also in `join.html` and `seek.html`), `common/joinnotes.js` (what is news; a worker's clock keeps asking while the page is hidden) |
 | The relay's side | `tools/relay-cloudflare/src/friends.js`, `names.js` (the names' rules are also in `CleanNames.java`; `test/names.json` tests both) |
 
 - **Who you are** is a P-256 key the app makes the first time. It never leaves the PC. The friend code (12 letters) is a fingerprint of its public half. At the relay, and

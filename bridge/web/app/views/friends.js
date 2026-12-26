@@ -2,6 +2,8 @@
 // this PC's own server (/api/online/friends, Friends.java); views/online.js owns the room and draws these two tabs. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { get, post } from '../common/api.js';
 import { esc, icon, glyph, toast, confirmDialog } from '../common/ui.js';
+import { friendsNews, KNOCK_WORDS } from '../common/joinnotes.js';
+import { tellChoice } from '../common/awaynote.js';
 
 /** What the open list says about how strong a table is (the number goes to the relay). */
 export const POWER = ['Any strength', 'Casual decks', 'Strong decks', 'No limits'];
@@ -37,11 +39,12 @@ export function createFriends(o) {
   function take(v) {
     if (!alive || !v || !Array.isArray(v.friends)) return;
     F = v;
+    friendsNews(F);
     o.changed(F);
     paint();
   }
-  async function poll() {
-    if (busy || document.hidden || !alive) return;
+  async function poll(hidden) {   // (true: asked for by joinnotes.js, while another window is in front)
+    if (busy || document.hidden && hidden !== true || !alive) return;
     busy = true;
     const n = asked;
     try { const v = await get('/api/online/friends'); if (n === asked) take(v); } catch { /* the next one */ } finally { busy = false; }
@@ -157,16 +160,13 @@ export function createFriends(o) {
   }
 
   // ------------------------------------------------------------------ Find a game
-  const knockWords = { no: 'The host said no this time. Try another table.', full: 'Somebody else was faster: that table is full.', gone: 'That table has closed.', slow: 'You asked a lot of tables in a short time. Wait a minute, then ask again.',
-    over: 'That table is not looking for players any more. Here are the tables that are open now.', away: 'That host is away for a moment. Try again in half a minute.',
-    busy: 'Too many people are asking at that table. Try again in a minute.', own: 'You have a table of your own. Close it first, then ask at another one.', late: "The host didn't answer. Try another table." };
   function knockHtml() {
     const k = F && F.knock;
     if (!k || o.seated()) return '';
     const name = esc(k.name || 'the host');
     if (k.state === 'waiting') return `<div class="notice fr-knock"><span class="spinner"></span><div><b>Asking ${name}…</b><br><span class="small">You go in by yourself as soon as they say yes.</span></div>${btn('unknock', 'Stop asking')}</div>`;
     if (k.state === 'in') return '';   // (views/online.js goes in)
-    return `<div class="notice fr-knock">${icon('info')}<div>${esc(knockWords[k.state] || knockWords.gone)}</div>${btn('unknock', 'OK')}</div>`;
+    return `<div class="notice fr-knock">${icon('info')}<div>${esc(KNOCK_WORDS[k.state] || KNOCK_WORDS.gone)}</div>${btn('unknock', 'OK')}</div>`;
   }
   /** The table of a link from Discord ("Open in Proliferate", or the link pasted under Join). */
   function linkHtml() {
@@ -174,8 +174,8 @@ export function createFriends(o) {
     if (!l || o.seated() || F.knock) return '';
     const box = (what, acts, i = 'info') => `<div class="notice fr-knock fr-link">${i ? icon(i) : '<span class="spinner"></span>'}<div>${what}</div>${acts}</div>`;
     if (!l.known) return F.status === 'ready' ? box('Looking at the table from your link…', '', '') : '';
-    if (!l.open) return box(knockWords.over, btn('unpeek', 'OK'));
-    if (l.away || !l.name) return box(knockWords.away, btn('peek', 'Look again', `data-id="${esc(l.table)}"`));
+    if (!l.open) return box(KNOCK_WORDS.over, btn('unpeek', 'OK'));
+    if (l.away || !l.name) return box(KNOCK_WORDS.away, btn('peek', 'Look again', `data-id="${esc(l.table)}"`));
     const what = [fmt(l.format), size(l.people), POWER[l.power] || POWER[0], l.free ? `${l.free} of ${l.people} seats open` : 'every seat is taken right now', ...(l.talk ? ['they talk on Discord'] : [])].join(' · ');
     return box(`<b>${esc(l.name)} is looking for players</b><br><span class="small">${what}</span>`, (o.hosting() ? '' : btn('knock', 'Ask to join', `data-id="${esc(l.table)}" ${l.free ? '' : 'disabled'}`, 'sm primary')) + btn('unpeek', 'Not now'), 'users');
   }
@@ -194,7 +194,7 @@ export function createFriends(o) {
   }
   function findTab() {
     tab = 'find'; html = '';
-    body.innerHTML = o.relay() ? `<div class="ol-grid fr-grid"><section class="panel" aria-labelledby="h-ff"><div id="frMain"></div></section>
+    body.innerHTML = o.relay() ? `<div class="ol-grid fr-grid"><section class="panel" aria-labelledby="h-ff"><div id="frMain"></div>${tellChoice('Tell me when someone answers or joins')}</section>
       <div class="fr-side"><section class="panel" aria-labelledby="h-frm"><div class="panel-title"><h2 id="h-frm">You</h2></div><div class="fr-mine">${mine()}</div></section></div></div>` : offline();
     wire(); look(true); paint();
   }
