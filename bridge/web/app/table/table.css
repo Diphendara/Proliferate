@@ -1282,6 +1282,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-loopask-text { line-height: 1.45; }
 .tw-loopask-go { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
 .tw-loopask-go .tw-cycle-n { width: 76px; height: 34px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--tw-line, #555); background: var(--tw-bg2, #111); color: inherit; font: inherit; text-align: center; }
+.tw-waitdock .tw-loop-stop { display: none; }   /* somebody left in the middle of a loop: only the line that says who the table waits for */
 .tw-loop-offer .tw-cycle-n { width: 64px; height: 24px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--tw-line, #555); background: var(--tw-bg2, #111); color: inherit; font: inherit; font-size: 12px; }
 .tw-loop-offer .tw-loop-go { border-color: var(--t-target); font-weight: 600; }
 /* R27 coordinator: on the desktop dock (fixed height) the loop offer pushed the button row out of sight. Compact it
