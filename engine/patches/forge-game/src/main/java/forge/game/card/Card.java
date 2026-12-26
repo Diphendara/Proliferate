@@ -3561,6 +3561,11 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     public final Card getCopiedPermanent() {
         return copiedPermanent;
     }
+    // Proliferate (fb-0392): on a token's prototype: the prototype this one is an exact copy of, see CopyPermanentEffect
+    private Card exactCopyOf;
+    public final Card getExactCopyOf() { return exactCopyOf; }
+    public final void setExactCopyOf(final Card c) { exactCopyOf = c; }
+
     public final void setCopiedPermanent(final Card c) {
         if (copiedPermanent == c) { return; }
         copiedPermanent = c;

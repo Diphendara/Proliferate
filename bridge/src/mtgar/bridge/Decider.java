@@ -234,6 +234,10 @@ public class Decider {
     public final SmartStops stops = new SmartStops();
     /** R26 loops: "This looks like a loop. Keep repeating?" (see LoopRepeat). */
     final LoopRepeat loop = new LoopRepeat(this);
+    /** fb-0390: the way out of every loop, one for the whole table (LiveGame). */
+    volatile LoopStop loopStop = null;
+    private boolean keptBefore = false;   // the table gave the last answer by itself ("Always give this answer")
+    boolean watches() { return watch != null; }
     /** fb-0137: one answer for all identical triggers waiting on the stack. */
     final SameAnswer same = new SameAnswer(this);
     /** 0.3.3 (combos audit #2): combos the player drives (Kiki-Jiki, Food Chain...): "Repeat N times" (see CycleRepeat). */
@@ -409,7 +413,12 @@ public class Decider {
             }
         }
         // R26 loops (LoopRepeat): a loop the player chose to repeat is answered here, with no round trip
-        if (stops.takeLoopStop()) stopLoop();
+        if (stops.takeLoopStop()) { stopLoop(); if (loopStop != null) loopStop.press(this); }
+        LoopStop way = loopStop != null && !question.has("loopStop") && game == loopStop.game() ? loopStop : null;   // fb-0390
+        JsonObject turnedDown = way == null ? null : way.declines(this, kind, question);
+        if (way != null && turnedDown == null) turnedDown = way.inOne(this, kind, question);
+        if (hasConceded()) return null;
+        if (turnedDown != null && check.apply(turnedDown) == null) return turnedDown;
         JsonObject auto = null;
         boolean byCycle = false;
         try {
@@ -439,6 +448,7 @@ public class Decider {
                 err = String.valueOf(e.getMessage());
             }
             if (err == null) {
+                if (way != null) way.answered(this, kind, question, auto, false, true);
                 if (!"order".equals(kind)) choicesAsked++;   // the player chose to repeat it: their loop, never the watchdog's draw
                 return auto;
             }
@@ -456,7 +466,8 @@ public class Decider {
         }
         seq++;
         decisionsAsked++;
-        if (!"order".equals(kind)) choicesAsked++;
+        if (!"order".equals(kind) && !question.has("loopStop")) choicesAsked++;
+        if (way != null && way.askAgain(kind, question)) question.addProperty("askAgain", true);
         if ("mulligan".equals(kind) && game != null && forge.game.mulligan.MulliganService.isFirstMulliganFree(game)) question.addProperty("freeFirst", true);   // 0.3.6
         try {
             question = loop.decorate(kind, question, game);   // R26 loops: "loopOffer" from the 4th repeat, "chain" on targets
@@ -544,6 +555,8 @@ public class Decider {
             if (lastError == null) {
                 if ("order".equals(kind)) keepOrder(question, reply);
                 answered(kind, question, reply);
+                keptBefore = reply.has("auto") && "kept".equals(reply.get("auto").getAsString());
+                if (way != null) way.answered(this, kind, question, reply, keptBefore, false);
                 return reply;
             }
             JsonObject err = new JsonObject();
@@ -567,7 +580,7 @@ public class Decider {
     private String loopKey = null;
 
     private void loopHint(String kind, JsonObject q) {
-        if (game == null || kind.equals("priority") || kind.equals("payMana")) return;
+        if (game == null || kind.equals("priority") || kind.equals("payMana") || q.has("loopStop") || keptBefore) return;   // fb-0390: a kept answer: nobody sees a question (LoopStop asks)
         try {
             String step = game.getPhaseHandler().getTurn() + "|" + game.getPhaseHandler().getPhase();
             if (!step.equals(sameStep)) { sameStep = step; sameAsked.clear(); loopKey = null; }

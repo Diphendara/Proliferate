@@ -401,6 +401,7 @@ export function createDecider(ctx) {
     const d = ctx.decision;
     if (!d) return;
     const msg = Object.assign({ seq: d.seq }, body);
+    if (user === false) msg.auto = 'kept';   // fb-0390: the table answered, nobody saw the question (LoopStop.java)
     // R26 loops: "Keep choosing" tells the server with this answer, so it stops offering for this loop
     if (d.loopOffer && !msg.loop && loopHide && loopHide === offerKey(d)) { msg.loop = { mode: 'decline' }; loopHide = null; }
     if (msg.loop) loopPick = null;
@@ -446,6 +447,7 @@ export function createDecider(ctx) {
     const s = ctx.settings;
     // out of the game (or just conceded): questions that still arrive are answered quietly (QA #7)
     if (ctx.isOut && ctx.isOut()) { politeAnswer(d); return true; }
+    if (d.askAgain || d.loopStop) { keptRun.n = 0; return false; }   // fb-0390: a kept answer keeps a loop going: ask
     // R30 (m11): on a phone, an opponent's end step with an empty stack and nothing you can play is not worth a stop
     if (ctx.phone?.active && d.kind === 'priority' && ctx.state && ctx.state.activePlayer !== ctx.me && ctx.state.phase === 'END_OF_TURN'
       && !(ctx.state.stack || []).length && !pending.hold && !d.held && !(d.options || []).some(o => o.card && !o.mana && o.kindOf !== 'mana' && o.affordable !== false)) {
@@ -518,8 +520,9 @@ export function createDecider(ctx) {
       const o = saved && d.options.find(x => x.label === saved);
       if (o && /^(yes|ok)\b/i.test(o.label) && fewSaid(d)) return false;
       const again = o && [rememberKey(d), d.card?.id ?? d.source?.id, ctx.state?.turn, ctx.state?.phase, (ctx.state?.stack || []).length].join('|');
-      if (again) { keptRun = again === keptRun.k ? { k: again, n: keptRun.n + 1 } : { k: again, n: 1 }; if (keptRun.n > 15) { keptRun.n = 0; return false; } }
-      if (o) { ctx.metrics.autoAnswered++; choose(o.id, false); ctx.toast(`Remembered answer: ${o.label}`); return true; }
+      if (loopRun?.chain) keptRun.n = 0;   // (the server counts this loop and asks by itself: LoopStop.java. The 15 are for a friend's older version)
+      else if (again) { keptRun = again === keptRun.k ? { k: again, n: keptRun.n + 1 } : { k: again, n: 1 }; if (keptRun.n > 15) { keptRun.n = 0; return false; } }
+      if (o) { ctx.metrics.autoAnswered++; choose(o.id, false); if (!loopRun?.chain) ctx.toast(`Remembered answer: ${o.label}`); return true; }
     }
     // QA3 N7: an opponent's "Looking at cards in X's hand" (reveal:true) needs only an OK: answer it and show the
     // cards in the non-blocking reveal panel (setting "Pause on opponent reveals", off by default)
@@ -783,6 +786,9 @@ export function createDecider(ctx) {
 
   // ---------------------------------------------------------------- render the open decision
   function render() {
+    // fb-0390: many questions a second are answered for you: the counter and its Stop stay in place, or nobody could press it
+    const runs = !ctx.decision && loopRun?.chain && !ctx.gameIsOver && !(ctx.isOut && ctx.isOut()) && els.dyn.querySelector('.tw-loop-stop') && els.prompt.querySelector('.tw-ptext');
+    if (runs) { runs.textContent = loopText(loopRun); return; }
     clearMarks();
     const d = ctx.decision, st = ctx.state;
     // R31 (7): "Hold" pressed during an AI turn on the phone stopped the game at this, your next chance to act: the
@@ -860,7 +866,9 @@ export function createDecider(ctx) {
       }
       if (loopRun && !ctx.gameIsOver) {   // R26 loops: a loop repeating for you on the server: a counter and Stop
         setPrompt(loopRun.pile ? 'Resolving' : 'Repeating', loopText(loopRun), 'tw-idle tw-thinking tw-loop-run');
-        dyn(`${icon('close')} Stop <kbd>Esc</kbd>`, stopLoop, 'tw-btn-cancel tw-loop-stop').title = 'Stop repeating: the next question is yours again';
+        const b = dyn(`${icon('close')} Stop <kbd>Esc</kbd>`, stopLoop, 'tw-btn-cancel tw-loop-stop');
+        b.title = 'Stop repeating: the next question is yours again';
+        b.onpointerdown = () => { b.onclick = e => e.stopPropagation(); stopLoop(); };   // fb-0390: many answers a second draw the button anew before the finger is up
       }
       primary(st?.stack?.length ? 'Resolve' : 'Pass', null);
       ctx.dialogs.close();
@@ -1539,6 +1547,7 @@ export function createDecider(ctx) {
     const lim = m.mode === 'count' ? ` of ${m.limit}` : '';
     if (m.same) return `${firstWord(m.source)}: ${n} of ${m.limit} answered…`;
     if (m.pile) return `${firstWord(m.source)}: ${n} of ${m.limit} resolved…`;   // 0.3.6: a big pile of the same trigger
+    if (m.chain) return `${firstWord(m.source)}: ${n} times in a row…`;   // fb-0390: a loop that goes on by itself
     if (m.combo) return `${firstWord(m.source)} combo: round ${n}${lim}…`;
     return `${firstWord(m.source)}: ${n}${lim} time${n === 1 ? '' : 's'}${tgt}…`;
   }
@@ -1696,7 +1705,7 @@ export function createDecider(ctx) {
       if (m.switched) ctx.toast(m.switched);
     } else {
       loopRun = null;
-      loopAfter = m.source && !m.pile ? { source: m.source, done: Number(m.done) || 0 } : null;
+      loopAfter = m.source && !m.pile && !m.chain ? { source: m.source, done: Number(m.done) || 0 } : null;
       if (m.reason && m.reason !== 'The game is over') ctx.toast(`${firstWord(m.source)} repeated ${Number(m.done) || 0}×: ${m.reason}`, '', 10000);
     }
     if (!ctx.decision) render();

@@ -216,7 +216,9 @@ public class Combat {
      */
     public final void refreshAttackConstraints() {
         // fb-0331: a combat the AI only imagines builds them when they are asked for, which is hardly ever (1,000 attackers: 1,000 of each)
-        attackConstraints = playerWhoAttacks.getGame().isBigThought() ? null : new AttackConstraints(this);
+        // fb-0392: the same while something resolves: each token that enters attacking only needs to know whom it may attack
+        final forge.game.Game game = playerWhoAttacks.getGame();
+        attackConstraints = game.isBigThought() || game.getStack().isResolving() ? null : new AttackConstraints(this);
     }
 
     @Override

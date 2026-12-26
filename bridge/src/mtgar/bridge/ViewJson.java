@@ -227,6 +227,8 @@ public final class ViewJson {
             JsonArray attackers = new JsonArray();
             CombatDamage damage = null;
             boolean anyAsUnblocked = Lethal.anyAsUnblocked(game);
+            boolean first = Game.beginThought();   // fb-0392: thousands attack you, and what each one deals looks through all cards in play
+            try {
             for (Card a : combat.getAttackers()) {
                 JsonObject aj = card(a, pv);
                 // 0.3.3 (coordinator: a blocked Thorn Elemental's 7 damage wasn't counted): blocking it doesn't keep its damage from you
@@ -256,6 +258,7 @@ public final class ViewJson {
                 if (Boolean.TRUE.equals(combat.isBlocked(a))) aj.addProperty("blocked", true);   // also when its blocker is gone
                 attackers.add(aj);
             }
+            } finally { if (first) Game.endThought(); }
             v.add("combat", attackers);
         }
         AttackRules.addTo(v, game, viewer);   // no. 46: "attackRules" while this player declares attackers

@@ -25,5 +25,11 @@ export default async ({ eq, page }) => {
     eq('40 triggers in a pile, each finds a smaller stack: never asked', pile.run(40, i => { pile.ctx.state.stack = Array(40 - i).fill({}); }), -1);
     const turns = table(); turns.run(15); turns.ctx.state.turn++;
     eq('the next turn counts from zero', turns.run(16), 15);
+    // the server has a way out of its own (LoopStop.java: it asks after 10, then lets it go on as often as you said): the 15 here must not ask in between
+    const both = table(), chain = (running, done) => both.decide.onLoop({ type: 'loop', running, chain: true, source: 'Activated Sleeper', done });
+    both.run(6); chain(true, 6); both.run(4); chain(false, 0);
+    const asked = both.comes({ loopStop: { source: 'Activated Sleeper', count: 10, how: 'optional', go: 1, most: 1000 } });
+    const on = both.run(6); chain(true, 16); eq('the server asks after 10, you say 60 more: not asked here in between', [asked, on, both.run(54), both.sent.length], [false, -1, -1, 70]);
+    eq('its next question is shown again', both.comes({ askAgain: true }), false);
   }); } finally { if (had) Object.defineProperty(globalThis, 'cancelAnimationFrame', had); else delete globalThis.cancelAnimationFrame; }
 };
