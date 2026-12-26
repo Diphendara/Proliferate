@@ -11,7 +11,7 @@ import com.google.gson.JsonObject;
 final class Reports036Tests {
     private Reports036Tests() {}
 
-    static final String[][] TESTS = { { "attackSaysWhyNot", "always" }, { "tappedAndColor", "always" }, { "payNumberNotKnownYet", "always" }, { "sameCardTwoGraveyards", "always" }, { "deckForeignNames", "always" }, { "noIsNotCancel", "always" }, { "builderCommanderBan", "always" }, { "optimizeRoles", "always" }, { "grantedAbilityNamed", "always" }, { "allIsDust", "always" } };
+    static final String[][] TESTS = { { "attackSaysWhyNot", "always" }, { "tappedAndColor", "always" }, { "evendoTwenty", "always" }, { "kiboBanana", "always" }, { "payNumberNotKnownYet", "always" }, { "sameCardTwoGraveyards", "always" }, { "deckForeignNames", "always" }, { "noIsNotCancel", "always" }, { "builderCommanderBan", "always" }, { "optimizeRoles", "always" }, { "grantedAbilityNamed", "always" }, { "allIsDust", "always" } };
 
     static void run(String name) throws Exception {
         switch (name) {
@@ -25,8 +25,55 @@ final class Reports036Tests {
             case "grantedAbilityNamed" -> grantedAbilityNamed();
             case "allIsDust" -> allIsDust();
             case "tappedAndColor" -> tappedAndColor();
+            case "evendoTwenty" -> evendoTwenty();
+            case "kiboBanana" -> kiboBanana();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
+    }
+
+    private static JsonObject mine(JsonObject d, String name) {
+        for (JsonElement p : d.getAsJsonObject("state").getAsJsonArray("players")) for (JsonElement c : p.getAsJsonObject().getAsJsonArray("battlefield"))
+            if (ScriptPolicy.str(c.getAsJsonObject(), "name").contains(name)) return c.getAsJsonObject();
+        return null;
+    }
+
+    /** fb-0382: Evendo with 20 charge counters: the game offers its second mana ability, and it gives {G} for each creature. */
+    static void evendoTwenty() throws Exception {
+        List<String> seen = new ArrayList<>();
+        BoardsQaTests.Bot you = new BoardsQaTests.Bot(d -> {
+            if (BoardsQaTests.turn(d) >= 2) return BoardsQaTests.concede();
+            if (!ScriptPolicy.str(d, "kind").equals("priority")) return null;
+            JsonObject me = d.getAsJsonObject("state").getAsJsonArray("players").get(0).getAsJsonObject();
+            if (!seen.isEmpty()) { seen.add("pool " + me.get("manaPool")); return BoardsQaTests.concede(); }
+            com.google.gson.JsonArray o = d.getAsJsonArray("options");
+            for (int i = 0; i < o.size(); i++) {
+                String label = ScriptPolicy.str(o.get(i).getAsJsonObject(), "label");
+                if (label.contains("Evendo")) System.out.println("  offered: " + o.get(i).getAsJsonObject().get("mana") + " " + label);
+                if (label.contains("Evendo") && label.contains("for each creature")) { seen.add("offered"); return BoardsQaTests.pick(d, i); }
+            }
+            return null;
+        });
+        BoardsQaTests.play(BigNumberTests.board("p0life=40", "p1life=40", "p0hand=Opt", "p0battlefield=Evendo, Waking Haven|Counters:CHARGE=20;Forest;Island;Grizzly Bears;Hill Giant;Ornithopter", "p1battlefield=Forest"), 40,
+                new BoardsQaTests.S("You", you), new BoardsQaTests.S("Bob", new BoardsQaTests.Bot(d -> null)));
+        System.out.println("  " + seen);
+        LiveTests.check(seen.size() == 2, "Evendo with 20 counters offers its mana ability: " + seen);
+        LiveTests.check(seen.get(1).matches(".*\\D3\\D.*"), "three creatures: three green mana: " + seen);
+    }
+
+    /** fb-0384: Kibo makes Bananas, named and drawn as such. */
+    static void kiboBanana() throws Exception {
+        List<String> seen = new ArrayList<>();
+        BoardsQaTests.Bot you = new BoardsQaTests.Bot(d -> {
+            JsonObject b = mine(d, "Banana") != null ? mine(d, "Banana") : mine(d, "Food");
+            if (b != null) { seen.add(b.toString()); return BoardsQaTests.concede(); }
+            if (BoardsQaTests.turn(d) >= 2) return BoardsQaTests.concede();
+            int i = ScriptPolicy.str(d, "kind").equals("priority") ? BoardsQaTests.opt(d, "Activate Kibo") : -1;
+            return i >= 0 ? BoardsQaTests.pick(d, i) : null;
+        });
+        BoardsQaTests.play(BigNumberTests.board("p0life=40", "p1life=40", "p0hand=Opt", "p0battlefield=Island;Kibo, Uktabi Prince", "p1battlefield=Forest"), 40,
+                new BoardsQaTests.S("You", you), new BoardsQaTests.S("Bob", new BoardsQaTests.Bot(d -> null)));
+        System.out.println("  token: " + seen);
+        LiveTests.check(seen.size() == 1 && seen.get(0).contains("\"name\":\"Banana"), "Kibo makes a Banana: " + seen);
     }
 
     /** What is asked while this land is played, and whether it is tapped then. */
@@ -194,9 +241,9 @@ final class Reports036Tests {
             int i = ScriptPolicy.str(d, "kind").equals("priority") ? BoardsQaTests.opt(d, "Cast All Is Dust") : -1;
             return i >= 0 ? BoardsQaTests.pick(d, i) : null;
         });
-        BoardsQaTests.play(BigNumberTests.board("p0life=40", "p1life=40", "p0hand=All Is Dust", "p0battlefield=Zhulodok, Void Gorger;Grizzly Bears;Ornithopter;" + "Wastes;".repeat(7) + "Rhystic Study", "p1battlefield=Hill Giant;Sol Ring;Forest;Boros Reckoner"), 40,
+        BoardsQaTests.play(BigNumberTests.board("p0life=40", "p1life=40", "p0hand=All Is Dust", "p0battlefield=Zhulodok, Void Gorger;Ulamog, the Ceaseless Hunger;Grizzly Bears;Ornithopter;" + "Wastes;".repeat(7) + "Rhystic Study", "p1battlefield=Hill Giant;Sol Ring;Forest;Boros Reckoner"), 40,
                 new BoardsQaTests.S("You", you), new BoardsQaTests.S("Bob", new BoardsQaTests.Bot(d -> null)));
-        LiveTests.check(after.toString().equals("[Forest, Ornithopter, Sol Ring, Wastes, Zhulodok, Void Gorger]"), "after All Is Dust: " + after);
+        LiveTests.check(after.toString().equals("[Forest, Ornithopter, Sol Ring, Ulamog, the Ceaseless Hunger, Wastes, Zhulodok, Void Gorger]"), "after All Is Dust: " + after);
     }
 
     private static String from(JsonObject o) {
