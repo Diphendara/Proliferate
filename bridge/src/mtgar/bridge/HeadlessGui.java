@@ -2371,7 +2371,9 @@ public final class HeadlessGui implements InvocationHandler {
         // takes the cast back, so it is marked as the way back (castBack) Undo uses
         boolean castCost = controller.castBack.active() && !controller.castBack.pending();
         String cancelName = controller.search != null ? controller.search.stopLabel() : controller.cancelLabel != null ? controller.cancelLabel : button2;   // 0.3.3 (row PC-21): "Back"
-        int cancel = canCancel ? options.add(cancelName, castCost ? controller.castBack.option(button("cancel")) : button("cancel")) : -1;
+        JsonObject no = castCost ? controller.castBack.option(button("cancel")) : button("cancel");
+        if ("Cancel".equals(cancelName) && !controller.castBack.active()) no.addProperty("declines", true);   // fb-0370, as in describe
+        int cancel = canCancel ? options.add(cancelName, no) : -1;
         String range = min == max ? String.valueOf(min) : min + " to " + max;
         // QA #9: "max" is the real limit (Land Tax: up to 3). The Cancel button is chosen on its own, so it never
         // counts towards the limit (it used to be max + 1, which let "All" pick 4).
@@ -2450,7 +2452,10 @@ public final class HeadlessGui implements InvocationHandler {
         }
         if (button2On && !button2.isEmpty()) {
             // 0.3.3 (undo audit #6): a cost's yes/no while casting: No takes the cast back (castBack, for Undo / Z)
-            options.add(button2, input instanceof InputConfirm && controller.castBack.here() ? controller.castBack.option(button("cancel")) : button("cancel"));
+            JsonObject two = input instanceof InputConfirm && controller.castBack.here() ? controller.castBack.option(button("cancel")) : button("cancel");
+            // fb-0370: outside a cast nothing is cancelled: Forge's "Cancel" is the "no" to an offer (a reveal land, "you may sacrifice")
+            if (button2.equals("Cancel") && !controller.castBack.active() && !(input instanceof InputPayMana)) two.addProperty("declines", true);
+            options.add(button2, two);
             clicks.add(input::selectButtonCancel);
         }
 

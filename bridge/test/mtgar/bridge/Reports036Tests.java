@@ -11,7 +11,7 @@ import com.google.gson.JsonObject;
 final class Reports036Tests {
     private Reports036Tests() {}
 
-    static final String[][] TESTS = { { "attackSaysWhyNot", "always" }, { "payNumberNotKnownYet", "always" }, { "sameCardTwoGraveyards", "always" }, { "deckForeignNames", "always" } };
+    static final String[][] TESTS = { { "attackSaysWhyNot", "always" }, { "payNumberNotKnownYet", "always" }, { "sameCardTwoGraveyards", "always" }, { "deckForeignNames", "always" }, { "noIsNotCancel", "always" } };
 
     static void run(String name) throws Exception {
         switch (name) {
@@ -19,6 +19,7 @@ final class Reports036Tests {
             case "payNumberNotKnownYet" -> payNumberNotKnownYet();
             case "sameCardTwoGraveyards" -> sameCardTwoGraveyards();
             case "deckForeignNames" -> deckForeignNames();
+            case "noIsNotCancel" -> noIsNotCancel();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
@@ -103,6 +104,31 @@ final class Reports036Tests {
         LiveTests.check(bolt.contains("Lightning Bolt deals 3 damage to Opponent. Pay Mana Cost"), "a plain number stays: " + bolt);
         String x = pay(cast("Blaze", mine("Blaze", BoardsQaTests.many("Mountain", 4))));
         LiveTests.check(x.contains("deals 2 damage to Opponent"), "a chosen X stays: " + x);
+    }
+
+    /** fb-0370: a shock land asks Yes / No; Forge's "Cancel" at an offer is marked as a no, the one that takes a spell back is not. */
+    static void noIsNotCancel() throws Exception {
+        java.util.Map<String, String> seen = new java.util.LinkedHashMap<>();
+        for (String c : List.of("Steam Vents", "Port Town", "Shock")) {
+            boolean[] on = { false };
+            BoardsQaTests.Bot you = new BoardsQaTests.Bot(d -> {
+                if (BoardsQaTests.is(d, "priority") && !on[0]) {
+                    int i = BoardsQaTests.opt(d, (c.equals("Shock") ? "Cast " : "Play ") + c);
+                    if (i >= 0) { on[0] = true; return BoardsQaTests.pick(d, i); }
+                    return null;
+                }
+                if (!on[0]) return null;
+                StringBuilder b = new StringBuilder();
+                for (JsonElement e : d.getAsJsonArray("options")) {
+                    JsonObject o = e.getAsJsonObject();
+                    if (o.has("button")) b.append(ScriptPolicy.str(o, "label")).append(o.has("declines") ? "=no " : " ");
+                }
+                seen.putIfAbsent(c, b.toString().trim());
+                return BoardsQaTests.concede();
+            });
+            BoardsQaTests.play(BigNumberTests.board("p0life=40", "p1life=40", "p0hand=" + c + ";Island", "p0battlefield=Mountain;Memnite", "p1battlefield=Grizzly Bears"), 30, new BoardsQaTests.S("You", you), new BoardsQaTests.S("Opponent", null));
+        }
+        LiveTests.check(seen.toString().equals("{Steam Vents=Yes No, Port Town=Cancel=no, Shock=Cancel}"), "the words of a no: " + seen);
     }
 
     /** fb-0374: a deck list in another language: the cards by their set and number, in every way a list writes them. */

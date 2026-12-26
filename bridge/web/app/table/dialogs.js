@@ -72,7 +72,7 @@ function orElseText(d, src) {
 function dontLabel(d) {
   const p = String(d.prompt || '').replace(OR_ELSE, '');
   const verb = /\breveal/i.test(p) ? 'reveal' : /\bdiscard/i.test(p) ? 'discard' : /\bsacrific/i.test(p) ? 'sacrifice' : /\bexile/i.test(p) ? 'exile' : /\bpay\b/i.test(p) ? 'pay' : '';
-  return verb ? `Don't ${verb}` : "Don't";
+  return verb ? `Don't ${verb}` : d.kind === 'target' ? 'No target' : OR_ELSE.test(cleanForge(d.prompt || '')) ? "Don't" : 'No';
 }
 
 // 0.3.3: Forge asks "Exert Attackers? (first = Exerted)" as an order question: it is "which ones", the order means nothing
@@ -367,7 +367,7 @@ export function createDialogs(ctx) {
   /** A decision's own button; a plain "Cancel" also answers to Esc. */
   const optButton = (d, o, cls, fn) => {
     // R15 table-polish (LO-20): Forge's bare "Cancel" on an "(or: …)" cost is the "don't" answer: name it
-    const plainCancel = /^cancel$/i.test(String(o.label || '').trim()) && OR_ELSE.test(cleanForge(d.prompt || ''));
+    const plainCancel = /^cancel$/i.test(String(o.label || '').trim()) && (o.declines || OR_ELSE.test(cleanForge(d.prompt || '')));   // fb-0370: "declines" = no cast to cancel, a plain no
     const b = button(esc(plainCancel ? dontLabel(d) : isCompanionAsk(d) && isCancelLike(o) ? 'No companion' : capFirst(o.label)), cls, fn);
     // QA3 N4: any real cancel button (button:"cancel" or a plain "Cancel") answers to Esc; Forge's "Auto" never does
     if (isCancelLike(o) && !/^mulligan/.test(d.kind)) b.dataset.esc = '';   // R15 table-prompts: not "Mine", "Tails"…

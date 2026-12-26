@@ -1288,7 +1288,7 @@ export function createDecider(ctx) {
       }
     } else if (cancel && ctx.phone?.active && !ok && /\b(?:when|whenever|at)\b[^.]*\byou may\b/i.test(`${what?.text || ''} ${srcText}`) && !spellT) {
       dyn(`${icon('close')} Skip`, () => choose(cancel.id), 'tw-btn-cancel tw-btn-skip').title = 'Use no target: the "you may" ability does nothing';   // R29 (m10): an optional trigger's target step can be skipped, and says so
-    } else if (cancel) dyn(`${icon('close')} Cancel <kbd>Esc</kbd>`, () => choose(cancel.id), 'tw-btn-cancel');
+    } else if (cancel) dyn(`${icon('close')} ${cancel.declines ? 'No target' : 'Cancel'} <kbd>Esc</kbd>`, () => choose(cancel.id), 'tw-btn-cancel');   // fb-0370: a trigger's target: there is no cast to cancel
     // R14 table (Reconstruct History returned nothing; engine.md E3): on an "up to one" slot Forge's OK means "no
     // target here". It was the big "Done (OK)" button that Space presses, so a selected-but-not-sent card was
     // skipped. Now skipping is a separate, explicit "Skip this one" button; Space / the big button never skip.
