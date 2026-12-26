@@ -21,11 +21,27 @@ final class LoopStopTests {
     private LoopStopTests() {}
 
     static final String[][] TESTS = { {"loopStopSleeper", "always"}, {"loopStopGoOn", "always"}, {"loopStopConcede", "always"}, {"loopStopByHand", "always"}, {"loopStopFriends", "always"},
-        {"loopStopMandatory", "always"}, {"loopStopAnswer", "always"}, {"loopStopWinByHand", "always"}, {"loopStopAi", "always"}, {"loopStopAiTriggers", "always"}, {"loopStopWin", "always"}, {"loopStopWinMandatory", "always"}, {"loopStopPile", "always"} };
+        {"loopStopMandatory", "always"}, {"loopStopAnswer", "always"}, {"loopStopWinByHand", "always"}, {"loopStopAi", "always"}, {"loopStopAiTriggers", "always"}, {"loopStopWin", "always"}, {"loopStopWinMandatory", "always"}, {"loopStopPile", "always"}, {"loopStopBadAuto", "always"} };
+
+    /** The table says "auto":"kept" with an answer it gave by itself. A page that sends anything else there must not stop the host's game. */
+    private static void badAuto() throws Exception {
+        int[] n = { 0 };
+        com.google.gson.JsonElement[] odd = { new com.google.gson.JsonArray(), new JsonObject(), com.google.gson.JsonNull.INSTANCE, new com.google.gson.JsonPrimitive(7) };
+        BoardsQaTests.Bot you = new BoardsQaTests.Bot(d -> {
+            if (!BoardsQaTests.is(d, "priority")) return null;
+            if (n[0] >= odd.length) return BoardsQaTests.concede();
+            JsonObject r = BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Pass"));
+            r.add("auto", odd[n[0]++]);
+            return r;
+        });
+        JsonObject r = BoardsQaTests.play(BigNumberTests.board("p0life=20", "p1life=20", "p0battlefield=Forest", "p1battlefield=Island"), 60, new BoardsQaTests.S("You", you), new BoardsQaTests.S("Ann", null));
+        LiveTests.check(n[0] == odd.length && !r.has("timedOut") && !r.has("error"), "all four are taken as a plain answer and the game goes on: " + n[0] + " " + r);
+    }
 
     static void run(String name) throws Exception {
         switch (name) {
             case "loopStopSleeper" -> stopIt();
+            case "loopStopBadAuto" -> badAuto();
             case "loopStopGoOn" -> goOn();
             case "loopStopConcede" -> concede();
             case "loopStopByHand" -> byHand();

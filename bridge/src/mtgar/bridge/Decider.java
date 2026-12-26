@@ -555,7 +555,7 @@ public class Decider {
             if (lastError == null) {
                 if ("order".equals(kind)) keepOrder(question, reply);
                 answered(kind, question, reply);
-                keptBefore = reply.has("auto") && "kept".equals(reply.get("auto").getAsString());
+                keptBefore = new com.google.gson.JsonPrimitive("kept").equals(reply.get("auto"));   // (a friend's page can send anything here: never an error in the host's game)
                 if (way != null) way.answered(this, kind, question, reply, keptBefore, false);
                 return reply;
             }
