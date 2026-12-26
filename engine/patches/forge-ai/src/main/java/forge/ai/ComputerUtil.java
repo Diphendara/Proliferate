@@ -1447,6 +1447,10 @@ public class ComputerUtil {
             }
         }
 
+        if (SmartBending.earthbendsForAttack(ai, sa)) { // Proliferate (fb-0408): the land has haste
+            return true;
+        }
+
         // cast Backup creatures in main 1 to pump attackers
         if (cardState.hasKeyword(Keyword.BACKUP)) {
             for (Card potentialAtkr: ai.getCreaturesInPlay()) {

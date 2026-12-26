@@ -17,6 +17,8 @@ import forge.game.mana.Mana;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
+import forge.game.trigger.Trigger;
+import forge.game.trigger.TriggerType;
 import forge.game.zone.ZoneType;
 
 /**
@@ -26,6 +28,27 @@ import forge.game.zone.ZoneType;
  */
 final class SmartBending {
     private SmartBending() { }
+
+    /** The land this spell or ability makes a creature with haste: tapped for that very spell, it couldn't attack. */
+    static boolean isEarthbent(final SpellAbility sa, final Card land) {
+        return sa != null && sa.getApi() == ApiType.Earthbend && land.equals(sa.getTargetCard());
+    }
+
+    /** A creature that earthbends as it enters, with a land left to attack with: before combat. */
+    static boolean earthbendsForAttack(final Player ai, final SpellAbility sa) {
+        final Card host = sa.getHostCard();
+        if (!host.isCreature() || !ai.getGame().getPhaseHandler().is(PhaseType.MAIN1, ai)
+                || CardLists.count(ai.getLandsInPlay(), l -> l.isUntapped() && !l.isCreature()) <= sa.getPayCosts().getTotalMana().getCMC()) {
+            return false;
+        }
+        for (final Trigger t : host.getTriggers()) {
+            if (t.getMode() == TriggerType.ChangesZone && "Card.Self".equals(t.getParam("ValidCard")) && "Battlefield".equals(t.getParam("Destination"))
+                    && t.ensureAbility() != null && t.ensureAbility().getApi() == ApiType.Earthbend) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     /** Mana that lasts until end of combat, in the AI's own combat. */
     static int combatMana(final Player ai) {

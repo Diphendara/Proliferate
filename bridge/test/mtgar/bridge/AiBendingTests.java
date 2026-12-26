@@ -9,16 +9,18 @@ import java.util.List;
 /**
  * fb-0408 (a Zuko deck and a Toph deck): what the AI does with firebending and earthbend. The AI has its own first turn.
  *   aiFireMana     mana from firebending is spent before combat ends: a card, a token, damage, a counter, a Clue; its lands stay ready
+ *   aiEarthLand    the land it makes a creature is not tapped for that very spell, so it attacks; a creature that earthbends comes before combat
  */
 final class AiBendingTests {
     private AiBendingTests() {}
 
-    static final String[][] TESTS = { { "aiFireMana", "always" } };
+    static final String[][] TESTS = { { "aiFireMana", "always" }, { "aiEarthLand", "always" } };
 
     static void run(String name) throws Exception {
         AiChoiceTests.Findings f = new AiChoiceTests.Findings();
         switch (name) {
             case "aiFireMana" -> fire(f);
+            case "aiEarthLand" -> earth(f);
             default -> throw new IllegalArgumentException("no such test " + name);
         }
         f.done();
@@ -53,5 +55,26 @@ final class AiBendingTests {
         fire(f, "Fire Nation Turret", 0, 0, 4, "Zhao's own two mana and two from the Turret: four charge counters", "p1battlefield=Zhao, Ruthless Admiral;Fire Nation Turret|Tapped");
         fire(f, "Vindictive Warden", 1, -1, 1, "one red mana and two lands nobody needs", "p1battlefield=Vindictive Warden;Mountain;Mountain", "p1hand=");
         fire(f, "Vindictive Warden", 1, 0, 0, "the lands stay for the card in hand", "p1battlefield=Vindictive Warden;Forest;Forest", "p1hand=Grizzly Bears");
+    }
+
+    /** The land that was earthbent attacks in the same turn. */
+    private static void attacks(AiChoiceTests.Findings f, String card, String what, String... board) throws Exception {
+        AiChoiceTests.Seat s = board(board);
+        String land = null, attack = "";
+        synchronized (s.log) {
+            for (String l : s.log) {
+                if (l.startsWith("CAST Opponent " + card) && l.contains("-> [")) land = l.substring(l.indexOf("-> [") + 4, l.indexOf(')', l.indexOf("-> [")) + 1);
+                if (l.startsWith("ATTACK Opponent")) attack += l;
+            }
+        }
+        f.check(land != null && attack.contains(land), what + ": " + land + ", " + attack);
+    }
+
+    private static void earth(AiChoiceTests.Findings f) throws Exception {
+        attacks(f, "Badgermole", "a creature that earthbends comes before combat", "p1hand=Badgermole", "p1battlefield=Forest;Forest;Forest;Forest;Forest;Mountain;Command Tower");
+        attacks(f, "Earthbending Lesson", "the land isn't tapped for its own spell", "p1hand=Earthbending Lesson", "p1battlefield=Forest;Forest;Forest;Forest;Mountain;Ba Sing Se");
+        attacks(f, "Cracked Earth Technique", "earthbend twice is cast", "p1hand=Cracked Earth Technique", "p1battlefield=Forest;Forest;Forest;Forest;Forest;Forest");
+        attacks(f, "Ba Sing Se", "an ability of a land", "p1battlefield=Ba Sing Se;Forest;Forest;Forest;Mountain");
+        attacks(f, "Rockalanche", "Rockalanche", "p1hand=Rockalanche;Forest", "p1battlefield=Forest;Forest;Forest;Forest");
     }
 }
