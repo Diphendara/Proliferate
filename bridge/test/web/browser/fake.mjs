@@ -89,7 +89,7 @@ export const tellCrash = p => p.on('crash', () => console.log(`PAGE CRASHED (${+
 /** One browser. open(server, {web, phone, state}) = a fresh profile with a page (state = its saved settings, before the first start). */
 export async function browser() {
   await enoughMemory();
-  const b = WEBKIT ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: process.env.CHANNEL || 'msedge', headless: true, args: ['--mute-audio'] });
+  const b = WEBKIT ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: process.env.CHANNEL || 'msedge', headless: true, args: ['--mute-audio', ...(process.env.CHROME_ARGS || '').split(' ').filter(Boolean)] });   // CHROME_ARGS="--disable-gpu": for a Chrome that crashes
   // Chrome's own reason for a crashed page: e0000008 = no memory left (what Windows may still hand out, not what is free), c0000005 = a fault in Chrome
   const cdp = WEBKIT ? { send() {}, on() {} } : await b.newBrowserCDPSession(); await cdp.send('Target.setDiscoverTargets', { discover: true });
   cdp.on('Target.targetCrashed', e => console.log(`CRASH CODE ${(e.errorCode >>> 0).toString(16)} (${e.status})`));

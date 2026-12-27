@@ -12,17 +12,20 @@ const FIX = (process.env.FIX || `attack block target payMana qa6-board4 r14b-att
   r15-archenemy priority-playzone r10-status r10-piles qa3-stack-target qa-modes qa2-x r16p-charm sweep-04-chooseAbility sweep-73-inputInputSelectCardToRemoveCounter`).split(/\s+/);
 let passed = 0, failed = 0;
 const eq = (name, got, exp) => { if (JSON.stringify(got) === JSON.stringify(exp)) { passed++; return; } failed++; console.log(`FAIL ${name}\n     ${[].concat(got).map(x => typeof x === 'object' ? JSON.stringify(x) : x).join('\n     ')}`); };
-const b = await browser();
+// a fresh Chrome for each job and each part: in one Chrome for everything its page fell over sooner or later (c0000005, a fault in Chrome), whatever the copy
+let b = await browser(); const errors = [];
+const fresh = async () => { errors.push(...b.errors); await b.close(); b = await browser(); };
 const shot = (p, n) => process.env.SHOTS && p.screenshot({ path: path.join(process.env.SHOTS, n + '.png') });
 /** Until the cards have stopped gliding. */
 const still = async p => { for (let was = '', i = 0; i < 25; i++) { const now = await p.evaluate(() => [...document.querySelectorAll('.tw-card, .tw-modal, .tw-actions')].map(e => { const r = e.getBoundingClientRect(); return Math.round(r.left) + ',' + Math.round(r.top); }).join()); if (now === was) return; was = now; await sleep(150); } };
 const table = async (p, f) => { await p.goto(`${ORIGIN}/app/table/standalone.html?fixture=${f}`); await p.waitForSelector('.tw-table'); await sleep(900); await still(p); await p.evaluate(() => document.querySelectorAll('.tw-toast').forEach(e => e.remove())); };
-const crew = async (jobs, work) => { const q = [...jobs]; await Promise.all([0, 1].map(async () => { const o = await b.open(fakeServer({ decks: DECKS }), { phone: true, hash: '?lite=1#/home' }); for (let j; (j = q.shift());) { try { await work(o, j); } catch (e) { eq(`${j}: ran`, String(e.message).slice(0, 200), ''); } } await o.close(); })); };
+const crew = async (jobs, work) => { const q = [...jobs]; await Promise.all([0, 1].map(async () => { for (let j; (j = q.shift());) { const b = await browser(); try { const o = await b.open(fakeServer({ decks: DECKS }), { phone: true, hash: '?lite=1#/home' }); await work(o, j); } catch (e) { eq(`${j.slice(0, 2).join('x')}: ran`, String(e.message).slice(0, 200), ''); } errors.push(...b.errors); await b.close(); } })); };
+const PART = 8, parts = list => list.flatMap(([w, h]) => Array.from({ length: Math.ceil(FIX.length / PART) }, (_, i) => [w, h, FIX.slice(i * PART, (i + 1) * PART)]));
 const DECKS = { 'Elves.txt': 'Commander\n1 Ezuri, Renegade Leader\nDeck\n99 Forest', 'A deck with quite a long name that goes on.txt': 'Commander\n1 Atraxa, Praetors\' Voice\nDeck\n99 Forest', 'No leader.txt': '100 Forest' };
 
-if (want('table')) await crew(sizes, async (o, [w, h]) => {
+if (want('table')) await crew(parts(sizes), async (o, [w, h, some]) => {
   await o.page.setViewportSize({ width: w, height: h });
-  for (const f of FIX) {
+  for (const f of some) {
     await table(o.page, f); await shot(o.page, `${f}-${w}x${h}`);
     let bad = await o.page.evaluate(audit, {}); if (bad.length) { await sleep(700); bad = await o.page.evaluate(audit, {}); }   // (a busy PC: still settling)
     eq(`${f} ${w}x${h}`, bad, []);
@@ -30,9 +33,9 @@ if (want('table')) await crew(sizes, async (o, [w, h]) => {
 });
 
 // every kind of question can be answered with taps alone: whatever is lit or offered is tapped, then the main button, until an answer goes out
-if (want('answer')) await crew([[390, 844], [360, 640], [640, 360]].filter(s => sizes.some(z => z.join() === s.join())), async (o, [w, h]) => {
+if (want('answer')) await crew(parts([[390, 844], [360, 640], [640, 360]].filter(s => sizes.some(z => z.join() === s.join()))), async (o, [w, h, some]) => {
   const p = o.page; await p.setViewportSize({ width: w, height: h });
-  for (const f of FIX.filter(f => !/gameover|^priority-playzone|r10-status|r15-|qa6-board4/.test(f))) {
+  for (const f of some.filter(f => !/gameover|^priority-playzone|r10-status|r15-|qa6-board4/.test(f))) {
     await table(p, f);
     const did = [];
     for (let i = 0; i < 24; i++) {
@@ -126,6 +129,7 @@ if (want('lite')) {   // two taps from Home to a game; Back goes one step at a t
 
 // turned in the middle of a choice: what was picked stays picked, and all is in sight again
 if (want('turn')) {
+  await fresh();
   const o = await b.open(fakeServer(), { phone: true }), p = o.page;
   for (const [f, pick, count] of [['attack', '.tw-myfield .tw-card.tw-can, .tw-myfield .tw-card.tw-legal, .tw-myfield [data-row=cre] > .tw-card', '.tw-attacking, .tw-myfield .tw-sel, .tw-myfield .tw-on'], ['select', '.tw-modal .tw-tile', '.tw-picked, .tw-modal [aria-selected=true], .tw-modal .tw-sel']]) {
     await p.setViewportSize({ width: 390, height: 844 }); await table(p, f); await p.locator(pick).first().tap(); await sleep(400);
@@ -136,6 +140,7 @@ if (want('turn')) {
 }
 // the phone set to large letters (Android scales all text of a page, here 1.3 times)
 if (want('letters')) {
+  await fresh();
   const o = await b.open(fakeServer({ decks: DECKS }), { phone: true, hash: '?lite=1#/home' }), p = o.page;
   const big = () => p.evaluate(() => { const l = [...document.querySelectorAll('body *')].filter(e => [...e.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim())).map(e => [e, parseFloat(getComputedStyle(e).fontSize)]); for (const [e, s] of l) e.style.setProperty('font-size', s * 1.3 + 'px', 'important'); });
   for (const [w, h] of [[360, 640], [390, 844]]) for (const s of ['home', 'play', 'decks', 'getdecks']) {
@@ -145,7 +150,7 @@ if (want('letters')) {
   for (const f of ['qa6-board4', 'attack', 'select', 'payMana', 'mulligan']) { await p.setViewportSize({ width: 360, height: 640 }); await table(p, f); await big(); await sleep(300); await shot(p, `letters-${f}`); eq(`large letters: ${f}`, (await p.evaluate(audit, {})).filter(x => /leaves the screen|page is/.test(x)), []); }
   await o.close();
 }
-eq('no page error', b.errors.slice(0, 3), []);
+eq('no page error', [...errors, ...b.errors].slice(0, 3), []);
 await b.close();
 console.log(`phonelight   ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

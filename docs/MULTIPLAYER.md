@@ -82,7 +82,7 @@ Where things are:
   "The host closed Proliferate." (or restarted, or is updating it) instead of "Reconnecting".
 - **The host's PC goes to sleep:** while a friends game runs the app asks Windows (and macOS) not to sleep by itself
   (`KeepAwake.java`; the screen may turn off; closing the lid still sleeps). If it is gone anyway, the friends read that the
-  host's PC doesn't answer, that their seat is kept and that the page keeps trying. After waking the host's link comes back
+  host's PC doesn't answer, that the game goes on if it only sleeps and that the page keeps trying. After waking the host's link comes back
   with the same code, and whoever was away has the whole 3 minutes again.
 - **The host's answer to a joining friend gets lost** (0.3.6): the page makes up a long random number for each join (`"ask"` in the
   `hello`, kept in the tab until the key is here) and sends the same one at every try, also when Join is pressed again. The host
@@ -308,7 +308,8 @@ that was cancelled while it was paid for, is never named (`UndoSupport.seen`).
 | The game is running | A return code if you were in it, else Join again when it is over |
 | Another lobby protocol | Who has to update |
 | Your own internet is off | Check your Wi-Fi; it goes back by itself |
-| The host's PC doesn't answer | Ask them whether it is asleep or Proliferate is closed; the seat is kept |
+| The host's PC doesn't answer | If it only sleeps the seat is kept; if Proliferate was closed there, ask for a new link |
+| The host's program fell over and was started again (0.3.8, home network) | This game is no longer there; ask for a new link (`lobby.js roomOver`; the host answers for ten minutes: `OnlineHost.markOpenRooms`) |
 | The host closed the room or the app | Ask them to open a new room and send you its link |
 
 ### The opening hands
