@@ -538,6 +538,11 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-actions { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: var(--t-radius); background: var(--t-panel); border: 1px solid var(--t-line); min-width: 0; }
 .tw-prompt { font-size: 12.5px; min-height: 2.6em; display: flex; flex-direction: column; gap: 3px; }
 .tw-why { align-self: flex-start; padding: 1px 8px; border-radius: 6px; background: color-mix(in srgb, var(--t-accent) 18%, transparent); color: var(--t-accent); font-weight: 700; font-size: 11.5px; }
+.tw-why.tw-owed { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; padding: 2px 9px; }   /* what is left to pay, in mana symbols */
+.tw-why.tw-owed .tw-pip { font-size: 15px; }
+.tw-table .tw-chip-paid { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; white-space: normal; }
+.tw-chip-paid > span:not(.tw-pips) { display: inline-flex; align-items: center; gap: 4px; }
+.tw-table.tw-m:has(.tw-chip-pool) .tw-me .tw-pool { visibility: hidden; }   /* a phone: once, in the panel, which lay over the one by your life */
 .tw-aim-prompt .tw-why { background: color-mix(in srgb, var(--t-target) 18%, transparent); color: var(--t-target); }
 .tw-ptext { color: var(--t-dim); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 /* R16 prompt: the tag says what to choose ("Choose a player or planeswalker"); under it, what the spell / ability does

@@ -265,7 +265,7 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
   bounce and filter lands and what paid a filter's own cost, Signets); a source with a side effect does not (a sacrificed
   Treasure stays gone, pain-land / Talisman damage stays dealt, a removed counter stays removed) and its mana stays in
   the pool until the step ends. Since 0.2.4 (soak B5) a `payMana` Cancel option carries `"warning"` naming such sources
-  once one was tapped for the payment (`paidWith` lists them with `"canUntap":false`).
+  once one was tapped for the payment (`paidWith` lists them with `"canUntap":false`; its `"mana"`, `"{R}"`, is what the source gave).
   `"backWhy"` (string) on a `number` or mode question that has no way back says why in plain words ("Hill Giant is
   already resolving, so this choice can't be taken back."; a triggered ability; a spell cast by another effect).
 - **Clean text:** prompts and labels no longer contain Forge's internal ids or markup: `Land Tax (38)` -> `Land Tax`,
