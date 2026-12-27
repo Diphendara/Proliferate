@@ -2297,6 +2297,8 @@ button.tw-stat:hover { border-color: var(--t-dim); }
   z-index: 40; box-shadow: 0 -12px 28px rgba(0, 0, 0, .5); }
 /* 2026-12-18 (QA: the "What just happened" chip covered the grown dock's heading): the notices column ends above it */
 .tw-table.tw-dock-grow:not(.tw-m) .tw-dock { bottom: var(--dock-lift, 0px); }
+/* the stack ends above it too: the dock lay over its lower half and the stack's edge shone through */
+.tw-table.tw-dock-grow:not(.tw-m) .tw-stack { margin-bottom: var(--dock-lift, 0px); }
 .tw-table:not(.tw-m) .tw-loop-offer .tw-loop-what { white-space: normal; overflow: visible; text-overflow: clip; }
 .tw-table:not(.tw-m) .tw-actions > .tw-optrow:has(.tw-loop-offer) { flex: none; overflow: visible; }
 .tw-actions, .tw-actions * { scrollbar-color: color-mix(in srgb, var(--t-ink) 28%, transparent) transparent; scrollbar-width: thin; }

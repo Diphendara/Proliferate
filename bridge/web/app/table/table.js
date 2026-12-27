@@ -5173,14 +5173,16 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       for (const k of kids) {
         const ks = getComputedStyle(k);
         // (margins left out: the button row's auto top margin is the free space itself)
-        h += Math.max(k.getBoundingClientRect().height, k.scrollHeight + parseFloat(ks.borderTopWidth) + parseFloat(ks.borderBottomWidth));
+        // the watch box's words fill the dock: measured as they lie, a dock grown once never came down again and lay over the stack
+        h += k._need ?? Math.max(k.getBoundingClientRect().height, k.scrollHeight + parseFloat(ks.borderTopWidth) + parseFloat(ks.borderBottomWidth));
       }
       const sh = stage.clientHeight, small = innerHeight <= 760;
       // (not while the table is not laid out yet: before its stylesheet applies the stage is thousands of px tall, and a
       // row grown to 45% of that put the aim arrow's start far below the screen)
       if (!sh || sh > innerHeight + 2) { if (grown) { root.classList.remove('tw-dock-grow'); root.style.removeProperty('--dock-row'); } return; }
-      const base = Math.min(Math.max(sh * (small ? 0.24 : 0.25), small ? 136 : 150), small ? 190 : 230);
-      const want = Math.min(Math.ceil(h), Math.round(sh * 0.45));
+      const row = $('.tw-bottom').clientHeight;
+      const base = ctx.watching ? row : Math.min(Math.max(sh * (small ? 0.24 : 0.25), small ? 136 : 150), small ? 190 : 230);
+      const want = ctx.watching ? Math.min(Math.max(Math.ceil(h), 208), Math.max(row, Math.round(sh * 0.4))) : Math.min(Math.ceil(h), Math.round(sh * 0.45));   // (watching: one height for nearly every play, so nothing moves)
       if (want > base + 1) {
         const v = want + 'px';
         if (root.style.getPropertyValue('--dock-row') !== v) root.style.setProperty('--dock-row', v);
