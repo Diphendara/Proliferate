@@ -84,7 +84,7 @@ const STEPS = [
   { route: 'settings', hash: '#/settings', title: 'Settings',
     text: 'Stops, display, sound, card updates and more. You can take this tour again from here any time.',
     phoneText: 'Stops, display, sound and more. You can take this tour again from here any time.',   // R23 shell: no card updates in the phone app
-    targets: () => [$('.main [data-tour-replay]'), $('.settings > nav')] },
+    targets: () => [$('.main [data-tour-replay]'), $('.set-tabs')] },
 ];
 
 // ------------------------------------------------------------------ the Lab's deck

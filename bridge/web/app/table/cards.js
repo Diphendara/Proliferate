@@ -157,7 +157,7 @@ export function createCards(ctx) {
       e._rem = remSig;
       e.classList.toggle('tw-remembered', !!why);
       const pin = e.querySelector(':scope > .tw-ov > .tw-b-pin');
-      if (pin) pin.title = why ? `Remembered: ${remSig}. Settings → Data or the table settings forget it` : 'Remembered answer';
+      if (pin) pin.title = why ? `Remembered: ${remSig}. Settings → Playing, here or in the app, forgets it` : 'Remembered answer';
     }
     if (e._name !== c.name || e._print !== c.set + c.collectorNumber) {
       e._name = c.name; e._print = c.set + c.collectorNumber;

@@ -4,6 +4,7 @@
 // table shows the game and picks among the options Forge offers. Messages apply instantly; animations
 // catch up on their own queue and never hold a reply back.
 
+import { bindTabs } from '../common/tabs.js';
 import { el, esc, icon, foldStack, fightNoteGoes, linesFor, grantedFrom, extraTurnWords, sameCard, seenHidden, veil, nameOrBack, clamp, isLand, isCreature, isType, initials, loadSettings, saveSettings, PHASES, phaseIndex, reasonText, roundWords, readyWords, chanceWords, outHow, wonLine, drawText, cleanStackText, cleanForge, tidyDecision, fmtNum, shortNum, poolHtml, appDialogOpen, windowKey, topWindow as findTop, taxTag, taxNext, unpackStack, sameGame } from './util.js';   // R14 table: fmtNum
 import { setGameServer } from './images.js';
 import { createAnimator } from './anim.js';
@@ -4700,9 +4701,13 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     };
     const remembered = Object.keys(ctx.settings.remembered).length + Object.keys(ctx.settings.rememberedOrders).length;
     const targets = Object.entries(ctx.settings.rememberedTargets || {});
-    panel.innerHTML = `<header><h3>When should the game stop for you?</h3><button class="tw-x" title="Close (Esc)" aria-label="Close">${icon('close')}</button></header>
-      <div class="tw-drawer-body">
-      <p class="tw-dim">The table stops only when something matters to you, and then shows everything you could do — even things it is not sure you can afford.</p>
+    // 0.3.7 (fb-0395): one group in view at a time, with the names of the app's Settings page (views/settings.js). The rows change, the window and the tabs stay
+    const TABS = [['stops', 'Stops'], ['playing', 'Playing'], ['display', 'Display &amp; sound'], ['help', root.classList.contains('tw-touch') ? 'Help' : 'Keys &amp; help']];
+    const at = panel.hidden ? {} : Object.fromEntries([...panel.querySelectorAll('[data-tabp]')].map(b => [b.dataset.tabp, b.scrollTop]));   // drawn again (the speed changed, a name taken off a list): the same rows stay in sight
+    panel.innerHTML = `<header><h3>Settings</h3><button class="tw-x" title="Close (Esc)" aria-label="Close">${icon('close')}</button></header>
+      <div class="tw-settabs" role="tablist" aria-label="Settings">${TABS.map(([id, name]) => `<button type="button" role="tab" id="tw-tab-${id}" data-tab="${id}" aria-controls="tw-set-${id}">${name}</button>`).join('')}</div>
+      <div class="tw-drawer-body" role="tabpanel" id="tw-set-stops" data-tabp="stops" aria-labelledby="tw-tab-stops">
+      <p class="tw-dim"><b>When should the game stop for you?</b> Only when something matters to you; it then shows everything you could do — even things it is not sure you can afford.</p>
       ${chk('stopWhenTargeted', 'Something targets me or my things')}
       ${chk('stopWhenAttacked', 'I am attacked')}
       ${chk('stopOnMassEffects', 'An opponent casts something that hits everyone', 'Board wipes, "each player sacrifices"… Only when you hold something you could answer with')}
@@ -4711,46 +4716,50 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       ${chk('endTurnInterrupts', '"End turn" still stops if I am targeted or attacked, or for a spell that hits everyone')}
       ${chk('stopToPlay', 'Once in my turn, while I can still play a card', 'For a turn without a stop in your main phases below. Not after you press End turn')}
       ${chk('autoEndTurn', 'End my turn automatically when I have nothing to play', 'No land drop, nothing affordable, no attackers: the turn passes with a short note')}
-      <label class="tw-field-l" title="How long each opponent action (attack, target, spell resolving) stays on screen. The AI still thinks at full speed. Smart: quick when it doesn't concern you, slower for big plays and attacks on you.${ctx.phone?.active ? '' : ' The top bar has the same choice.'}">${pace.watching() ? 'Game speed' : 'Opponent pace'} <select class="tw-pace">${[['smart', 'Smart'], ['relaxed', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']].map(([v, l]) => `<option value="${v}" ${(pace.watching() ? pace.speed() === l.toLowerCase() : (s.oppPace || 'normal') === v) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      ${chk('pauseOnReveals', 'Pause on opponent reveals', 'Off: an opponent showing you cards ("Looking at cards in X\'s hand") is shown in a side panel and acknowledged for you', 'root')}
       <h4>Extra stops</h4>
       <p class="tw-dim">Or click the small markers under the step names in the top bar (upper = your turn, lower = opponents').</p>
       <div class="tw-stopgrid"><b>Step</b><b>Mine</b><b>Theirs</b>
       ${PHASES.filter(p => !['UNTAP', 'CLEANUP'].includes(p[0])).map(([k, l]) => `<span>${l}</span><input type="checkbox" aria-label="Stop in ${esc(l)}, mine" data-step="${k}" data-which="myStops" ${s.myStops.includes(k) ? 'checked' : ''}><input type="checkbox" aria-label="Stop in ${esc(l)}, theirs" data-step="${k}" data-which="theirStops" ${s.theirStops.includes(k) ? 'checked' : ''}>`).join('')}
       </div>
-      <h4>Let these resolve for the rest of this game</h4>
-      <div class="tw-yieldlist">${s.yieldTo.length ? s.yieldTo.map(n => `<span class="tw-chip">${esc(n)} <button data-unyield="${esc(n)}" title="Stop for it again">${icon('close')}</button></span>`).join('') : '<span class="tw-dim">None. Use "Always let … resolve" on a stack item or in the card details.</span>'}</div>
-      ${s.yieldTo.length ? '<button class="tw-btn tw-clearyield">Clear the list</button>' : ''}
+      </div><div class="tw-drawer-body" role="tabpanel" id="tw-set-playing" data-tabp="playing" aria-labelledby="tw-tab-playing">
+      <label class="tw-field-l" title="How long each opponent action (attack, target, spell resolving) stays on screen. The AI still thinks at full speed. Smart: quick when it doesn't concern you, slower for big plays and attacks on you.${ctx.phone?.active ? '' : ' The top bar has the same choice.'}">${pace.watching() ? 'Game speed' : 'Opponent pace'} <select class="tw-pace">${[['smart', 'Smart'], ['relaxed', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']].map(([v, l]) => `<option value="${v}" ${(pace.watching() ? pace.speed() === l.toLowerCase() : (s.oppPace || 'normal') === v) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <h4>Answer for me</h4>
       <label class="tw-field-l" title="Smart: auto-pay leaves untapped the lands your instants and flash cards in hand need (and any card you pin: right-click it, Keep mana open), and says what it keeps open. Forge's plan: Forge's own choice. Let me pick: every payment waits for you to tap lands or press Auto-pay.">Auto-pay <select class="tw-paymode">${[['smart', 'Smart: keep mana for my instants'], ['forge', "Forge's plan"], ['pick', 'Let me pick each time']].map(([v, l]) => `<option value="${v}" ${(!ctx.settings.autoPay ? 'pick' : s.payMode === 'forge' ? 'forge' : 'smart') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>${/* R26 mana: one select (was the "Pay mana automatically" checkbox) */ ''}
       ${chk('autoPayPreview', 'Show which lands auto-pay will tap first', 'The sources light up and Space accepts (a plan that says "could" or "may pay life" needs a click); click sources to pay your own way. Off: auto-pay at once', 'root')}
       ${chk('commanderHome', 'Send my commander to the command zone when it would die or be exiled', '', 'root')}
-      ${chk('midCaptions', 'Show each action in the middle of the table', 'One short line at a time between the boards, for everybody at the table: "Ashling casts Sol Ring". Good while you learn the game', 'root')}
-      ${chk('landsApart', 'Show each of my lands on its own', 'Off: identical lands share a pile with a number; click the number to spread them out', 'root')}
       ${chk('autoPickSingle', 'Auto-pick a single legal target', 'When only one target is possible, it is picked at once; after a short highlight (Esc cancels) if it could hurt you or yours', 'root')}
       ${chk('autoOrderTriggers', 'Auto-order identical triggers', "When the order can't matter: identical text, only life/draw triggers, or cards going to exile (a toast says so)", 'root')}
       ${chk('autoOrderMine', 'Auto-order my triggers without choices', "When all the triggers are yours and none targets or chooses anything (careful: the order of your own triggers can still matter, e.g. battle cry before tokens)", 'root')}
-      ${chk('pauseOnReveals', 'Pause on opponent reveals', 'Off: an opponent showing you cards ("Looking at cards in X\'s hand") is shown in a side panel and acknowledged for you', 'root')}
       <p class="tw-dim">${remembered} remembered answer${remembered === 1 ? '' : 's'}. <button class="tw-btn tw-forget">Forget them</button></p>
-      <p class="tw-dim">Something wrong in this game? <button class="tw-btn tw-bugreport">Report a bug</button></p>
       <h4>Always target</h4>
       <div class="tw-yieldlist tw-rtlist">${targets.length ? targets.map(([src, r]) => `<span class="tw-chip">${esc(src)} → ${esc(r.player ? (r.player === ctx.me ? 'you' : r.player) : r.card)} <button data-untarget="${esc(src)}" title="Ask again for this card">${icon('close')}</button></span>`).join('') : '<span class="tw-dim">None. When a card targets the same player or card again, its target prompt offers "Always target …".</span>'}</div>
       ${targets.length ? '<button class="tw-btn tw-cleartargets">Clear remembered targets</button>' : ''}
+      <h4>Let these resolve for the rest of this game</h4>
+      <div class="tw-yieldlist">${s.yieldTo.length ? s.yieldTo.map(n => `<span class="tw-chip">${esc(n)} <button data-unyield="${esc(n)}" title="Stop for it again">${icon('close')}</button></span>`).join('') : '<span class="tw-dim">None. Use "Always let … resolve" on a stack item or in the card details.</span>'}</div>
+      ${s.yieldTo.length ? '<button class="tw-btn tw-clearyield">Clear the list</button>' : ''}
+      </div><div class="tw-drawer-body" role="tabpanel" id="tw-set-display" data-tabp="display" aria-labelledby="tw-tab-display">
+      ${chk('midCaptions', 'Show each action in the middle of the table', 'One short line at a time between the boards, for everybody at the table: "Ashling casts Sol Ring". Good while you learn the game', 'root')}
+      ${chk('landsApart', 'Show each of my lands on its own', 'Off: identical lands share a pile with a number; click the number to spread them out', 'root')}
       <h4>Animation</h4>
       ${/* R19 finish (#1): one speed control, the top bar's Slow / Normal / Fast; only "Instant" is here */ ''}<label class="tw-check"><input type="checkbox" class="tw-instant" ${anim.speed === 0 ? 'checked' : ''}><span>Instant animations<small>No card movement, and opponents' actions don't pause. The game's speed is the top bar's Slow / Normal / Fast</small></span></label>
       <h4>Opponents</h4>
       <label class="tw-field-l">Opponents view <select class="tw-oppview">${[['', 'Automatic (Focus for 3+, Split for 2)'], ['focus', 'Focus: one board large, tabs for the rest'], ['split', 'Split: two boards side by side'], ['all', 'All: every board at once']].map(([v, l]) => `<option value="${v}" ${(savedView() || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <p class="tw-dim">Focus follows the game: the active player on their turn, whoever attacks or targets you, whoever you attack. Click a tab to pin a board; click it again or Auto to follow the game.</p>
-      <h4>Keys</h4>
+      </div><div class="tw-drawer-body" role="tabpanel" id="tw-set-help" data-tabp="help" aria-labelledby="tw-tab-help">
       <p class="tw-keys"><kbd>Space</kbd> pass / next · hold over a card to inspect<br><kbd>E</kbd> end turn · <kbd>H</kbd> hold · <kbd>R</kbd> resolve all · <kbd>Z</kbd> undo<br><kbd>←</kbd> <kbd>→</kbd> scroll a big hand · <kbd>Tab</kbd> next target · <kbd>Enter</kbd> confirm · <kbd>Esc</kbd> cancel / close<br><kbd>L</kbd> log (by turn) · <kbd>W</kbd> log (about you) · <kbd>S</kbd> settings · <kbd>M</kbd> click counter · <kbd>V</kbd> shrink a question<br><kbd>P</kbd> pause / play (top bar: Pause and Slow / Normal / Fast) · while paused <kbd>N</kbd> next: one thing happens · <kbd>B</kbd> back (Watch the AI)<br><kbd>?</kbd> how to play: turn steps, buttons, every key<br>Drag a hand card onto the battlefield to play it · right-click a card for details</p>
+      <p class="tw-dim">Something wrong in this game? <button class="tw-btn tw-bugreport">Report a bug</button></p>
       </div>`;
     // R29 (m4): on a touch screen the settings say "tap", without keys ("click sources... Space accepts"); the Keys part goes
     if (root.classList.contains('tw-touch')) {
       const w = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
       for (let n = w.nextNode(); n; n = w.nextNode()) { const t = ctx.touchText(n.nodeValue); if (t !== n.nodeValue) n.nodeValue = t; }
       for (const e of panel.querySelectorAll('[title]')) e.title = ctx.touchText(e.title);
-      const keys = panel.querySelector('.tw-keys'); if (keys) { keys.previousElementSibling?.matches('h4') && keys.previousElementSibling.remove(); keys.remove(); }
+      const keys = panel.querySelector('.tw-keys');
+      if (keys) { keys.outerHTML = '<p class="tw-dim">New to the game? <button class="tw-btn tw-howto">How to play</button></p>'; panel.querySelector('.tw-howto').onclick = () => $('.tw-b-help').click(); }
     }
     panel.querySelector('.tw-x').onclick = () => { panel.hidden = true; };
+    bindTabs(panel.querySelector('.tw-settabs'), { key: 'tw.settingsTab', show: name => panel.querySelectorAll('[data-tabp]').forEach(b => { b.hidden = b.dataset.tabp !== name; b.scrollTop = 0; }) });
     panel.querySelectorAll('input[data-key]').forEach(i => i.onchange = () => { (i.dataset.obj === 'stops' ? s : ctx.settings)[i.dataset.key] = i.checked; ctx.saveSettings(); if (i.dataset.key === 'midCaptions') midCapOn(); if (i.dataset.key === 'landsApart' || i.dataset.key === 'midCaptions') { render(); decide.render(); } });
     panel.querySelectorAll('input[data-step]').forEach(i => i.onchange = () => toggleStop(i.dataset.which, i.dataset.step));
     panel.querySelector('.tw-pace').onchange = e => {
@@ -4776,6 +4785,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const cy = panel.querySelector('.tw-clearyield'); if (cy) cy.onclick = () => { s.yieldTo.length = 0; ctx.saveSettings(); renderSettings(); renderStack(); };
     cmdFx.settings(panel);   // R19 commander: "Commander entrance" under Animation
     sfx.settings(panel);   // R6 audio: "Sound" section
+    for (const b of panel.querySelectorAll('[data-tabp]')) if (at[b.dataset.tabp]) b.scrollTop = at[b.dataset.tabp];
   }
 
   // ---------------------------------------------------------------- game over

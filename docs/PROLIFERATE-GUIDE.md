@@ -37,9 +37,9 @@ Proliferate is a free desktop table for playing your decks against Forge's AI, p
 ## Updates
 - **New cards:** once a day Proliferate asks Forge's GitHub whether new or fixed card scripts exist. If they do, a
   small notice says so, for example "42 new cards available (from Forge)". Pick **Install** or **Later**. Restart
-  the app to use them. To skip the question, turn on **Settings → Card updates → Install new cards automatically**.
+  the app to use them. To skip the question, turn on **Settings → Updates → Install new cards automatically**.
   Offline? It tries again at the next start.
-- **New versions:** once a day (or with **Settings → App updates → Check now**) it looks for a new Proliferate.
+- **New versions:** once a day (or with **Settings → Updates → Check now**) it looks for a new Proliferate.
   "Proliferate 0.3.0 is available" offers **What's new** and **Download**. The download is checked (SHA-256 and the
   release signature) before anything is installed. Then pick **Restart to update**. The app closes, installs the new
   version and opens again. Your decks, results and settings are kept. The previous version stays in
