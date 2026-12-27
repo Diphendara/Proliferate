@@ -151,7 +151,7 @@ cases['the app: join screen'] = async b => {
   const { ctx, page: p, close } = await b.open(appServer(), { web: WEB, hash: '#/online?join=' + CODE }), joins = [];
   await ctx.routeWebSocket(/\/g\//, ws => { joins.push(ws.url()); });
   await p.waitForSelector('#olJCode');
-  eq('Join is open with the code in it', [await p.locator('[data-tab="join"]').getAttribute('aria-selected'), await p.locator('#olJCode').inputValue()], ['true', CODE]);
+  eq('Join is open with the code in it', await p.locator('#olJCode').inputValue(), CODE);
   await shot(p, 'app join screen');
   await sleep(1200); eq('and waits for the person', joins, []);
   await p.click('#olJoin'); await sleep(500);

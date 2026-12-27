@@ -27,7 +27,7 @@ async function app(b, { F = FULL(), room = null, phone = false, w = 1920, h = 10
     if (u === '/api/online/host') { const x = body(); s.sent.push(['HOST', structuredClone(x)]); s.room = { ...x, seats: x.seats || s.room.seats }; return r.fulfill({ json: view() }); }
     if (u === '/api/online/stop') { s.room = null; s.sent.push(['STOP', {}]); return r.fulfill({ json: { ok: true } }); }
     if (u === '/api/online/lobby') return r.fulfill({ json: view() });
-    const j = { '/api/status': { ready: true, status: 'idle', done: 0, total: 0, platform: 'desktop', os: 'windows', online: true, ...(s.people ? { people: s.people } : {}) }, '/api/online/info': { ok: true, ready: true, hosting: !!s.room, relayDefault: relay, lanPort: 7780, addresses: [], graceSeconds: 180, appVersion: '0.3.6' }, '/api/online/discover': { ok: true, games: [] } }[u];
+    const j = { '/api/status': { ready: true, status: 'idle', done: 0, total: 0, platform: 'desktop', os: 'windows', online: true, ...(s.people ? { people: s.people } : {}) }, '/api/online/info': { ok: true, ready: true, hosting: !!s.room, relayDefault: relay, lanPort: 7780, addresses: [], graceSeconds: 180, protocol: 1, appVersion: '0.3.6' }, '/api/online/discover': { ok: true, games: [] } }[u];
     return j ? r.fulfill({ json: j }) : orig(r); };
   const x = await b.open(s, { web: WEB, phone, state: { 'app.online': JSON.stringify({ name: 'Hana', deck: 'file:' + DECK, people: 2 }), 'app.backHint': '9', ...state } });
   await x.page.setViewportSize({ width: w, height: h }); if (hash) await go(x.page, hash);
@@ -39,8 +39,10 @@ async function app(b, { F = FULL(), room = null, phone = false, w = 1920, h = 10
 }
 const news = 1900;   // (the page looks every 1.5 s)
 const act = (p, a, i = 0) => p.locator(`#olBody [data-act="${a}"]`).nth(i);
-/** A tab, also from the first page, where the row of tabs is not shown (its three ways in go to the same pages). */
-const to = (p, tab) => p.evaluate(t => document.querySelector(`[data-tab="${t}"]`).click(), tab);
+/** One of the pages behind "More options" ('friends' = back to the first page). */
+const to = (p, tab) => p.evaluate(t => { const at = q => document.querySelector(q), it = `#frMore [data-tab="${t}"]`; if (t === 'friends' || !at(it)) at('#olUp').click(); if (t !== 'friends') at(it).click(); }, tab);
+/** How many people my next table has, set beside the open tables. */
+const people = async (p, n) => { await to(p, 'find'); await p.click(`[data-people="${n}"]`); await to(p, 'friends'); };
 /** Opens what is folded away. */
 const unfold = (p, sel) => p.evaluate(q => { for (const d of document.querySelectorAll(q)) d.open = true; }, sel);
 /** What is wider than the screen, cut off, or lies on a panel's corner ornament. */
@@ -57,13 +59,14 @@ const misfits = p => p.evaluate(() => {
 
 const cases = {};
 cases['friends: every button'] = async b => {
-  const { s, p, did, clear, close } = await app(b);
-  eq('the friends are the first tab', await p.locator('[data-tab][aria-selected="true"]').textContent(), 'Friends2');
+  const { s, p, did, clear, close } = await app(b), top = p.locator('#frMain');
+  eq('news stand on the first page, with who is there to play', [await top.locator('.ol-who').allTextContents(), (await p.locator('.fr-on').textContent()).replace(/\s+/g, ' ').trim()], [['Ben invites you', 'Kim'], 'Online nowInvite BenOlga the Unyielding is invited']);
+  await to(p, 'people'); eq('the way back has the number of news', (await p.locator('.back-btn').textContent()).trim(), '← Back2');
   eq('opened with my name', did('open')[0]?.[1], { name: 'Hana', relay: RELAY, here: true });
   eq('who is there', await p.locator('.fr-list').first().locator('.ol-who').allTextContents(), ['Ben', 'Olga the Unyielding', 'Cat', 'Dan', 'Bartholomew the Great']);
   eq('what they do', await p.locator('.fr-list').first().locator('.ol-main .dim').allTextContents(), ['Online', 'Invited, waiting for an answer', 'In a game', 'Not online', 'Not online']);
   eq('only who is there can be invited', await p.locator('.fr-list').first().locator('[data-act="invite"]').count(), 2);
-  await unfold(p, '#frAddBox'); eq('my code, readable', await p.locator('#frCode').textContent(), 'K7QP-4MXA-W2TB');
+  eq('my code, readable', await p.locator('#frCode').textContent(), 'K7QP-4MXA-W2TB');
   clear(); await act(p, 'accept').click(); await act(p, 'refuse').click(); await act(p, 'no').click(); await act(p, 'forget').click(); await sleep(200);
   eq('accept, no thanks, not now, take it back', did('accept', 'refuse', 'answer', 'forget').map(x => [x[0], x[1].id || x[1].code, x[1].ok]), [['accept', id('F'), undefined], ['refuse', id('F'), undefined], ['answer', id('A'), false], ['forget', code('G'), undefined]]);
   clear(); await act(p, 'more').click(); await p.locator('.fr-under [data-act="remove"]').click(); await press(p, 'Remove'); await p.locator('.fr-under [data-act="block"]').click(); await press(p, 'Block');
@@ -72,9 +75,10 @@ cases['friends: every button'] = async b => {
   clear(); await p.fill('#frAddCode', 'g7qp-4mxa-w2tb'); await p.keyboard.press('Enter'); await sleep(200); eq('add by code', [did('add')[0]?.[1], await p.inputValue('#frAddCode')], [{ code: 'g7qp-4mxa-w2tb' }, '']);
   s.on = w => w === 'add' && 'A friend code has 12 letters and numbers.'; await p.fill('#frAddCode', 'nonsense'); await p.keyboard.press('Enter'); await sleep(200);
   eq('a wrong code: the reason, and it stays to be corrected', [(await toasts(p)).at(-1), await p.inputValue('#frAddCode')], ['A friend code has 12 letters and numbers.', 'nonsense']); s.on = null;
-  await p.fill('#frName', ''); await p.keyboard.press('Tab'); clear(); await p.keyboard.press('Shift+Tab'); await p.locator('#frAdd button').click(); await sleep(200); eq('without a name nothing goes out', did('add').length, 0);
+  await to(p, 'friends'); await p.fill('#frName', ''); await p.keyboard.press('Tab'); await to(p, 'people'); clear(); await p.locator('#frAdd button').click(); await sleep(200); eq('without a name nothing goes out', did('add').length, 0);
+  await to(p, 'friends'); await p.fill('#frName', 'Hana'); await p.keyboard.press('Tab'); await to(p, 'people');
   s.F = { ...s.F, friends: s.F.friends.map(f => ({ ...f, state: 'offline', invited: undefined })), invites: [], asks: [] }; await sleep(news);
-  eq('they went away: seen without a click', [await p.locator('[data-act="invite"]').count(), await p.locator('.panel-title .dim').first().textContent(), await p.locator('[data-tab="friends"]').textContent()], [0, 'Nobody online right now', 'Friends']);
+  eq('they went away: seen without a click', [await p.locator('[data-act="invite"]').count(), await p.locator('.panel-title .dim').first().textContent(), (await p.locator('.back-btn').textContent()).trim()], [0, 'Nobody online right now', '← Back']);
   await close();
 };
 cases['invite with one click'] = async b => {
@@ -85,8 +89,8 @@ cases['invite with one click'] = async b => {
   eq('no invite before the link is there', did('invite').length, 0);
   s.online = 'ready'; await sleep(900); eq('then it goes out', did('invite').map(x => x[1].id), [id('A')]);
   s.F.friends[0].invited = 'sent'; await sleep(news); eq('the room says so', await p.locator('#olInvite .ol-row').first().textContent(), 'BenInvited, waiting for an answerInvited');
-  await to(p, 'friends'); eq('the list is there beside the room', await p.locator('.fr-start .notice').textContent().then(t => /Your table is open/.test(t)), true);
-  clear(); await act(p, 'invite').click(); await sleep(700); eq('the next invite needs no new table', [did('HOST').length, did('invite').length], [0, 1]);
+  await to(p, 'friends'); eq('the first page beside the room', await p.locator('#frStage .notice').textContent().then(t => /Your table is open/.test(t)), true);
+  await to(p, 'people'); clear(); await act(p, 'invite').click(); await sleep(700); eq('the next invite needs no new table', [did('HOST').length, did('invite').length], [0, 1]);
   await close();
   const n = await app(b, { state: { 'app.online': '{"name":"Hana"}' } }); n.clear(); await act(n.p, 'invite').click(); await sleep(300);
   eq('no deck chosen yet: the newest one of mine', n.did('HOST').map(y => y[1].deck), [{ file: DECK }]); await n.close();
@@ -119,7 +123,7 @@ cases['find a game'] = async b => {
   eq('only the ready phrases there', [await p.locator('#olGChat form').isVisible(), await p.locator('.ol-quick-note').isVisible()], [false, true]);
   await sleep(news); eq('still once', got.filter(m => m.type === 'hello').length, 1);
   x.clear(); await p.click('#olGLeave'); await press(p, 'Leave'); await sleep(news); eq('left: the seat is given back, and not taken again', [did('unknock').length, got.filter(m => m.type === 'hello').length], [1, 1]);
-  await to(p, 'host'); await sleep(200); eq('away from the page: looks no more', s.sent.filter(y => y[0] === 'look').every(y => y[1].on === false) , true);
+  await to(p, 'friends'); await to(p, 'host'); await sleep(200); eq('away from the page: looks no more', s.sent.filter(y => y[0] === 'look').every(y => y[1].on === false) , true);
   await x.close();
   const e = await app(b, { F: EMPTY() }); await to(e.p, 'find'); await sleep(300); e.clear();
   await e.p.click('[data-people="4"]'); await e.p.click('[data-power="2"]'); await act(e.p, 'open').click(); await sleep(400);
@@ -142,7 +146,7 @@ cases['the door of my table'] = async b => {
 };
 cases['a seat more'] = async b => {
   const x = await app(b, { F: EMPTY() }), { p, s, did } = x;
-  await p.click('[data-people="3"]'); await act(p, 'openMine').click(); await p.waitForSelector('#olList .ol-row');
+  await people(p, 3); await act(p, 'openMine').click(); await p.waitForSelector('#olList .ol-row');
   eq('a seat more, quietly', [await p.locator('#olMoreBtn').textContent().then(t => t.trim()), await p.locator('#olMoreBtn').getAttribute('class'), await p.locator('#olAway2').textContent()], ['Add a seat', 'btn sm', '']);
   s.guests = [{ id: 'g1', name: 'Ben' }, { id: 'g2', name: 'Cat' }]; s.more = { turnedAway: 'Xen' }; await sleep(news + 1200);
   eq('full, and somebody stands outside', [await p.locator('#olMoreBtn').textContent().then(t => t.trim()), await p.locator('#olMoreBtn').getAttribute('class'), await p.locator('#olAway2').textContent()], ['A seat for Xen', 'btn sm primary', 'Xen wants to come in, but every seat is taken.']);
@@ -154,7 +158,7 @@ cases['a seat more'] = async b => {
 cases['one line says what is next, one button is gold'] = async b => {
   const x = await app(b, { F: EMPTY() }), { p, s } = x; await p.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   const step = () => p.locator('#olStep').textContent(), gold = () => p.evaluate(() => [...document.querySelectorAll('#olBody .btn.primary')].filter(e => e.checkVisibility()).map(e => e.textContent.trim())), start = () => p.locator('#olStart').textContent().then(t => t.trim());
-  s.online = 'connecting'; await p.click('[data-people="3"]'); await act(p, 'openMine').click(); await p.waitForSelector('#olList .ol-row'); eq('no link yet', [await step(), await gold()], ['Making your link…', []]);
+  s.online = 'connecting'; await people(p, 3); await act(p, 'openMine').click(); await p.waitForSelector('#olList .ol-row'); eq('no link yet', [await step(), await gold()], ['Making your link…', []]);
   s.online = 'ready'; await sleep(news); eq('the link is copied by itself, and it says so', [await step(), await gold(), await p.evaluate(() => navigator.clipboard.readText())], ['Link copied. Send it to your friends.', ['Copy again'], 'https://relay.example/' + ROOM]);
   eq('an empty seat: an AI, in words', [await start(), await p.locator('#olStartNote').textContent()], ['Start: 2 AIs', 'AIs take the 2 free seats.']);
   eq('nobody there: no chat, the rest is folded', [await p.locator('#olChatBox').isVisible(), await p.locator('#olCode').isVisible(), await p.locator('#olHouseLive').isVisible()], [false, false, false]);
@@ -179,15 +183,14 @@ cases['the link when copying or the online rooms fail'] = async b => {
 };
 cases['the first page'] = async b => {
   const x = await app(b, { F: EMPTY(), state: { 'app.online': '{}' } }), { p, did } = x, gold = () => p.evaluate(() => [...document.querySelectorAll('#olBody .btn.primary')].filter(e => e.checkVisibility()).map(e => e.textContent.trim()));
-  eq('three ways in, no tabs, no codes, no empty list', [await p.locator('.fr-ways h2').allTextContents(), await p.locator('.ol-tabs').isVisible(), await p.locator('#frCode').isVisible(), await p.locator('#frMain .ol-row').count(), await p.locator('#olSettings').isVisible()], [['Play with a friend', 'Find players', 'I have a link or a code'], false, false, 0, false]);
-  eq('one gold button, my deck is there', [await gold(), await p.locator('#frDeck').inputValue()], [['Make a link for a friend'], 'file:' + DECK]);
-  await act(p, 'openMine').click(); await sleep(200); eq('no name: says what to do', [did('HOST').length, (await toasts(p)).at(-1)], [0, 'Type your name first, so the others know who you are.']);
-  await p.fill('#frName', 'Pia'); await p.fill('#frLink', 'not a link'); await p.click('[data-act="useLink"]'); await sleep(300); eq('a wrong code: the reason, on the page that joins', [await p.locator('#olJCode').inputValue(), (await p.locator('#olJoinErr').textContent()).trim().length > 10], ['not a link', true]);
-  const hints = q => q.locator('.fr-ways p.small').evaluateAll(l => l.filter(e => e.checkVisibility()).length), y = await app(b, { F: EMPTY(), state: { 'app.online': '{"name":"Pia","did":{"link":1,"find":1}}' } });
-  await to(p, 'friends'); eq('what was done once is explained no more', [await hints(p), await hints(y.p)], [2, 0]); await y.close();
+  eq('two choices and a box; no tabs, no codes, no empty list, no Discord', [await p.locator('#frStage h2').allTextContents(), await p.locator('.fr-paste label').textContent(), await p.locator('#frCode').isVisible(), await p.locator('#frMain').textContent(), await p.locator('#olSettings').isVisible(), /Discord/.test(await p.locator('#olBody').innerText())], [['Play with friends', 'Find a game'], 'Got a link?', false, '', false, false]);
+  eq('two gold buttons, my deck is there', [await gold(), await p.locator('#frDeck').inputValue()], [['Make a link', 'Find me a game'], 'file:' + DECK]);
+  await unfold(p, '#frMore'); eq('everything else behind one line', [await p.locator('#frMore b').allTextContents(), await misfits(p)], [['Friends list', 'All open tables', 'Set up a table', 'Codes and Wi-Fi'], []]);
+  await act(p, 'openMine').click(); await sleep(200); eq('no name: says what to do, right there', [did('HOST').length, (await p.locator('#frErr').textContent()).trim(), await p.evaluate(() => document.activeElement.id)], [0, 'Type your name first, so the others know who you are.', 'frName']);
+  await p.fill('#frName', 'Pia'); await p.fill('#frLink', 'not a link'); await p.click('[data-act="useLink"]'); await sleep(300); eq('no link and no code: the reason, beside the box', [await p.locator('#frLink').inputValue(), /This is not a link or a room code/.test(await p.locator('#frLinkErr').textContent())], ['not a link', true]);
   await p.context().grantPermissions(['clipboard-read', 'clipboard-write']); const paste = async t => { await p.evaluate(t => navigator.clipboard.writeText(t), t); await p.focus('#frLink'); await p.keyboard.press('Control+V'); };
   x.answers((ws, m) => { if (m.type === 'hello') ws.send(JSON.stringify(x.lobby())); if (m.type === 'deck') { ws.send(JSON.stringify({ type: 'deckOk', name: m.name, cards: 100 })); ws.send(JSON.stringify(x.lobby({ deck: m.name }))); } });
-  await paste(ROOM.slice(0, 3)); await sleep(300); eq('half a code waits', await p.locator('#frLink').inputValue(), ROOM.slice(0, 3)); await p.fill('#frLink', '');
+  await p.fill('#frLink', ''); await paste(ROOM.slice(0, 3)); await sleep(300); eq('half a code waits', await p.locator('#frLink').inputValue(), ROOM.slice(0, 3)); await p.fill('#frLink', '');
   await paste('https://relay.example/' + ROOM); await p.waitForSelector('#olGList .ol-row'); await sleep(400); eq('with a link: in, with the deck, only "I\'m ready" is left', [x.got.find(m => m.type === 'deck')?.name, await gold(), await p.locator('#olGWhy').textContent()], ['Goblins at home', ["I'm ready"], "Press I'm ready when you like this deck."]);
   await x.close();
 };
@@ -253,7 +256,7 @@ cases['the seats, before there is a room'] = async b => {
 for (const phone of [false, true]) cases[(phone ? 'phone: ' : '') + 'the seats of the open room'] = async b => {
   const x = await app(b, { F: EMPTY(), phone, ...(phone ? { w: 390, h: 844 } : { w: 1366, h: 700 }) }), { p, s, did } = x, row = i => p.locator('#olList .ol-row').nth(i), seat = i => s.room.seats[i].sid, sent = () => { const l = did('SEAT').map(y => y[1]); x.clear(); return l; }, at = phone ? 'phone: ' : '';
   const step = () => p.locator('#olStep').textContent(), fits = async what => { eq(at + what + ': fits', await misfits(p), []); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `seats ${what}${phone ? ' phone' : ''}.png`) }); if (!phone) eq(what + ': no scrolling at 1366x700', await p.evaluate(() => { const m = document.querySelector('#main'); return m.scrollHeight - m.clientHeight <= 2; }), true); };
-  await p.click('[data-people="4"]'); await act(p, 'openMine').click(); await p.waitForSelector('#olList .ol-row'); await sleep(news); x.clear(); await fits('open');
+  await people(p, 4); await act(p, 'openMine').click(); await p.waitForSelector('#olList .ol-row'); await sleep(news); x.clear(); await fits('open');
   await row(3).locator('[data-do="ai"]').click(); await sleep(300); eq(at + 'an open seat to an AI: one click, the menu is next', [sent(), await p.evaluate(() => document.activeElement.className)], [[{ sid: seat(2), kind: 'ai' }], 'ol-pick ol-aideck']);
   await row(3).locator('.ol-aideck').selectOption('precon:Gold Rush'); await sleep(200); await row(3).locator('.ol-style').selectOption('Cautious'); await sleep(200); eq(at + 'its deck and how it plays', sent(), [{ sid: seat(2), deck: { precon: 'Gold Rush' } }, { sid: seat(2), style: 'Cautious' }]);
   s.guests = [{ id: 'g1', name: 'Sam', deck: 'Elves', ready: true }, { id: 'g2', name: 'Pia', phone: true, deck: 'Goblins with a rather long name', commander: 'Asmoranomardicadaistinaculdacar', ready: true }]; await sleep(news); eq(at + 'all here', [await p.locator('#olCount').textContent(), await p.locator('#olStart').textContent().then(t => t.trim().replace(/\s+/g, ' '))], ['4 players: 2 friends, 1 AI', 'Start: 2 friends, 1 AI']); eq(at + 'the host sees who is on a phone', await Promise.all([1, 2].map(i => row(i).getByText('On a phone').count())), [0, 1]); await fits('everybody ready');
@@ -283,10 +286,10 @@ cases['host setup'] = async b => {
   await x.close();
 };
 cases['look for players'] = async b => {
-  const on = { where: 'looking-for-players', talk: true }, x = await app(b, { F: { ...EMPTY(), tableSays: 'listed' } }), { s, p, did } = x;
+  const on = { where: 'find-a-game', talk: true }, x = await app(b, { F: { ...EMPTY(), tableSays: 'listed' } }), { s, p, did } = x;
   await to(p, 'host'); await p.click('[data-open="1"]'); await sleep(news); eq('a relay without a channel: nothing of it', await p.locator('#olSeekSet').isVisible(), false);
   s.F = { ...s.F, seek: { ...on, on: false } }; await sleep(news);
-  eq('offered, never by itself, and said what and where', [await p.locator('[data-seekon]').isChecked(), /your name, the free seats and a link.*#looking-for-players on the Proliferate Discord/.test(await p.locator('#olSeekSet').textContent()), await p.locator('[data-min]').count()], [false, true, 0]);
+  eq('offered, never by itself, and said what and where', [await p.locator('[data-seekon]').isChecked(), /your name, the free seats and a link.*#find-a-game on the Proliferate Discord/.test(await p.locator('#olSeekSet').textContent()), await p.locator('[data-min]').count()], [false, true, 0]);
   await p.check('[data-seekon]'); eq('ten minutes, no voice', [await p.locator('[data-min][aria-pressed="true"]').textContent(), await p.locator('[data-seektalk]').isChecked()], ['10 minutes', false]);
   await p.click('[data-min="5"]'); await p.check('[data-seektalk]'); await p.click('[data-size="2"]'); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'seek setup.png') });
   eq('fits', await misfits(p), []); await p.click('#olOpen'); await sleep(300); eq('goes out with the table', did('HOST')[0][1].seek, { on: true, minutes: 5, talk: true });
@@ -299,20 +302,21 @@ cases['look for players'] = async b => {
 };
 cases['a link from Discord in the app'] = async b => {
   const T = 'ABCDEFGHJKLM2345', x = await app(b, { F: EMPTY(), hash: '#/online?table=' + T }), { s, p, did } = x; await sleep(300);
-  eq('Find a game, and what is it with this link', [await p.locator('[data-tab][aria-selected="true"]').textContent(), did('peek')[0][1], did('knock').length], ['Find a game', { table: T }, 0]);
+  eq('the first page, and what is it with this link', [await p.locator('#frStage h2').count(), did('peek')[0][1], did('knock').length], [2, { table: T }, 0]);
   s.F = { ...s.F, link: { table: T, known: true, open: true, name: 'Zoe <b>', format: 'commander', power: 1, people: 4, free: 2, talk: true } }; await sleep(news);
   eq('who is looking', (await p.locator('.fr-link > div').textContent()).trim(), 'Zoe <b> is looking for playersCommander · 4 people · Casual decks · 2 of 4 seats open · they talk on Discord'); eq('fits', await misfits(p), []); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'link in the app.png') });
   await p.locator('.fr-link [data-act="knock"]').click(); await sleep(150); eq('asks when the person says so', did('knock')[0][1], { table: T });
   s.F = { ...s.F, link: { table: T, known: true, open: false } }; await sleep(news); eq('too late: said', /not looking for players any more/.test(await p.locator('.fr-link').textContent()), true);
   await to(p, 'join'); await p.fill('#olJCode', 'https://relay.example.org/t/' + T); x.clear(); await p.click('#olJoin'); await sleep(300); eq('pasted under Join: the same', did('peek')[0]?.[1], { table: T });
+  await p.fill('#frLink', 'https://relay.example.org/t/' + T); x.clear(); await act(p, 'useLink').click(); await sleep(300); eq('and in the box of the first page', did('peek')[0]?.[1], { table: T });
   await x.close();
 };
 cases['when the line is not there'] = async b => {
   for (const [st, words] of [['old', /not switched on/], ['full', /Too many people/], ['error', /can't be reached/], ['elsewhere', /another Proliferate/], ['connecting', /Connecting/]]) {
-    const x = await app(b, { F: { ...EMPTY(), status: st } }); await unfold(x.p, '#frAddBox'); eq(`${st}: words, and it fits`, [words.test(await x.p.locator('#frMain').textContent() + await x.p.locator('#frLine').textContent()), await misfits(x.p)], [true, []]);
+    const x = await app(b, { F: { ...EMPTY(), status: st } }); const first = await x.p.locator('#frMain').textContent(); await to(x.p, 'people'); eq(`${st}: words, and it fits`, [words.test(await x.p.locator('#frMain').textContent()), st === 'connecting' || words.test(first), await misfits(x.p)], [true, true, []]);
     if (st === 'elsewhere') { x.clear(); await act(x.p, 'here').click(); await sleep(150); eq('use it here', x.did('open')[0]?.[1].here, true); } await x.close();
   }
-  const x = await app(b, { relay: '' }); eq('no online rooms: Host first, the friends tab says why', await x.p.locator('[data-tab][aria-selected="true"]').textContent(), 'Host a game');
+  const x = await app(b, { relay: '' }); eq('no online rooms: Set up a table first, the first page says why', await x.p.locator('#olSeats').count(), 1);
   await to(x.p, 'friends'); eq('why', /needs the online rooms/.test(await x.p.locator('#olBody').textContent()), true); eq('nothing asked', x.did('open', 'look').length, 0); await x.close();
 };
 cases['on the other pages'] = async b => {
@@ -419,6 +423,59 @@ for (const [name, w, h, phone] of [['2560x1440', 2560, 1440], ['1920x1080', 1920
   await x.close(); const e = await app(b, { w, h, phone, F: EMPTY() }); eq(name + ': the empty list fits', await misfits(e.p), []); await shot(e.p, 'friends empty');
   await to(e.p, 'find'); await sleep(300); await shot(e.p, 'find a game empty'); eq(name + ': no tables fits', await misfits(e.p), []);
   await to(e.p, 'host'); await sleep(300); await shot(e.p, 'host setup'); eq(name + ': host setup fits', await misfits(e.p), []); await e.close();
+};
+
+/** The app with a relay that answers: s.net = the open tables of the others; a knock waits until the case says how it ends (s.end(state)). */
+async function finding(b, { tables = [], seek = null, ...more } = {}) {
+  const x = await app(b, { F: { ...EMPTY(), ...(seek ? { seek: { ...seek, on: false } } : {}) }, ...more }), { s } = x; s.net = structuredClone(tables);
+  const set = o => { s.F = { ...s.F, ...o }; for (const k in o) if (o[k] === undefined) delete s.F[k]; };
+  s.end = (state, o) => set({ knock: { ...s.F.knock, state, ...o } });
+  s.show = () => set({ tables: s.looking ? s.net.map(t => ({ ...t })) : [], looked: s.looking || undefined, ...(s.room ? { tableSays: 'listed', tableId: 'mmm' } : { tableSays: undefined, tableId: undefined, ...(s.F.seek ? { seek: { ...seek, on: false } } : {}) }) });
+  s.on = (w, q) => { if (w === 'look') s.looking = q.on; if (w === 'knock') set({ knock: { table: q.table, name: s.net.find(t => t.id === q.table)?.name, state: 'waiting' } }); if (w === 'unknock') set({ knock: undefined }); if (w === 'seek') set({ seek: { ...seek, on: q.on, ...(q.on ? { up: true, left: 599000 } : { why: 'stopped', wait: 60000 }) } }); s.show(); };
+  const t = setInterval(s.show, 200), close = x.close; x.close = async () => { clearInterval(t); await close(); };
+  await x.p.evaluate(async () => { const { TIMES } = await import('/app/common/findgame.js'); Object.assign(TIMES, { answer: 3500, settle: 3000 }); });
+  return { ...x, head: () => x.p.locator('#frStage h2').first().textContent().then(t => t.trim()), text: () => x.p.locator('#frStage').innerText().then(t => t.replace(/\s+/g, ' ')), step: async (what, ms = 9000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(60)) if (what.test(await x.p.locator('#frStage').innerText().catch(() => ''))) return true; return x.p.locator('#frStage').innerText(); } };
+}
+const OPEN = { id: 'table-aaaa', name: 'Pal', format: 'commander', power: 0, people: 4, free: 2, v: 1 }, SEEK = { where: 'find-a-game', talk: true };
+cases['find me a game: a table is there'] = async b => {
+  const x = await finding(b, { tables: [OPEN], seek: SEEK }), { s, p, did } = x; await sleep(news);
+  eq('told before anything is posted, and it can be switched off', [/Your own table is also posted on Discord, with your name\./.test(await x.text()), await p.locator('[data-findpost]').isChecked()], [true, true]);
+  x.clear(); await act(p, 'findMe').click(); eq('looks', await x.step(/Looking for a table/), true); eq('asks there', [await x.step(/Asking Pal/), did('knock').map(y => y[1]), did('HOST').length], [true, [{ table: 'table-aaaa' }], 0]);
+  eq('nothing else on the page meanwhile, and a Cancel', [await p.locator('.fr-you').isVisible(), await p.locator('.fr-paste').isVisible(), await p.locator('#frMore').isVisible(), await p.locator('#frStage .btn').allTextContents(), await misfits(p)], [false, false, false, ['Cancel'], []]);
+  x.answers((ws, m) => { if (m.type === 'hello') ws.send(JSON.stringify(x.lobby({}, { quick: true }))); }); s.end('in', { code: ROOM, pass: 'P'.repeat(24) }); await p.waitForSelector('#olGList .ol-row', { timeout: 6000 });
+  eq('yes: in, with the pass', [x.got.find(m => m.type === 'hello').pass, did('HOST').length, did('seek').length], ['P'.repeat(24), 0, 0]); await x.close();
+};
+cases['find me a game: no, silence, too full: the next one, then my own'] = async b => {
+  const x = await finding(b, { tables: [{ ...OPEN, free: 1 }, { ...OPEN, id: 'table-bbbb', name: 'Zoe' }, { ...OPEN, id: 'table-cccc', name: 'Max', format: 'constructed' }, { ...OPEN, id: 'table-dddd', name: 'New', v: 9 }], seek: SEEK }), { s, p, did } = x; await sleep(news); x.clear(); await act(p, 'findMe').click();
+  await x.step(/Asking Pal/); s.end('no'); eq('no: the next one', await x.step(/Asking Zoe/), true); eq('silence: my own, and it says why', await x.step(/No seat at the other tables this time, so your own table is open/), true);
+  eq('nobody twice, nobody who doesn\'t fit; four seats, for anyone, opened by the search', [did('knock').map(y => y[1].table), did('HOST').map(y => [y[1].open, y[1].auto, y[1].seats.length, y[1].format])], [['table-aaaa', 'table-bbbb'], [[true, true, 3, 'commander']]]);
+  eq('on Discord a moment later', [did('seek').length, await x.step(/Also on Discord in #find-a-game, 10 minutes more/), did('seek').map(y => y[1])], [0, true, [{ on: true, minutes: 10, talk: false }]]); eq('no pop-up in all this', await toasts(p), []);
+  await act(p, 'seekStop').click(); await sleep(news); eq('taken down: the table stays', [did('seek').at(-1)[1], /Discord/.test(await x.text()), await x.head()], [{ on: false }, false, 'Your table is open']); await x.close();
+};
+cases['find me a game: my own table'] = async b => {
+  const x = await finding(b, { seek: SEEK }), { s, p, did } = x; await sleep(news); await p.click('.fr-post'); x.clear(); await act(p, 'findPick').click(); await p.click('[data-fpeople="3"]'); await p.click('[data-fpower="1"]'); eq('the small choices', [/Commander · 3 people · Casual decks/.test(await x.text()), await misfits(p)], [true, []]);
+  await act(p, 'findMe').click(); eq('none there: mine, in one sentence', [await x.step(/No table was open, so this one is yours\. Whoever wants to play asks you here\./), did('HOST').map(y => [y[1].power, y[1].seats.length])], [true, [[1, 2]]]);
+  eq('seats, start now, cancel', [/1 of 3 seats taken/.test(await x.text()), await p.locator('#frStage .btn').allTextContents(), await misfits(p)], [true, ['Start now, AI plays the empty seats', 'Cancel'], []]); await sleep(4500); eq('kept off Discord, and that is remembered', [did('seek').length, await p.evaluate(() => JSON.parse(localStorage.getItem('app.online')).findPost)], [0, false]);
+  s.F = { ...s.F, knocks: [person('K', 'Kim')] }; await x.step(/Kim/); eq('who asks stands here', await p.locator('#frStage .fr-news .btn').allTextContents().then(l => l.map(t => t.trim())), ['Let in', 'No', 'Block']); x.clear(); await act(p, 'letIn').click(); await sleep(200); eq('let in', did('let').map(y => y[1]), [{ id: id('K'), ok: true }]);
+  await p.reload(); await sleep(news); eq('the page loaded again: still my table', await x.head(), 'Your table is open');
+  s.F = { ...s.F, knocks: [] }; s.guests = [{ id: 'g1', name: 'Kim', stranger: true, friend: code('K') }]; await p.waitForSelector('#olList .ol-row', { timeout: 5000 }); eq('somebody sits down: the table\'s own page', await p.locator('#olList .ol-who').first().textContent().then(t => /Hana/.test(t)), true); await x.close();
+};
+cases['find me a game: cancel, start now, change the table'] = async b => {
+  const x = await finding(b, { tables: [OPEN] }), { s, p, did } = x; x.clear(); await act(p, 'findMe').click(); await x.step(/Asking Pal/); await act(p, 'findStop').click(); await sleep(400); eq('Cancel while asking', [await p.locator('#frStage h2').allTextContents(), did('unknock').length, did('HOST').length], [['Play with friends', 'Find a game'], 1, 0]);
+  s.net = []; await act(p, 'findMe').click(); await x.step(/Your table is open/); await act(p, 'findStop').click(); await sleep(400); eq('Cancel at my table: closed, without a question', [did('STOP').length, await p.locator('#frStage h2').count(), await p.locator('dialog[open]').count()], [1, 2, 0]);
+  await act(p, 'findMe').click(); await x.step(/Your table is open/); await act(p, 'findRoom').click(); await p.waitForSelector('#olList .ol-row'); eq('everything about the table', await p.locator('#olTableOpts').count(), 1); await to(p, 'friends'); eq('and back', await x.head(), 'Your table is open');
+  await act(p, 'findStop').click(); await sleep(300); await act(p, 'findMe').click(); await x.step(/Your table is open/); s.net = [{ ...OPEN, id: 'aaa', name: 'Same Second', auto: true }]; eq('two in the same second: the one with the smaller number stays, I ask there', [await x.step(/Asking Same Second/), did('STOP').length], [true, 3]); s.end('gone'); s.net = []; eq('gone: mine again', await x.step(/No seat at the other tables/), true);
+  let started = 0; await x.ctx.route('**/api/online/start', r => { started++; return r.fulfill({ json: { ok: false, error: 'The test ends here.' } }); }); await act(p, 'findStart').click(); await sleep(600); eq('Start now: started; what is wrong is said', [started, (await p.locator('#olStartErr').textContent()).trim()], [1, 'The test ends here.']); await x.close();
+};
+cases['find me a game: no line'] = async b => {
+  for (const [st, words] of [['error', /can't be reached right now/], ['old', /not switched on/], ['elsewhere', /open in another Proliferate/]]) { const x = await finding(b); x.s.F.status = st; await sleep(news); await x.p.evaluate(async () => { (await import('/app/common/findgame.js')).TIMES.list = 1500; }); x.clear(); await act(x.p, 'findMe').click(); eq(st + ': said, with a way on', [await x.step(words), await x.p.locator('#frStage .btn').allTextContents(), x.did('HOST').length], [true, ['Try again', 'Back'], 0]); x.s.F.status = 'ready'; await act(x.p, 'findMe').click(); eq('again', await x.step(/Your table is open/), true); await x.close(); }
+};
+/** The pictures for the owner, and nothing may be cut off or scroll. */
+for (const [w, h, phone] of [[1920, 1080], [1366, 700], [390, 844, true]]) cases['find me a game: pictures ' + w] = async b => {
+  const x = await finding(b, { w, h, phone, tables: [OPEN], seek: SEEK }), { s, p } = x, shot = async (what, still = true) => { eq(`${w}: ${what} fits`, await misfits(p), []); if (still && !phone) eq(`${w}: ${what} does not scroll`, await p.evaluate(() => { const m = document.querySelector('#main'); return m.scrollHeight - m.clientHeight <= 1; }), true); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${what} ${w}.png`), fullPage: false }); };
+  await sleep(news); await shot('1 main page'); await p.locator('#frMore summary').click(); await sleep(200); if (phone) await p.evaluate(() => { document.querySelector('#main').scrollTop = 9999; }); await shot('2 more options', false); await p.locator('#frMore summary').click(); await act(p, 'findPick').click(); await shot('3 change', false); await act(p, 'findPick').click();
+  await p.evaluate(async () => { Object.assign((await import('/app/common/findgame.js')).TIMES, { answer: 60000 }); });
+  await act(p, 'findMe').click(); await x.step(/Looking/); await shot('4 looking'); await x.step(/Asking/); await shot('5 asking'); s.end('no'); s.net = []; await x.step(/Also on Discord/); await shot('6 own table'); s.F = { ...s.F, knocks: [person('K', 'Kim')] }; await x.step(/Kim/); await shot('7 somebody asks'); await x.close();
 };
 
 const b = await browser();
