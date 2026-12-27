@@ -374,6 +374,61 @@ public class FriendSeatTests {
         }
     }
 
+    /** The host's page is gone ("I'll be right back", a crash): the same as for a friend. Three minutes, then the AI, and the host can come back. */
+    static void hostAway() throws Exception {
+        for (int friends : new int[] {1, 3}) for (String when : new String[] {"turn", "hand"}) hostAway(friends, when);
+        hostAway(1, "paused");
+    }
+
+    private static void hostAway(int friends, String when) throws Exception {
+        try (var p = new FriendsLinkTests.Party(friends, 0, false)) {
+            for (String n : List.of("Gus", "Olga", "Pia").subList(0, friends)) p.join(n, false).passes = true;
+            var gus = p.friends.get(0);
+            boolean hand = when.equals("hand");
+            java.util.function.Predicate<JsonObject> open = m -> ScriptPolicy.str(m, "kind").startsWith("mulligan") == hand;
+            p.hostPasses = true;
+            if (hand) p.hostStopAt = open;
+            p.start();
+            if (!hand) {
+                OnlineTests.waitFor(() -> gus.asked.get() >= 2 && turn(player(p, "Gus")) >= 3, 120000, "a few turns are played");
+                p.hostStopAt = open;
+            }
+            OnlineTests.waitFor(() -> p.hostOpen != null, 120000, "the host is asked");
+            Player g = player(p, "Gus"), h = g.getGame().getPlayers().stream().filter(x -> !List.of("Gus", "Olga", "Pia").contains(x.getName())).findFirst().orElseThrow();
+            FriendsLinkTests.grace(p, 5);
+            if (when.equals("paused")) {
+                p.table.send(OnlineTests.obj("{'type':'settings','smartStops':{'pause':true}}"));
+                OnlineTests.waitFor(() -> p.hostSaw("\"type\":\"pause\""), 5000, "the host paused");
+                p.hostStopAt = null;
+                p.table.send(OnlineTests.obj("{'seq':" + p.hostOpen.get("seq") + ",'choose':[0]}"));   // (answered: the game stands still, no question is open)
+                OnlineTests.waitFor(() -> gus.board != null && gus.board.toString().contains("\"pause\":{\"paused\":true"), 20000, "the game stands still for everybody");
+            }
+            String token;
+            synchronized (p.hana.received()) { token = p.hana.received().stream().filter(m -> "welcome".equals(ScriptPolicy.str(m, "type"))).map(m -> ScriptPolicy.str(m, "token")).findFirst().orElseThrow(); }
+            int t = turn(g);
+            p.table.close();
+            long t0 = System.currentTimeMillis();
+            for (var f : p.friends) OnlineTests.waitFor(() -> last(f, "seatAi", m -> m.get("ai").getAsBoolean()) != null, 15000, () -> f.name + " reads that the AI plays for the host (" + when + "), conceded: " + h.conceded());
+            long took = System.currentTimeMillis() - t0;
+            check(took >= 4500, "not before the time is up: " + took + " ms");
+            JsonObject ai = last(gus, "seatAi", m -> true);
+            check("away".equals(ScriptPolicy.str(ai, "why")) && h.getName().equals(ScriptPolicy.str(ai, "name")), "who and why: " + ai);
+            if (!when.equals("paused")) check(of(gus, "waitingFor").stream().anyMatch(m -> m.has("disconnected") && m.has("ai")), "before that he read that the AI comes when the time is up");
+            OnlineTests.waitFor(() -> gus.over || turn(g) >= t + 4, 120000, () -> "the game goes on without the host (" + when + ", turn " + turn(g) + ")");
+            check(!h.conceded() && !g.conceded(), "nobody conceded");
+            System.out.println("  " + friends + " friend(s), " + when + ": the AI after " + took + " ms, turn " + t + " to " + turn(g));
+            if (gus.over || h.hasLost()) { check(!when.equals("turn"), "too short a game to come back to"); return; }
+            check(!(h.getController() instanceof BridgeController), "the AI has the host's seat");
+            OnlineTests.Ws host = OnlineTests.Ws.open(p.tableUrl);
+            host.send("{\"type\":\"join\",\"asks\":1,\"token\":\"" + token + "\"}");
+            JsonObject w = host.nextOfType("welcome", 10000);
+            check(w != null && w.has("seatAi") && "away".equals(ScriptPolicy.str(w.getAsJsonArray("seatAi").get(0).getAsJsonObject(), "why")), "the host is back and reads that the AI plays: " + w);
+            host.send("{\"type\":\"takeBack\"}");
+            OnlineTests.waitFor(() -> gus.over || h.hasLost() || h.getController() instanceof BridgeController, 60000, "the host has the seat again");
+            if (!gus.over && !h.hasLost()) check(host.nextOfType("decision", 60000) != null || gus.over || h.hasLost(), "and is asked");
+        }
+    }
+
     static void aiTakesSeat() throws Exception {
         for (boolean online : new boolean[] {false, true}) try (var p = new FriendsLinkTests.Party(2, 0, online)) {
             var gus = p.join("Gus", online);

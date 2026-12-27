@@ -49,8 +49,8 @@ Where things are:
    The game waits for whoever has to decide; the others are told whose turn it is to decide (`waitingFor`).
    The opening hands are chosen by everybody at the same time ("The opening hands" below).
 6. A friend whose connection drops reconnects by itself (home network or relay); a reloaded page goes back to the
-   lobby and then to its table. A friend who is away longer than **3 minutes** concedes, so one lost player cannot
-   stall the game for good. A friend who never connects after the start is treated the same way (the game starts after
+   lobby and then to its table. Whoever is away longer than **3 minutes** has the AI play for them until
+   they are back (the host too), so one lost player cannot stall the game for good. A friend who never connects after the start is treated the same way (the game starts after
    one minute without them). A friend who stays connected but stops answering: every table counts up "Waiting for
    Bob… 2:31"; after 2 minutes the host's table adds that the host can remove an idle player, and the host's lobby
    (Play with friends) shows "Idle 2:31" and a Remove button during the game: the seat concedes, the friend's table
@@ -327,13 +327,13 @@ There is no clock and nobody loses by time (0.3.6).
 - **After 2 minutes** the host can choose: keep waiting, **pass for them this once** (that question gets the plain
   answer: no attack, no block, no card, the hand is kept; on their own turn, the rest of it is passed too), or **let the AI play for them**.
   Nothing of this happens by itself.
-- **The AI takes the seat** (`SeatAi`) when the host says so, or when a friend was gone for the 3 minutes. It plays that
+- **The AI takes the seat** (`SeatAi`) when the host says so, or when somebody was gone for the 3 minutes: a friend, or the host whose page is closed (their Proliferate still runs the game). It plays that
   seat's cards from where the game stands. Who was only away has it back as soon as they look at the table again
   (same browser, or the return code on another device); if the host decided it, they press **Take my seat back**. The host can give it back too. It changes hands only where Forge asks "what do you do now?": priority, attack,
   block, opening hand. A question that is open at that moment gets its plain answer first. A person's hidden information stays with that seat.
 - **The leave button** asks how, in a game with other people (`table/friends.js askLeave`): *Let the AI play for me* (`aiPlay`: at once, no time to wait for; coming back takes the seat back by itself),
   *I'll be right back* (3 minutes, as above) or *Concede*. The **host** has the same three and is told that Proliferate has to stay open: the game runs there. Their own seat can be the AI's too;
-  "right back" still concedes for the host after 3 minutes. An older host's `welcome` has no `"aiPlay":true`: then the button asks for a second click, as before.
+  "right back" ends with the AI on the seat after 3 minutes, for the host as for everybody (a host who had paused: the game goes on then). An older host's `welcome` has no `"aiPlay":true`: then the button asks for a second click, as before.
 - Nobody concedes that way. Only the friend (or the host with **Remove**) ends a seat's game.
 - The waiting line still doesn't say what somebody is asked, and in the first 30 seconds not who, unless the board shows it.
 

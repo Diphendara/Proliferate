@@ -162,7 +162,7 @@ export function createFriends(o) {
     t = setTimeout(() => end(false), 4000);
     send({ type: 'aiPlay' });
   });
-  const ago = isRemote ? 'Your seat waits 3 minutes. After that the AI plays until you are back.' : 'Your seat waits 3 minutes, then you concede. Keep Proliferate open on this computer: it runs the game for everyone.';
+  const ago = isRemote ? 'Your seat waits 3 minutes. After that the AI plays until you are back.' : 'Your seat waits 3 minutes, then the AI plays until you\'re back. Keep Proliferate open on this computer: it runs the game for everyone.';
   /** The leave button in a game with other people: how do you want to go? box = the table's small question window. */
   function askLeave(box, { exit, refocus }) {
     const row = (cls, name, text) => `<button type="button" class="tw-btn tw-leave-b ${cls}"><b>${name}</b><span>${text}</span></button>`;

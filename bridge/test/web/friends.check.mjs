@@ -51,6 +51,7 @@ export default async ({ eq, page }) => {
       g = mk(true); g.welcome({ aiPlay: true }); ask(); q['.tw-leave-soon'].onclick(); eq('right back: as ever', [left, sent], [1, []]);
       ask(); q['.tw-leave-lose'].onclick(); eq('concede: asks as ever', [left, conceded], [1, 1]);
       g = mk(false); g.welcome({ aiPlay: true }); ask(); eq('the host is told that the game runs here', /Proliferate has to stay open on this computer, or the game ends for everyone/.test(box.innerHTML), true);
+      eq('right back: the AI comes after 3 minutes, for the host too', /<b>I'll be right back<\/b><span>Your seat waits 3 minutes, then the AI plays until you're back. Keep Proliferate open on this computer: it runs the game for everyone.</.test(box.innerHTML), true);
     } else eq('the leave button asks how', 'missing', 'there');
     // 0.3.6: Mute: what they say and their reminders; the table's own reminder still comes
     if (f.mutes) {

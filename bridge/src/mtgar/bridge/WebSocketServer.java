@@ -89,12 +89,12 @@ public class WebSocketServer {
     }
 
     /**
-     * 0.3.6: friends' seats: when somebody's time to come back is up the AI plays for them (before: they conceded). They take the seat back
-     * whenever they are here again. Off unless asked for: the plain server (stdin, tools, tests) has always let the seat concede.
+     * 0.3.6: play with friends: when somebody's time to come back is up the AI plays for them (before: they conceded). They take the seat back
+     * whenever they are here again. The host's own seat too, since 0.3.8. Off unless asked for: the plain server (stdin, tools, tests) has always let the seat concede.
      */
     private volatile boolean aiSteps;
     public void setAiTakesOver(boolean on) { aiSteps = on; }
-    private boolean aiTakes(Seat s) { return aiSteps && s.presetToken && !s.ai && !s.timedOut && !s.forfeited && s.lastOver == null && !outIn(s.lastState); }
+    private boolean aiTakes(Seat s) { return aiSteps && !s.ai && !s.timedOut && !s.forfeited && s.lastOver == null && !outIn(s.lastState); }
 
     /**
      * From now on the AI plays this seat, or its player does again. Everybody is told. An open question ends with a stand-in answer
@@ -567,7 +567,7 @@ public class WebSocketServer {
         JsonObject w = line(seat.name);
         w.addProperty("seat", seat.number);
         w.addProperty("disconnected", true);
-        if (seat.presetToken && aiSteps) w.addProperty("ai", true);   // the AI plays when the time is up, or as soon as the host says so
+        if (aiSteps) w.addProperty("ai", true);   // the AI plays when the time is up, or as soon as the host says so
         if (linkHolds()) w.addProperty("link", true);   // not their fault: their time stands still
         w.addProperty("graceLeft", Math.max(0, (seat.disconnectedAt + graceMillis - System.currentTimeMillis()) / 1000));
         return w;
