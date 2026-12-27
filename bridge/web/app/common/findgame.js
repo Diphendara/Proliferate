@@ -68,7 +68,8 @@ export function createSearch(o) {
       const was = JSON.stringify(s.room); s.room = room;
       if (!s.settled) {
         // somebody else pressed the button in the same moment: one of the two tables stays, the one with the smaller number
-        const other = !s.enough && o.here() && F?.tableId && !F.knocks.length && !(room.door || []).length && pickTable(F.tables, s.want, s.gone);
+        if (room.door?.length) s.enough = true;
+        const other = !s.enough && o.here() && F?.tableId && pickTable(F.tables, s.want, s.gone);
         if (other && (!other.auto || other.id < F.tableId)) { await o.close(); if (mine(s)) await ask(other); return; }
         if (now() - s.at > TIMES.settle) { s.settled = true; o.call('look', { on: false }); if (s.post && F?.seek && !F.seek.on) o.call('seek', { on: true, minutes: 10, talk: false }); }
       }
@@ -89,6 +90,7 @@ export function createSearch(o) {
     },
     /** Looks what is new; asked often. */
     async step() {
+      if (S?.step === 'own' && o.view()?.knocks?.length) S.enough = true;   // (somebody found mine: it stays, also when I say no at once and they open their own)
       if (!S || busy || S.step === 'fail') return;
       busy = true;
       try { await turn(S); } finally { busy = false; }
