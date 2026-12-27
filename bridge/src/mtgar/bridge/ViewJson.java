@@ -401,10 +401,11 @@ public final class ViewJson {
         if (c.isCommander() && CommanderTrack.shows(c, viewer)) {
             j.addProperty("commander", true);
             // R6 audio: the commander entrance effect is tinted by colour identity (e.g. ["B","G"]; [] = colourless)
-            if (c.getRules() != null) {
+            forge.card.CardRules rules = c.getRealCommander() == null ? c.getRules() : c.getRealCommander().getRules();   // (in a mutated pile: not the bottom card's)
+            if (rules != null) {
                 JsonArray ci = new JsonArray();
                 for (byte color : forge.card.MagicColor.WUBRG) {
-                    if (c.getRules().getColorIdentity().hasAnyColor(color)) ci.add(forge.card.MagicColor.toShortString(color));
+                    if (rules.getColorIdentity().hasAnyColor(color)) ci.add(forge.card.MagicColor.toShortString(color));
                 }
                 j.add("colorIdentity", ci);
             }
@@ -469,9 +470,10 @@ public final class ViewJson {
         for (String k : new String[] {"set", "collectorNumber", "art", "melded", "tokenSet", "tokenNumber", "imageKey", "tokenText", "tokenPT"}) j.remove(k);
         try {
             if (!CardView.get(c).canFaceDownBeShownTo(viewer)) return;
-            forge.game.card.CardState face = c.getState(forge.card.CardStateName.Original);
+            Card top = topOf(c);   // fb-0438: a mutated pile that was turned face down
+            forge.game.card.CardState face = top.getState(forge.card.CardStateName.Original);
             if (face != null && face.getName() != null && !face.getName().isEmpty()) j.addProperty("name", face.getName());
-            forge.item.IPaperCard paper = c.getPaperCard();
+            forge.item.IPaperCard paper = top.getPaperCard();
             if (paper != null && !(paper instanceof forge.item.PaperToken)) {
                 j.addProperty("set", paper.getEdition());
                 j.addProperty("collectorNumber", paper.getCollectorNumber());
@@ -480,6 +482,32 @@ public final class ViewJson {
         } catch (RuntimeException e) {
             // Forge can't tell right now: the face-down card without its face
         }
+    }
+
+    /** The card that shows: the top one of a mutated pile (Forge keeps the pile under the creature that was there first), else the card itself. */
+    private static Card topOf(Card c) { return c.hasMergedCard() ? c.getTopMergedCard() : c; }
+
+    /**
+     * fb-0438 (Otrimi on top of Chittering Harvester had the Harvester's picture): the printing whose picture belongs to this card
+     * now. A mutated pile: its top card's. A token that copies one, and the pile as it last was (the source of its "when this dies"),
+     * have no pile any more, and their paper card is the bottom one: what they are now carries the top card's image key
+     * ("c:Otrimi, the Ever-Playful|C20|1"), and that printing is taken if there really is one.
+     */
+    static forge.item.IPaperCard printing(Card c) {
+        Card top = topOf(c);
+        forge.item.IPaperCard paper = top.getPaperCard();
+        if (paper == null || top != c || !c.isRealToken() && !c.isLKI()) return paper;
+        if (c.isRealToken() && c.getName().isEmpty()) return null;   // a token copy of a face-down creature: its printing named the hidden card to everyone
+        String key = c.getImageKey();
+        if (key == null || !key.startsWith(forge.ImageKeys.CARD_PREFIX)) return paper;
+        if (key.endsWith(forge.ImageKeys.BACKFACE_POSTFIX)) key = key.substring(0, key.length() - forge.ImageKeys.BACKFACE_POSTFIX.length());
+        if (key.equals(paper.getImageKey(false))) return paper;
+        String[] k = key.substring(forge.ImageKeys.CARD_PREFIX.length()).split("\\|");
+        if (k.length != 3 || !k[2].matches("\\d{1,4}")) return paper;
+        forge.StaticData data = forge.StaticData.instance();
+        forge.item.IPaperCard shown = data.getCommonCards().getCard(k[0], k[1], Integer.parseInt(k[2]));
+        if (shown == null) shown = data.getVariantCards().getCard(k[0], k[1], Integer.parseInt(k[2]));
+        return shown != null && key.equals(shown.getImageKey(false)) ? shown : paper;
     }
 
     /** Types, colors, token, and which printing (set + collector number + art) - for picking 3D models. */
@@ -500,7 +528,7 @@ public final class ViewJson {
         }
         j.add("colors", colors); // [] = colorless
         if (c.isToken()) j.addProperty("token", true);
-        forge.item.IPaperCard paper = c.getPaperCard();
+        forge.item.IPaperCard paper = printing(c);
         if (paper instanceof forge.item.PaperToken pt) {
             // Round 8 token fix: a token made from a token script is NOT a card printing. Forge files it under the
             // set of the card that makes it, with the token's own number in that set's [tokens] list (Lorehold
@@ -523,7 +551,7 @@ public final class ViewJson {
                 // no script data: the client matches on the live card instead
             }
         } else if (paper != null) {
-            if (c.getCurrentStateName() == forge.card.CardStateName.Meld) j.addProperty("melded", true);   // fb-0428: the set and number below are one half's
+            if (topOf(c).getCurrentStateName() == forge.card.CardStateName.Meld) j.addProperty("melded", true);   // fb-0428: the set and number below are one half's
             j.addProperty("set", paper.getEdition());
             j.addProperty("collectorNumber", paper.getCollectorNumber());
             j.addProperty("art", paper.getArtIndex());

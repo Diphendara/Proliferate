@@ -36,7 +36,7 @@ let picDead = 0, picOk = 0;       // stop asking /pic if it never answers (old s
 
 // ------------------------------------------------------------------ Scryfall
 const AT_ONCE = 75, GATHER = 30;
-/** One question, one try (the "Change printing" window). t = {transient}: set when there was no answer, not "not found". */
+/** One question, one try (the "Change art" window). t = {transient}: set when there was no answer, not "not found". */
 export async function scryJson(path, t) {
   const r = await ask({ path, once: true, prio: () => 3 });
   if (t && r.transient) t.transient = true;
@@ -286,7 +286,7 @@ export function forget(card, version = 'normal') {
 }
 export const LOAD_AGAIN = [3000, 15000, 60000];   // a picture that didn't load: again after so long
 
-/** The picture of exactly this printing, in whatever language it has, or null: never another printing's (the "Change printing" window). */
+/** The picture of exactly this printing, in whatever language it has, or null: never another printing's (the "Change art" window). */
 export async function exactUrl({ name, set, collectorNumber, art }) {
   if ((art || 0) < 99) {
     const u = apiUrl(`/pic?set=${encodeURIComponent(set)}&name=${encodeURIComponent(name)}&art=${art || ''}`);

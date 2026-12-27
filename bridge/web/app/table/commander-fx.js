@@ -685,7 +685,7 @@ export function createCommanderFx(ctx, { root, signal }) {
   let current = null, primed = false;
   const shown = [];                // for tests: [{id, name, via}]
   root.addEventListener('pointerdown', () => current?.skip(), { capture: true, signal });
-  root.addEventListener('keydown', e => { if (e.key !== 'Shift' && e.key !== 'Control' && e.key !== 'Alt') current?.skip(); }, { capture: true, signal });
+  root.addEventListener('keydown', e => { if (!e.target.closest?.('.tw-fr-form') && e.key !== 'Shift' && e.key !== 'Control' && e.key !== 'Alt') current?.skip(); }, { capture: true, signal });
   signal.addEventListener('abort', () => { queue.length = 0; });
 
   const isCmd = c => c && c.commander && !c.token && !c.faceDown && c.name && c.name !== '(hidden)';

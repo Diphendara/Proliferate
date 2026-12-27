@@ -321,6 +321,8 @@ final class OnlineHost {
         List<SeatPlan> plan = new ArrayList<>();
         final Map<String, Guest> guests = new LinkedHashMap<>();
         final Deque<JsonObject> chat = new ArrayDeque<>();
+        /** Only the ready words, as everybody was told last (strangers(), kept for the game's threads: they may not wait for this object). */
+        volatile boolean readyOnly = true;
         /** The last one who found every seat taken, and when: the host is told, and can make room. */
         String turnedAway;
         long turnedAwayAt;
@@ -1583,9 +1585,34 @@ final class OnlineHost {
         return o;
     }
 
+    /** For the welcome of a friends' table: may people type here, and what was said so far. No lock of ours: a game's thread asks, and holds its own. */
+    JsonObject tableTalk() {
+        Room r = room;
+        if (r == null) return null;
+        JsonObject o = new JsonObject();
+        o.addProperty("free", !r.readyOnly);
+        o.add("said", chatJson(r));
+        return o;
+    }
+
+    /** Somebody from the open list sat down, or the last one is gone: the tables show the text field or take it away. Hold this. */
+    private void tellTyping(Room r) {
+        boolean now = strangers(r);
+        if (r.readyOnly == now) return;
+        r.readyOnly = now;
+        JsonObject m = new JsonObject();
+        m.addProperty("type", "talk");
+        m.addProperty("free", !now);
+        List<Session> all;
+        synchronized (r.sessions) { all = new ArrayList<>(r.sessions); }
+        for (Session s : all) if ("game".equals(s.kind)) s.sendJson(m);
+        app.tellHost(m);
+    }
+
     private void broadcastLobby() {
         Room r = room;
         if (r == null) return;
+        tellTyping(r);
         for (Guest g : r.guests.values()) if (g.lobby != null) g.lobby.sendJson(lobbyFor(r, g));
         for (Visitor v : r.door.values()) v.session.doorWords(false);
         syncTable();
@@ -1985,7 +2012,7 @@ final class OnlineHost {
                 }
                 case "settings" -> settings(msg);
                 case "resend" -> up.send("{\"type\":\"resend\"}");
-                case "nudge", "takeBack" -> { if (chats.take()) up.send("{\"type\":\"" + type + "\"}"); }   // 0.3.6
+                case "nudge", "takeBack", "aiPlay" -> { if (chats.take()) up.send("{\"type\":\"" + type + "\"}"); }   // 0.3.6
                 case "join" -> {   // the table joins again on the same connection: only ever with its own seat token
                     JsonObject j = new JsonObject();
                     j.addProperty("type", "join");

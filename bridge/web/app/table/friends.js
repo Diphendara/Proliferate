@@ -10,6 +10,8 @@ const SPEAKER = '<svg class="tw-ic" viewBox="0 0 24 24" aria-hidden="true"><path
 
 const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
+const list = n => n.length < 2 ? n.join('') : n.slice(0, -1).join(', ') + ' and ' + n.at(-1);
+
 /**
  * What the line says now, and its buttons. m = the host PC's "waitingFor"; s = seconds waited (away: seconds left to come back);
  * host = this is the host's own table; keep = "keep waiting" was pressed, ask again at this second; paused = the game stands still on purpose.
@@ -20,8 +22,10 @@ export function waitLine(m, s, { host = false, keep = 0, paused = false } = {}) 
     const text = `Waiting for ${m.name} to reconnect (${clock(s)})…${m.ai ? ' After that the AI plays for them.' : ''}`;
     return { text, buttons: host ? [...(m.ai ? ['ai'] : []), 'device'] : [] };
   }
-  if (m.first && s < 30) return { text: `The game is starting. ${m.name} won the coin toss and picks who goes first…`, buttons: [] };
-  const text = s < 30 ? `Waiting for ${m.name}…` : `Waiting for ${m.name}… ${clock(s)}`;
+  if (m.first && s < 30) return { text: m.lost ? `The next game is starting. ${m.name} lost the last one and picks who goes first…` : `The game is starting. ${m.name} won the coin toss and picks who goes first…`, buttons: [] };
+  // opening hands: everybody chooses at the same time, and whoever is done reads who isn't
+  const who = !m.hand ? m.name : (m.choosing || []).length > 1 ? `${list(m.choosing)} to choose their hands` : `${m.name} to choose a hand`;
+  const text = s < 30 ? `Waiting for ${who}…` : `Waiting for ${who}… ${clock(s)}`;
   if (paused) return { text, buttons: [] };
   if (host && m.offer && s >= Math.max(m.offer, keep)) return { text: `${m.name} has not answered for ${clock(s)}. What now?`, buttons: ['keep', 'pass', 'ai'] };
   return { text, buttons: m.nudge ? ['nudge'] : [] };
@@ -39,7 +43,7 @@ const TIP = {
 export function createFriends(o) {
   const { root, ctx, el, toast, isRemote, send, signal } = o;
   const post = o.post || (async (url, body) => (await import('../common/api.js')).post(url, body));
-  let timer = 0, now = null, t0 = 0, keep = 0, nudgedAt = -1e9, mine = null, asked = false, title = '';
+  let timer = 0, now = null, t0 = 0, keep = 0, nudgedAt = -1e9, mine = null, asked = false, title = '', canLeave = false, leaving = null;
   const ais = new Map();   // seat -> name: who the AI plays for
   signal?.addEventListener('abort', () => { clearInterval(timer); if (title) document.title = title; });
 
@@ -129,10 +133,11 @@ export function createFriends(o) {
     if (!m.ai) { mine = null; asked = false; b?.remove(); if (!first) toast('You play again, from your next decision on.', '', 4000); o.redraw?.(); return; }
     mine = m;
     o.dropQuestion?.();
+    if (leaving) { leaving(); return; }   // (they are on their way out)
     if (!b) {
       b = root.appendChild(el('div', 'tw-aiseat'));
       b.setAttribute('role', 'status');
-      b.appendChild(el('span', '', m.why === 'host' ? 'Your host lets the AI play for you.' : 'You were away, so the AI plays for you.'));
+      b.appendChild(el('span', '', m.why === 'host' ? 'Your host lets the AI play for you.' : m.why === 'left' ? 'The AI plays for you, as you asked.' : 'You were away, so the AI plays for you.'));
       const k = b.appendChild(el('button', 'tw-btn', 'Take my seat back')); k.type = 'button'; k.onclick = takeBack;
     }
     o.redraw?.();
@@ -145,24 +150,97 @@ export function createFriends(o) {
     const k = root.querySelector('.tw-aiseat button'); if (k) { k.disabled = true; k.textContent = 'Coming back…'; }
     setTimeout(() => { asked = false; if (k && mine) { k.disabled = false; k.textContent = 'Take my seat back'; } }, 5000);   // (the line dropped at that moment)
   }
-  /** Who was only away has the seat again as soon as they look at the table. (The host's word stands until you press the button.) */
-  const goBack = () => { if (mine && mine.why === 'away' && !document.hidden) takeBack(); };
+  /** Who was only away, or left the seat to the AI, has it again as soon as they look at the table. (The host's word stands until you press the button.) */
+  const goBack = () => { if (mine && mine.why !== 'host' && !leaving && !document.hidden) takeBack(); };
   document.addEventListener('visibilitychange', goBack, { signal });
 
-  // ------------------------------------------------------------------ the friends at this table: a quick word, Mute, and (host) Remove
-  let people = [], panel = null;
-  const say = text => isRemote ? send({ type: 'chat', text }) : post('/api/online/chat', { text }).catch(e => toast(e.message, 'bad'));
+  /** "Let the AI play for me": true once the game has said that it does. */
+  const aiPlays = () => new Promise(done => {
+    let t = 0;
+    const end = ok => { clearTimeout(t); if (!ok) leaving = null; done(ok); };
+    leaving = () => end(true);
+    t = setTimeout(() => end(false), 4000);
+    send({ type: 'aiPlay' });
+  });
+  const ago = isRemote ? 'Your seat waits 3 minutes. After that the AI plays until you are back.' : 'Your seat waits 3 minutes, then the AI plays until you\'re back. Keep Proliferate open on this computer: it runs the game for everyone.';
+  /** The leave button in a game with other people: how do you want to go? box = the table's small question window. */
+  function askLeave(box, { exit, refocus }) {
+    const row = (cls, name, text) => `<button type="button" class="tw-btn tw-leave-b ${cls}"><b>${name}</b><span>${text}</span></button>`;
+    box.innerHTML = `<div class="tw-ask-box tw-leave" role="dialog" aria-label="Leave the table"><h3>${icon('exit')} Leave the table?</h3>
+      ${row('tw-leave-ai', 'Let the AI play for me', isRemote ? 'It takes over right away, so nobody waits. Come back any time and play on yourself.'
+        : 'It takes over right away, so nobody waits. Proliferate has to stay open on this computer, or the game ends for everyone.')}
+      ${row('tw-leave-soon', "I'll be right back", ago)}
+      ${row('tw-leave-lose', 'Concede', 'You lose this game. The others can play on.')}
+      <div class="tw-ask-btns"><button type="button" class="tw-btn tw-ask-no">Keep playing <kbd>Esc</kbd></button></div></div>`;
+    box.hidden = false;
+    const close = () => { box.hidden = true; box.innerHTML = ''; refocus?.(); };
+    const on = (q, f) => { box.querySelector(q).onclick = f; };
+    box.onclick = e => { if (e.target === box) close(); };
+    on('.tw-ask-no', close);
+    on('.tw-leave-soon', () => { close(); exit(); });
+    on('.tw-leave-lose', () => { close(); ctx.askConcede(); });
+    on('.tw-leave-ai', async () => {
+      const all = [...box.querySelectorAll('button')], b = box.querySelector('.tw-leave-ai');
+      all.forEach(x => { x.disabled = true; });
+      b.querySelector('span').textContent = 'One moment…';
+      o.release?.();   // (the host's Pause would hold the AI too)
+      if (await aiPlays()) { close(); exit(); return; }
+      close();
+      toast('That did not get through: no connection right now. Try again in a moment.', 'bad');
+    });
+    setTimeout(() => box.querySelector('.tw-ask-no')?.focus(), 30);
+  }
+
+  // ------------------------------------------------------------------ the friends at this table: talking, Mute, and (host) Remove
+  let people = [], panel = null, paintLines = null;
+  let free = false, known = false, lines = [], seen = 0, draft = '';   // free = people may type here; seen = the newest line you had in front of you (the host's clock); draft = typed, not sent
+  /** One line to the others; false = there is no connection right now. */
+  const say = async text => {
+    if (!isRemote) { try { const r = await post('/api/online/chat', { text }); if (r && r.ok === false) throw new Error(r.error || 'That did not work. Try again.'); return true; } catch (e) { toast(e.message, 'bad'); return false; } }
+    if (o.online && !o.online()) { toast('Not sent: no connection right now. Try again in a moment.', 'bad'); return false; }
+    send({ type: 'chat', text }); return true;
+  };
+  const talking = () => !!panel && !panel.classList.contains('tw-soundbox');
+  const news = on => { root.classList.toggle('tw-talknew', on); const b = root.querySelector('.tw-b-friends'); if (b) b.title = on ? 'New message' : tipOf(); };
+  const tipOf = () => talk.link || free ? 'Talk to your friends' : 'Say something to your friends';
+  const others = l => l.from !== ctx.me && !muted.has(l.from);
+  /** Somebody said something: it shows for a moment in the top bar's row, where no card and no question is, and stays in the box. */
+  function chat(m) {
+    const line = { from: String(m.from || 'Friend'), text: String(m.text), at: Number(m.at) || Date.now() };
+    lines.push(line); if (lines.length > 40) lines.shift();
+    if (muted.has(line.from)) return;
+    if (talking()) { seen = Math.max(seen, line.at); paintLines(); return; }
+    if (others(line)) news(true);
+    const text = `${line.from}: ${line.text}`, t = toast(text, 'tw-said', Math.min(7000, 2600 + 40 * Math.max(0, text.length - 40)));
+    if (!t || !t.isConnected) return;
+    t.textContent = text;   // (as it was written: the table's own words are changed for a finger, "click" to "tap")
+    (root.querySelector('.tw-saids') || root.appendChild(el('div', 'tw-saids'))).replaceChildren(t);
+  }
+  /** What the host's game knows about talking here: at every new connection, so that a line said while you were away is there too. */
+  function talkIs(t) {
+    const was = free;
+    free = t && typeof t === 'object' ? t.free === true : isRemote && talk.free;   // (an older host doesn't say it: what the room said)
+    if (t && Array.isArray(t.said)) {
+      lines = t.said.filter(l => l && l.text).map(l => ({ from: String(l.from || 'Friend'), text: String(l.text), at: Number(l.at) || 0 }));
+      const newest = Math.max(0, ...lines.filter(others).map(l => l.at));
+      if (!known || talking()) seen = Math.max(seen, newest); else if (newest > seen) news(true);
+      known = true;
+    }
+    if (!talking()) return;
+    if (was !== free) openPanel(); else paintLines();
+  }
   /** Who sits here besides you. The button is only there when somebody does. */
   function sitting(list) {
     people = (list || []).filter(p => p.name !== ctx.me);
     const bar = root.querySelector('.tw-topbtns');
     let b = root.querySelector('.tw-b-friends');
-    if (!people.length) { b?.remove(); root.querySelector('.tw-b-sound')?.remove(); closePanel(); return; }
+    if (!people.length) { b?.remove(); root.querySelector('.tw-b-sound')?.remove(); if (b) news(false); closePanel(); return; }
     sound().then(a => a.audioWithFriends(true)).catch(() => {});
+    if (b) b.title = root.classList.contains('tw-talknew') ? b.title : tipOf();
     if (b || !bar) return;
     b = el('button', 'tw-ibtn tw-b-friends', icon('chat'));
-    b.type = 'button'; b.title = talk.link ? 'Talk to your friends' : 'Say something to your friends'; b.setAttribute('aria-label', 'Friends'); b.setAttribute('aria-expanded', 'false');
-    b.onclick = () => { if (panel && !panel.classList.contains('tw-soundbox')) closePanel(); else openPanel(); };   // (the click goes on: on a phone it closes the More menu)
+    b.type = 'button'; b.title = tipOf(); b.setAttribute('aria-label', 'Friends'); b.setAttribute('aria-expanded', 'false');
+    b.onclick = () => { if (talking()) closePanel(); else openPanel(); };   // (the click goes on: on a phone it closes the More menu)
     bar.insertBefore(b, bar.querySelector('.tw-b-log'));
     // 0.3.6 (owner): the sound of the game over a friend's voice: one click, no settings
     const v = el('button', 'tw-ibtn tw-b-sound', SPEAKER);
@@ -171,7 +249,9 @@ export function createFriends(o) {
     bar.insertBefore(v, b.nextSibling);
     ctx.refold?.();
     document.addEventListener('pointerdown', e => { if (panel && !e.target.closest?.('.tw-friends, .tw-b-friends, .tw-b-sound')) closePanel(); }, { capture: true, signal });
-    addEventListener('keydown', e => { if (e.key === 'Escape' && panel) { e.preventDefault(); e.stopImmediatePropagation(); closePanel(); } }, { capture: true, signal });
+    addEventListener('keydown', e => { if (e.key === 'Escape' && panel && !e.isComposing) { e.preventDefault(); e.stopImmediatePropagation(); closePanel(); } }, { capture: true, signal });
+    addEventListener('resize', () => fit(), { signal });
+    for (const ev of ['resize', 'scroll']) globalThis.visualViewport?.addEventListener(ev, () => fit(), { signal });
   }
   async function openSound() {
     const { getAudio, setAudio } = await sound();
@@ -188,20 +268,58 @@ export function createFriends(o) {
     panel.appendChild(el('p', 'tw-sound-note', 'Music and game sounds together, for games with friends. Your games against the AI keep their own volume.'));
     paint(); range.focus();
   }
-  function closePanel() { panel?.remove(); panel = null; root.querySelector('.tw-b-sound')?.setAttribute('aria-expanded', 'false'); root.querySelector('.tw-b-friends')?.setAttribute('aria-expanded', 'false'); }
+  function closePanel() { panel?.remove(); panel = paintLines = null; root.querySelector('.tw-b-sound')?.setAttribute('aria-expanded', 'false'); root.querySelector('.tw-b-friends')?.setAttribute('aria-expanded', 'false'); }
+  /** Where the box is: under its button and over the stack; with too little room there, beside the stack and over your hand. On a phone: right over the keyboard. */
+  function fit() {
+    if (!talking()) return;
+    const log = panel.querySelector('.tw-fr-log'); log.style.maxHeight = '';
+    measure();
+    if (log.scrollHeight > log.clientHeight) { log.style.maxHeight = Math.floor(log.clientHeight / 20) * 20 + 'px'; log.scrollTop = log.scrollHeight; }   // (whole lines)
+  }
+  function measure() {
+    const R = root.getBoundingClientRect(), z = R.width / (root.offsetWidth || R.width) || 1, set = (k, v) => panel.style.setProperty(k, Math.round(v / z) + 'px'), vv = globalThis.visualViewport;
+    if (root.classList.contains('tw-m')) {
+      const top = vv ? Math.max(0, vv.offsetTop - R.top) : 0, end = vv ? Math.min(R.height, vv.offsetTop + vv.height - R.top) : R.height;
+      set('--fr-low', R.height - end); set('--fr-top', top); set('--fr-max', end - top - 16);
+      return;
+    }
+    const r = q => { const x = root.querySelector(q)?.getBoundingClientRect(); return x && x.height ? x : null; }, top = R.top + 56 * z, stack = r('.tw-stack'), hand = Math.min(...[...root.querySelectorAll('.tw-hand > .tw-card')].map(c => c.getBoundingClientRect().top), (r('.tw-actions') || R).top || R.bottom);
+    set('--fr-right', 8 * z); set('--fr-max', (stack && stack.left > R.left + R.width / 2 ? stack.top : hand) - 8 - top);
+    if (stack && panel.scrollHeight > panel.clientHeight + 1) { set('--fr-right', R.right - stack.left + 8); set('--fr-max', Math.max(160, hand - 8 - top)); }
+  }
   function openPanel() {
     closePanel();
-    panel = root.appendChild(el('div', 'tw-friends'));
+    panel = root.appendChild(el('div', 'tw-friends tw-talk'));
     panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Friends');
     root.querySelector('.tw-b-friends')?.setAttribute('aria-expanded', 'true');
-    if (talk.link) { const v = panel.appendChild(el('button', 'tw-fr-say tw-fr-talk', 'Talk on Discord')); v.type = 'button'; v.title = talk.tip; v.onclick = () => { talk.open(); closePanel(); }; }
+    const log = panel.appendChild(el('div', 'tw-fr-log')); log.setAttribute('aria-live', 'polite');
+    paintLines = () => {
+      const l = lines.filter(x => !muted.has(x.from));
+      log.replaceChildren(...l.map(x => { const row = el('div', ''), who = row.appendChild(el('b', '')), what = row.appendChild(el('span', '')); who.textContent = x.from; what.textContent = x.text; return row; }));
+      log.hidden = !l.length; fit(); log.scrollTop = log.scrollHeight;
+    };
+    seen = Math.max(seen, ...lines.map(l => l.at)); news(false); root.querySelector('.tw-saids')?.replaceChildren();   // (it is in the box now)
+    let field = null;
+    if (free) {
+      const form = panel.appendChild(el('form', 'tw-fr-form'));
+      field = form.appendChild(el('input', 'tw-fr-in')); Object.assign(field, { type: 'text', maxLength: 200, placeholder: 'Say something…', autocomplete: 'off', enterKeyHint: 'send', value: draft }); field.setAttribute('aria-label', 'Message to your friends');
+      field.oninput = () => { draft = field.value; };
+      const go = form.appendChild(el('button', 'tw-fr-say tw-fr-send', 'Send')); go.type = 'submit';
+      form.onsubmit = async e => {
+        e.preventDefault();
+        const text = field.value.trim(); if (!text) return;
+        field.value = draft = '';
+        if (!await say(text) && !draft) { draft = text; if (field.isConnected) field.value = text; }   // (what did not go out is not lost)
+      };
+    }
     const words = panel.appendChild(el('div', 'tw-fr-words'));
     for (const q of QUICK_CHAT) { const b = words.appendChild(el('button', 'tw-fr-say')); b.type = 'button'; b.textContent = q; b.onclick = () => { say(q); closePanel(); }; }
+    const list = panel.appendChild(el('div', 'tw-fr-people'));
     for (const p of people) {
-      const row = panel.appendChild(el('div', 'tw-fr-row')), name = row.appendChild(el('span', 'tw-fr-name')); name.textContent = p.name;
+      const row = list.appendChild(el('div', 'tw-fr-row')), name = row.appendChild(el('span', 'tw-fr-name')); name.textContent = p.name;
       const mute = row.appendChild(el('button', 'tw-fr-b')); mute.type = 'button';
       const paint = () => { const on = muted.has(p.name); mute.textContent = on ? 'Muted' : 'Mute'; mute.setAttribute('aria-pressed', String(on)); mute.title = on ? 'Show what they say again' : "Hide what they say. They don't notice."; };
-      mute.onclick = () => { muted.set(p.name, !muted.has(p.name)); paint(); };
+      mute.onclick = () => { muted.set(p.name, !muted.has(p.name)); paint(); paintLines?.(); };
       paint();
       if (isRemote) continue;
       const out = row.appendChild(el('button', 'tw-fr-b tw-fr-out')); out.type = 'button'; out.textContent = 'Remove';
@@ -215,10 +333,19 @@ export function createFriends(o) {
         } catch (e) { toast(e.message, 'bad'); out.disabled = false; }
       };
     }
+    if (talk.link) { const v = list.appendChild(el('button', 'tw-fr-talk', 'Talk on Discord')); v.type = 'button'; v.title = talk.tip; v.onclick = () => { talk.open(); closePanel(); }; }
+    paintLines();
+    const type = () => { if (field?.isConnected && !root.classList.contains('tw-touch')) field.focus({ preventScroll: true }); };   // (a finger opens the keyboard itself)
+    panel.addEventListener('click', e => { if (e.target.closest('.tw-fr-people, .tw-fr-send')) type(); });
+    type();
   }
 
   return {
-    waiting, nudged, seatAi,
+    waiting, nudged, seatAi, chat,
+    /** {"type":"talk"}: somebody from the open list sat down (only the ready phrases now), or the last one left. */
+    talk: m => talkIs(m),
+    /** The game is over: the box makes room for the result, unless you are writing. */
+    over() { if (!(draft && talking())) closePanel(); },
     /** You don't want to read what this person says. */
     mutes: name => muted.has(name),
     /** The result screen: one word to the others. */
@@ -228,9 +355,11 @@ export function createFriends(o) {
       b.onclick = () => { b.disabled = true; b.textContent = 'Said'; say('Good game'); };
       box.appendChild(b);
     },
-    closePanel,
+    closePanel, askLeave,
+    /** Does the leave button ask how? (An older host's game doesn't know it; and nothing to ask when the AI has the seat already.) */
+    get asksToLeave() { return canLeave && !mine; },
     /** A new connection: who the AI plays for now, who is here. */
-    welcome(m) { sitting(m.people); ais.clear(); mine = null; asked = false; root.querySelector('.tw-aiseat')?.remove(); for (const a of m.seatAi || []) seatAi(a, true); },
+    welcome(m) { canLeave = !!m.aiPlay; talkIs(m.talk); sitting(m.people); ais.clear(); mine = null; asked = false; root.querySelector('.tw-aiseat')?.remove(); for (const a of m.seatAi || []) seatAi(a, true); },
     passed(m) { o.dropQuestion?.(); toast(m.text || 'Your host passed for you this once.', '', 5000); },
     playedByAi: name => [...ais.values()].includes(name),
     get away() { return !!mine; },

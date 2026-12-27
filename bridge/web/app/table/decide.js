@@ -30,7 +30,9 @@ export function rememberKey(d) {
   const who = (d.card && d.card.name) || (d.source && d.source.name) || '';
   const what = String(d.abilityTrigger || d.abilityText || '').replace(/\s+/g, ' ').trim();
   const by = grantedFrom(d);   // fb-0380: "Always no" to Bob's Grothama is no answer to yours
-  return d.kind + ':' + (who ? who + ':' : '') + (by ? by + ':' : '') + promptKey(d.prompt) + (what ? '\n|' + promptKey(what) : '');
+  // fb-0442: Suture Priest asked again for each creature's name. Where it is all the same which card set it off (server "anyCard"), its line is left out
+  const asked = d.anyCard ? String(d.prompt || '').replace(/^(?:Triggered by|Attacker): .*$/gm, '') : d.prompt;
+  return d.kind + ':' + (who ? who + ':' : '') + (by ? by + ':' : '') + promptKey(asked) + (what ? '\n|' + promptKey(what) : '');
 }
 
 /** 0.3.3: the next draws could lose you the game (your library is nearly empty, or your life is low: a rival's Sheoldred takes 2
@@ -523,12 +525,14 @@ export function createDecider(ctx) {
       if (s.commanderHome && d.commanderMove && /^(Graveyard|Exile)$/.test(String(d.from || ''))) {
         const yes = d.options.find(o => /^(yes|ok|command)/i.test(o.label)) || d.options[0];
         ctx.metrics.autoAnswered++; choose(yes.id, false);
+        ctx.commanderTold?.(d.card?.id);
         ctx.tell(commanderHomeText(d.card?.name, d.why, (ctx.player(ctx.me)?.commanders || []).find(c => c.id === d.card?.id))); return true;   // fb-0193
       }
       // 0.3.3 (audit: "Always Yes" to Rhystic Study answered other cards with the same sentence): the key names the card
       // the question is about, else its source; an old answer saved without a card name only applies when there is neither
       const who = (d.card && d.card.name) || (d.source && d.source.name) || '';
       const saved = noRemember(d) ? null : s.remembered[rememberKey(d)]
+        ?? (d.anyCard ? s.remembered[rememberKey({ ...d, anyCard: false })] : undefined)   // kept before 0.3.8, for this name alone
         ?? (who ? undefined : s.remembered[d.kind + ':' + promptKey(d.prompt)]);
       const o = saved && d.options.find(x => x.label === saved);
       if (o && /^(yes|ok)\b/i.test(o.label) && fewSaid(d)) return false;

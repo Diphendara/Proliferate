@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import forge.game.Game;
+import forge.game.ability.AbilityUtils;
 import forge.game.card.Card;
 import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
@@ -29,7 +30,26 @@ final class PlainBoard {
         return true;
     }
 
+    /**
+     * fb-0453 (Arena was never offered; Magus of the Arena, Echo Chamber, Preacher and Evangelize neither): "target creature of an
+     * opponent's choice they control". Who chooses is only settled once the ability is used, and until then nobody controls "their"
+     * creature. Asked for each player who could be the one; what the ability had is put back.
+     */
     private static boolean enough(SpellAbility s, int need) {
+        if (!s.hasParam("TargetingPlayerControls") || !s.hasParam("TargetingPlayer")) return enoughNow(s, need);
+        Player was = s.getTargetingPlayer();
+        try {
+            for (Player p : AbilityUtils.getDefinedPlayers(s.getHostCard(), s.getParam("TargetingPlayer"), s)) {
+                s.setTargetingPlayer(p);
+                if (enoughNow(s, need)) return true;
+            }
+            return false;
+        } finally {
+            s.setTargetingPlayer(was);
+        }
+    }
+
+    private static boolean enoughNow(SpellAbility s, int need) {
         TargetRestrictions t = s.getTargetRestrictions();
         Game game = s.getActivatingPlayer().getGame();
         int n = t.getAllCandidates(s, true).size();   // the players; also puts text changes into the restrictions

@@ -4,11 +4,12 @@
 // table shows the game and picks among the options Forge offers. Messages apply instantly; animations
 // catch up on their own queue and never hold a reply back.
 
+import { bindTabs } from '../common/tabs.js';
 import { el, esc, icon, foldStack, fightNoteGoes, linesFor, grantedFrom, extraTurnWords, sameCard, seenHidden, veil, nameOrBack, clamp, isLand, isCreature, isType, initials, loadSettings, saveSettings, PHASES, phaseIndex, reasonText, roundWords, readyWords, chanceWords, outHow, wonLine, drawText, cleanStackText, cleanForge, tidyDecision, fmtNum, shortNum, poolHtml, appDialogOpen, windowKey, topWindow as findTop, taxTag, taxNext, unpackStack, sameGame } from './util.js';   // R14 table: fmtNum
 import { setGameServer } from './images.js';
 import { createAnimator } from './anim.js';
 import { createArrows } from './arrows.js';
-import { questionKey } from './util.js';   // 0.3.3 (J-32)
+import { chatting, questionKey } from './util.js';   // 0.3.3 (J-32)
 import { createFriends } from './friends.js';   // 0.3.6
 import { canUnpack, harmless, readPacked } from '../common/packed.js';   // 0.3.6
 import { createPulse } from '../common/pulse.js';   // 0.3.6
@@ -35,6 +36,7 @@ import { createWatch } from './watch.js';   // R18 watch: "Watch the AI" (only w
 import { createLookback } from './lookback.js';   // 0.3.6: Back while a watched game is paused
 import { createPace } from './pace.js';   // R19 pause: Pause / Play + Slow / Normal / Fast in the top bar
 import { androidApp } from '../common/platform.js';   // R21 android: the phone app pauses a game when it goes to the background
+import { arrivals, offStackText } from './arriving.js';
 import { createCommanderFx } from './commander-fx.js';   // R19 commander: the commander entrance (the only special card display)
 import { createHoldUp } from './holdup.js';   // R26 mana: "Keep mana open for this card"
 import { createTouch } from './touch.js';   // R27 touch: tap lifts a card, a second tap / its button / a drag up plays it
@@ -639,7 +641,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
 
   // 0.3.3 (J-38): the first connection, and every one after it
   // (a friend's page never tries again by key: the host may still have a version that doesn't know it)
-  const joinKey = createJoinKey('play.joinKey.' + wsUrl), joinMsg = token => token ? { type: 'join', token, ...(isRemote ? { hb: 1, ...(packs ? { pack: 1 } : {}) } : {}) } : { type: 'join', key: joinKey.get() };
+  const joinKey = createJoinKey('play.joinKey.' + wsUrl), joinMsg = token => token ? { type: 'join', token, ...(isRemote ? { hb: 1, ...(packs ? { pack: 1 } : {}) } : { asks: 1 }) } : { type: 'join', key: joinKey.get() };
   const mayRejoin = () => joinedWithToken ? !!myToken() : !isRemote;
   let pageAt = Date.now(), openAt = 0, ghosts = [];
   // a friend's host opens the inner connection only when the join arrives, so the late join of a try we gave up counts as newer
@@ -750,7 +752,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   /** R10 online: "Waiting for Bob…" / "Waiting for Bob to reconnect (2:52)…" while another human decides. */
   let withFriends = false;   // 0.3.3: another person plays at this table (only then does the server say who it waits for)
   // 0.3.6: who the game waits for, reminders, the AI on a friend's seat (friends.js)
-  const friends = createFriends({ root, ctx, el, toast, isRemote, send, signal, chime: () => sfx.nudge(), redraw: () => { if (ctx.state) renderOpponents(ctx.state); },
+  const friends = createFriends({ root, ctx, el, toast, isRemote, send, signal, online: () => online(), chime: () => sfx.nudge(), release: () => pace.release(), redraw: () => { if (ctx.state) renderOpponents(ctx.state); },
     dropQuestion() { if (!ctx.decision) return; ctx.decision = null; decide.reset(); dialogs.close(); arrows.stopAim(); decide.render(); } });
   function showWaiting(m) { friends.waiting(gameOver ? null : m); }
 
@@ -1106,7 +1108,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       case 'seatAi': friends.seatAi(m); break;           // ... the AI plays a friend's seat, or not any more
       case 'passedFor': friends.passed(m); break;        // ... the host passed for you, this once
       case 'waitingFor': withFriends = true; showWaiting(m); break;          // R10 online: another human is deciding (or reconnecting)
-      case 'chat': if (m.text && !friends.mutes?.(m.from)) { addLog([{ text: `${m.from || 'Friend'}: ${m.text}`, hidden: true }], ctx.state); toast(`${m.from || 'Friend'}: ${m.text}`); } break;
+      case 'chat': if (m.text && !friends.mutes?.(m.from)) { addLog([{ text: `${m.from || 'Friend'}: ${m.text}`, hidden: true }], ctx.state); friends.chat(m); } break;
+      case 'talk': friends.talk(m); break;               // ... only the ready phrases from now on, or typing again
       case 'notice': showNotice(m); break;               // a targeted spell you could not answer (server, Dec 10)
       // R19 rules (#11): a calm note only you get ("Timely Ward is on top of your library: you'll draw it next turn")
       case 'info': if (m.text) ctx.tell(m.text); break;
@@ -1332,6 +1335,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     // 2026-12-18 (QA F12): life lines go under the turn the damage happened in (a batch's state can be the next turn's)
     lifeTurn = evs.reduce((t, u) => /Damage|Li(fe|ves)/.test(u.event || '') && u.turn ? u.turn : t, undefined);
     trackLosses();
+    commanderOff(s, evs);
     lifeTurn = undefined;
     // R9: caption. R15 table-visual: each update of a burst, the 2nd and later against "no change since the last state"
     // (as when each was drawn on its own: the same state twice)
@@ -1524,6 +1528,37 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const open = force != null ? force : !feedShown();
     if (open) openLog('me'); else if (feedShown()) closeLog();
   }
+  /**
+   * A commander that was on the stack and is not in play now: one line says why and where it went. Where it goes is often settled
+   * a moment later (its owner is asked first), so the line waits for the command zone, 1.2 s at most, or for your own answer.
+   */
+  let offs = [], offTimer = 0;
+  ctx.commanderTold = id => { offs = offs.filter(o => o.id !== id); };   // (decide.js: "send my commander home" has said it)
+  function commanderOff(s, evs) {
+    const prev = ctx.prevState;
+    if (!prev || gameOver || evs.some(u => u.event === 'Undo' || u.event === 'TakenBack')) { offs = []; return; }
+    const here = new Set((s.stack || []).filter(it => it.spell).map(it => it.source?.id));
+    for (const it of prev.stack || []) {
+      const c = it.source;
+      if (!it.spell || !c?.commander || c.faceDown || c.id == null || here.has(c.id) || offs.some(o => o.id === c.id)) continue;
+      offs.push({ id: c.id, name: c.name, at: performance.now() });
+    }
+    if (offs.length) sayOff();
+  }
+  function sayOff() {
+    clearTimeout(offTimer);
+    const s = ctx.state, asked = ctx.decision?.commanderMove;
+    offs = offs.filter(o => {
+      const p = (s?.players || []).find(q => (q.commanders || []).some(c => c.id === o.id || c.name === o.name)), cm = p?.commanders.find(c => c.id === o.id || c.name === o.name);
+      if (!p || p.eliminated || cm.zone === 'Battlefield' || cm.zone === 'Stack' && (s.stack || []).some(it => it.source?.id === o.id)) return false;
+      if (!/^(Command|Hand|Library)$/.test(cm.zone || '') && (asked || performance.now() - o.at < 1200)) return true;
+      const text = offStackText(o.name, cm, p.name === ctx.me ? 'your' : `${p.name}\u2019s`, ctx.me);
+      if (text) ctx.tell(text);
+      return false;
+    });
+    if (offs.length) offTimer = setTimeout(sayOff, 300);
+  }
+  signal.addEventListener('abort', () => clearTimeout(offTimer));
   function trackLosses() {
     const prev = ctx.prevState; if (!prev || !ctx.state) return;
     const before = prev.players.find(p => p.name === ctx.me)?.battlefield || [];
@@ -2239,7 +2274,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         thr.classList.toggle('tw-hot', th.power >= Math.max(10, myLife / 2));
         t.title = p.eliminated ? `${p.name}: out (${reason})` : `${p.name}: ${p.life} life, ${p.handSize ?? 0} cards in hand. Click to pin this board`;
       }
-      setMarks(t.querySelector('.tw-otab-marks'), p.eliminated ? '' : marksHtml(p));   // R10: monarch, initiative, ring, speed...
+      setMarks(t.querySelector('.tw-otab-marks'), p.eliminated ? '' : marksHtml(p, true));   // R10: monarch, initiative, ring, speed...
       // the commander's thumbnail (hover to read it)
       const cm = cms[0];
       const cc = cm ? (ctx.findCard(cm.id) || { id: cm.id, name: cm.name }) : null;
@@ -2456,7 +2491,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     // R2-7 / R3: the server's own words ("zoneLabel") win; nothing for a player who is out
     for (const cm of away) {
       const wrap = el('div', 'tw-cmdslot tw-cmd-away');
-      wrap.append(cards.copy({ ...(ctx.findCard(cm.id) || { id: cm.id, name: cm.name }), tapped: false }), cmdCaption(cm, cm.zoneLabel || CMD_ZONE[cm.zone]));   // 2026-12-18 (QA F17): never drawn tapped here
+      const own = cm.set ? { picName: cm.name, set: cm.set, collectorNumber: cm.collectorNumber, art: cm.art, token: false, tokenSet: null, imageKey: null, melded: false } : {};   // fb-0438: in a mutated pile: its own picture, not the top card's
+      wrap.append(cards.copy({ ...(ctx.findCard(cm.id) || { id: cm.id, name: cm.name }), ...own, tapped: false }), cmdCaption(cm, cm.zoneLabel || CMD_ZONE[cm.zone]));   // 2026-12-18 (QA F17): never drawn tapped here
       box.append(wrap);
     }
     box.classList.toggle('tw-cmd-two', box.children.length > 1);
@@ -2545,7 +2581,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     return out;
   }
   function placeBattlefield(field, p, paying) {
-    const bf = p.battlefield || [];
+    const coming = arrivals(ctx.state).get(p.name) || [];   // a commander being cast: its place on the board is taken already (arriving.js)
+    const bf = coming.length ? [...p.battlefield || [], ...coming] : p.battlefield || [];
     const turn = !!ctx.state?.variant?.teams || ctx.state?.activePlayer === p.name;   // (teams attack together)
     const keyOf = c => pileKey(c, paying, p.name === ctx.me, turn);
     const spread = spreadKeys(bf, keyOf), isSpread = k => spread.has(k);
@@ -2596,6 +2633,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         const e = cards.get(item);
         setPile(e, keyOf(item), [item], paying);
         tuck(e, tucked.get(item.id));
+        const wait = coming.includes(item);
+        if (!!e._arriving !== wait) { e._arriving = wait; e.classList.toggle('tw-arriving', wait); if (wait) e.title = 'Being cast: it is on the stack and not in play yet'; else e.removeAttribute('title'); }
         return e;
       });
       replaceIfChanged(row, [...els, ...away[name] || []]);
@@ -2877,7 +2916,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   let oppShare = 0;
   function splitBoard(n) {
     const s = ctx.state; if (!s) return;
-    const unitsOf = p => (p?.battlefield || []).reduce((u, c) => u + (c.attachedTo != null && !isCreature(c) && !isLand(c) ? 0 : isCreature(c) || isType(c, 'Planeswalker') ? 1 : 0.35), 0);
+    const unitsOf = p => [...p?.battlefield || [], ...arrivals(s).get(p?.name) || []].reduce((u, c) => u + (c.attachedTo != null && !isCreature(c) && !isLand(c) ? 0 : isCreature(c) || isType(c, 'Planeswalker') ? 1 : 0.35), 0);
     const box = $('.tw-opps');
     const shownNames = new Set([...box.querySelectorAll(':scope > .tw-opp:not([hidden])')].map(x => x.dataset.name));
     const live = s.players.filter(p => p.name !== ctx.me && !p.eliminated && (!shownNames.size || shownNames.has(p.name)));
@@ -3676,7 +3715,10 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       }
       w._sid = it.id;
       if (n > 1 && !runs.has(key)) runs.set(key, w);
-      const cardE = it.spell && src.id != null ? cards.get(Object.assign({}, src)) : (w._copy && w._copyName === src.name ? w._copy : (w._copy = cards.copy(src), w._copyName = src.name, w._copy));
+      // a commander being cast lies on the board already, with its own element: the stack shows a copy, so nothing jumps when it resolves
+      const onBoard = it.spell && [...arrivals(s).values()].some(l => l.includes(src));
+      if (onBoard && w._copy && w._copyName === src.name) cards.update(w._copy, src);
+      const cardE = it.spell && src.id != null && !onBoard ? cards.get(Object.assign({}, src)) : (w._copy && w._copyName === src.name ? w._copy : (w._copy = cards.copy(src), w._copyName = src.name, w._copy));
       const sig = [it.text, it.grantedBy?.id, it.controller, i === 0, ctx.settings.stops.yieldTo.includes(src.name), ctx.isOut(), !!it.noTargetLeft, n > 1].join('|');
       if (w._sig !== sig || w.firstChild !== cardE) {
         w._sig = sig;
@@ -3764,12 +3806,15 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   const statTip = el('div', 'tw-stat-tip');
   statTip.setAttribute('role', 'tooltip');
   root.append(statTip);
-  let tipFor = null;
+  let tipFor = null, byKey = false;
   const hideTip = () => { tipFor = null; statTip.classList.remove('tw-on'); };
   root.addEventListener('pointerover', e => {
     const s = e.target.closest?.('[data-tip]');
     if (s === tipFor) return;
     if (!s || e.pointerType === 'touch') { hideTip(); return; }
+    showTip(s);
+  }, { signal });
+  const showTip = s => {
     tipFor = s;
     statTip.textContent = s.dataset.tip;
     statTip.classList.add('tw-on');
@@ -3779,7 +3824,11 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const below = r.bottom + 8 + h <= innerHeight - 6, above = r.top - h - 8 >= 6;
     const y = (r.top < innerHeight / 2 ? (below || !above) : !above) ? r.bottom + 8 : r.top - h - 8;
     statTip.style.left = x + 'px'; statTip.style.top = y + 'px';
-  }, { signal });
+  };
+  // the status marks (marks.js) also by keyboard, and by a finger, which has no hover; the next tap anywhere takes it away
+  root.addEventListener('focusin', e => { byKey = e.target.matches('.tw-mark[data-tip]:focus-visible') && !e.target.classList.contains('tw-clicked'); if (byKey) showTip(e.target); }, { signal });
+  root.addEventListener('focusout', e => { if (byKey && e.target === tipFor) hideTip(); }, { signal });   // (after a tap the table takes the focus back at once)
+  root.addEventListener('click', e => { const s = e.target.closest?.('.tw-mark[data-tip], span.tw-stat[data-tip]'); if (s && (e.pointerType === 'touch' || root.classList.contains('tw-m')) && !s.closest('.tw-otab')) showTip(s); }, { signal });
   root.addEventListener('pointerdown', hideTip, { signal });
   root.addEventListener('pointerleave', hideTip, { signal });
   // R14 final: the wheel scrolls a huge hand sideways (tw-hand-scroll, see layoutHand)
@@ -4700,9 +4749,13 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     };
     const remembered = Object.keys(ctx.settings.remembered).length + Object.keys(ctx.settings.rememberedOrders).length;
     const targets = Object.entries(ctx.settings.rememberedTargets || {});
-    panel.innerHTML = `<header><h3>When should the game stop for you?</h3><button class="tw-x" title="Close (Esc)" aria-label="Close">${icon('close')}</button></header>
-      <div class="tw-drawer-body">
-      <p class="tw-dim">The table stops only when something matters to you, and then shows everything you could do — even things it is not sure you can afford.</p>
+    // 0.3.7 (fb-0395): one group in view at a time, with the names of the app's Settings page (views/settings.js). The rows change, the window and the tabs stay
+    const TABS = [['stops', 'Stops'], ['playing', 'Playing'], ['display', 'Display &amp; sound'], ['help', root.classList.contains('tw-touch') ? 'Help' : 'Keys &amp; help']];
+    const at = panel.hidden ? {} : Object.fromEntries([...panel.querySelectorAll('[data-tabp]')].map(b => [b.dataset.tabp, b.scrollTop]));   // drawn again (the speed changed, a name taken off a list): the same rows stay in sight
+    panel.innerHTML = `<header><h3>Settings</h3><button class="tw-x" title="Close (Esc)" aria-label="Close">${icon('close')}</button></header>
+      <div class="tw-settabs" role="tablist" aria-label="Settings">${TABS.map(([id, name]) => `<button type="button" role="tab" id="tw-tab-${id}" data-tab="${id}" aria-controls="tw-set-${id}">${name}</button>`).join('')}</div>
+      <div class="tw-drawer-body" role="tabpanel" id="tw-set-stops" data-tabp="stops" aria-labelledby="tw-tab-stops">
+      <p class="tw-dim"><b>When should the game stop for you?</b> Only when something matters to you; it then shows everything you could do — even things it is not sure you can afford.</p>
       ${chk('stopWhenTargeted', 'Something targets me or my things')}
       ${chk('stopWhenAttacked', 'I am attacked')}
       ${chk('stopOnMassEffects', 'An opponent casts something that hits everyone', 'Board wipes, "each player sacrifices"… Only when you hold something you could answer with')}
@@ -4711,46 +4764,50 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       ${chk('endTurnInterrupts', '"End turn" still stops if I am targeted or attacked, or for a spell that hits everyone')}
       ${chk('stopToPlay', 'Once in my turn, while I can still play a card', 'For a turn without a stop in your main phases below. Not after you press End turn')}
       ${chk('autoEndTurn', 'End my turn automatically when I have nothing to play', 'No land drop, nothing affordable, no attackers: the turn passes with a short note')}
-      <label class="tw-field-l" title="How long each opponent action (attack, target, spell resolving) stays on screen. The AI still thinks at full speed. Smart: quick when it doesn't concern you, slower for big plays and attacks on you.${ctx.phone?.active ? '' : ' The top bar has the same choice.'}">${pace.watching() ? 'Game speed' : 'Opponent pace'} <select class="tw-pace">${[['smart', 'Smart'], ['relaxed', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']].map(([v, l]) => `<option value="${v}" ${(pace.watching() ? pace.speed() === l.toLowerCase() : (s.oppPace || 'normal') === v) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      ${chk('pauseOnReveals', 'Pause on opponent reveals', 'Off: an opponent showing you cards ("Looking at cards in X\'s hand") is shown in a side panel and acknowledged for you', 'root')}
       <h4>Extra stops</h4>
       <p class="tw-dim">Or click the small markers under the step names in the top bar (upper = your turn, lower = opponents').</p>
       <div class="tw-stopgrid"><b>Step</b><b>Mine</b><b>Theirs</b>
       ${PHASES.filter(p => !['UNTAP', 'CLEANUP'].includes(p[0])).map(([k, l]) => `<span>${l}</span><input type="checkbox" aria-label="Stop in ${esc(l)}, mine" data-step="${k}" data-which="myStops" ${s.myStops.includes(k) ? 'checked' : ''}><input type="checkbox" aria-label="Stop in ${esc(l)}, theirs" data-step="${k}" data-which="theirStops" ${s.theirStops.includes(k) ? 'checked' : ''}>`).join('')}
       </div>
-      <h4>Let these resolve for the rest of this game</h4>
-      <div class="tw-yieldlist">${s.yieldTo.length ? s.yieldTo.map(n => `<span class="tw-chip">${esc(n)} <button data-unyield="${esc(n)}" title="Stop for it again">${icon('close')}</button></span>`).join('') : '<span class="tw-dim">None. Use "Always let … resolve" on a stack item or in the card details.</span>'}</div>
-      ${s.yieldTo.length ? '<button class="tw-btn tw-clearyield">Clear the list</button>' : ''}
+      </div><div class="tw-drawer-body" role="tabpanel" id="tw-set-playing" data-tabp="playing" aria-labelledby="tw-tab-playing">
+      <label class="tw-field-l" title="How long each opponent action (attack, target, spell resolving) stays on screen. The AI still thinks at full speed. Smart: quick when it doesn't concern you, slower for big plays and attacks on you.${ctx.phone?.active ? '' : ' The top bar has the same choice.'}">${pace.watching() ? 'Game speed' : 'Opponent pace'} <select class="tw-pace">${[['smart', 'Smart'], ['relaxed', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']].map(([v, l]) => `<option value="${v}" ${(pace.watching() ? pace.speed() === l.toLowerCase() : (s.oppPace || 'normal') === v) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <h4>Answer for me</h4>
       <label class="tw-field-l" title="Smart: auto-pay leaves untapped the lands your instants and flash cards in hand need (and any card you pin: right-click it, Keep mana open), and says what it keeps open. Forge's plan: Forge's own choice. Let me pick: every payment waits for you to tap lands or press Auto-pay.">Auto-pay <select class="tw-paymode">${[['smart', 'Smart: keep mana for my instants'], ['forge', "Forge's plan"], ['pick', 'Let me pick each time']].map(([v, l]) => `<option value="${v}" ${(!ctx.settings.autoPay ? 'pick' : s.payMode === 'forge' ? 'forge' : 'smart') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>${/* R26 mana: one select (was the "Pay mana automatically" checkbox) */ ''}
       ${chk('autoPayPreview', 'Show which lands auto-pay will tap first', 'The sources light up and Space accepts (a plan that says "could" or "may pay life" needs a click); click sources to pay your own way. Off: auto-pay at once', 'root')}
       ${chk('commanderHome', 'Send my commander to the command zone when it would die or be exiled', '', 'root')}
-      ${chk('midCaptions', 'Show each action in the middle of the table', 'One short line at a time between the boards, for everybody at the table: "Ashling casts Sol Ring". Good while you learn the game', 'root')}
-      ${chk('landsApart', 'Show each of my lands on its own', 'Off: identical lands share a pile with a number; click the number to spread them out', 'root')}
       ${chk('autoPickSingle', 'Auto-pick a single legal target', 'When only one target is possible, it is picked at once; after a short highlight (Esc cancels) if it could hurt you or yours', 'root')}
       ${chk('autoOrderTriggers', 'Auto-order identical triggers', "When the order can't matter: identical text, only life/draw triggers, or cards going to exile (a toast says so)", 'root')}
       ${chk('autoOrderMine', 'Auto-order my triggers without choices', "When all the triggers are yours and none targets or chooses anything (careful: the order of your own triggers can still matter, e.g. battle cry before tokens)", 'root')}
-      ${chk('pauseOnReveals', 'Pause on opponent reveals', 'Off: an opponent showing you cards ("Looking at cards in X\'s hand") is shown in a side panel and acknowledged for you', 'root')}
       <p class="tw-dim">${remembered} remembered answer${remembered === 1 ? '' : 's'}. <button class="tw-btn tw-forget">Forget them</button></p>
-      <p class="tw-dim">Something wrong in this game? <button class="tw-btn tw-bugreport">Report a bug</button></p>
       <h4>Always target</h4>
       <div class="tw-yieldlist tw-rtlist">${targets.length ? targets.map(([src, r]) => `<span class="tw-chip">${esc(src)} → ${esc(r.player ? (r.player === ctx.me ? 'you' : r.player) : r.card)} <button data-untarget="${esc(src)}" title="Ask again for this card">${icon('close')}</button></span>`).join('') : '<span class="tw-dim">None. When a card targets the same player or card again, its target prompt offers "Always target …".</span>'}</div>
       ${targets.length ? '<button class="tw-btn tw-cleartargets">Clear remembered targets</button>' : ''}
+      <h4>Let these resolve for the rest of this game</h4>
+      <div class="tw-yieldlist">${s.yieldTo.length ? s.yieldTo.map(n => `<span class="tw-chip">${esc(n)} <button data-unyield="${esc(n)}" title="Stop for it again">${icon('close')}</button></span>`).join('') : '<span class="tw-dim">None. Use "Always let … resolve" on a stack item or in the card details.</span>'}</div>
+      ${s.yieldTo.length ? '<button class="tw-btn tw-clearyield">Clear the list</button>' : ''}
+      </div><div class="tw-drawer-body" role="tabpanel" id="tw-set-display" data-tabp="display" aria-labelledby="tw-tab-display">
+      ${chk('midCaptions', 'Show each action in the middle of the table', 'One short line at a time between the boards, for everybody at the table: "Ashling casts Sol Ring". Good while you learn the game', 'root')}
+      ${chk('landsApart', 'Show each of my lands on its own', 'Off: identical lands share a pile with a number; click the number to spread them out', 'root')}
       <h4>Animation</h4>
       ${/* R19 finish (#1): one speed control, the top bar's Slow / Normal / Fast; only "Instant" is here */ ''}<label class="tw-check"><input type="checkbox" class="tw-instant" ${anim.speed === 0 ? 'checked' : ''}><span>Instant animations<small>No card movement, and opponents' actions don't pause. The game's speed is the top bar's Slow / Normal / Fast</small></span></label>
       <h4>Opponents</h4>
       <label class="tw-field-l">Opponents view <select class="tw-oppview">${[['', 'Automatic (Focus for 3+, Split for 2)'], ['focus', 'Focus: one board large, tabs for the rest'], ['split', 'Split: two boards side by side'], ['all', 'All: every board at once']].map(([v, l]) => `<option value="${v}" ${(savedView() || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <p class="tw-dim">Focus follows the game: the active player on their turn, whoever attacks or targets you, whoever you attack. Click a tab to pin a board; click it again or Auto to follow the game.</p>
-      <h4>Keys</h4>
+      </div><div class="tw-drawer-body" role="tabpanel" id="tw-set-help" data-tabp="help" aria-labelledby="tw-tab-help">
       <p class="tw-keys"><kbd>Space</kbd> pass / next · hold over a card to inspect<br><kbd>E</kbd> end turn · <kbd>H</kbd> hold · <kbd>R</kbd> resolve all · <kbd>Z</kbd> undo<br><kbd>←</kbd> <kbd>→</kbd> scroll a big hand · <kbd>Tab</kbd> next target · <kbd>Enter</kbd> confirm · <kbd>Esc</kbd> cancel / close<br><kbd>L</kbd> log (by turn) · <kbd>W</kbd> log (about you) · <kbd>S</kbd> settings · <kbd>M</kbd> click counter · <kbd>V</kbd> shrink a question<br><kbd>P</kbd> pause / play (top bar: Pause and Slow / Normal / Fast) · while paused <kbd>N</kbd> next: one thing happens · <kbd>B</kbd> back (Watch the AI)<br><kbd>?</kbd> how to play: turn steps, buttons, every key<br>Drag a hand card onto the battlefield to play it · right-click a card for details</p>
+      <p class="tw-dim">Something wrong in this game? <button class="tw-btn tw-bugreport">Report a bug</button></p>
       </div>`;
     // R29 (m4): on a touch screen the settings say "tap", without keys ("click sources... Space accepts"); the Keys part goes
     if (root.classList.contains('tw-touch')) {
       const w = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
       for (let n = w.nextNode(); n; n = w.nextNode()) { const t = ctx.touchText(n.nodeValue); if (t !== n.nodeValue) n.nodeValue = t; }
       for (const e of panel.querySelectorAll('[title]')) e.title = ctx.touchText(e.title);
-      const keys = panel.querySelector('.tw-keys'); if (keys) { keys.previousElementSibling?.matches('h4') && keys.previousElementSibling.remove(); keys.remove(); }
+      const keys = panel.querySelector('.tw-keys');
+      if (keys) { keys.outerHTML = '<p class="tw-dim">New to the game? <button class="tw-btn tw-howto">How to play</button></p>'; panel.querySelector('.tw-howto').onclick = () => $('.tw-b-help').click(); }
     }
     panel.querySelector('.tw-x').onclick = () => { panel.hidden = true; };
+    bindTabs(panel.querySelector('.tw-settabs'), { key: 'tw.settingsTab', show: name => panel.querySelectorAll('[data-tabp]').forEach(b => { b.hidden = b.dataset.tabp !== name; b.scrollTop = 0; }) });
     panel.querySelectorAll('input[data-key]').forEach(i => i.onchange = () => { (i.dataset.obj === 'stops' ? s : ctx.settings)[i.dataset.key] = i.checked; ctx.saveSettings(); if (i.dataset.key === 'midCaptions') midCapOn(); if (i.dataset.key === 'landsApart' || i.dataset.key === 'midCaptions') { render(); decide.render(); } });
     panel.querySelectorAll('input[data-step]').forEach(i => i.onchange = () => toggleStop(i.dataset.which, i.dataset.step));
     panel.querySelector('.tw-pace').onchange = e => {
@@ -4776,6 +4833,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const cy = panel.querySelector('.tw-clearyield'); if (cy) cy.onclick = () => { s.yieldTo.length = 0; ctx.saveSettings(); renderSettings(); renderStack(); };
     cmdFx.settings(panel);   // R19 commander: "Commander entrance" under Animation
     sfx.settings(panel);   // R6 audio: "Sound" section
+    for (const b of panel.querySelectorAll('[data-tabp]')) if (at[b.dataset.tabp]) b.scrollTop = at[b.dataset.tabp];
   }
 
   // ---------------------------------------------------------------- game over
@@ -4862,7 +4920,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       };
       over.querySelector('.tw-over-btns').insertBefore(b, over.querySelector('.tw-over-again'));
     }
-    friends.closePanel(); friends.goodGame(over.querySelector('.tw-over-btns'));
+    friends.over(); friends.goodGame(over.querySelector('.tw-over-btns'));
     if (device.phone) {   // a phone: who won, your deck, the three numbers and what comes next; everything else behind "Details"
       const box = over.firstElementChild, more = el('details', 'tw-over-det'); more.append(el('summary', '', 'Details'));
       const last = box.querySelector('.tw-over-stats'), log = box.querySelector('.tw-over-log');
@@ -4894,7 +4952,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     phone.closeSheet();
     // on a phone the log, the settings, help and a card's details fill the screen, above the result: Back left the table and the result was never seen
     if (root.classList.contains('tw-m')) { inspect.hide(); inspect.closePin(); inspect.closeZone(); sandbox.escape(); for (const s of ['.tw-settings', '.tw-log', '.tw-help', '.tw-metrics']) { const w = $(s); if (w) w.hidden = true; } }
-    setTimeout(() => { const o = $('.tw-over'), b = o.firstElementChild; if ((gameOver || ended) && b && !o.hidden && !o.contains(document.activeElement)) { b.tabIndex = -1; b.style.outline = 'none'; b.focus(); } }, 30);
+    setTimeout(() => { const o = $('.tw-over'), b = o.firstElementChild; if ((gameOver || ended) && b && !o.hidden && !o.contains(document.activeElement) && !chatting()) { b.tabIndex = -1; b.style.outline = 'none'; b.focus(); } }, 30);
   }
   // 2026-12-18 (QA): a watched game's results (watch.js) offer Save log too, like a played game's (the same file)
   function addWatchSaveLog() {
@@ -4951,6 +5009,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const armMs = root.classList.contains('tw-touch') ? 12000 : 3000;   // R31 (polish): 12 s on a phone (a slow second tap only re-armed it)   // R29 (m13): a finger gets time to read the toast
     if (exitArmed && Date.now() - exitArmed < 500 && !gameOver && ctx.state && !ctx.isOut()) return;   // 0.3.3 (split B #43): a double-click is not "click again"
     if (gameOver || !ctx.state || ctx.isOut() || Date.now() - exitArmed < armMs) { clearTimeout(exitTimer); b.classList.remove('tw-armed'); return exit(); }
+    if (friends.asksToLeave) { friends.askLeave($('.tw-ask'), { exit, refocus }); return; }
     exitArmed = Date.now();
     b.classList.add('tw-armed');
     clearTimeout(exitTimer);
@@ -4971,7 +5030,12 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
 
   let spaceTimer = 0, spacePinned = false, spaceDown = false;
   let clicked = null;   // 0.3.3 (hunt): the button last pressed with the mouse or a finger (until Tab)
-  root.addEventListener('pointerdown', e => { clicked = e.target.closest?.('button, a[href]') || null; }, { capture: true, signal });
+  // a clicked button keeps the browser's focus, and any key after it (Space for "pass", even Shift) drew the ring around it: the red
+  // bar beside Pause. The ring is for the keyboard: a clicked one shows none until Tab is used
+  let ringless = null;
+  const noRing = b => { if (ringless === b) return; ringless?.classList.remove('tw-clicked'); ringless = b; b?.classList.add('tw-clicked'); };
+  root.addEventListener('pointerdown', e => { clicked = e.target.closest?.('button, a[href]') || null; noRing(e.target.closest?.('.tw-mark') || clicked); }, { capture: true, signal });
+  addEventListener('keydown', e => { if (e.key === 'Tab') noRing(null); }, { capture: true, signal });
   // R2-6: only real text fields keep the keys; checkboxes, buttons and selects in drawers do not
   const typing = e => isTextInput(e.target);
   root.addEventListener('click', e => { if (!isTextInput(e.target) && !e.target.closest('select')) setTimeout(refocus, 0); }, { signal });
@@ -5129,14 +5193,16 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       for (const k of kids) {
         const ks = getComputedStyle(k);
         // (margins left out: the button row's auto top margin is the free space itself)
-        h += Math.max(k.getBoundingClientRect().height, k.scrollHeight + parseFloat(ks.borderTopWidth) + parseFloat(ks.borderBottomWidth));
+        // the watch box's words fill the dock: measured as they lie, a dock grown once never came down again and lay over the stack
+        h += k._need ?? Math.max(k.getBoundingClientRect().height, k.scrollHeight + parseFloat(ks.borderTopWidth) + parseFloat(ks.borderBottomWidth));
       }
       const sh = stage.clientHeight, small = innerHeight <= 760;
       // (not while the table is not laid out yet: before its stylesheet applies the stage is thousands of px tall, and a
       // row grown to 45% of that put the aim arrow's start far below the screen)
       if (!sh || sh > innerHeight + 2) { if (grown) { root.classList.remove('tw-dock-grow'); root.style.removeProperty('--dock-row'); } return; }
-      const base = Math.min(Math.max(sh * (small ? 0.24 : 0.25), small ? 136 : 150), small ? 190 : 230);
-      const want = Math.min(Math.ceil(h), Math.round(sh * 0.45));
+      const row = $('.tw-bottom').clientHeight;
+      const base = ctx.watching ? row : Math.min(Math.max(sh * (small ? 0.24 : 0.25), small ? 136 : 150), small ? 190 : 230);
+      const want = ctx.watching ? Math.min(Math.max(Math.ceil(h), 208), Math.max(row, Math.round(sh * 0.4))) : Math.min(Math.ceil(h), Math.round(sh * 0.45));   // (watching: one height for nearly every play, so nothing moves)
       if (want > base + 1) {
         const v = want + 'px';
         if (root.style.getPropertyValue('--dock-row') !== v) root.style.setProperty('--dock-row', v);

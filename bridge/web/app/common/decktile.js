@@ -262,19 +262,19 @@ function openMenu(el, btn, d, recent = null) {
   const menu = h(recent ? `<div class="dmenu" role="menu" aria-label="Actions for ${esc(name)}">
       ${about}
       <button type="button" role="menuitem" data-m="open">${icon('lab', 'sm')} Open in Deck Lab</button>
-      <button type="button" role="menuitem" data-m="cards">${glyph('cards', 'sm')} Cards and printings</button>
+      <button type="button" role="menuitem" data-m="cards">${glyph('cards', 'sm')} Cards and art</button>
       ${d.text ? `<button type="button" role="menuitem" data-m="save">${icon('save', 'sm')} Save to my decks…</button>` : ''}
       <button type="button" role="menuitem" data-m="forget">${icon('close', 'sm')} Remove from Recent decks</button>
     </div>` : !d.file ? `<div class="dmenu" role="menu" aria-label="Actions for ${esc(name)}">
       ${about}
       <button type="button" role="menuitem" data-m="open">${icon('lab', 'sm')} Open in Deck Lab</button>
-      <button type="button" role="menuitem" data-m="cards">${glyph('cards', 'sm')} Cards and printings</button>
+      <button type="button" role="menuitem" data-m="cards">${glyph('cards', 'sm')} Cards and art</button>
       <button type="button" role="menuitem" data-m="save">${icon('save', 'sm')} Save to my decks…</button>
       ${ownItems(d)}
     </div>` : `<div class="dmenu" role="menu" aria-label="Actions for ${esc(name)}">
       ${about}
       <button type="button" role="menuitem" data-m="open">${icon('lab', 'sm')} Open in Deck Lab</button>
-      <button type="button" role="menuitem" data-m="cards">${glyph('cards', 'sm')} Cards and printings</button>
+      <button type="button" role="menuitem" data-m="cards">${glyph('cards', 'sm')} Cards and art</button>
       <button type="button" role="menuitem" data-m="paste">${icon('import', 'sm')} Paste a new list…</button>
       <button type="button" role="menuitem" data-m="share">${icon('external', 'sm')} Share deck</button>
       <button type="button" role="menuitem" data-m="rename">${glyph('pencil', 'sm')} Rename… <kbd>F2</kbd></button>

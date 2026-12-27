@@ -47,9 +47,10 @@ Where things are:
    opens: the host's on its own PC, each friend's in their own Proliferate, connected to the host's game.
 5. In the game each player sees only their own hand, their own library looks and the face-down cards they control.
    The game waits for whoever has to decide; the others are told whose turn it is to decide (`waitingFor`).
+   The opening hands are chosen by everybody at the same time ("The opening hands" below).
 6. A friend whose connection drops reconnects by itself (home network or relay); a reloaded page goes back to the
-   lobby and then to its table. A friend who is away longer than **3 minutes** concedes, so one lost player cannot
-   stall the game for good. A friend who never connects after the start is treated the same way (the game starts after
+   lobby and then to its table. Whoever is away longer than **3 minutes** has the AI play for them until
+   they are back (the host too), so one lost player cannot stall the game for good. A friend who never connects after the start is treated the same way (the game starts after
    one minute without them). A friend who stays connected but stops answering: every table counts up "Waiting for
    Bob… 2:31"; after 2 minutes the host's table adds that the host can remove an idle player, and the host's lobby
    (Play with friends) shows "Idle 2:31" and a Remove button during the game: the seat concedes, the friend's table
@@ -100,7 +101,7 @@ test version, `tools/package-app.ps1 -Friends`). Every PC and Mac build has `onl
 |---|---|
 | The app starts, any page but this one | nothing of Play with friends (test: `onlineOnQuietAtStart`) |
 | ... and somebody is in your friends list (or you asked somebody) | the friends line to the relay, so that friends see you and can invite you. Empty list = no line |
-| Play with friends is opened | the friends line, for as long as the page is open and 90 seconds more; the link that opens the app is registered (the Windows zip) |
+| Play with friends is opened | the friends line, for as long as the page is open and 90 seconds more |
 | The tab Join a game | a question to the home network every 3 seconds: "Games on your Wi-Fi" |
 | You open a table | Online: a line to the relay. Home network (on unless you switch it off): port 7780 for friends, UDP 7781 for the Wi-Fi list. Both close with the table |
 | "Let friends join over the internet" (off unless you switch it on) | a question to your router for one port |
@@ -141,6 +142,9 @@ listen on this PC only (127.0.0.1). Playing online needs no permission there: "C
 - Room code, Wi-Fi, QR, Tailscale and router are under "Other ways to join" (opens by itself while the online rooms can't be reached), who can join, house rules and my deck under "Table options", mute, block, remove and "Other device" under the three dots in a person's row.
 - An explanation goes away once the person has done it (`opts.did`: link, find, join).
 - **After a game**: one line "Add Pia as a friend" for app players who are not in the list yet (`online.played` in sessionStorage; in the room, and on the first page for the last one).
+- **The link asks one thing first** (`common/ownapp.js`, in `join.html` and `seek.html`): *Open in Proliferate* or *Play in this browser*. What worked is remembered (`join.way` in the
+  browser, at the relay's address): the app is opened at once the next time, with the browser beside it; the browser goes straight to the name, with a small way back. Phones: the browser at once.
+- **Guest in the app**: Join (the code is filled in), then "I'm ready": the deck of the last time goes in by itself. Another one from the list, **See the decks** (as cards) or **Paste a list** (`common/deckchoose.js`).
 - **Guest in a browser** (`join.html`): name, Join, "I'm ready". A ready-made deck comes by itself, once; another one or an own list is below the button, and a pasted list goes in by itself.
 
 ### The seats of the open room (0.3.6)
@@ -219,15 +223,15 @@ Wi-Fi address while the room is open (mobile-data addresses are never offered, `
   (join.html) unless the friend chose Proliferate for such links; join.html therefore shows **Open in the Proliferate
   app** on Android browsers (an `intent://` link to `proliferate://join/...`, falling back to the same page when the app
   is not installed). Android 8-11 offers the app in the "Open with" chooser.
-- **The link that opens the app (computers, 0.3.6).** An online room's join page has **Open in Proliferate** beside the way in the
-  browser: `proliferate://join/<CODE>`. `JoinLink.java` takes the six letters of a room code from it and nothing else (exactly one
+- **The link that opens the app (computers, 0.3.6).** An online room's join page has **Open in Proliferate** and, just as big, **Play in this
+  browser**: `proliferate://join/<CODE>`. `JoinLink.java` takes the six letters of a room code from it and nothing else (exactly one
   argument, the whole address must fit); anything else counts as a click on the icon. The app opens on Play with friends > Join
   with the code filled in (`#/online?join=<CODE>`); the person presses Join. If the app runs, its launcher opens one more window there
   and ends (no second server). Not on a home network's page: that game needs the host's address, which a link may not bring.
   - No browser tells a page whether an app took the address. The page asks through a hidden frame (an unknown address then shows
-    no error page) and, if it kept the focus for 2.5 s, says how to go on without the app.
+    no error page) and, if it kept the focus for 3 s, says that nothing opened, with the browser and the copied link.
   - Who registers it: the **Store** package's manifest (`tools/package-store.ps1`); the **Mac** app's `Info.plist`; the **zip** itself,
-    for this Windows user only (`HKCU\Software\Classes\proliferate`), when Play with friends is opened for the first time. It leaves the
+    for this Windows user only (`HKCU\Software\Classes\proliferate`), when the app starts (until 0.3.7 only once Play with friends was opened, so a friend's first link found no app). Nothing goes online for it. It leaves the
     entry of another copy of ours alone while that copy is there, and never touches another program's. Settings > Data >
     **Friends' links open Proliferate** takes the entry away, or gives it to this copy (`GET`/`POST /api/online/link`).
   - Tests: `PROLIFERATE_LINK_KEY=proliferate-selftest...` writes under that name. A copy started with a folder or
@@ -279,7 +283,13 @@ it. The rules:
   because the relay takes three rooms from one address.
 - **Remove**: in the room (x at the name) and, for the host, at the table. With the code they could come back; New code keeps them out.
 - **Mute**: in the room and at the table, for one person, only in this tab and only for you: what they say and their reminders. They don't notice.
-- **A quick word at the table**: the speech bubble in the top bar (under More on a phone), only there when friends play. "Say good game" on the result.
+- **Talking at the table**: the speech bubble in the top bar (under More on a phone), only there when friends play: the last lines, one text
+  field (Enter sends), the ready phrases, Mute, and the voice room's link if the table has one. Who could type in the room can type during the
+  game; with somebody from the open list there are only the ready phrases. A dot on the bubble: something new was said while the box was closed.
+  A line shows for a moment in the top bar's row, never over a card or a question, and stands in the Log. Writing never plays: the field keeps
+  its keys, also when a question comes up meanwhile (then only the field stays, in the top bar). Esc closes the box only, what you had written
+  is there again the next time. The host checks it all: 200 characters, one line a second (bursts to 8), free words only among friends.
+  "Say good game" on the result.
 
 ### Undo with friends (0.3.6)
 
@@ -301,6 +311,19 @@ that was cancelled while it was paid for, is never named (`UndoSupport.seen`).
 | The host's PC doesn't answer | Ask them whether it is asleep or Proliferate is closed; the seat is kept |
 | The host closed the room or the app | Ask them to open a new room and send you its link |
 
+### The opening hands
+
+With two or more people at the table everybody gets a hand at the same moment and decides at the same time (`OpeningHands`, a `MulliganService.Table`; before 0.3.8 one after the other,
+as the rules say). A Keep counts at once, a Mulligan brings the next hand at once, and the game starts when everybody has kept. A later player no longer sees whether an earlier one took a mulligan.
+
+- The coin toss comes first. The others read who picks (`"first":true`; `"lost":true` = a rematch, the one who lost picks), and see the board, still without hands.
+- Every shuffle, draw and card to the bottom happens on the game's own thread. Each open question waits on a short thread of its own (`Game-hand-N`). One lock (`Decider.hands`) is let go only
+  while a question waits for its answer, so no two threads are ever inside Forge.
+- Who is done reads who is still choosing (`"hand":true,"choosing":[...]`), nothing about the cards or how many mulligans.
+- Leaving, conceding, a lost line and the AI taking the seat work while others choose; a game that is over ends all open questions. AI seats decide first, on the game's thread.
+- One person against the AI: Forge's own order, nothing changed. Older pages get plain `mulligan` questions and work as they are.
+- Tests: `LiveTests handsTogether handsBoard handsLeave handsDuel handsAnyOrder`.
+
 ### A friend who is slow, or gone
 
 There is no clock and nobody loses by time (0.3.6).
@@ -310,10 +333,13 @@ There is no clock and nobody loses by time (0.3.6).
 - **After 2 minutes** the host can choose: keep waiting, **pass for them this once** (that question gets the plain
   answer: no attack, no block, no card, the hand is kept; on their own turn, the rest of it is passed too), or **let the AI play for them**.
   Nothing of this happens by itself.
-- **The AI takes the seat** (`SeatAi`) when the host says so, or when a friend was gone for the 3 minutes. It plays that
+- **The AI takes the seat** (`SeatAi`) when the host says so, or when somebody was gone for the 3 minutes: a friend, or the host whose page is closed (their Proliferate still runs the game). It plays that
   seat's cards from where the game stands. Who was only away has it back as soon as they look at the table again
   (same browser, or the return code on another device); if the host decided it, they press **Take my seat back**. The host can give it back too. It changes hands only where Forge asks "what do you do now?": priority, attack,
   block, opening hand. A question that is open at that moment gets its plain answer first. A person's hidden information stays with that seat.
+- **The leave button** asks how, in a game with other people (`table/friends.js askLeave`): *Let the AI play for me* (`aiPlay`: at once, no time to wait for; coming back takes the seat back by itself),
+  *I'll be right back* (3 minutes, as above) or *Concede*. The **host** has the same three and is told that Proliferate has to stay open: the game runs there. Their own seat can be the AI's too;
+  "right back" ends with the AI on the seat after 3 minutes, for the host as for everybody (a host who had paused: the game goes on then). An older host's `welcome` has no `"aiPlay":true`: then the button asks for a second click, as before.
 - Nobody concedes that way. Only the friend (or the host with **Remove**) ends a seat's game.
 - The waiting line still doesn't say what somebody is asked, and in the first 30 seconds not who, unless the board shows it.
 
@@ -331,6 +357,7 @@ Everything else is dropped (`OnlineHost.Session`), whatever a page or a made-up 
 | `resend` | table | Their own open question once more |
 | `nudge` | table | A sound for the player everybody waits for, once in 20 seconds, only when the line offers it |
 | `takeBack` | table | Their own seat back from the AI |
+| `aiPlay` | table | The AI plays their own seat, from now on |
 | `settings` | table | Their own seat's stops, "always let these resolve", End turn and Stop, a loop's Stop, holding priority, mana to keep open, how to pay, how fast they see it, how they read the stack (`OnlineHost.FRIEND_STOPS`). **Not** `pause` and `watch`: those are the host's |
 | `lookup` | table | One card's text by its exact name. The search for a near name costs the host's PC a second each, so a friend gets "not found" |
 
@@ -490,12 +517,15 @@ and the open decision again).
   `{"type":"waitingFor","seat":2,"name":"Bob","disconnected":true,"graceLeft":172}` while the game waits for a dropped
   seat. Only in games with more than one human seat. Clients that don't know it ignore it.
   0.3.6: `"nudge":true` = this line has the button **Remind them**; `"offer":<seconds waited>` = the host may choose (host's table
-  only); `"ai":true` with `disconnected` = when the time is up the AI takes the seat, nobody concedes.
+  only); `"first":true` = they pick who goes first; `"hand":true,"choosing":["Bob","Pia"]` = these people still choose their opening hands (to those who are done); `"ai":true` with `disconnected` = when the time is up the AI takes the seat, nobody concedes.
 - `{"type":"nudge","by":"Hana"}` or `{"type":"nudge","auto":true}`: the table waits for you.
-- `{"type":"seatAi","seat":2,"name":"Bob","ai":true,"why":"away|host|back"}`: who plays that seat now. The same entries stand in
+- `{"type":"seatAi","seat":2,"name":"Bob","ai":true,"why":"away|left|host|back"}`: who plays that seat now. The same entries stand in
   the `welcome` (`"seatAi":[...]`), for somebody who comes back.
 - `{"type":"passedFor"}`: the host passed for you, this once.
 - `{"type":"chat","from":"Gus","text":"Good game","at":ms}`: chat, to friends' tables and lobby pages, and (0.3.6) to the host's table.
+- `"talk":{"free":true,"said":[{"type":"chat",...}]}` in the `welcome` of a friends' table: may people type here (false: only the ready
+  phrases), and what was said in the room so far (40 lines at most). `{"type":"talk","free":false}`: that changed during the game. An older page
+  ignores both; with an older host the page goes by the room's `"quick"`.
 - `"people":[{"seat":1,"name":"Hana"},...]` in the `welcome` of a friends' table: the people, without the AI seats (0.3.6).
 
 ### Host API (127.0.0.1 only)

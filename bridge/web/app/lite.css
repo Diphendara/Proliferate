@@ -109,7 +109,7 @@ dialog:is(.lt-sheet, .lt-page)::backdrop { background: rgba(3, 5, 12, 0.66); }
 @media (max-height: 380px) and (orientation: landscape) { .lt-go { min-height: 52px; } .lt-go small { display: none; } .lt-form h2 { margin-bottom: 4px; } #ltAbout { display: none; } }
 
 /* ---------------------------------------------------------------- Settings: what a phone needs (the rest belongs to the PC app) */
-html.lite .view[data-route="settings"] :is(#s-cards, #s-insights, #s-updates, #s-support, [data-tour-replay]) { display: none !important; }
+html.lite .view[data-route="settings"] :is(#set-updates, #s-cards, #s-updates, #s-insights, #s-support, [data-tour-replay]) { display: none !important; }
 /* a friend's table: only joining (rooms are opened on a computer) */
 html.lite .view[data-route="online"] :is(.ol-tabs, .ol-settings, .ol-help) { display: none !important; }
 html.lite .view[data-route="online"] :is(#olJoin, #olGReady) { width: 100%; min-height: 52px; font-size: 17px; justify-content: center; }
@@ -120,4 +120,4 @@ html.lite .lt-code input[type="text"] { width: 100%; box-sizing: border-box; min
 .lt-code .btn { width: 100%; justify-content: center; }
 .lt-get .lt-steps { font-size: 16px; }
 .lt-left { display: block; margin: 0 0 14px; font-size: 15px; } .lt-left p { margin: 0 0 12px; } .lt-left .row { display: flex; gap: 10px; } .lt-left .btn { flex: 1; min-height: 44px; justify-content: center; }
-html.lite #s-data .set-row > .lbl { flex: none; }   /* (in the narrow column its width became a height: empty space) */
+html.lite #s-data .set-row:has(> .btn) > .lbl { flex: none; }   /* (in the narrow column its width became a height: empty space) */

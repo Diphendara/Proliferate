@@ -59,6 +59,9 @@ public class QueueChannel implements Channel {
         return null;
     }
 
+    @Override
+    public void wake() { toBridge.add(Channel.standIn(-1)); }
+
     /** Tell the other side we are gone. */
     public void close() {
         toClient.add(CLOSED);

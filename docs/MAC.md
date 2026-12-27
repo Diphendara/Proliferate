@@ -48,7 +48,10 @@ Nothing is published by this workflow.
 - A friend's link (`proliferate://join/<CODE>`, 0.3.6): `Info.plist` names the address, macOS hands it to the launcher as an event
   (`ProliferateMain.macDock`, `Desktop.setOpenURIHandler`), which opens a window on the join screen. **Does not work yet** (tried on GitHub's Mac,
   Dec 25, 2026: no window opened; perhaps because Java's main bundle is its runtime folder, not the app). So join.html and seek.html
-  show "Copy this link" for the app's Join there, in place of "Open in Proliferate". To check once it works: the app running and not running (then Home and the join screen both open), and Safari as the asking browser.
+  copy the link for the app's Join there, in place of opening it.
+  What a real fix needs: macOS sends the address as an Apple event to the program in `Contents/MacOS`. Ours is a shell script that becomes `runtime-*/bin/java`, which macOS does not take for Proliferate.app.
+  So `Contents/MacOS/Proliferate` has to be a real program: jpackage's launcher (starts Java inside its own process; then `setOpenURIHandler` can work as it is), or a few lines of Swift that take the event
+  and start Java with the address as its one argument (`JoinLink.code(args)` reads that already). For both chips (`lipo`), signed again, and tried on a real Mac. About a day; it changes how the app starts, so it needs the whole Mac test. To check once it works: the app running and not running (then Home and the join screen both open), and Safari as the asking browser.
 - Decks: `~/Documents/Proliferate` (macOS asks once whether Proliferate may use the Documents folder).
 
 ## Releasing a Mac build (when the owner says so)

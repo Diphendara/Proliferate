@@ -41,6 +41,7 @@ const misfits = (p, touch) => p.evaluate(touch => {
 }, touch);
 async function joinPage(b, { phone = false, w = 1440, h = 900 } = {}, o) {
   const { ctx, page: p, close } = await b.open(fakeServer(), { web: WEB, phone });
+  await ctx.addInitScript(() => localStorage.setItem('join.way', 'browser'));   // (they chose the browser before: common/ownapp.js)
   await ctx.route(/\/r\/[A-Z0-9]{6}$/, r => r.fulfill({ body: fs.readFileSync(path.join(WEB, 'app/join.html')), contentType: 'text/html' }));
   const host = await hostOf(ctx, o);
   await p.setViewportSize({ width: w, height: h });

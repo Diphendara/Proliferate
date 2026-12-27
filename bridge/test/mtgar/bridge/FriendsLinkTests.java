@@ -39,6 +39,7 @@ public class FriendsLinkTests {
         String code;
         final List<Friend> friends = new ArrayList<>();
         WebSocketClientChannel table;
+        String tableUrl;
         final RandomPolicy hana = new RandomPolicy(7);
 
         Party(int friendSeats, int aiSeats, boolean online) throws Exception {
@@ -79,6 +80,8 @@ public class FriendsLinkTests {
         }
 
         volatile boolean hostPasses;
+        volatile java.util.function.Predicate<JsonObject> hostStopAt;   // the host's table doesn't answer this question ...
+        volatile JsonObject hostOpen;   // ... it is here
 
         /** The game starts: the host's table and every friend's, all answering by themselves. */
         void start() throws Exception {
@@ -86,8 +89,9 @@ public class FriendsLinkTests {
                     15000, () -> "all friends are ready: " + on.hostView().getAsJsonArray("seats"));
             JsonObject st = on.start(new JsonObject());
             check(st.has("ws"), "the game started: " + st);
+            tableUrl = st.get("ws").getAsString();
             WebSocketClientChannel ht = table = new WebSocketClientChannel(st.get("ws").getAsString(), 1);
-            Thread t = new Thread(() -> { JsonObject m; while ((m = ht.receive()) != null) { JsonObject r = hana.onMessage(m); if (hostPasses && r != null && "priority".equals(ScriptPolicy.str(m, "kind"))) onlyLands(m, r); if (r != null && !r.has("concede")) ht.send(r); } }, "host-table");
+            Thread t = new Thread(() -> { JsonObject m; while ((m = ht.receive()) != null) { if (hostStopAt != null && "decision".equals(ScriptPolicy.str(m, "type")) && hostStopAt.test(m)) { hostOpen = m; continue; } JsonObject r = hana.onMessage(m); if (hostPasses && r != null && "priority".equals(ScriptPolicy.str(m, "kind"))) onlyLands(m, r); if (r != null && !r.has("concede")) ht.send(r); } }, "host-table");
             t.setDaemon(true);
             t.start();
             for (Friend f : friends) {
@@ -126,7 +130,7 @@ public class FriendsLinkTests {
         volatile boolean passes;   // plays only lands (random players tap and untap for minutes)
         volatile java.util.function.Predicate<JsonObject> stopAt;   // stops answering at this question
         volatile boolean smart;   // turns the smart stops on with every answer, as the page does (only then the game tells them)
-        volatile JsonObject open, welcome, waiting, ended;
+        volatile JsonObject open, welcome, waiting, ended, board;   // board: the newest one
         volatile String error;
         final AtomicInteger asked = new AtomicInteger();
         final List<JsonObject> got = java.util.Collections.synchronizedList(new ArrayList<>());
@@ -153,6 +157,7 @@ public class FriendsLinkTests {
                     if (type.equals("hb")) { beats++; if (!dead) w.send(s); continue; }
                     if (dead) continue;
                     if (!type.equals("update")) got.add(m);
+                    if (m.has("state") && m.get("state").isJsonObject()) board = m.getAsJsonObject("state");
                     switch (type) {
                         case "welcome" -> { welcome = m; rejoined = m.has("rejoined"); }
                         case "waitingFor" -> waiting = m;

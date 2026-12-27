@@ -26,14 +26,14 @@ import forge.model.FModel;
 /**
  * 2026-12-17 "Allow banned cards" house rule ("Rule 0"): per game, players may agree to play cards on the format's
  * banned list. Only the banned list is relaxed; the format's card pool (e.g. Standard Brawl's sets), colour identity,
- * deck size, singleton and the commander rules stay enforced. It covers the player's own deck (in a game with friends
- * each friend's too) and the lists the player gave the AIs (fb-0400); an AI's random deck or precon stays as it is.
+ * deck size, singleton and the commander rules stay enforced. It covers the player's own deck(s) only (seat 1, and in a
+ * game with friends each friend's deck); AI opponents keep their own decks as before.
  *
  *  - banned(format, deck): the deck's cards on the format's banned list (Commander, Oathbreaker, Brawl; Standard Brawl =
  *    Standard's and Brawl's lists). Constructed has none.
  *  - Deck checks: Forge's DeckFormat checks never test the banned list; Formats.legality adds it (problem() for Commander,
  *    poolProblem for Oathbreaker / Brawl) unless the house rule is on, and then checks the card pool only (noBan).
- *  - The server enforces it (AppServer.start / rematch, OnlineHost, TesterServer /api/run): a deck of yours (also one an AI plays) with banned
+ *  - The server enforces it (AppServer.start / rematch, OnlineHost, TesterServer /api/run): a deck of yours with banned
  *    cards is refused unless the request carries "houseRules":true, and that flag is kept with the game: the game log
  *    says so at the start, every seat's state has "houseRules":true (the table shows a chip), the result and the
  *    record carry "houseRules":true (RecordsStore keeps such games out of the win-loss tallies).
@@ -169,6 +169,12 @@ final class HouseRules {
         boolean one = banned.size() == 1;
         return "Your deck has " + count(banned) + ": " + String.join(", ", banned) + ". This table plays without " + (one ? "it" : "them")
                 + ". Take " + (one ? "it" : "them") + " out or play another deck. Or ask your host to allow banned cards for this game, then send the deck again.";
+    }
+
+    /** Why an AI rival's own list is refused: house rules cover the players' own decks only. */
+    static String rivalRefusal(String seatName, List<String> banned) {
+        return seatName + "'s deck contains " + count(banned) + ": " + String.join(", ", banned)
+                + ". House rules cover your own deck only; AI rivals play legal decks.";
     }
 
     /** A deck spec the player wrote or picked themself ({"file"} / {"text"}), not a precon or a random one. */

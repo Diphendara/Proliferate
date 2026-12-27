@@ -7,10 +7,12 @@ between Forge and a web table. Website: [proliferatemtg.com](https://proliferate
 
 **Proliferate is a free, unofficial fan project. It is not approved or endorsed by Wizards of the Coast.
 Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.**
-It is free: no ads, no paid features, no account. Optional tips (Ko-fi) never unlock anything.
+It is free: no ads, no paid features, no account. Supporting it is optional and never unlocks anything.
 
-![Home screen](docs/edhrec-pitch/1-home.png)
-![The game table](docs/edhrec-pitch/5-game-table.png)
+![The game table](docs/pictures/game.jpg)
+![Play with friends from one link](docs/pictures/friends.jpg)
+![A finished deck in the Deck Builder](docs/pictures/deck-builder.jpg)
+![My Collection](docs/pictures/collection.jpg)
 
 ## Download and run
 
@@ -21,7 +23,7 @@ updates itself.
 
 **Windows without the Store (portable ZIP):**
 
-1. Download `Proliferate-<version>-windows.zip` from the **Releases** page (about 110 MB; 210 MB unpacked).
+1. Download `Proliferate-<version>-windows.zip` from the **Releases** page (about 120 MB; 210 MB unpacked).
 2. Right-click the zip > **Extract All...** into a plain folder of its own, such as `C:\Proliferate` (not
    `C:\Program Files`: the app updates itself in place and cannot do that in a read-only folder). Windows cannot start it from
    a folder whose name has a semicolon (`;`), or letters your Windows language does not use (inside some user folders).
@@ -86,7 +88,7 @@ More: [docs/MAC.md](docs/MAC.md).
 
 ## Privacy
 
-No account, no analytics, no tracking. Details: [PRIVACY.md](PRIVACY.md). In short, the app connects to:
+No account, no ads, no tracking. The relay for online rooms counts how much it is used, as daily totals and never per person. Details: [PRIVACY.md](PRIVACY.md). In short, the app connects to:
 Scryfall (card images and, in the Deck Lab, prices), GitHub (checking for app and card updates), Commander Spellbook
 and Scryfall data (only when you switch on online deck insights), and our relay or your friends' computers (only when you
 open Play with friends, and at the start once somebody is in your friends list). Everything else,
@@ -251,22 +253,12 @@ progress.md "Deck tester speed-ups".
 - `tools/env.sh` – puts JDK 17 + Maven on PATH (`source tools/env.sh`)
 
 ## Setup (Linux box)
+Needs Git and a JDK 17 (for example Temurin). From the project folder:
 ```sh
-# Toolchain (apt mirror was down, so tarballs under tools/)
-cd tools
-curl -fsSL -o jdk17.tgz "https://api.adoptium.net/v3/binary/latest/17/ga/linux/x64/jdk/hotspot/normal/eclipse"
-curl -fsSL -o maven.tgz https://archive.apache.org/dist/maven/maven-3/3.9.9/binaries/apache-maven-3.9.9-bin.tar.gz
-tar xzf jdk17.tgz && tar xzf maven.tgz && rm *.tgz
-source env.sh            # Temurin 17.0.21, Maven 3.9.9
-
-# Forge, at the pinned commit, with Proliferate's changes (engine/patches) - or simply: java bridge/Launcher.java setup
-mkdir -p engine/forge && cd engine/forge
-git init -q && git remote add origin https://github.com/Card-Forge/forge.git
-git fetch --depth 1 origin "$(cat ../FORGE_COMMIT)" && git checkout -q FETCH_HEAD
-cd ../.. && cp -r engine/patches/forge-* engine/forge/ && cd engine/forge
-mvn -B -pl forge-gui-desktop -am -DskipTests package     # ~1.5 min on 8 cores
+java bridge/Launcher.java setup   # downloads Maven and Forge, applies engine/patches, builds
+java bridge/Launcher.java app     # starts the app
 ```
-Output: `forge-gui-desktop/target/forge-gui-desktop-2.0.17-SNAPSHOT-jar-with-dependencies.jar`
+Forge jar: `engine/forge/forge-gui-desktop/target/`
 
 ## Run a headless AI-vs-AI game
 ```sh

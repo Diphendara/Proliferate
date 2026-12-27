@@ -249,6 +249,7 @@ public class LiveGame {
         for (Decider d : deciders.values()) game.subscribeToEvents(d);   // pushes "update" messages
         List<Decider> inOrder = new ArrayList<>(deciders.values());
         inOrder.sort(Decider.BY_SEAT);
+        if (friends && inOrder.size() > 1) game.handsTogether = new OpeningHands(game, inOrder);   // everybody chooses their opening hand at the same time
         LoopStop[] way = { null };
         game.getPhaseHandler().beforePriority = () -> {
             for (Decider d : inOrder) d.leaveSubgame(game, null);   // 0.3.3 (SG-1): a subgame that broke off half-way

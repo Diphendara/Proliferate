@@ -130,7 +130,7 @@ export function extraWords(o, said = '') {
 
 /** 0.3.3: a commander's tax as the box under it says it: "Tax +2", or "Tax 4 life" (Liesa: taxLife), and what the next cast costs more. */
 export const taxTag = cm => cm?.taxLife > 0 ? `Tax ${cm.taxLife} life` : `Tax +${cm?.tax || 0}`;
-export const taxNext = cm => cm?.taxLife > 0 ? `the next cast costs ${cm.taxLife} life more` : cm?.tax ? `the next cast costs {${cm.tax}} more` : 'none yet';
+export const taxNext = cm => cm?.taxLife > 0 ? `the next cast costs ${cm.taxLife} life more` : cm?.tax ? `the next cast costs ${cm.tax} mana more` : 'none yet';
 /** fb-0193: what is said when your commander goes home by itself (setting "commanderHome"): what happened to it (the server's "why") and the new price. */
 export const commanderHomeText = (name, why, cm) => `${name || 'Your commander'} ${why ? `${why} and ` : ''}went back to your command zone`
   + (cm?.taxLife > 0 ? `. Casting it again costs ${cm.taxLife} life more` : cm?.tax ? `. Casting it again costs ${cm.tax} mana more` : '');
@@ -638,6 +638,8 @@ export function applySavedOrder(settings, d) {
 
 /** 0.3.3 (D-143): one of the app's own windows (Report a bug, What's new: a native <dialog>) lies over the table: every key is its own. */
 export const appDialogOpen = () => !!document.querySelector('dialog[open]');
+/** You are writing to your friends (friends.js): a question that comes up meanwhile must not take the keys, its Enter would answer it. */
+export const chatting = () => !!document.activeElement?.closest?.('.tw-fr-form');
 /**
  * 0.3.3 (D-143): the table's windows, the one on top first: the result covers everything after it (a graveyard that was open
  * when the game ended). Not the Practice tools, the log or the click counter: people play with those open.

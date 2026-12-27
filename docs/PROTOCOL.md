@@ -65,12 +65,16 @@ Each player has `command` (cards in the command zone: a commander waiting to be 
 `[{"commander":"The Wise Mothman","id":230,"owner":"You","damage":5}]`; 21 from one commander loses the game).
 In Commander games each player also has `commanders`:
 `[{"id":230,"name":"The Wise Mothman","zone":"Battlefield","timesCast":2,"tax":4}]` (`tax` = the extra {N}
-the next cast from the command zone costs); commander cards carry `"commander":true`.
+the next cast from the command zone costs); commander cards carry `"commander":true`; a commander in a mutated pile
+has its own `set`, `collectorNumber` and `art` here, as the card on the battlefield has the top card's.
 0.3.3: `taxLife` beside `tax` when that tax is paid in life instead of mana (Liesa, Shroud of Dusk): the life the next cast costs, e.g.
 `"tax":4,"taxLife":4`; then no extra mana is due. Absent for every other commander and before the first cast.
+`offStack` = why that commander left the stack without entering the battlefield, until it is cast again:
+`{"what":"countered","by":"Counterspell","player":"Opponent"}`; `what` is `countered`, `exiled`, `returned` or `noTarget` (then without
+`by` and `player`). Only where the viewer may see the commander, and not after a cast that was taken back.
 **Visual data (for the Quest client's table):** every visible card also has `types` (`["Artifact","Creature"]`),
 `subtypes` (`["Elf","Druid"]`, `["Equipment"]`, `["Aura"]`), `supertypes` (only if any, e.g. `["Legendary"]`),
-`colors` (`["G"]`, `[]` = colorless), `token: true` for tokens, and the printing: `set`, `collectorNumber`, `art` (`melded: true` on a melded permanent: they are one half's).
+`colors` (`["G"]`, `[]` = colorless), `token: true` for tokens, and the printing: `set`, `collectorNumber`, `art` (`melded: true` on a melded permanent: they are one half's; a mutated creature has its top card's, and so has a token that copies it).
 A creature card you can see that is not in play has `pt` (`"1/4"`, its power and toughness where it is now; fb-0160).
 **Tokens (Round 8):** a token made from a token script has NO card printing: instead of `set`/`collectorNumber`/`art`
 it carries `tokenSet` and `tokenNumber` (where Forge files the token art, e.g. Lorehold Command's Spirit = `STX` / `6`;
@@ -284,6 +288,8 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
   stack. Example: Land Tax's trigger asks
   `{"kind":"confirm","prompt":"Use triggered ability? ...","source":{"id":38,"name":"Land Tax",...}}`. Absent when Forge
   gives no card (e.g. coin toss, trigger ordering). Old clients ignore it.
+- **`anyCard` (fb-0442):** `true` on a "you may" question of a triggered ability when its answer is the same whichever card set it
+  off (Suture Priest: "you may gain 1 life"). A kept answer then holds without the prompt's last line ("Triggered by: ...").
 - **`abilityText` / `abilityTrigger` (R16 prompt, 2026-12-11):** a decision that carries `source` may also carry
   `"abilityText"`: what that spell / ability does, in its own words with the card's name, e.g. a Balefire Liege trigger's
   target question: `"abilityText":"Balefire Liege deals 3 damage to target player or planeswalker."` (Forge's `prompt`

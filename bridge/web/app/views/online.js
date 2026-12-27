@@ -4,6 +4,7 @@ import { api, get, post } from '../common/api.js';
 import { h, esc, icon, glyph, toast, confirmDialog, deckTitle, isDeckFile } from '../common/ui.js';
 import { ensureExtras, tileShort } from '../common/decktile.js';
 import { preconOptions, preconTitle } from '../common/precons.js';
+import { chooseDeck, pasteDeck } from '../common/deckchoose.js';
 import { audioWithFriends } from '../common/audio.js';
 import { mountGame, unmountGame, gameMounted, gameState, lastWs } from '../common/game.js';
 import { QUICK_CHAT, guestTarget, cleanRelay, connectLobby, rememberSeat, seatLine, styleWord, saveRoom, savedSeats, forgetRoom, seatGone, muted, muteButton, talk } from '../common/lobby.js';
@@ -90,7 +91,8 @@ export async function render(view, params = {}) {
     if (deckLoadFailed || v === READY || v.startsWith('precon:') || v.startsWith('file:') && mine.includes(v.slice(5))) return v;
     return mine.length ? 'file:' + mine.reduce((a, b) => (t[b] || 0) > (t[a] || 0) ? b : a) : READY;
   }
-  opts.deck = deckNow(opts.deck);
+  const freshDecks = () => { opts.deck = deckNow(opts.deck); if (opts.guestDeck) opts.guestDeck = deckNow(opts.guestDeck); };   // (a deck that is deleted by now: the newest one of mine, for a guest too)
+  freshDecks();
   /** "A ready-made deck" becomes one with a name, so a changed setting of the room doesn't deal another one. */
   const settled = (v, format) => { const l = deckList.precons || []; return v === READY && l.length && format !== 'constructed' ? 'precon:' + (n => n.name || n)(l[Math.floor(Math.random() * l.length)]) : v; };
   const deckRetryNote = () => deckLoadFailed
@@ -102,7 +104,7 @@ export async function render(view, params = {}) {
     try { deckList = await api.decks(); deckLoadFailed = false; } catch { deckLoadFailed = true; }
     if (!alive) return;
     const sel = body.querySelector('#olDeck, #olMyDeck, #olGDeck, #frDeck');
-    if (!deckLoadFailed) opts.deck = deckNow(opts.deck);
+    if (!deckLoadFailed) freshDecks();
     if (sel) sel.innerHTML = deckOptions(sel.id === 'olGDeck' ? opts.guestDeck || opts.deck : opts.deck);
     b.closest('p').outerHTML = deckRetryNote() || '<span></span>';
   });
@@ -357,7 +359,7 @@ export async function render(view, params = {}) {
           <label class="ol-check"><input type="checkbox" id="olNet" ${opts.internet ? 'checked' : ''}><span><b>Let friends join over the internet</b> · your router lets friends anywhere in with an invite (address and code). Nothing to set up in the router if it allows it.</span></label>
           <div class="divider"></div>
           <label class="ol-check"><input type="checkbox" id="olStrict" ${opts.strict ? 'checked' : ''}><span><b>Only format-legal decks</b> · otherwise friends' decks that break the format's rules are allowed and marked.</span></label>
-          <label class="ol-check"><input type="checkbox" id="olHouse" ${hostHouse ? 'checked' : ''}><span><b>House rules: Allow banned cards</b> · everyone's own deck, and a deck of yours that an AI plays, may use cards from the banned list (Rule 0). Friends see it in the lobby before they ready up. Off again for every new room.</span></label><!-- 2026-12-17: only the host sets it; never saved -->
+          <label class="ol-check"><input type="checkbox" id="olHouse" ${hostHouse ? 'checked' : ''}><span><b>House rules: Allow banned cards</b> · everyone's own deck may use cards from the banned list (Rule 0). Friends see it in the lobby before they ready up. AI seats keep legal decks. Off again for every new room.</span></label><!-- 2026-12-17: only the host sets it; never saved -->
           <div class="row" style="margin-top:12px"><span class="small dim">AI difficulty</span>
             <div class="seg" role="group" aria-label="AI difficulty"><button type="button" data-ai="std">Standard</button><button type="button" data-ai="strong" title="Forge's look-ahead AI: finds better lines, takes longer to act">Strong</button></div></div><!-- R19 screens: same tooltip as Play setup -->
           <p class="small dim" style="margin-top:14px">Your ${onAndroid() ? 'phone' : DEV} runs the game, so keep Proliferate open until it ends. A friend whose connection drops has ${Math.round((info.graceSeconds || 180) / 60)} minutes to come back before their seat concedes.</p></details>
@@ -1027,7 +1029,7 @@ export async function render(view, params = {}) {
       },
       onDeckOk: m => { gState.deck = m; gState.deckErr = ''; gState.sending = false; paintGuest(); },
       onOffered: n => { gState.sending = false; gState.deckErr = ''; paintGuest(); toast(`Your host can now let an AI play ${n}`, 'good'); },
-      onDeckError: t => { gState.deckErr = t; gState.sending = false; paintGuest(); },
+      onDeckError: (t, maybe = []) => { gState.deckErr = t; gState.maybe = gState.pasted ? maybe : []; gState.sending = false; paintGuest(); },
       onChat: m => { gState.chat.push(m); if (gState.chat.length > 40) gState.chat.shift(); paintGuest(); },
       onNotice: t => toast(t),
       onStart: m => {
@@ -1065,6 +1067,7 @@ export async function render(view, params = {}) {
           <div class="panel-title"><h2 id="h-olgd">Your deck</h2><span class="chip" id="olGFmt"></span></div>
           <p class="ol-step" id="olGWhy" role="status">Connecting…</p>
           <label class="field"><span class="sr-only">Deck</span><select id="olGDeck">${deckOptions(opts.guestDeck || opts.deck || '')}</select></label>${deckRetryNote()}
+          <div class="row" style="margin-top:10px"><button type="button" class="btn" id="olGPics">${icon('search', 'sm')} See the decks</button><button type="button" class="btn" id="olGPaste">Paste a list</button></div>
           <div class="row" style="margin-top:14px"><button type="button" class="btn primary" id="olGReady">I'm ready</button><button type="button" class="btn primary" id="olGBack" hidden>${icon('swords', 'sm')} Back to the game</button>
             <button type="button" class="btn" id="olGSend" hidden>${icon('check', 'sm')} Use this deck</button>
             <button type="button" class="btn ghost" id="olGOffer" hidden title="The host can let an AI play it. Your own deck stays the one you chose.">Let an AI play this one</button>
@@ -1087,7 +1090,7 @@ export async function render(view, params = {}) {
       const pick = body.querySelector('#olGDeck'), v = pick.value = settled(pick.value, gState.lobby?.format);
       const spec = specOf(v);
       if (!spec) { gState.deckErr = 'Choose a deck first.'; paintGuest(); return; }
-      if (!forAi) { opts.guestDeck = v; saveOpts(opts); }
+      if (!forAi) { opts.guestDeck = v; saveOpts(opts); gState.pasted = ''; gState.maybe = []; }
       const put = d => forAi ? lobby.offer(d) : lobby.deck(d);
       gState.sending = true; gState.deckErr = ''; paintGuest();
       try {
@@ -1105,6 +1108,20 @@ export async function render(view, params = {}) {
     let late = 0;
     body.querySelector('#olGDeck').onchange = () => { clearTimeout(late); if (body.querySelector('#olGDeck').value) late = setTimeout(() => { if (alive && gState && !gState.lobby?.seats.find(s => s.you)?.inGame) sendDeck(false); }, 400); };
     body.querySelector('#olGOffer').onclick = () => sendDeck(true);
+    // the same choice with pictures, and a list that is no saved deck
+    const inGame = () => !!gState?.lobby?.seats.find(s => s.you)?.inGame, sel = body.querySelector('#olGDeck');
+    body.querySelector('#olGPics').onclick = async () => {
+      const v = await chooseDeck({ files: (deckList.mine || []).filter(isDeckFile), precons: (deckList.precons || []).map(p => p.name ? p : { name: p }), selected: gState.pasted ? '' : sel.value });
+      if (!v || !alive || !lobby || !sel.isConnected || inGame()) return;
+      sel.value = v; gState.pasted = ''; sendDeck(false);
+    };
+    body.querySelector('#olGPaste').onclick = async () => {
+      const text = await pasteDeck(gState.pasted || '');
+      if (!text || !alive || !lobby || !sel.isConnected || inGame()) return;
+      sendList(text);
+    };
+    const sendList = (text, commanders) => { sel.querySelector('option[value=""]')?.remove(); sel.prepend(new Option('The list you pasted', '')); sel.value = ''; gState.pasted = text; gState.sending = true; gState.deckErr = ''; gState.maybe = []; paintGuest(); lobby.deck({ name: 'My deck', text, ...(commanders ? { commanders } : {}) }); };
+    body.querySelector('#olGDeckNote').addEventListener('click', e => { const b = e.target.closest('[data-cmd]'); if (b && lobby && gState.pasted) sendList(gState.pasted, [b.dataset.cmd]); });
     body.querySelector('#olGReady').onclick = () => {
       const me = gState.lobby && gState.lobby.seats.find(s => s.you);
       if (lobby) lobby.ready(!(me && me.ready));
@@ -1136,7 +1153,7 @@ export async function render(view, params = {}) {
       ready.className = me.ready ? 'btn' : 'btn primary'; ready.hidden = !!me.inGame;
       ready.disabled = !me.deck || !!me.inGame;
       const others = L.seats.filter(s => s.kind === 'friend' && !s.you && !s.ready).length;
-      step = me.inGame || L.started ? 'The game is on.' : gState.sending ? `${L.host} gets your deck…` : gState.deckErr ? 'This deck does not work here. Pick another one.' : !me.deck ? 'Pick your deck.' : !me.ready ? "Press I'm ready when you like this deck." : others ? 'You are ready. Waiting for the others.' : `You are ready. ${L.host} starts the game.`;
+      step = me.inGame || L.started ? 'The game is on.' : gState.sending ? `${L.host} gets your deck…` : gState.deckErr ? gState.maybe?.length ? 'Which card is your commander?' : 'This deck does not work here. Pick another one.' : !me.deck ? 'Pick your deck.' : !me.ready ? "Press I'm ready when you like this deck." : others ? 'You are ready. Waiting for the others.' : `You are ready. ${L.host} starts the game.`;
       if (L.started) notePlayed(L.seats);
       const add = L.started ? '' : newPeople(L.seats), ad = body.querySelector('#olGAdd');
       if (ad.dataset.html !== add) { ad.dataset.html = add; ad.innerHTML = add; }
@@ -1149,7 +1166,7 @@ export async function render(view, params = {}) {
     if (why.textContent !== step) why.textContent = step;
     const note = body.querySelector('#olGDeckNote');
     note.innerHTML = gState.sending ? ''
-      : gState.deckErr ? `<div class="notice bad">${icon('warn')}<div>${esc(gState.deckErr)}</div></div>`
+      : gState.deckErr ? `<div class="notice ${gState.maybe?.length ? '' : 'bad'}">${icon('warn')}<div>${esc(gState.deckErr)}${gState.maybe?.length ? `<div class="row" style="margin-top:10px">${gState.maybe.map(n => `<button type="button" class="btn sm" data-cmd="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : ''}</div></div>`
       : gState.deck ? `<div class="notice good">${icon('check')}<div><b>${esc(preconTitle(gState.deck.name))}</b>${gState.deck.commander ? ` · ${esc(gState.deck.commander)}` : ''} · ${gState.deck.cards} cards${gState.deck.legality ? `<br><span class="small">Not format-legal: ${esc(gState.deck.legality)}. The host allows it.</span>` : ''}${gState.deck.banned ? `<br><span class="small">${esc(gState.deck.banned)}</span>` : ''}</div></div>` : '';
     if (gState.chatBox) gState.chatBox.set(gState.chat || [], L && L.quick);
   }

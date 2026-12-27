@@ -234,9 +234,10 @@ cases.shop = async () => {   // the shopping list in the words of the stores; th
   await p.click('#dbdlg [data-a=shopall][data-v="0"]'); is('nothing ticked: no store', await p.$eval('#dbdlg [data-v=tcg]', b => b.disabled));
   await p.click('#dbdlg [data-shop] >> nth=0'); const [d] = await Promise.all([p.waitForEvent('download'), p.click('#dbdlg [data-a=saveshop]')]); is('a file', /shopping list\.txt$/.test(d.suggestedFilename()));
   await p.keyboard.press('Escape');
-  await p.click('#cols a.ln >> nth=0'); await p.waitForTimeout(300);
-  is('a line opens its card', /^https:\/\/www\.tcgplayer\.com\/product\/\d+$/.test(t.stores[2]?.url || ''));
-  await p.waitForTimeout(800); await p.dblclick('#cols a.ln >> nth=1'); await p.waitForTimeout(300); is('a double click opens it once', t.stores.length, 4);
+  const on = await p.$eval('#cols a.ln >> nth=1', e => e.dataset.row); await p.dblclick('#cols a.ln >> nth=1'); await p.waitForSelector('.pr-c');
+  is('a click on a card opens its art, once, and no shop', [await p.locator('.pr-dlg').count(), await p.textContent('.pr-dlg h2 span'), t.stores.length], [1, on, 2]);
+  await p.click('.pr-done'); await p.waitForSelector('.pr-dlg', { state: 'detached' }); await p.click('#cols .sw >> nth=1'); await p.click('#side .at a.lnk'); await p.waitForTimeout(300);
+  is('the shop is one click away in the panel', /^https:\/\/www\.tcgplayer\.com\/product\/\d+$/.test(t.stores[2]?.url || ''));
   is('no errors', t.errs, []); await t.end();
 };
 cases.save = async () => {   // saved, read again: the same 100 cards, and the picture that was chosen
@@ -245,7 +246,7 @@ cases.save = async () => {   // saved, read again: the same 100 cards, and the p
   await p.fill('#dname', 'Browser check ' + Date.now().toString(36)); await p.keyboard.press('Enter');
   await p.click('#cols .sw >> nth=4'); const n = await t.peek('p => p.S.pin');
   await p.click('#side [data-a=print]'); await p.waitForSelector('dialog[open]'); await p.waitForTimeout(1500);
-  await p.click('.pr-dlg .pr-c >> nth=1'); await p.waitForSelector('.pr-dlg', { state: 'detached' });
+  await p.click('.pr-dlg .pr-c >> nth=1'); await p.click('.pr-done'); await p.waitForSelector('.pr-dlg', { state: 'detached' });
   const chosen = await t.peek('(p, n) => p.S.prints[n] || null', n);
   is('a version was chosen', !!chosen);
   await p.click('.hd [data-a=save]'); await p.waitForFunction(() => /Saved/.test(document.querySelector('.hd [data-a=save]').textContent));
@@ -256,6 +257,37 @@ cases.save = async () => {   // saved, read again: the same 100 cards, and the p
   is('legal, by the app itself', [c.ok, c.lines.filter(l => l.count).reduce((s, l) => s + l.count, 0)], [true, 100]);
   await p.click('.hd [data-a=play]'); await p.waitForFunction(() => location.hash.startsWith('#/play')); is('Play has the deck', await p.evaluate(() => JSON.parse(localStorage.getItem('stackwise.lobby')).file), file);
   is('no errors', t.errs, []); await t.end();
+};
+cases.art = async () => {   // "Choose art": the whole deck card by card, the commander first; undo; saved, opened again, taken to Play. PICS=<folder> saves pictures
+  const t = await open({ w: 1366, h: 768 }), { p } = t, pic = async n => { if (process.env.PICS) { await p.waitForTimeout(1500); await p.screenshot({ path: path.join(process.env.PICS, n + '.png') }); } };
+  const title = () => t.text('.pr-dlg h2 span'), pos = () => p.$eval('.pr-pos', e => e.firstChild.textContent), ready = n => p.waitForFunction(n => document.querySelector('.pr-dlg h2 span')?.textContent === n && document.querySelectorAll('.pr-c').length, n), chosen = n => t.peek('(p, n) => p.S.prints[n] || null', n);
+  await t.home(); await t.pick('Heliod, Sun-Crowned'); await t.build(); await p.fill('#dname', 'Art check ' + Date.now().toString(36)); await p.keyboard.press('Enter');
+  const kinds = Object.keys((await t.sum()).m).length + 1;
+  is('one line of buttons', await p.$$eval('.hd .acts > *', l => new Set(l.map(e => Math.round(e.getBoundingClientRect().top))).size), 1); await pic('deck-1366');
+  await p.click('.hd [data-a=art]'); await ready('Heliod, Sun-Crowned');
+  is('every different card once, the commander first', [await pos(), await p.isDisabled('.pr-prev')], [`1 of ${kinds}`, true]);
+  await p.waitForTimeout(1500); await p.click('.pr-dlg .pr-c >> nth=1'); await p.waitForTimeout(300); const cmd = await chosen('Heliod, Sun-Crowned'); is('the commander has new art, the window stays', [!!cmd, await title()], [true, 'Heliod, Sun-Crowned']); await pic('walk-1366');
+  await p.keyboard.press('ArrowRight'); await p.waitForFunction(() => /^2 /.test(document.querySelector('.pr-pos').textContent)); const two = await title(); await ready(two); await p.waitForTimeout(1200); is('what the page shows is marked, and not called chosen', await p.$$eval('.pr-now', l => l.map(e => e.textContent)).then(l => l.filter(x => x !== 'Shown now')), []);
+  await p.click('.pr-dlg .pr-c >> nth=1'); await p.waitForTimeout(300); is('the second card too', !!(await chosen(two)));
+  for (let i = 0; i < kinds; i++) await p.keyboard.press('ArrowRight'); await p.waitForFunction(n => document.querySelector('.pr-pos').firstChild.textContent === `${n} of ${n}`, kinds); await ready('Plains');
+  await p.waitForTimeout(1500); await p.click('.pr-dlg .pr-c >> nth=2'); await p.waitForTimeout(300); const land = await chosen('Plains'); is('the basic land at the end', [!!land, await p.isDisabled('.pr-next')], [true, true]);
+  await p.click('.pr-done'); is('said', await t.peek('p => p.S.say'), '3 cards have the art you chose.');
+  await p.click('[data-a=undo]'); is('Undo takes back the last pick only', [await chosen('Plains'), !!(await chosen(two))], [null, true]);
+  await p.click('#cols .sw[data-a=print][data-v=Plains]'); await ready('Plains'); is('a basic land has its own button', await pos(), `${kinds} of ${kinds}`);
+  await p.waitForTimeout(1500); await p.click('.pr-dlg .pr-c >> nth=2'); await p.keyboard.press('ArrowLeft'); await p.waitForFunction(() => document.querySelector('.pr-dlg h2 span').textContent !== 'Plains'); await p.keyboard.press('Escape'); await p.waitForSelector('.pr-dlg', { state: 'detached' });
+  is('the page shows that card', await t.peek('p => p.S.pin'), 'Plains');
+  await p.click('#cols .sw[data-a=card] >> nth=3'); await pic('panel-1366');
+  is('the buttons of the card fit', await p.$$eval('#side .ks .btn', l => { const s = document.querySelector('#side').getBoundingClientRect(); return l.every(e => { const r = e.getBoundingClientRect(); return r.right <= s.right && r.bottom <= Math.min(innerHeight, s.bottom); }); }));
+  await p.click('.hd [data-a=save]'); await p.waitForFunction(() => /Saved/.test(document.querySelector('.hd [data-a=save]').textContent));
+  const file = await t.peek('p => p.S.file'), text = await p.evaluate(async f => (await (await fetch('/api/deckfile?name=' + encodeURIComponent(f))).json()).text, file), has = (n, x) => text.includes(` ${n} (${String(x.set).toUpperCase()}) ${x.number}`);
+  is('the saved deck names all three', [has('Heliod, Sun-Crowned', cmd), has(two, await chosen(two)), has('Plains', await chosen('Plains'))], [true, true, true]);
+  t.file = file; if (process.env.KEEP) console.log('  saved: ' + file);
+  await p.setViewportSize({ width: 1920, height: 1080 }); await p.waitForTimeout(400); is('1920 wide: search beside the hint, one line', await p.$eval('.db1', e => e.getBoundingClientRect().height < 50)); await pic('deck-1920'); await p.click('.hd [data-a=art]'); await ready('Heliod, Sun-Crowned'); await pic('walk-1920'); await p.keyboard.press('Escape');
+  is('no errors', t.errs, []); await t.end();
+  const m = await open({ phone: true }), q = m.p, snap = async n => { if (process.env.PICS) { await q.waitForTimeout(1500); await q.screenshot({ path: path.join(process.env.PICS, n + '.png') }); } };
+  await m.home(); await m.pick('Heliod, Sun-Crowned'); await m.build(); await snap('deck-390'); await q.tap('.hd [data-a=art]'); await q.waitForSelector('.pr-c'); await q.tap('.pr-next'); await q.waitForFunction(() => /^2 /.test(document.querySelector('.pr-pos').textContent)); await snap('walk-390');
+  is('phone: the buttons are on the screen', await q.$$eval('.pr-prev, .pr-next, .pr-done', l => l.map(e => { const r = e.getBoundingClientRect(); return r.width > 40 && r.height >= 40 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })), [true, true, true]);
+  await q.tap('.pr-done'); await q.tap('#cols .sw >> nth=3'); await q.waitForSelector('#dbdlg'); await snap('panel-390'); is('no errors on the phone', m.errs, []); await m.end();
 };
 cases.two = async () => {   // two commanders, a Background
   const t = await open(), { p } = t;

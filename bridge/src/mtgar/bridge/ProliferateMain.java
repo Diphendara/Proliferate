@@ -287,6 +287,7 @@ public final class ProliferateMain {
         everUp = true;
         holdRunLock(root);
         if (joinCode != null) JoinLink.claim(root, joinCode, STARTED);
+        else JoinLink.registerOnce(root);   // a friend's first link opens the app too, not only after Play with friends was opened once
         releaseStartLock();   // 0.3.3: a second click waiting for this start finds the server now
         if (!noWindow()) {   // env var: tests
             Process window = Launcherless.openAppWindow(joinCode == null ? url : url + place(port), prefs);

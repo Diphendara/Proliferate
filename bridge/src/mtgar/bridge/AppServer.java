@@ -1312,7 +1312,7 @@ public final class AppServer {
             boolean watch = req.has("watch") && req.get("watch").isJsonPrimitive() && req.get("watch").getAsBoolean();
             if (watch && practice) return error("a Practice game cannot be watched: start it as a normal game");
             if (watch && (str(you, "name").isBlank() || str(you, "name").trim().equals("You"))) you.addProperty("name", "Your AI");
-            // 2026-12-17 house rules: "houseRules":true = banned cards allowed in your deck and the lists you gave the AIs for this game (never remembered)
+            // 2026-12-17 house rules: "houseRules":true = banned cards allowed in YOUR deck for this game (never remembered)
             boolean houseRules = HouseRules.flag(req);
             if (opps.isEmpty()) return error("add at least one opponent");
             if (opps.size() > 5) return error("at most 5 opponents");
@@ -1352,8 +1352,8 @@ public final class AppServer {
                         : resolveFor(fspec, specs.get(i), random, names.get(i), taken));   // R10 formats
                 if (i == 0 && !practice) taken.addAll(preconsLedBy(decks.get(0)));   // P-6: a file copy of a precon is that precon
             }
-            // 2026-12-17: the format's banned list. Your deck, and an AI rival's list you pasted
-            // or picked from your files (fb-0400): only with the house rule; precons and random decks are as before.
+            // 2026-12-17: the format's banned list. Your deck: only with the house rule. An AI rival's list you pasted or
+            // picked from your files: never (house rules cover your own deck); precons and random decks are as before.
             // 2026-12-18 owner: a Commander-style game never starts without your commander (Play setup, Home and the
             // Deck Lab block it first; this is the backstop, e.g. for a .dck or precon file with no commander section)
             String commanderProblem = commanderProblem(fspec, decks);
@@ -1413,18 +1413,18 @@ public final class AppServer {
     }
 
     /**
-     * 2026-12-17 house rules: why these decks may not start, or null. Seat 1 (you) and a rival's list from your files
-     * or pasted by you may hold banned cards only with the house rule (precons / random decks: unchanged).
+     * 2026-12-17 house rules: why these decks may not start, or null. Seat 1 (you) may hold banned cards only with the
+     * house rule; a rival's list from your files or pasted by you never (precons / random decks: unchanged).
      */
     static String bannedProblem(String format, List<Deck> decks, List<JsonElement> specs, List<String> names, boolean houseRules, boolean practice) {
         if (decks.isEmpty()) return null;
         List<String> mine = HouseRules.banned(format, decks.get(0));
         if (!mine.isEmpty() && !houseRules) return HouseRules.refusal("Your deck", mine);
-        if (practice || houseRules) return null;   // the practice dummy has no real deck
+        if (practice) return null;   // the practice dummy has no real deck
         for (int i = 1; i < decks.size() && i < specs.size(); i++) {
             if (!HouseRules.ownList(specs.get(i))) continue;
             List<String> b = HouseRules.banned(format, decks.get(i));
-            if (!b.isEmpty()) return HouseRules.refusal(names.get(i) + "'s deck", b);
+            if (!b.isEmpty()) return HouseRules.rivalRefusal(names.get(i), b);
         }
         return null;
     }
@@ -1803,6 +1803,7 @@ public final class AppServer {
                     // 0.3.3: alone against the AI nobody is waiting, so the game waits for you (10 years = no limit; it conceded after 5 minutes away)
                     s.setGraceSeconds(tokens != null ? OnlineHost.GRACE_SECONDS : 10L * 365 * 24 * 3600);
                     s.setAiTakesOver(tokens != null);   // 0.3.6: friends who stay away: the AI plays for them
+                    if (tokens != null) s.setTalk(() -> { OnlineHost o = online; return o == null ? null : o.tableTalk(); });
                     try {
                         s.start();
                         ws = s;
@@ -1973,7 +1974,7 @@ public final class AppServer {
                 if (fspec != null && fspec.commanderDecks() && d.getCommanders().isEmpty()) throw new IllegalArgumentException(noCommander);
                 String fmt = fspec != null ? fspec.format() : format == GameType.Commander ? "commander" : "constructed";
                 List<String> b = HouseRules.banned(fmt, d);
-                if (!b.isEmpty() && !allow) throw new IllegalArgumentException(HouseRules.refusal(whose, b).replace("Allow banned cards", "Allow banned cards in Play setup"));
+                if (!b.isEmpty() && !allow) throw new IllegalArgumentException(i == 0 ? HouseRules.refusal(whose, b).replace("Allow banned cards", "Allow banned cards in Play setup") : HouseRules.rivalRefusal(names.get(i), b));
                 if (cardsOf(d).equals(cardsOf(next.get(i)))) { next.set(i, d); continue; }   // maybe another printing
                 String no = Formats.legality(fmt, d, allow);
                 if (no != null) throw new IllegalArgumentException(whose + " was changed and is not legal now: it " + no.trim().replaceAll(":\\s*\\n+\\s*", ": ").replaceAll("\\s*\\n+\\s*", ", ")
@@ -2097,6 +2098,12 @@ public final class AppServer {
 
         @Override
         public boolean aiPlays() { return !stopped && inner.aiPlays(); }   // 0.3.6
+
+        @Override
+        public boolean friend() { return inner.friend(); }   // (missing in 0.3.6: LiveGame took every game with friends for one against the AI)
+
+        @Override
+        public void wake() { inner.wake(); }
 
         @Override
         public JsonObject takeConcede() { return stopped ? left() : inner.takeConcede(); }   // 0.3.3 (J-2)

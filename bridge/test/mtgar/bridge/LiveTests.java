@@ -199,6 +199,7 @@ public class LiveTests {
         if (!only.isEmpty()) run("squirrelMeasureAi", only, RepeatsTests::squirrelMeasureAi);
         if (!only.isEmpty()) run("swarmMeasure", only, RepeatsTests::swarmMeasure);   // fb-0162, fb-0203, fb-0206
         run("goblinWelder", only, CardReportTests::goblinWelder);   // fb-0195, fb-0205
+        for (String t : TheirChoiceTests.TESTS) run(t, only, () -> TheirChoiceTests.run(t));   // fb-0453
         run("laterTarget", only, CardReportTests::laterTarget);
         run("scuteSwarm", only, CardReportTests::scuteSwarm);   // fb-0207
         run("scuteSwarmMany", only, CardReportTests::scuteSwarmMany);   // fb-0207, hundreds of them
@@ -246,6 +247,7 @@ public class LiveTests {
         if (!only.isEmpty()) run("returnLoopHold", only, ReturnLoopTests::returnLoopHold);   // a measurement: only when named
         run("kiloTakenBack", only, CommanderHomeTests::kiloTakenBack);
         run("kiloWhy", only, CommanderHomeTests::kiloWhy);
+        run("kiloOffStack", only, CommanderHomeTests::kiloOffStack);
         if (!only.isEmpty()) run("aiSlowProbe", only, PlayerReportTests::aiSlowProbe);   // fb-0170, a measurement: only when named
         run("decksOathbreaker", only, Decks033Tests::oathbreaker);
         run("decksUnusedSections", only, Decks033Tests::unusedSections);
@@ -367,10 +369,17 @@ public class LiveTests {
         run("friendGoesSilent", only, FriendsLinkTests::friendGoesSilent);
         run("friendPack", only, FriendPackTests::friendPack);   // 0.3.6: packed messages over the relay (FriendPackTests.java)
         run("relayPacked", only, FriendPackTests::relayPacked);
+        run("handsTogether", only, OpeningHandsTests::handsTogether);   // everybody chooses their opening hand at the same time (OpeningHandsTests.java)
+        run("handsBoard", only, OpeningHandsTests::handsBoard);
+        run("handsLeave", only, OpeningHandsTests::handsLeave);
+        run("handsDuel", only, OpeningHandsTests::handsDuel);
+        run("handsAnyOrder", only, OpeningHandsTests::handsAnyOrder);
         run("slowFriend", only, FriendSeatTests::slowFriend);   // 0.3.6: a friend is slow or gone (FriendSeatTests.java)
         run("hostPassesFor", only, FriendSeatTests::hostPassesFor);
         run("aiTakesSeat", only, FriendSeatTests::aiTakesSeat);
         run("aiAnyMoment", only, FriendSeatTests::aiAnyMoment);
+        run("aiWhenILeave", only, FriendSeatTests::aiWhenILeave);
+        run("hostAway", only, FriendSeatTests::hostAway);
         run("roomAgain", only, FriendSeatTests::roomAgain);
         run("aiDecks", only, FriendSeatTests::aiDecks);
         run("lookStays", only, Reliability033Tests::lookStays);
@@ -567,11 +576,13 @@ public class LiveTests {
         for (String[] t : SmallRulesTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> SmallRulesTests.run(t[0]));   // 0.3.6: small open player reports
         for (String[] t : BackSoonTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> BackSoonTests.run(t[0]));   // issue 39
         for (String[] t : NightBugTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> NightBugTests.run(t[0]));
+        for (String t : OwnLibraryTests.TESTS) run(t, only, () -> OwnLibraryTests.run(t));   // fb-0459
         for (String[] t : BigBoardTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> BigBoardTests.run(t[0]));
         for (String[] t : HuntStopsTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> HuntStopsTests.run(t[0]));
         for (String[] t : LethalDoubtTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> LethalDoubtTests.run(t[0]));
         for (String[] t : HuntCombatTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> HuntCombatTests.run(t[0]));
         for (String[] t : AiStyleTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> AiStyleTests.run(t[0]));
+        for (String t : KeptAnswerTests.TESTS) run(t, only, () -> KeptAnswerTests.run(t));   // fb-0442
         run("aiCommanderHome", only, AiCommanderHomeTests::aiCommanderHome);
         run("aiShowdownWaits", only, AiReports036Tests::showdownWaits);   // fb-0254
         run("aiCantLoseFirst", only, AiReports036Tests::cantLoseFirst);   // fb-0258
@@ -580,6 +591,7 @@ public class LiveTests {
         run("mulliganFreeFirst", only, FreeMulliganTests::freeFirst);   // fb-0242
         for (String[] t : AiChoiceTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> AiChoiceTests.run(t[0]));
         for (String t : List.of("punchDrawsOnce", "freeWithCommander", "keptOwnTurn", "modesOnAFullTable", "leftTheGraveyard", "sylvanLibrary", "targetAndSacrifice", "xIsZero", "meldedLooks")) run(t, only, () -> Reports037Tests.run(t));   // fb-0418 to 0421, 0423 to 0426, 0428
+        for (String t : MutateLooksTests.TESTS) run(t, only, () -> MutateLooksTests.run(t));   // fb-0438
         if (!only.isEmpty()) run("landfallPile", only, () -> Reports037Tests.run("landfallPile"));   // fb-0421
         run("aiCommanderTax", only, () -> CommanderTaxTests.run("aiCommanderTax"));   // fb-0417
         if (!only.isEmpty()) run("aiCommanderTaxPods", only, () -> CommanderTaxTests.run("aiCommanderTaxPods"));

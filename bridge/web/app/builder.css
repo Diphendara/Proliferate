@@ -299,7 +299,7 @@
 .dbk .side .at { color: var(--ink); min-height: 1.42em; }
 .dbk .side .at b { font-weight: 600; }
 .dbk .side .at .mk { margin-right: 5px; }
-.dbk .ks { display: flex; gap: 6px; }
+.dbk .ks { display: flex; flex-wrap: wrap; gap: 6px; }
 .dbk .ks .btn[aria-pressed="true"] { border-color: var(--gold); color: #ffe7bb; }
 .dbk .low { display: flex; flex-direction: column; gap: 5px; }
 .dbk .low h4 { margin-top: 3px; }
@@ -319,7 +319,7 @@
 .dbk .gh b { overflow: hidden; text-overflow: ellipsis; font-size: 14.5px; color: var(--gold); font-weight: 650; }
 .dbk .gh .ct2 { flex: none; white-space: nowrap; font-size: 14px; color: var(--ink); font-weight: 650; }
 .dbk .gh i { font-style: normal; font-size: 13px; color: var(--ink-dim); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-/* a line = the link to the card on TCGplayer + the small keep-or-swap button */
+/* a line = a click changes the art of the card + the small keep-or-swap button */
 
 .dbk .r { display: grid; grid-template-columns: minmax(0, 1fr) 27px; align-items: center; height: var(--rh, 27px); border-top: 1px solid rgba(150, 168, 210, .07); min-width: 0; }
 .dbk .r.nb { grid-template-columns: minmax(0, 1fr); }
@@ -698,7 +698,7 @@ dialog.dbk.modal .m-body, dialog.dbk.modal .m-body:focus-visible { outline: 0; b
   .dbk .sumsay .btn { flex: none; }
 }
 @media (max-width: 760px) {
-  .dbk .acts .primary { grid-column: 1 / -1; }
+  .dbk .acts .primary, .dbk .acts .artb { grid-column: 1 / -1; }
   .dbk .ftb .fnums { flex-wrap: wrap; }
   .dbk .ftb .fnums span { flex: 0 0 auto; order: 0; }
   .dbk .hd .dname { font-size: 18px; }
