@@ -204,7 +204,7 @@ export function createFriends(o) {
   const news = on => { root.classList.toggle('tw-talknew', on); const b = root.querySelector('.tw-b-friends'); if (b) b.title = on ? 'New message' : tipOf(); };
   const tipOf = () => talk.link || free ? 'Talk to your friends' : 'Say something to your friends';
   const others = l => l.from !== ctx.me && !muted.has(l.from);
-  /** Somebody said something: it shows for a moment, never over cards you choose from, and stays in the box. */
+  /** Somebody said something: it shows for a moment in the top bar's row, where no card and no question is, and stays in the box. */
   function chat(m) {
     const line = { from: String(m.from || 'Friend'), text: String(m.text), at: Number(m.at) || Date.now() };
     lines.push(line); if (lines.length > 40) lines.shift();
@@ -214,7 +214,7 @@ export function createFriends(o) {
     const text = `${line.from}: ${line.text}`, t = toast(text, 'tw-said', Math.min(7000, 2600 + 40 * Math.max(0, text.length - 40)));
     if (!t || !t.isConnected) return;
     t.textContent = text;   // (as it was written: the table's own words are changed for a finger, "click" to "tap")
-    if (ctx.decision && ctx.decision.kind !== 'priority') { let up = root.querySelector('.tw-saids'); if (!up) up = root.appendChild(el('div', 'tw-saids')); up.replaceChildren(t); }
+    (root.querySelector('.tw-saids') || root.appendChild(el('div', 'tw-saids'))).replaceChildren(t);
   }
   /** What the host's game knows about talking here: at every new connection, so that a line said while you were away is there too. */
   function talkIs(t) {
@@ -272,6 +272,11 @@ export function createFriends(o) {
   /** Where the box is: under its button and over the stack; with too little room there, beside the stack and over your hand. On a phone: right over the keyboard. */
   function fit() {
     if (!talking()) return;
+    const log = panel.querySelector('.tw-fr-log'); log.style.maxHeight = '';
+    measure();
+    if (log.scrollHeight > log.clientHeight) { log.style.maxHeight = Math.floor(log.clientHeight / 20) * 20 + 'px'; log.scrollTop = log.scrollHeight; }   // (whole lines)
+  }
+  function measure() {
     const R = root.getBoundingClientRect(), z = R.width / (root.offsetWidth || R.width) || 1, set = (k, v) => panel.style.setProperty(k, Math.round(v / z) + 'px'), vv = globalThis.visualViewport;
     if (root.classList.contains('tw-m')) {
       const top = vv ? Math.max(0, vv.offsetTop - R.top) : 0, end = vv ? Math.min(R.height, vv.offsetTop + vv.height - R.top) : R.height;
@@ -293,7 +298,7 @@ export function createFriends(o) {
       log.replaceChildren(...l.map(x => { const row = el('div', ''), who = row.appendChild(el('b', '')), what = row.appendChild(el('span', '')); who.textContent = x.from; what.textContent = x.text; return row; }));
       log.hidden = !l.length; fit(); log.scrollTop = log.scrollHeight;
     };
-    seen = Math.max(seen, ...lines.map(l => l.at)); news(false);
+    seen = Math.max(seen, ...lines.map(l => l.at)); news(false); root.querySelector('.tw-saids')?.replaceChildren();   // (it is in the box now)
     let field = null;
     if (free) {
       const form = panel.appendChild(el('form', 'tw-fr-form'));

@@ -2366,7 +2366,7 @@ button.tw-stat[data-tip] { cursor: pointer; }
 /* talking (friends.js fit() says how high, and where): the last lines, one text field, the ready phrases, who sits here */
 .tw-talk { top: 56px; right: var(--fr-right, 8px); width: 400px; max-height: var(--fr-max, calc(100% - 64px)); display: flex; flex-direction: column; gap: 8px; padding: 10px; }
 .tw-talk > * { flex: none; }
-.tw-talk > .tw-fr-log { flex: 0 1 auto; min-height: 42px; max-height: 170px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 0 4px; font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.tw-talk > .tw-fr-log { flex: 0 1 auto; min-height: 40px; max-height: 160px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 0 4px; font-size: 13.5px; line-height: 20px; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .tw-fr-log b { margin-right: 6px; color: var(--t-accent); font-weight: 650; }
 .tw-fr-log :is(b, span) { unicode-bidi: isolate; }
 .tw-fr-form { display: flex; gap: 6px; }
@@ -2384,17 +2384,20 @@ button.tw-stat[data-tip] { cursor: pointer; }
 .tw-talknew .tw-b-friends::before { content: ""; position: absolute; top: -3px; right: -3px; width: 9px; height: 9px; border-radius: 50%; background: var(--t-accent); box-shadow: 0 0 0 2px var(--t-bg1); }
 .tw-table.tw-m.tw-talknew .tw-moremenu .tw-b-friends::before { position: static; order: 9; margin-left: auto; }
 .tw-table.tw-m.tw-talknew .tw-b-more::after { content: ""; position: absolute; top: 5px; right: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--t-accent); box-shadow: 0 0 0 2px var(--t-bg1); }
-/* what somebody says while you choose cards: one line in the top bar's row, over no card and no question */
-.tw-saids { position: absolute; top: calc(6px + env(safe-area-inset-top, 0px)); left: 50%; translate: -50% 0; z-index: 90; max-width: min(720px, 70%); pointer-events: none; }
-.tw-toast.tw-said { overflow-wrap: anywhere; border-radius: 18px; unicode-bidi: plaintext; }
-.tw-saids .tw-toast.tw-said, .tw-table:has(.tw-modal:not([hidden]):not(.tw-minimized)) .tw-toast.tw-said { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
+/* what somebody says shows for a moment: one line in the top bar's row, over no card, no question and not over the friends button */
+.tw-saids { position: absolute; top: calc(6px + env(safe-area-inset-top, 0px)); left: 50%; translate: -50% 0; z-index: 90; width: max-content; max-width: min(620px, 80%); pointer-events: none; }
+.tw-table .tw-saids .tw-toast.tw-said { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
 /* a question's window is open: only the text field stays, in the top bar's row, so what you write goes on and nothing of the question is covered */
 .tw-table:has(.tw-modal:not([hidden]):not(.tw-minimized)) .tw-talk:has(.tw-fr-form) { top: 3px; right: 8px; bottom: auto; left: auto; width: 320px; padding: 2px; border-radius: 11px; }
 .tw-table:has(.tw-modal:not([hidden]):not(.tw-minimized)) .tw-talk:has(.tw-fr-form) > :is(.tw-fr-log, .tw-fr-words, .tw-fr-people) { display: none; }
 .tw-table.tw-m .tw-friends { top: auto; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); left: 8px; right: 8px; width: auto; max-width: 440px; margin: 0 auto; }   /* where More was */
 .tw-table.tw-m .tw-talk { bottom: calc(8px + max(var(--fr-low, 0px), env(safe-area-inset-bottom, 0px))); }   /* right over the phone's keyboard */
-.tw-table.tw-m .tw-talk > .tw-fr-log { min-height: 0; flex-shrink: 1; max-height: min(170px, max(0px, var(--fr-max, 600px) - 76px)); }
+.tw-table.tw-m .tw-talk > .tw-fr-log { min-height: 0; flex-shrink: 1; max-height: min(160px, max(0px, var(--fr-max, 600px) - 76px)); }
 .tw-table.tw-m:has(.tw-modal:not([hidden]):not(.tw-minimized)) .tw-talk:has(.tw-fr-form) { top: calc(3px + var(--fr-top, 0px) + env(safe-area-inset-top, 0px)); bottom: auto; left: auto; right: 8px; width: min(320px, 100% - 16px); margin: 0; }
+.tw-table.tw-m-land:has(.tw-modal:not([hidden]):not(.tw-minimized)) .tw-talk:has(.tw-fr-form) { left: 8px; margin: 0 auto; }   /* (between the question's title and its button) */
+.tw-table.tw-m .tw-saids { top: calc(2px + env(safe-area-inset-top, 0px)); }
+.tw-table.tw-m .tw-saids .tw-toast.tw-said { white-space: normal !important; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 16px; padding: 3px 14px; max-height: 40px; }   /* two lines fit there */
+.tw-table.tw-m-land:has(.tw-modal:not([hidden]):not(.tw-minimized)) .tw-saids { top: 1px; } .tw-table.tw-m-land:has(.tw-modal:not([hidden]):not(.tw-minimized)) .tw-saids .tw-toast.tw-said { -webkit-line-clamp: 1; padding: 0 12px; font-size: 12px; line-height: 18px; max-height: 20px; }
 
 /* 0.3.6, players' small wishes */
 .tw-toast.tw-chance { display: flex; align-items: center; gap: 12px; padding: 8px 20px 8px 12px; border-radius: 14px; border-color: var(--t-accent); font-size: 17px; text-align: left; }   /* fb-0336 */

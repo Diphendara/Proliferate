@@ -286,7 +286,7 @@ it. The rules:
 - **Talking at the table**: the speech bubble in the top bar (under More on a phone), only there when friends play: the last lines, one text
   field (Enter sends), the ready phrases, Mute, and the voice room's link if the table has one. Who could type in the room can type during the
   game; with somebody from the open list there are only the ready phrases. A dot on the bubble: something new was said while the box was closed.
-  A line shows for a moment as before (in the top bar's row while you choose cards) and stands in the Log. Writing never plays: the field keeps
+  A line shows for a moment in the top bar's row, never over a card or a question, and stands in the Log. Writing never plays: the field keeps
   its keys, also when a question comes up meanwhile (then only the field stays, in the top bar). Esc closes the box only, what you had written
   is there again the next time. The host checks it all: 200 characters, one line a second (bursts to 8), free words only among friends.
   "Say good game" on the result.
