@@ -2272,7 +2272,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         thr.classList.toggle('tw-hot', th.power >= Math.max(10, myLife / 2));
         t.title = p.eliminated ? `${p.name}: out (${reason})` : `${p.name}: ${p.life} life, ${p.handSize ?? 0} cards in hand. Click to pin this board`;
       }
-      setMarks(t.querySelector('.tw-otab-marks'), p.eliminated ? '' : marksHtml(p));   // R10: monarch, initiative, ring, speed...
+      setMarks(t.querySelector('.tw-otab-marks'), p.eliminated ? '' : marksHtml(p, true));   // R10: monarch, initiative, ring, speed...
       // the commander's thumbnail (hover to read it)
       const cm = cms[0];
       const cc = cm ? (ctx.findCard(cm.id) || { id: cm.id, name: cm.name }) : null;
@@ -3803,12 +3803,15 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   const statTip = el('div', 'tw-stat-tip');
   statTip.setAttribute('role', 'tooltip');
   root.append(statTip);
-  let tipFor = null;
+  let tipFor = null, byKey = false;
   const hideTip = () => { tipFor = null; statTip.classList.remove('tw-on'); };
   root.addEventListener('pointerover', e => {
     const s = e.target.closest?.('[data-tip]');
     if (s === tipFor) return;
     if (!s || e.pointerType === 'touch') { hideTip(); return; }
+    showTip(s);
+  }, { signal });
+  const showTip = s => {
     tipFor = s;
     statTip.textContent = s.dataset.tip;
     statTip.classList.add('tw-on');
@@ -3818,7 +3821,11 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const below = r.bottom + 8 + h <= innerHeight - 6, above = r.top - h - 8 >= 6;
     const y = (r.top < innerHeight / 2 ? (below || !above) : !above) ? r.bottom + 8 : r.top - h - 8;
     statTip.style.left = x + 'px'; statTip.style.top = y + 'px';
-  }, { signal });
+  };
+  // the status marks (marks.js) also by keyboard, and by a finger, which has no hover; the next tap anywhere takes it away
+  root.addEventListener('focusin', e => { byKey = e.target.matches('.tw-mark[data-tip]:focus-visible') && !e.target.classList.contains('tw-clicked'); if (byKey) showTip(e.target); }, { signal });
+  root.addEventListener('focusout', e => { if (byKey && e.target === tipFor) hideTip(); }, { signal });   // (after a tap the table takes the focus back at once)
+  root.addEventListener('click', e => { const s = e.target.closest?.('.tw-mark[data-tip], span.tw-stat[data-tip]'); if (s && (e.pointerType === 'touch' || root.classList.contains('tw-m')) && !s.closest('.tw-otab')) showTip(s); }, { signal });
   root.addEventListener('pointerdown', hideTip, { signal });
   root.addEventListener('pointerleave', hideTip, { signal });
   // R14 final: the wheel scrolls a huge hand sideways (tw-hand-scroll, see layoutHand)
@@ -5015,7 +5022,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   // bar beside Pause. The ring is for the keyboard: a clicked one shows none until Tab is used
   let ringless = null;
   const noRing = b => { if (ringless === b) return; ringless?.classList.remove('tw-clicked'); ringless = b; b?.classList.add('tw-clicked'); };
-  root.addEventListener('pointerdown', e => { noRing(clicked = e.target.closest?.('button, a[href]') || null); }, { capture: true, signal });
+  root.addEventListener('pointerdown', e => { clicked = e.target.closest?.('button, a[href]') || null; noRing(e.target.closest?.('.tw-mark') || clicked); }, { capture: true, signal });
   addEventListener('keydown', e => { if (e.key === 'Tab') noRing(null); }, { capture: true, signal });
   // R2-6: only real text fields keep the keys; checkboxes, buttons and selects in drawers do not
   const typing = e => isTextInput(e.target);
