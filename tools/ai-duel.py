@@ -42,3 +42,6 @@ for k, d in sums.items():
     print(f"{k}: attacks in {100 * d['attacks'] / t:.0f} % of own turns, {d['sent'] / a:.2f} creatures each, at the strongest rival {100 * d['atStrongest'] / p:.0f} %, "
           f"at the weakest {100 * d['atWeakest'] / p:.0f} %, split {100 * d['split'] / a:.0f} %; combat damage dealt {d['dealt'] / t:.2f} and taken {d['taken'] / t:.2f} per own turn; "
           f"blocks {d['blocks'] / t:.2f}; {d['turnMs'] / t:.0f} ms per own turn")
+    if 'cmdHome' in d:
+        print(f"     turns that end with the commander at home: {100 * d['cmdHome'] / t:.1f} % though all its mana would pay for it, {100 * d['cmdIdle'] / t:.1f} % with that mana unspent; "
+              f"seven cards or more in hand {100 * d['hand7'] / t:.1f} %; {d['hand'] / t:.2f} cards in hand and {d['manaLeft'] / t:.2f} mana left on average")

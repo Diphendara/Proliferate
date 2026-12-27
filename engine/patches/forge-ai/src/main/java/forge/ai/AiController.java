@@ -2239,7 +2239,7 @@ public class AiController {
         }
 
         CardCollection landsWannaPlay = ComputerUtilAbility.getAvailableLandsToPlay(game, player);
-        if (landsWannaPlay != null && !landsWannaPlay.isEmpty() && flatMonteCarloActive()) {
+        if (landsWannaPlay != null && !landsWannaPlay.isEmpty() && (flatMonteCarloActive() || SmartTwoTurns.on(player))) {
             // landfall: a landfall permanent the lands in play already pay for is cast first, so the land triggers it.
             // Only a payoff the AI wants to cast goes first: the land is never held for a spell it is needed to cast
             final List<SpellAbility> payoffs = LandfallGuard.payoffsFirst(player);
@@ -2248,6 +2248,14 @@ public class AiController {
                 if (first != null) {
                     VetoLog.note(player, "landfall-payoff-before-land | " + first.getHostCard().getName());
                     return singleSpellAbilityList(first);
+                }
+                if (SmartTwoTurns.on(player)) { // Proliferate: also one the AI would cast after combat, when the land gives it something
+                    for (final SpellAbility sa : payoffs) {
+                        if (!isFailedCast(sa) && LandfallGuard.kind(sa.getHostCard()) == LandfallGuard.Kind.VALUE
+                                && sa.getHostCard().isCreature() && !ComputerUtil.castPermanentInMain1(player, sa) && loopApproved(sa)) {
+                            return singleSpellAbilityList(sa);
+                        }
+                    }
                 }
             }
         }
@@ -2863,6 +2871,8 @@ public class AiController {
         lastFlatMcResult = null;
         if (reactiveMode != null) {
             chosenSa = chooseReactively(reactiveMode, saList, heuristicCounter, cards, top);
+        } else if ((chosenSa = twoTurns().win(this::loopApproved)) != null) { // Proliferate: a spell that wins with this turn's attack
+            return chosenSa;
         } else if (usesFlatMonteCarlo(mustRespond)) {
             // Same heuristics as always, but keep the first few plays they approve of and let rollouts compare them.
             final FlatMonteCarloPicker.Config mcCfg = flatMonteCarloConfig();
@@ -2873,6 +2883,26 @@ public class AiController {
             approved = fuelPlaysFirst(approved, extras);
             if (discover) {
                 approved = FlatMonteCarloPicker.diversify(approved, mcCfg.maxCandidates);
+            }
+            if (twoTurns().active()) { // Proliferate: what is better next turn isn't compared at all
+                final List<SpellAbility> now = new ArrayList<>();
+                for (final SpellAbility sa : approved) {
+                    final SmartTwoTurns.Answer a = twoTurns().look(sa, this::loopApproved);
+                    if (a == null || a.first() != null && approved.stream().noneMatch(x -> a.first().contains(x.getHostCard()))) {
+                        now.add(sa);
+                    } else if (a.instead() != null) {
+                        return a.instead();
+                    } else {
+                        extras.removeIf(e -> e.getHostCard() == sa.getHostCard());
+                    }
+                }
+                approved = now;
+                for (final SpellAbility sa : new ArrayList<>(extras)) { // the plays only the rollouts would have thought of, too
+                    final SmartTwoTurns.Answer a = extras.contains(sa) ? twoTurns().look(sa, this::loopApproved) : null;
+                    if (a != null) {
+                        extras.removeIf(e -> e.getHostCard() == sa.getHostCard());
+                    }
+                }
             }
             FlatMonteCarloStats.noteDecisionPoint(approved.size(), mcCfg == null);
             try {
@@ -2891,6 +2921,7 @@ public class AiController {
             }
         } else {
             chosenSa = chooseSpellAbilityToPlayFromList(saList, true);
+            chosenSa = twoTurns().choose(chosenSa, saList, l -> chooseSpellAbilityToPlayFromList(l, true), this::loopApproved); // Proliferate
         }
 
         if (chosenSa == null && !planarRolls.isEmpty()
@@ -2935,6 +2966,15 @@ public class AiController {
             FlatMonteCarloStats.noteFailure("controller fallback: " + e);
             return null;
         }
+    }
+
+    private SmartTwoTurns twoTurns; // Proliferate
+
+    private SmartTwoTurns twoTurns() {
+        if (twoTurns == null) {
+            twoTurns = new SmartTwoTurns(player);
+        }
+        return twoTurns;
     }
 
     private SpellAbility chooseSpellAbilityToPlayFromList(final List<SpellAbility> all, boolean skipCounter) {

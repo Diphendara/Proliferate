@@ -72,6 +72,9 @@ public final class SmartAi {
     /** Firebending's mana is spent before combat ends: {@link SmartBending}. */
     public static final String BENDING = "bending";
 
+    /** "Should I play this now?": a play against its own next turn: {@link SmartTwoTurns}. */
+    public static final String TWO_TURNS = "twoturns";
+
     /** Built and tested, but not better in games of the new AI against the old one: off in the app. */
     private static final java.util.Set<String> OFF = java.util.Set.of(TARGET, BLOCK_TRADE);
 
