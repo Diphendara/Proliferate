@@ -139,6 +139,8 @@ kbd {
   color: var(--ink-dim); font-weight: 550;
   transition: background var(--fast) var(--ease-out), color var(--fast) var(--ease-out), transform var(--fast) var(--ease-out);
 }
+html:not(.store-copy) .nav a.store-only, html.phone .nav a.store-only { display: none; }   /* Rate Proliferate: the Microsoft Store copy only (common/ratenote.js) */
+@media (max-height: 700px) { html.store-copy:not(.phone, .tablet) .nav { gap: 1px; } html.store-copy:not(.phone, .tablet) .nav a.nav-item { padding-block: 8px; } }   /* one entry more: "Server ready" stays in a low window */
 .nav a.nav-item:hover { background: rgba(255, 255, 255, 0.045); color: var(--ink); text-decoration: none; }
 .nav a.nav-item[aria-current="page"] {
   color: var(--ink);
@@ -1297,9 +1299,10 @@ html.phone .bk-table td { white-space: normal; }
 /* it sits in the "Your decks" heading row (no extra height), pushed right next to "Open library" */
 .section-title .support-line { margin: 0 12px 0 auto; padding: 2px 4px 2px 12px; }
 .section-title .support-line .btn { padding-top: 2px; padding-bottom: 2px; }
-.tw-over-support { margin: 10px 0 0; font-size: 13px; color: var(--muted, #a9b1c6); text-align: center; }
-.tw-over-support a { color: var(--accent, #f4b860); text-decoration: none; }
-.tw-over-support a:hover { text-decoration: underline; }
+.tw-over-support, .tw-over-rate { margin: 10px 0 0; font-size: 13px; color: var(--muted, #a9b1c6); text-align: center; }
+.tw-over-rate { margin-bottom: 10px; }
+.tw-over-support a, .tw-over-rate a { color: var(--accent, #f4b860); text-decoration: none; }
+.tw-over-support a:hover, .tw-over-rate a:hover { text-decoration: underline; }
 .tw-over-support-x { background: none; border: 0; color: inherit; opacity: .55; cursor: pointer; font-size: 14px; padding: 0 4px; }
 .tw-over-support-x:hover { opacity: 1; }
 .tw-over-support-already { background: none; border: 0; color: inherit; opacity: .6; cursor: pointer; font-size: 12px; padding: 0 4px; text-decoration: underline dotted; }

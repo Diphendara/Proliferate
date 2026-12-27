@@ -39,6 +39,13 @@ final class YouTubeLinkTests {
         for (String u : List.of("http://www.youtube.com/@ProliferateMTG", "https://youtube.com.example.net/x", "https://notyoutube.com/x",
                 "https://www.youtube.com:8443/x", "https://user@www.youtube.com/x"))
             LiveTests.check(TesterServer.outsideUrl(u) == null, "refused: " + u);
+        // "Rate Proliferate": the Store copy opens it in the Store app, another copy the Store's page; no other address of that site
+        String page = TesterServer.STORE_PAGE;
+        LiveTests.check(store.contains("STORE_PAGE_URL = '" + page + "'") && read("index.html").contains("href=\"" + page + "\""), "the page and the server know the same Store address");
+        LiveTests.check(TesterServer.STORE_RATE.equals(TesterServer.linkToOpen(page, true)) == Platform.WINDOWS && page.equals(TesterServer.linkToOpen(page, false)), "where you rate it: " + TesterServer.linkToOpen(page, true));
+        for (String u : List.of("ms-windows-store://review/?ProductId=9PHPQQ023R9X", page + "/", "https://apps.microsoft.com/detail/9NBLGGH4NNS1"))
+            LiveTests.check(TesterServer.linkToOpen(u, true) == null, "refused: " + u);
+        LiveTests.check(urls.get(0).equals(TesterServer.linkToOpen(urls.get(0), true)) && TesterServer.linkToOpen(null, true) == null, "the other links open as before");
     }
 
     static void youtubeNoTracking() throws Exception {

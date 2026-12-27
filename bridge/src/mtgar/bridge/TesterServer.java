@@ -401,11 +401,19 @@ public final class TesterServer {
         }
     }
 
+    /** Proliferate in the Microsoft Store (common/store.js STORE_PAGE_URL), and the same page in the Store app, with its stars to rate it. */
+    static final String STORE_PAGE = "https://apps.microsoft.com/detail/9PHPQQ023R9X", STORE_RATE = "ms-windows-store://review/?ProductId=9PHPQQ023R9X";
+
+    /** "Rate Proliferate": exactly the Store page's address, which the Store copy opens in the Store app; every other link: outsideUrl. */
+    static String linkToOpen(String s, boolean storeCopy) {
+        return STORE_PAGE.equals(s) ? storeCopy && Platform.WINDOWS ? STORE_RATE : STORE_PAGE : outsideUrl(s);
+    }
+
     /** POST /api/app/open-url {"url"} (2026-12-18 QA m4): open one of the app's outside links in the default browser
      *  (not the app window's own browser profile). {"ok":true} or {"ok":false,"error"}: the page then opens it itself. */
     static JsonObject openOutside(JsonObject req) {
         JsonObject out = new JsonObject();
-        String url = outsideUrl(req != null && req.has("url") && req.get("url").isJsonPrimitive() ? req.get("url").getAsString() : null);
+        String url = linkToOpen(req != null && req.has("url") && req.get("url").isJsonPrimitive() ? req.get("url").getAsString() : null, Release.storeBuild());
         String why = url == null ? "not a link this app opens"
                 : !Platform.WINDOWS && !Platform.MAC ? "not on this system" : null;
         if (why == null && Platform.MAC) {   // 2026-12-20 Mac app: the default browser (open), not the app window's profile
@@ -560,6 +568,7 @@ public final class TesterServer {
             if (Release.phoneEnabled()) st.addProperty("sendToPhone", true);   // common/decklink.js
             st.addProperty("online", Release.onlineEnabled());   // false = a build without online play: "Coming soon"
             st.addProperty("flavour", Release.flavour());        // "public" | "friends" = which updates it takes (release.properties flavour=)
+            if (Release.storeBuild()) st.addProperty("store", true);   // "Rate Proliferate" (common/ratenote.js)
             st.addProperty("pageLoads", AppServer.pageLoads.get());
             JsonObject people = app == null ? null : app.friendsNews();
             if (people != null) st.add("people", people);   // 0.3.6: invites and friend requests, said on every page (common/friendnews.js)

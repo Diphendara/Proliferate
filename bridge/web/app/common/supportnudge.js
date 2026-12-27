@@ -48,6 +48,7 @@ function quiet(s, now = Date.now()) {
 }
 const cooledDown = (s, now) => now - s.lastShown >= RULES.cooldownDays * DAY;
 
+export const gamesFinished = () => load().games;   // ratenote.js
 export const isSupporter = () => load().supported;
 export const donateLink = () => link();
 /** x label: the first one only snoozes, the second one is for good. */
