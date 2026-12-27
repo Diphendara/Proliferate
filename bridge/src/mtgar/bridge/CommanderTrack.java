@@ -258,6 +258,13 @@ final class CommanderTrack {
         cj.addProperty("tax", 2 * owner.getCommanderCast(listed));     // commander tax: {2} more per earlier cast
         if (owner.getCommanderCast(listed) > 0 && taxInLife(listed)) cj.addProperty("taxLife", 2 * owner.getCommanderCast(listed));   // 0.3.3 (CO-4)
         Formats.commanderRole(game, now, cj);   // R10 formats: Oathbreaker / Signature spell
+        // fb-0438: in a mutated pile the card on the table has the top card's picture, which may be another card: the box keeps the commander's own
+        forge.item.IPaperCard own = listed.getPaperCard();
+        if (sees && now.hasMergedCard() && !now.isFaceDown() && own != null) {
+            cj.addProperty("set", own.getEdition());
+            cj.addProperty("collectorNumber", own.getCollectorNumber());
+            cj.addProperty("art", own.getArtIndex());
+        }
         return cj;
     }
 
