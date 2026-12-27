@@ -29,6 +29,7 @@ import { picNamed, picHtml } from '../common/rivalpics.js';   // fb-0153
 import { parseGameLog, mergeGameLog, claimWatch } from './gamelog.js';   // 0.3.3
 import { createRecap } from './recap.js';   // R10: life chart + damage recap at game over
 import { createSandbox } from './sandbox.js';   // R10 goldfish: Practice tools + summary (only when state.practice)
+import { rateNote } from '../common/ratenote.js';   // once ever, in the Microsoft Store copy
 import { supportNote, bindSupportNote } from './supportnote.js';   // R10: occasional support line after a win
 import { createVariants } from './variants.js';   // R10 formats: planes, planar die, schemes, teams (variants.js)
 import { createTips } from './tips.js';   // R15 newcomer: the "?" help drawer and the first-game beginner tips
@@ -4889,6 +4890,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const quit = !!m.draw && (m.eliminated || []).some(e => e.player === ctx.me && e.how === 'conceded');
     const gaveUp = (m.eliminated || []).find(e => e.player === ctx.me && e.how === 'conceded');
     const led = ((m.state || ctx.state)?.players?.find(p => p.name === ctx.me)?.commanders || []).slice(0, 2);   // 0.3.6: your deck stands on top, its record comes a moment later (numbersLine)
+    const support = supportNote(m, ctx.me);   // (it counts the game: before the rating line)
     over.innerHTML = `<div class="tw-over-box ${won ? 'tw-won' : m.draw ? '' : 'tw-lost'}">
       <div class="tw-over-icon">${icon(won ? 'crown' : m.draw ? 'shield' : 'sword')}</div>
       <h2>${quit ? 'You conceded' : m.stuck ? 'The game was stopped' : m.draw ? (m.turnCapReached ? 'Turn limit reached' : 'Draw') : won ? 'Victory' : `${esc(m.winner)} ${(m.winners || []).length > 1 ? 'win' : 'wins'}`}</h2>
@@ -4903,7 +4905,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       ${sandbox.overHtml(m)}
       ${recap.html(m.state || ctx.state, ctx.me)}
       <details class="tw-over-more"><summary>More numbers</summary>${[[mt.clicks, root.classList.contains('tw-touch') || device.touch ? 'tap' : 'click'], [autoPassed, 'moment', ' passed for you'], [mt.autoAnswered, 'small question', ' answered for you']].map(([n, w, t = '']) => `<span><b>${n}</b> ${w}${n === 1 ? '' : 's'}${t}</span>`).join('')}</details>
-      ${supportNote(m, ctx.me)}
+      ${support || rateNote(m, { guest: isRemote || !ctx.me })}
       ${(m.eliminated || []).length ? `<h4 class="tw-over-elim-h">Out of the game, in order</h4><ul class="tw-over-elim">${m.eliminated.map(e => `<li><b>${esc(e.player === ctx.me ? 'You' : e.player)}</b> — ${esc(outHow(e, ctx.me))}${e.turn ? `, turn ${e.turn}` : ''}</li>`).join('')}</ul>` : ''}
       <p class="tw-dim tw-over-note"></p>
       <div class="tw-over-btns"><button class="tw-btn tw-over-board">${icon('eye')} View board</button><button class="tw-btn tw-over-exit">${icon('exit')} Exit</button>${canSaveLog ? `<button class="tw-btn tw-over-log" title="Save the whole game as a text file (to read later or give to an AI)">${icon('download')} Save log</button>` : ''}<button class="tw-primary-btn tw-ready tw-over-again">${againText()}</button></div>

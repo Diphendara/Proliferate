@@ -64,6 +64,9 @@ export const YOUTUBE_CHANNEL_URL = 'https://www.youtube.com/@ProliferateMTG';
 // The 3-minute how-to video (unlisted on the Proliferate channel).
 export const WALKTHROUGH_URL = 'https://youtu.be/RpMZd9-9kKg';
 
+// Proliferate in the Microsoft Store. In the Store copy the server opens exactly this link in the Store app, where you rate it (TesterServer.openOutside).
+export const STORE_PAGE_URL = 'https://apps.microsoft.com/detail/9PHPQQ023R9X';
+
 export const KOFI_PLACEHOLDER = 'https://ko-fi.com/';
 export const SPONSORS_PLACEHOLDER = 'https://github.com/sponsors/';
 
