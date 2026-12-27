@@ -139,6 +139,8 @@ kbd {
   color: var(--ink-dim); font-weight: 550;
   transition: background var(--fast) var(--ease-out), color var(--fast) var(--ease-out), transform var(--fast) var(--ease-out);
 }
+html:not(.store-copy) .nav a.store-only, html.phone .nav a.store-only { display: none; }   /* Rate Proliferate: the Microsoft Store copy only (common/ratenote.js) */
+@media (max-height: 700px) { html.store-copy:not(.phone, .tablet) .nav { gap: 1px; } html.store-copy:not(.phone, .tablet) .nav a.nav-item { padding-block: 8px; } }   /* one entry more: "Server ready" stays in a low window */
 .nav a.nav-item:hover { background: rgba(255, 255, 255, 0.045); color: var(--ink); text-decoration: none; }
 .nav a.nav-item[aria-current="page"] {
   color: var(--ink);
@@ -1070,7 +1072,7 @@ body:has(#tableLayer:not([hidden])) #updateNotices { display: none !important; }
 
 /* ---- Home: a short hero band, the six modes in one row, one row of recent decks */
 .home .hero { grid-template-columns: minmax(0, 1fr) auto; gap: 24px; padding: clamp(16px, 2.4vh, 28px) clamp(22px, 2.4vw, 40px); }
-.home .brand-hero { width: clamp(170px, 12vw, 240px); margin: 0 0 2px; }
+.home .brand-hero { width: clamp(170px, 12vw, 240px); margin: 0 0 6px; }
 .home .hero .page-head .eyebrow { margin-bottom: 2px; }
 .home .hero h1 { font-size: clamp(30px, 4vh, 42px); }
 .home .hero p { margin: 4px 0 clamp(10px, 1.6vh, 16px); max-width: 1100px; font-size: 15.5px; }
@@ -1297,9 +1299,10 @@ html.phone .bk-table td { white-space: normal; }
 /* it sits in the "Your decks" heading row (no extra height), pushed right next to "Open library" */
 .section-title .support-line { margin: 0 12px 0 auto; padding: 2px 4px 2px 12px; }
 .section-title .support-line .btn { padding-top: 2px; padding-bottom: 2px; }
-.tw-over-support { margin: 10px 0 0; font-size: 13px; color: var(--muted, #a9b1c6); text-align: center; }
-.tw-over-support a { color: var(--accent, #f4b860); text-decoration: none; }
-.tw-over-support a:hover { text-decoration: underline; }
+.tw-over-support, .tw-over-rate { margin: 10px 0 0; font-size: 13px; color: var(--muted, #a9b1c6); text-align: center; }
+.tw-over-rate { margin-bottom: 10px; }
+.tw-over-support a, .tw-over-rate a { color: var(--accent, #f4b860); text-decoration: none; }
+.tw-over-support a:hover, .tw-over-rate a:hover { text-decoration: underline; }
 .tw-over-support-x { background: none; border: 0; color: inherit; opacity: .55; cursor: pointer; font-size: 14px; padding: 0 4px; }
 .tw-over-support-x:hover { opacity: 1; }
 .tw-over-support-already { background: none; border: 0; color: inherit; opacity: .6; cursor: pointer; font-size: 12px; padding: 0 4px; text-decoration: underline dotted; }
@@ -1400,6 +1403,8 @@ html.phone .bk-table td { white-space: normal; }
 /* About, "Keys and mouse in a game": the key list and the mouse list are two grids; their text columns started at
    different places (key column ~120 px, mouse column ~70 px). One minimum width lines them up. */
 .about-cols .keys { grid-template-columns: minmax(128px, max-content) 1fr; }
+/* "The buttons in a game": one long name took nearly half the width and squeezed every text beside it; it wraps now */
+.about-cols .howto-dl.keys { grid-template-columns: minmax(96px, 26%) minmax(0, 1fr); }
 /* Update chip (sidebar): its first line was cut off ("Proliferate 0.3.0 is re…"); it wraps to a second line instead */
 #updateNotices .upd-chip .upd-line { align-items: flex-start; }
 #updateNotices .upd-chip .upd-line span { white-space: normal; overflow: visible; }

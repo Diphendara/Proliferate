@@ -3,7 +3,7 @@
 
 import { damageToYou, mateMayBlock, bandsOf } from './combatmath.js';
 import { splitOf, sendTo, attackRules, tooMany, trimAttack, goadRoom, sendRest, limitSaid, setSplit, splitEven, canAttack, aimLabel, whoGoes } from './split.js';
-import { el, esc, icon, planetMana, stationHow, grantedFrom, grantedText, manaPips, shortLabel, priceHtml, isCreature, isLand, isType, promptKey, taxWords, extraWords, cleanForge, richText, readableTypes, joinGeneric, applySavedOrder, isEffectOrder, ordersAll, aboutCards, movesCard, gainLifeFirst, orderSaid, offerVerb, commanderHomeText, PHASES } from './util.js';
+import { el, esc, icon, planetMana, stationHow, grantedFrom, grantedText, manaPips, poolHtml, shortLabel, priceHtml, isCreature, isLand, isType, promptKey, taxWords, extraWords, cleanForge, richText, readableTypes, joinGeneric, applySavedOrder, isEffectOrder, ordersAll, aboutCards, movesCard, gainLifeFirst, orderSaid, offerVerb, commanderHomeText, PHASES } from './util.js';
 import { grantWords, cancelWords, whyCant, cardWhy, targetText, askSingle, keepButton, stepTargets, someTargeted, autoLimit, cantPay, autoCosts, handPay } from './casting.js';
 
 /** Round 6: server-sent prompts and reasons are shown with a capital first letter (only the first letter changes,
@@ -2587,19 +2587,34 @@ export function createDecider(ctx) {
   const payCost = d => joinGeneric((/\bpay\s+((?:\{[^}]+\})+)/i.exec(d.prompt || '') || /Pay Mana Cost:\s*((?:\{[^}]+\})+)/i.exec(d.prompt || '') || [])[1] || '');
   /** R17 mana: the cost first ("Pay {W/U} for Mystic Gate"): Forge's "Mystic Gate - {W/U}, {T}: Add {W}{W}, {W}{U}, or
    *  {U}{U}. Pay Mana Cost: {W/U}" put it last, where a short dock cut it off. The whole prompt stays in the tooltip. */
-  function payText(d) {
+  function payText(d, bare = false) {   // bare: without the cost, which stands above it in mana symbols
     const p = String(d.prompt || '');
     // "<name> - <text> Pay Mana Cost: {2}" or "<name>\nPay Mana Cost: {2}" (an artifact like Talisman of Progress)
     const m = /^([\s\S]*?)Pay Mana Cost:\s*([^\n]+)([\s\S]*)$/.exec(p);
     // 0.3.3 (hunt): a door of a Room is unlocked under the name of the other one, and the name can already say (X=2)
     const door = m ? /\bUnlock ([^\n.]+?)\s*\.?\s*(?:\n|$)/.exec(m[1]) : null;
     const name = door ? '' : m ? m[1].split(/ - |\n/)[0].replace(/\s*\(X=\d+\)/g, '').trim() : '';
-    if (door) return `Pay ${joinGeneric(m[2].trim())} to unlock ${door[1]}`;
+    if (door) return bare ? `To unlock ${door[1]}` : `Pay ${joinGeneric(m[2].trim())} to unlock ${door[1]}`;
     if (!m || !name || name.length > 80) return p;
     const x = /\(X=(\d+)\)/.exec(m[1]);
     const rest = m[3].replace(x ? /\(X=\d+\)/g : /$^/, ' ').replace(/\s+/g, ' ').trim();
     const cost = m[2].replace(x ? /\(X=\d+\)/g : /$^/, ' ').trim();
-    return `Pay ${joinGeneric(cost)} for ${name}${x ? ` (X=${x[1]})` : ''}${rest ? ' ' + rest : ''}`;
+    return `${bare ? 'For' : `Pay ${joinGeneric(cost)} for`} ${name}${x ? ` (X=${x[1]})` : ''}${rest ? ' ' + rest : ''}`;
+  }
+  /**
+   * Store review, Dec 26: what is left to pay was a grey "{1}{R}" in the sentence, a dual land didn't say which colour it gave, and
+   * floating mana stood only by your life. All three stand in the panel now, in mana symbols.
+   */
+  function payState(d, cost) {
+    const paid = (d.paidWith || []).filter(p => p && p.mana), pool = poolHtml(ctx.player?.(ctx.me)?.manaPool), why = els.prompt.querySelector('.tw-why');
+    if (why) { why.classList.add('tw-owed'); why.innerHTML = `${paid.length ? 'Left to pay' : 'To pay'} ${manaPips(cost)}`; }
+    if (paid.length) {
+      const by = new Map();   // three Mountains: one symbol each, the name once; more than three different sources: just their mana
+      for (const p of paid) by.set(p.name, (by.get(p.name) || '') + p.mana);
+      const few = by.size <= 3 && [...by.values()].every(m => m.length <= 15);
+      chip(`Tapped: ${few ? [...by].map(([n, m]) => `<span>${manaPips(m)} ${esc(n)}</span>`).join(' ') : manaPips([...by.values()].join(''))}`, 'tw-chip-paid tw-unclamp').title = paid.map(p => `${p.name} gave ${p.mana}`).join(', ');
+    }
+    if (pool) chip(`Floating: ${pool}`, 'tw-chip-paid tw-chip-pool').title = 'Mana you made and have not used yet';
   }
   /** Paying for an ability of something already in play (or the planar die): there is no card to take back. */
   const isAbilityPay = d => d.source?.name === 'Planar Dice' || /\}: Unlock /.test(d.prompt || '') || (d.source?.id != null && (ctx.state?.players || []).some(p => (p.battlefield || []).some(c => c.id === d.source.id)));
@@ -2669,7 +2684,9 @@ export function createDecider(ctx) {
     // "Not enough mana" stays there
     const say = whyChip(d, unsure ? UNSURE : '');
     const back = optPay ? ` ${shortLabel(cancel.label)}: the effect happens.` : cancel && /^cancel$/i.test(String(cancel.label).trim()) ? ` Cancel takes ${isAbilityPay(d) ? 'it' : 'the card'} back.` : '';
-    setPrompt(cant && !byHand ? "Can't pay this" : 'Pay the cost', payText(d) + (aimed.length ? ` → ${aimed.join(', ')}` : '') + (cant && !byHand && (back || !say) ? ` —${say ? '' : ` ${cantWhy}.`}${back}` : '') + (d.lastError ? ' — ' + d.lastError : ''), cant && !byHand ? 'tw-bad-prompt' : '');
+    const owed = (!cant || byHand) && !optPay && payText(d) !== String(d.prompt || '') ? payCost(d) : '';   // '' = Forge's own words, as they come
+    setPrompt(cant && !byHand ? "Can't pay this" : 'Pay the cost', payText(d, !!owed) + (aimed.length ? ` → ${aimed.join(', ')}` : '') + (cant && !byHand && (back || !say) ? ` —${say ? '' : ` ${cantWhy}.`}${back}` : '') + (d.lastError ? ' — ' + d.lastError : ''), cant && !byHand ? 'tw-bad-prompt' : '');
+    if (owed) payState(d, owed);
     if (payText(d) !== String(d.prompt || '')) els.prompt.title = d.prompt + (cant ? `\n${cantWhy}.` : '');   // R17 mana: Forge's whole prompt
     for (const o of d.options.filter(o => !o.card && o !== auto && o !== cancel && !o.useless)) dyn(esc(shortLabel(o.label)), () => choose(o.id));   // soak B6: no pool button that pays nothing
     if (cant && cancel) {

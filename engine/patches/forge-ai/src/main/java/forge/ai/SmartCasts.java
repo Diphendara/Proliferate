@@ -801,6 +801,92 @@ public final class SmartCasts {
             Skyscribing
             Savage Summoning
             Wrath of the Skies
+            Haunted Crossroads
+            Breakthrough
+            Irresistible Prey
+            Rude Awakening
+            Wheel of Potential
+            Blinding Fog
+            Sage of Ancient Lore
+            Death Cloud
+            Flesh Reaver
+            Alchemist's Gambit
+            Glorious End
+            Firestorm
+            Solar Blaze
+            Foul-Tongue Shriek
+            Stunning Reversal
+            Reality Spasm
+            Bioshift
+            Thermal Flux
+            Early Harvest
+            Jinxed Choker
+            Insidious Dreams
+            Desecration Elemental
+            Quiet Speculation
+            Bite of the Black Rose
+            Terrifying Presence
+            Decree of Annihilation
+            Natural Affinity
+            Peer Pressure
+            Choice of Damnations
+            Crush of Tentacles
+            Cerebral Vortex
+            Rescue from the Underworld
+            Spy Network
+            Cataclysm
+            Goblin Game
+            Knowledge Exploitation
+            Descent of the Dragons
+            Reality Ripple
+            Niveous Wisps
+            Flame Fusillade
+            Fade Away
+            Magus of the Bazaar
+            Jinxed Ring
+            Monstrous Emergence
+            Prismatic Ending
+            Repel the Abominable
+            Wings of Velis Vel
+            Shimmering Mirage
+            Timecrafting
+            Sickening Dreams
+            Thwart the Enemy
+            Verdant Rebirth
+            Repentance
+            Mana Severance
+            Warriors' Lesson
+            Might of the Nephilim
+            Sapphire Charm
+            Spellbinder
+            Barrage of Expendables
+            Kamahl's Summons
+            Drown in Filth
+            Mercadia's Downfall
+            Soulgorger Orgg
+            Unfulfilled Desires
+            Overblaze
+            Gather Specimens
+            Volcano Hellion
+            Dragonrage
+            Carrion
+            Reroute
+            Empty City Ruse
+            Glissa Sunseeker
+            Dust of Moments
+            Simulacrum
+            Soratami Cloudskater
+            Boros Fury-Shield
+            Righteousness
+            Wake of Destruction
+            Outmaneuver
+            Echoing Ruin
+            Covetous Elegy
+            Firecat Blitz
+            Provoke
+            Reweave
+            Hallow
+            Sway of the Stars
             """.strip().split("\n"));
 
     private SmartCasts() { }

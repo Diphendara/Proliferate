@@ -2014,6 +2014,7 @@ public class AiController {
             refineAttackWithFlatMonteCarlo(attacker, combat);
             restoreCommittedAttackers(combat, committed);
             aiAtk.attackOthersWithLeftOut(combat); // Proliferate: creatures that can't attack the chosen player
+            aiAtk.attackToDropFromHand(combat); // Proliferate (fb-0479): Kaalia of the Vast
         } catch (AITimeoutTracker.Expired e) {
             // out of time: attack with what was decided so far; the validity check below repairs an illegal declaration
         } catch (final RuntimeException | StackOverflowError e) {
@@ -2230,7 +2231,7 @@ public class AiController {
 
         {
             // Malevolent Rumble and the like: the spell whose token pays for the next one goes first
-            final SpellAbility tokenMana = RampPlan.tokenManaStep(player, this::loopApproved);
+            final SpellAbility tokenMana = RampPlan.tokenManaStep(player, sa -> loopApproved(sa) && SmartMoments.tokenFirst(player, sa));
             if (tokenMana != null && !isFailedCast(tokenMana)) {
                 VetoLog.note(player, "token-mana-first | " + tokenMana.getHostCard().getName());
                 return singleSpellAbilityList(tokenMana);

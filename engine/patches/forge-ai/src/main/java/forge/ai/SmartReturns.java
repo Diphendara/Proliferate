@@ -11,6 +11,7 @@ import forge.game.ability.effects.CharmEffect;
 import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.card.CardLists;
+import forge.game.card.CounterEnumType;
 import forge.game.combat.CombatUtil;
 import forge.game.keyword.Keyword;
 import forge.game.phase.PhaseType;
@@ -38,7 +39,7 @@ final class SmartReturns {
             case "Soulgorger Orgg" -> unless(ai.getLife() <= 6);
             case "Flesh Reaver" -> unless(ai.getLife() >= 20);
             case "Mistbreath Elder" -> unless(!ai.getCreaturesInPlay().isEmpty() && ai.getLandsInPlay().size() >= 4);
-            case "Desecration Elemental" -> unless(ai.getCreaturesInPlay().size() >= 2 && ai.getCardsIn(ZoneType.Hand).size() <= 3);
+            case "Desecration Elemental" -> unless(ai.getCardsIn(ZoneType.Hand).size() <= 3 && CardLists.count(ai.getCreaturesInPlay(), c -> SmartMoments.value(c) < 160) >= 1 + ai.getOpponents().size());
             case "Phyrexian Soulgorger" -> unless(CardLists.count(ai.getCreaturesInPlay(), c -> SmartMoments.value(c) < 145) >= 2);
             case "Contamination" -> unless(CardLists.count(ai.getCreaturesInPlay(), c -> SmartMoments.value(c) < 160) >= 3 && 3 * CardLists.count(ai.getLandsInPlay(), l -> l.getType().hasSubtype("Swamp")) >= 2 * ai.getLandsInPlay().size());
             case "Jinxed Choker" -> unless(ai.getOpponents().stream().allMatch(p -> p.getLife() < ai.getLife()));
@@ -58,6 +59,7 @@ final class SmartReturns {
             case "Breakthrough" -> SmartMoments.main2(ai) && ai.getCardsIn(ZoneType.Hand).size() <= 2 && x(sa, SmartMoments.rest(ai, sa));
             case "Cerebral Vortex" -> SmartMoments.before(ai) && ai.getLife() > 14 && ai.getNumDrawnThisTurn() == 0 && ai.getCardsIn(ZoneType.Library).size() > 10 && SmartMoments.aim(sa, ai);
             case "Edge of Autumn" -> SmartMoments.main(ai) && ai.getLandsInPlay().size() <= 4;
+            case "Kamahl's Summons" -> SmartMoments.main2(ai) && CardLists.count(ai.getCardsIn(ZoneType.Hand), Card::isCreature) >= 3;
             // ---- what is on the other side
             case "Reality Spasm" -> spasm(ai, sa);
             case "Prismatic Ending" -> SmartMoments.main(ai) && x(sa, 1) && SmartMoments.aim(sa, SmartMoments.best(ai.getOpponents().getCardsIn(ZoneType.Battlefield),
@@ -65,8 +67,13 @@ final class SmartReturns {
             case "Empty City Ruse" -> ruse(ai, sa);
             case "Descent of the Dragons" -> dragons(ai, sa);
             case "Role Reversal" -> reversal(ai, sa);
+            case "Goblin Game" -> SmartMoments.main2(ai) && ai.getOpponents().stream().allMatch(p -> p.getLife() + 10 <= ai.getLife());
+            case "Dust of Moments" -> SmartMoments.main(ai) && !suspended(ai).isEmpty() && SmartMoments.mode(ai, sa, 0, null, null);
+            case "Timecrafting" -> timecrafting(ai, sa);
+            case "Outmaneuver" -> outmaneuver(ai, sa);
+            case "Bioshift" -> bioshift(ai, sa) ? Boolean.TRUE : null;
             case "Cleansing Beam" -> beam(ai, sa);
-            case "Alchemist's Gambit" -> sa.hasParam("ExtraTurnDelayedTrigger") ? SmartMore.lastTurnWins(ai) : SmartMoments.main2(ai);
+            case "Alchemist's Gambit" -> "TrigEffect".equals(sa.getParam("ExtraTurnDelayedTriggerExecute")) ? SmartMore.lastTurnWins(ai) : SmartMoments.main2(ai);
             default -> null;
         };
     }
@@ -82,7 +89,7 @@ final class SmartReturns {
             case "Unfulfilled Desires" -> first && SmartMoments.before(ai) && ai.getLife() >= 15 && !ai.getCardsIn(ZoneType.Hand).isEmpty() && ai.getCardsIn(ZoneType.Library).size() > 10;
             case "Haunted Crossroads" -> first && SmartMoments.before(ai) && ai.getCardsIn(ZoneType.Hand).size() <= 4 && SmartMoments.aim(sa, SmartMoments.best(ai.getCardsIn(ZoneType.Graveyard),
                     c -> c.isCreature() && SmartMoments.value(c) >= 200 && c.getCMC() <= ai.getLandsInPlay().size() + 1 ? SmartMoments.value(c) : 0));
-            case "Magus of the Bazaar" -> ai.getCardsIn(ZoneType.Hand).size() <= 1 && (SmartMoments.before(ai) || SmartMoments.main2(ai)) && ai.getCardsIn(ZoneType.Library).size() > 10;
+            case "Magus of the Bazaar" -> ai.getCardsIn(ZoneType.Hand).isEmpty() && (SmartMoments.before(ai) || SmartMoments.main2(ai)) && ai.getCardsIn(ZoneType.Library).size() > 10;
             case "Quirion Ranger", "Scryb Ranger" -> first && landAgain(ai, 3) && SmartMoments.aim(sa, ai.getCreaturesInPlay().stream().filter(sa::canTarget)
                     .max(Comparator.comparingInt((Card c) -> (c.isTapped() ? 1000 : 0) + SmartMoments.value(c))).orElse(null));
             case "Soratami Cloudskater" -> first && landAgain(ai, 6) && !ai.getCardsIn(ZoneType.Hand).isEmpty();
@@ -108,6 +115,60 @@ final class SmartReturns {
         }
         sa.setXManaCostPaid(x);
         return true;
+    }
+
+    /** The +1/+1 counters of a creature that is about to die go to its best other one. */
+    private static boolean bioshift(final Player ai, final SpellAbility sa) {
+        final CardCollection dying = SmartMoments.endangered(ai);
+        final Card from = SmartMoments.best(dying, c -> sa.canTarget(c) ? c.getCounters(CounterEnumType.P1P1) : 0);
+        final Card to = from == null ? null : SmartMoments.best(ai.getCreaturesInPlay(), c -> dying.contains(c) || !sa.canTarget(c) || !c.canReceiveCounters(CounterEnumType.P1P1) ? 0 : SmartMoments.value(c));
+        return to != null && SmartMoments.aim(sa, from) && sa.getTargets().add(to);
+    }
+
+    /** Its own suspended cards. */
+    private static CardCollection suspended(final Player ai) {
+        return CardLists.filter(ai.getCardsIn(ZoneType.Exile), c -> c.hasSuspend() && c.getCounters(CounterEnumType.TIME) > 0);
+    }
+
+    /** The last time counters of a suspended card: it is cast at once. */
+    private static boolean timecrafting(final Player ai, final SpellAbility sa) {
+        final int most = SmartMoments.rest(ai, sa);
+        final Card card = !SmartMoments.main(ai) ? null : suspended(ai).stream().filter(c -> c.getCounters(CounterEnumType.TIME) <= most)
+                .max(Comparator.comparingInt(c -> c.getCounters(CounterEnumType.TIME))).orElse(null);
+        return card != null && SmartMoments.mode(ai, sa, 0, new CardCollection(card), c -> 1) && x(sa, card.getCounters(CounterEnumType.TIME));
+    }
+
+    /** Its blocked attackers that hit the player all the same: when that wins, or for six damage or more. */
+    private static boolean outmaneuver(final Player ai, final SpellAbility sa) {
+        final int most = SmartMoments.rest(ai, sa);
+        if (!SmartMoments.ownBlocks(ai) || most < 1) {
+            return false;
+        }
+        final forge.game.combat.Combat combat = SmartMoments.combat(ai);
+        for (final Player rival : ai.getOpponents()) {
+            int damage = 0, more = 0;
+            final CardCollection blocked = new CardCollection();
+            for (final Card c : combat.getAttackersOf(rival)) {
+                if (SmartMoments.through(ai, c)) {
+                    damage += c.getNetCombatDamage();
+                } else if (c.getController() == ai && c.getNetCombatDamage() > 0 && !combat.getBlockers(c).isEmpty() && sa.canTarget(c)) {
+                    blocked.add(c);
+                }
+            }
+            blocked.sort(Comparator.comparingInt(Card::getNetCombatDamage).reversed());
+            final List<Card> best = Lists.newArrayList(blocked.subList(0, Math.min(most, blocked.size())));
+            for (final Card c : best) {
+                more += c.getNetCombatDamage();
+            }
+            if (best.isEmpty() || more < 6 && damage + more < rival.getLife() || damage >= rival.getLife()) {
+                continue;
+            }
+            sa.setXManaCostPaid(best.size());
+            sa.resetTargets();
+            best.forEach(c -> sa.getTargets().add(c));
+            return true;
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------ everybody loses something

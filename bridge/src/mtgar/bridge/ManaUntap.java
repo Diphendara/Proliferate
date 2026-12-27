@@ -129,7 +129,7 @@ final class ManaUntap {
         return true;
     }
 
-    /** "paidWith":[{"id","name","canUntap", "why"?}] for the client (nothing when no source was tapped yet). */
+    /** "paidWith":[{"id","name","canUntap", "why"?, "mana"?}] (mana: what it gave, "{R}") for the client (nothing when no source was tapped yet). */
     static void describe(List<Source> sources, JsonObject extra, forge.game.player.PlayerView me) {
         if (sources.isEmpty()) return;
         JsonArray arr = new JsonArray();
@@ -139,9 +139,22 @@ final class ManaUntap {
             j.addProperty("name", s.card().getName());
             j.addProperty("canUntap", s.why() == null);
             if (s.why() != null) j.addProperty("why", s.why());
+            String mana = gave(s.ability());
+            if (!mana.isEmpty()) j.addProperty("mana", mana);
             arr.add(j);
         }
         extra.add("paidWith", arr);
+    }
+
+    /** The mana of this activation, "{R}" or "{C}{C}": a dual land says which of its colours it gave. More than ten symbols: nothing. */
+    private static String gave(SpellAbility am) {
+        StringBuilder out = new StringBuilder();
+        int n = 0;
+        for (AbilityManaPart mp : am.getAllManaParts()) for (Mana m : mp.getLastManaProduced()) {
+            if (++n > 10) return "";
+            out.append('{').append(m.isColorless() ? "C" : forge.card.MagicColor.toShortString(m.getColor())).append('}');
+        }
+        return out.toString();
     }
 
     /** Why this mana ability can't be reversed (null = it can). Plain words for the player. */

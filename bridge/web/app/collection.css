@@ -191,6 +191,7 @@
 .dinfo-where p { margin: 0 0 10px 42px; }
 .dinfo-wait { padding: 60px 0; text-align: center; }
 .dinfo-own { margin-top: 14px !important; }
+.col-detail .dinfo:has(.dinfo-plays) + .row { margin-top: 14px; }   /* the buttons stuck to the last line above them */
 
 /* the filters */
 .col .col-filters { min-height: 0; overflow-y: auto; padding: 18px 20px 14px; }
@@ -205,6 +206,7 @@
 .cf-colors { display: flex; gap: 2px; margin-left: -4px; }
 .cf-c { padding: 3px; border: 2px solid transparent; border-radius: 50%; background: none; cursor: pointer; line-height: 0; }
 .cf-c .pip { width: 24px; height: 24px; font-size: 12px; }
+@media (max-width: 1500px) { html:not(.phone) .cf-colors { gap: 0; } html:not(.phone) .cf-c { padding: 2px; } }   /* the narrow panel: closer together, the sixth stood on the frame */
 .cf-c:hover { border-color: var(--line-strong); }
 .cf-c[aria-pressed="true"] { border-color: var(--accent); }
 .cf-how { margin-top: 10px; }

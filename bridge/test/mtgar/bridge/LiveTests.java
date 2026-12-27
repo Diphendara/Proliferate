@@ -578,6 +578,7 @@ public class LiveTests {
         for (String[] t : NightBugTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> NightBugTests.run(t[0]));
         for (String t : OwnLibraryTests.TESTS) run(t, only, () -> OwnLibraryTests.run(t));   // fb-0459
         for (String t : AttackFlashTests.TESTS) run(t, only, () -> AttackFlashTests.run(t));   // fb-0466, fb-0461
+        for (String t : AttackDropTests.TESTS) run(t, only, () -> AttackDropTests.run(t));   // fb-0479
         for (String[] t : BigBoardTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> BigBoardTests.run(t[0]));
         for (String[] t : HuntStopsTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> HuntStopsTests.run(t[0]));
         for (String[] t : LethalDoubtTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> LethalDoubtTests.run(t[0]));
@@ -596,6 +597,7 @@ public class LiveTests {
         if (!only.isEmpty()) run("landfallPile", only, () -> Reports037Tests.run("landfallPile"));   // fb-0421
         run("aiCommanderTax", only, () -> CommanderTaxTests.run("aiCommanderTax"));   // fb-0417
         if (!only.isEmpty()) run("aiCommanderTaxPods", only, () -> CommanderTaxTests.run("aiCommanderTaxPods"));
+        run("countersWithoutPlayer", only, CountersTargetTests::countersWithoutPlayer);   // Shadrix Silverquill without a target player
         for (String[] t : AiPlanTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> AiPlanTests.run(t[0]));
         for (String[] t : AiBendingTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> AiBendingTests.run(t[0]));
         for (String[] t : AiCastTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> AiCastTests.run(t[0]));

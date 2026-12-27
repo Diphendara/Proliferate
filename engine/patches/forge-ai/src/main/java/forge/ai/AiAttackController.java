@@ -2299,6 +2299,93 @@ public class AiAttackController {
         defendingOpponent = chosen;
     }
 
+    /**
+     * Proliferate (fb-0479): "whenever this attacks, you may put a creature card from your hand onto the battlefield" (Kaalia of the
+     * Vast, Preeminent Captain). The attack only counted the creature's own damage, so a 2/2 stayed home as soon as the chosen
+     * player had something to block it. Called last: it goes at a player who can't block and kill it, or, when nobody is that open, for
+     * a better creature that the mana left can't pay for and that the player's blockers don't kill either.
+     */
+    public final void attackToDropFromHand(final Combat combat) {
+        if (nextTurn || !ai.getController().isAI() || combat.getAttackConstraints().getGlobalRestrictions().getMax() != null
+                || (combat.getAttackers().size() == 1 && countExaltedBonus(ai) > 0)) {
+            return;
+        }
+        final AiController aic = ((PlayerControllerAi) ai.getController()).getAi();
+        for (final Card c : ai.getCreaturesInPlay()) {
+            final Card drop = combat.isAttacking(c) || isLostByAttacking(c) ? null : bestDropByAttacking(c);
+            if (drop == null || notNeededAsBlockers(combat.getAttackers(), Lists.newArrayList(c)).isEmpty()) {
+                continue;
+            }
+            AITimeoutTracker.check();
+            final PlayerCollection opponents = ai.getOpponents();
+            // where the others go first, then the weakest
+            opponents.sort((p1, p2) -> {
+                final int attacked = Boolean.compare(combat.getAttackersOf(p1).isEmpty(), combat.getAttackersOf(p2).isEmpty());
+                return attacked != 0 ? attacked : Integer.compare(p1.getLife(), p2.getLife());
+            });
+            final boolean worthLosing = drop.getCMC() > ComputerUtilMana.getAvailableManaEstimate(ai)
+                    && ComputerUtilCard.evaluateCreature(drop) > ComputerUtilCard.evaluateCreature(c);
+            Player target = null;
+            int leastPower = Integer.MAX_VALUE;
+            for (final Player opp : opponents) {
+                if (!canAttackWrapper(c, opp) || CombatUtil.getAttackCost(ai.getGame(), c, opp) != null) {
+                    continue;
+                }
+                if (aic.safeAgainstEveryBlock(c, opp, combat)) {
+                    target = opp;
+                    break;
+                }
+                if (!worthLosing) {
+                    continue;
+                }
+                int power = 0;
+                for (final Card blocker : opp.getCreaturesInPlay()) {
+                    if (CombatUtil.canBlock(drop, blocker)) {
+                        power += blocker.hasKeyword(Keyword.DEATHTOUCH) ? 100 : Math.max(0, blocker.getNetCombatDamage());
+                    }
+                }
+                if (power < drop.getNetToughness() && power < leastPower) {
+                    leastPower = power;
+                    target = opp;
+                }
+            }
+            if (target == null) {
+                continue;
+            }
+            final boolean legalBefore = CombatUtil.validateAttackers(combat);
+            combat.addAttacker(c, target);
+            if (legalBefore && !CombatUtil.validateAttackers(combat)) {
+                combat.removeFromCombat(c); // "can't attack alone" and the like
+            }
+        }
+    }
+
+    /** The best creature card the AI's hand holds for this creature's own attack trigger, or null; nothing from a trigger with a condition or a cost, or that only lends it for the turn. */
+    private Card bestDropByAttacking(final Card attacker) {
+        for (final Trigger trigger : attacker.getTriggers()) {
+            if (!TriggerType.Attacks.equals(trigger.getMode()) || !"Card.Self".equals(trigger.getParam("ValidCard"))
+                    || trigger.getMapParams().entrySet().stream().anyMatch(e -> CONDITION_KEYS.contains(e.getKey())
+                            && !("Attacked".equals(e.getKey()) && "Opponent".equals(e.getValue())))) {
+                continue;
+            }
+            final SpellAbility sa = trigger.ensureAbility();
+            if (sa == null || !ApiType.ChangeZone.equals(sa.getApi()) || !"Hand".equals(sa.getParam("Origin"))
+                    || !"Battlefield".equals(sa.getParam("Destination")) || !sa.hasParam("Attacking") || !sa.hasParam("ChangeType")
+                    || sa.hasParam("DefinedPlayer") || sa.getParam("ChangeType").contains("X")
+                    || sa.hasParam("Cost") || sa.hasParam("AtEOT")
+                    || sa.getMapParams().keySet().stream().anyMatch(key -> key.startsWith("Condition") || "UnlessCost".equals(key))) {
+                continue;
+            }
+            sa.setActivatingPlayer(ai);
+            final CardCollection creatures = CardLists.filter(AbilityUtils.filterListByType(ai.getCardsIn(ZoneType.Hand), sa.getParam("ChangeType"), sa),
+                    Card::isCreature);
+            if (!creatures.isEmpty()) {
+                return ComputerUtilCard.getBestCreatureAI(creatures);
+            }
+        }
+        return null;
+    }
+
     private static boolean canAttackPlayerOrTheirs(final Card c, final Player p, final Combat combat) {
         for (final GameEntity d : combat.getDefenders()) {
             final Player defends = d instanceof Player dp ? dp
