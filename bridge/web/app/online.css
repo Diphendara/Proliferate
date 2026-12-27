@@ -190,7 +190,7 @@ html.online-off .nav-item[data-route="online"] .label::after { content: "Soon"; 
 .fr-mate { display: flex; align-items: center; gap: 9px; min-height: 34px; } .fr-mn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; color: var(--ink); } .fr-mate > :is(.dim, .btn, .ol-good) { flex: none; }
 .fr-mate .btn.sm { min-height: 30px; padding: 3px 11px; }
 .fr-mlinks { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; font-size: 14px; }
-.fr-seat.kept { border-style: solid; border-color: var(--accent); color: var(--accent); } .fr-own-inv { max-width: 900px; } .fr-own-inv:empty { display: none; }
+.fr-seat.kept { border-style: solid; border-color: var(--accent); color: var(--accent); } .fr-own-inv { max-width: 900px; margin-top: 18px; } .fr-own-inv:empty { display: none; }
 .fr-want { margin-top: 14px; }
 .fr-card > .fr-pick { margin-top: 10px; }
 .fr-post { margin: 12px 0 0; font-size: 13.5px; color: var(--ink-dim); }

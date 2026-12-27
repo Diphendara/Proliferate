@@ -299,7 +299,7 @@ export function createFriends(o) {
     return `<div class="fr-inv-h"><h3 class="fr-h">Invite a friend</h3><button type="button" class="ol-way-link" data-tab="people">All friends${F.friends.length > 3 ? ` (${F.friends.length})` : ''}</button></div>`
       + (on.filter(p => show.includes(p)).map(p => `<div class="fr-mate"><span class="fr-dot ${p.state}" aria-hidden="true"></span><span class="fr-mn" title="${esc(p.name)}">${esc(p.name)}</span>${inviting.has(p.id) ? '<span class="spinner"></span>'
         : invited(p) ? `<span class="small ol-good">${p.invited === 'sent' ? 'Invited' : 'Is coming'}</span>${p.invited === 'sent' ? btn('uninvite', 'Take it back', id(p), 'sm ghost') : ''}`
-        : `<span class="small dim">${news[p.invited] || said[p.state]}</span>${btn('invite', 'Invite', `${id(p)} aria-label="Invite ${esc(p.name)}" ${v.free ? '' : 'disabled title="Every seat is taken or kept"'}`)}`}</div>`).join('') || '<p class="small dim">None of your friends is online right now.</p>');
+        : `<span class="small dim">${news[p.invited] || said[p.state]}</span>${btn('invite', 'Invite', `${id(p)} aria-label="Invite ${esc(p.name)}" ${v.free ? '' : 'disabled title="Every seat is taken or kept"'}`)}`}</div>`).join('') || `<p class="small dim">${F.friends.some(p => here.has(p.code)) ? 'Nobody else from your list is online right now.' : 'None of your friends is online right now.'}</p>`);
   }
   /** What stands above the two cards: only when there is something. */
   function topHtml() {
