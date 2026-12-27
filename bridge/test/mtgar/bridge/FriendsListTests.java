@@ -410,7 +410,9 @@ public class FriendsListTests {
             // what friends said is not for strangers
             real.lobby.send(OnlineTests.obj("{'type':'chat','text':'my phone is 555 123 4567'}"));
             OnlineTests.waitFor(() -> hana.on.hostView().get("chat").toString().contains("555"), 5000, "friends talk");
+            check(hana.on.tableTalk().get("free").getAsBoolean(), "at the table they may type as well");
             open(hana, 2);
+            check(hana.on.tableTalk().toString().equals("{\"free\":false,\"said\":[]}"), "open to anyone: only the ready phrases at the table, and nothing of before: " + hana.on.tableTalk());
             check(lastLobby(real).contains("\"chat\":[]"), "the table is open to anyone: the talk is gone");
             // the page of an older app changes something without a word about open: the table stays as it is
             hana.host("'seats':[{'kind':'friend'},{'kind':'friend'}]");

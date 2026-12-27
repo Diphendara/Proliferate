@@ -191,20 +191,56 @@ export function createFriends(o) {
     setTimeout(() => box.querySelector('.tw-ask-no')?.focus(), 30);
   }
 
-  // ------------------------------------------------------------------ the friends at this table: a quick word, Mute, and (host) Remove
-  let people = [], panel = null;
-  const say = text => isRemote ? send({ type: 'chat', text }) : post('/api/online/chat', { text }).catch(e => toast(e.message, 'bad'));
+  // ------------------------------------------------------------------ the friends at this table: talking, Mute, and (host) Remove
+  let people = [], panel = null, paintLines = null;
+  let free = false, known = false, lines = [], seen = 0, draft = '';   // free = people may type here; seen = the newest line you had in front of you (the host's clock); draft = typed, not sent
+  /** One line to the others; false = there is no connection right now. */
+  const say = async text => {
+    if (!isRemote) { try { const r = await post('/api/online/chat', { text }); if (r && r.ok === false) throw new Error(r.error || 'That did not work. Try again.'); return true; } catch (e) { toast(e.message, 'bad'); return false; } }
+    if (o.online && !o.online()) { toast('Not sent: no connection right now. Try again in a moment.', 'bad'); return false; }
+    send({ type: 'chat', text }); return true;
+  };
+  const talking = () => !!panel && !panel.classList.contains('tw-soundbox');
+  const news = on => { root.classList.toggle('tw-talknew', on); const b = root.querySelector('.tw-b-friends'); if (b) b.title = on ? 'New message' : tipOf(); };
+  const tipOf = () => talk.link || free ? 'Talk to your friends' : 'Say something to your friends';
+  const others = l => l.from !== ctx.me && !muted.has(l.from);
+  /** Somebody said something: it shows for a moment, never over cards you choose from, and stays in the box. */
+  function chat(m) {
+    const line = { from: String(m.from || 'Friend'), text: String(m.text), at: Number(m.at) || Date.now() };
+    lines.push(line); if (lines.length > 40) lines.shift();
+    if (muted.has(line.from)) return;
+    if (talking()) { seen = Math.max(seen, line.at); paintLines(); return; }
+    if (others(line)) news(true);
+    const text = `${line.from}: ${line.text}`, t = toast(text, 'tw-said', Math.min(7000, 2600 + 40 * Math.max(0, text.length - 40)));
+    if (!t || !t.isConnected) return;
+    t.textContent = text;   // (as it was written: the table's own words are changed for a finger, "click" to "tap")
+    if (ctx.decision && ctx.decision.kind !== 'priority') { let up = root.querySelector('.tw-saids'); if (!up) up = root.appendChild(el('div', 'tw-saids')); up.replaceChildren(t); }
+  }
+  /** What the host's game knows about talking here: at every new connection, so that a line said while you were away is there too. */
+  function talkIs(t) {
+    const was = free;
+    free = t && typeof t === 'object' ? t.free === true : isRemote && talk.free;   // (an older host doesn't say it: what the room said)
+    if (t && Array.isArray(t.said)) {
+      lines = t.said.filter(l => l && l.text).map(l => ({ from: String(l.from || 'Friend'), text: String(l.text), at: Number(l.at) || 0 }));
+      const newest = Math.max(0, ...lines.filter(others).map(l => l.at));
+      if (!known || talking()) seen = Math.max(seen, newest); else if (newest > seen) news(true);
+      known = true;
+    }
+    if (!talking()) return;
+    if (was !== free) openPanel(); else paintLines();
+  }
   /** Who sits here besides you. The button is only there when somebody does. */
   function sitting(list) {
     people = (list || []).filter(p => p.name !== ctx.me);
     const bar = root.querySelector('.tw-topbtns');
     let b = root.querySelector('.tw-b-friends');
-    if (!people.length) { b?.remove(); root.querySelector('.tw-b-sound')?.remove(); closePanel(); return; }
+    if (!people.length) { b?.remove(); root.querySelector('.tw-b-sound')?.remove(); if (b) news(false); closePanel(); return; }
     sound().then(a => a.audioWithFriends(true)).catch(() => {});
+    if (b) b.title = root.classList.contains('tw-talknew') ? b.title : tipOf();
     if (b || !bar) return;
     b = el('button', 'tw-ibtn tw-b-friends', icon('chat'));
-    b.type = 'button'; b.title = talk.link ? 'Talk to your friends' : 'Say something to your friends'; b.setAttribute('aria-label', 'Friends'); b.setAttribute('aria-expanded', 'false');
-    b.onclick = () => { if (panel && !panel.classList.contains('tw-soundbox')) closePanel(); else openPanel(); };   // (the click goes on: on a phone it closes the More menu)
+    b.type = 'button'; b.title = tipOf(); b.setAttribute('aria-label', 'Friends'); b.setAttribute('aria-expanded', 'false');
+    b.onclick = () => { if (talking()) closePanel(); else openPanel(); };   // (the click goes on: on a phone it closes the More menu)
     bar.insertBefore(b, bar.querySelector('.tw-b-log'));
     // 0.3.6 (owner): the sound of the game over a friend's voice: one click, no settings
     const v = el('button', 'tw-ibtn tw-b-sound', SPEAKER);
@@ -213,7 +249,9 @@ export function createFriends(o) {
     bar.insertBefore(v, b.nextSibling);
     ctx.refold?.();
     document.addEventListener('pointerdown', e => { if (panel && !e.target.closest?.('.tw-friends, .tw-b-friends, .tw-b-sound')) closePanel(); }, { capture: true, signal });
-    addEventListener('keydown', e => { if (e.key === 'Escape' && panel) { e.preventDefault(); e.stopImmediatePropagation(); closePanel(); } }, { capture: true, signal });
+    addEventListener('keydown', e => { if (e.key === 'Escape' && panel && !e.isComposing) { e.preventDefault(); e.stopImmediatePropagation(); closePanel(); } }, { capture: true, signal });
+    addEventListener('resize', () => fit(), { signal });
+    for (const ev of ['resize', 'scroll']) globalThis.visualViewport?.addEventListener(ev, () => fit(), { signal });
   }
   async function openSound() {
     const { getAudio, setAudio } = await sound();
@@ -230,20 +268,53 @@ export function createFriends(o) {
     panel.appendChild(el('p', 'tw-sound-note', 'Music and game sounds together, for games with friends. Your games against the AI keep their own volume.'));
     paint(); range.focus();
   }
-  function closePanel() { panel?.remove(); panel = null; root.querySelector('.tw-b-sound')?.setAttribute('aria-expanded', 'false'); root.querySelector('.tw-b-friends')?.setAttribute('aria-expanded', 'false'); }
+  function closePanel() { panel?.remove(); panel = paintLines = null; root.querySelector('.tw-b-sound')?.setAttribute('aria-expanded', 'false'); root.querySelector('.tw-b-friends')?.setAttribute('aria-expanded', 'false'); }
+  /** Where the box is: under its button and over the stack; with too little room there, beside the stack and over your hand. On a phone: right over the keyboard. */
+  function fit() {
+    if (!talking()) return;
+    const R = root.getBoundingClientRect(), z = R.width / (root.offsetWidth || R.width) || 1, set = (k, v) => panel.style.setProperty(k, Math.round(v / z) + 'px'), vv = globalThis.visualViewport;
+    if (root.classList.contains('tw-m')) {
+      const top = vv ? Math.max(0, vv.offsetTop - R.top) : 0, end = vv ? Math.min(R.height, vv.offsetTop + vv.height - R.top) : R.height;
+      set('--fr-low', R.height - end); set('--fr-top', top); set('--fr-max', end - top - 16);
+      return;
+    }
+    const r = q => { const x = root.querySelector(q)?.getBoundingClientRect(); return x && x.height ? x : null; }, top = R.top + 56 * z, stack = r('.tw-stack'), hand = Math.min(...[...root.querySelectorAll('.tw-hand > .tw-card')].map(c => c.getBoundingClientRect().top), (r('.tw-actions') || R).top || R.bottom);
+    set('--fr-right', 8 * z); set('--fr-max', (stack && stack.left > R.left + R.width / 2 ? stack.top : hand) - 8 - top);
+    if (stack && panel.scrollHeight > panel.clientHeight + 1) { set('--fr-right', R.right - stack.left + 8); set('--fr-max', Math.max(160, hand - 8 - top)); }
+  }
   function openPanel() {
     closePanel();
-    panel = root.appendChild(el('div', 'tw-friends'));
+    panel = root.appendChild(el('div', 'tw-friends tw-talk'));
     panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Friends');
     root.querySelector('.tw-b-friends')?.setAttribute('aria-expanded', 'true');
-    if (talk.link) { const v = panel.appendChild(el('button', 'tw-fr-say tw-fr-talk', 'Talk on Discord')); v.type = 'button'; v.title = talk.tip; v.onclick = () => { talk.open(); closePanel(); }; }
+    const log = panel.appendChild(el('div', 'tw-fr-log')); log.setAttribute('aria-live', 'polite');
+    paintLines = () => {
+      const l = lines.filter(x => !muted.has(x.from));
+      log.replaceChildren(...l.map(x => { const row = el('div', ''), who = row.appendChild(el('b', '')), what = row.appendChild(el('span', '')); who.textContent = x.from; what.textContent = x.text; return row; }));
+      log.hidden = !l.length; fit(); log.scrollTop = log.scrollHeight;
+    };
+    seen = Math.max(seen, ...lines.map(l => l.at)); news(false);
+    let field = null;
+    if (free) {
+      const form = panel.appendChild(el('form', 'tw-fr-form'));
+      field = form.appendChild(el('input', 'tw-fr-in')); Object.assign(field, { type: 'text', maxLength: 200, placeholder: 'Say something…', autocomplete: 'off', enterKeyHint: 'send', value: draft }); field.setAttribute('aria-label', 'Message to your friends');
+      field.oninput = () => { draft = field.value; };
+      const go = form.appendChild(el('button', 'tw-fr-say tw-fr-send', 'Send')); go.type = 'submit';
+      form.onsubmit = async e => {
+        e.preventDefault();
+        const text = field.value.trim(); if (!text) return;
+        field.value = draft = '';
+        if (!await say(text) && !draft) { draft = text; if (field.isConnected) field.value = text; }   // (what did not go out is not lost)
+      };
+    }
     const words = panel.appendChild(el('div', 'tw-fr-words'));
     for (const q of QUICK_CHAT) { const b = words.appendChild(el('button', 'tw-fr-say')); b.type = 'button'; b.textContent = q; b.onclick = () => { say(q); closePanel(); }; }
+    const list = panel.appendChild(el('div', 'tw-fr-people'));
     for (const p of people) {
-      const row = panel.appendChild(el('div', 'tw-fr-row')), name = row.appendChild(el('span', 'tw-fr-name')); name.textContent = p.name;
+      const row = list.appendChild(el('div', 'tw-fr-row')), name = row.appendChild(el('span', 'tw-fr-name')); name.textContent = p.name;
       const mute = row.appendChild(el('button', 'tw-fr-b')); mute.type = 'button';
       const paint = () => { const on = muted.has(p.name); mute.textContent = on ? 'Muted' : 'Mute'; mute.setAttribute('aria-pressed', String(on)); mute.title = on ? 'Show what they say again' : "Hide what they say. They don't notice."; };
-      mute.onclick = () => { muted.set(p.name, !muted.has(p.name)); paint(); };
+      mute.onclick = () => { muted.set(p.name, !muted.has(p.name)); paint(); paintLines?.(); };
       paint();
       if (isRemote) continue;
       const out = row.appendChild(el('button', 'tw-fr-b tw-fr-out')); out.type = 'button'; out.textContent = 'Remove';
@@ -257,10 +328,19 @@ export function createFriends(o) {
         } catch (e) { toast(e.message, 'bad'); out.disabled = false; }
       };
     }
+    if (talk.link) { const v = list.appendChild(el('button', 'tw-fr-talk', 'Talk on Discord')); v.type = 'button'; v.title = talk.tip; v.onclick = () => { talk.open(); closePanel(); }; }
+    paintLines();
+    const type = () => { if (field?.isConnected && !root.classList.contains('tw-touch')) field.focus({ preventScroll: true }); };   // (a finger opens the keyboard itself)
+    panel.addEventListener('click', e => { if (e.target.closest('.tw-fr-people, .tw-fr-send')) type(); });
+    type();
   }
 
   return {
-    waiting, nudged, seatAi,
+    waiting, nudged, seatAi, chat,
+    /** {"type":"talk"}: somebody from the open list sat down (only the ready phrases now), or the last one left. */
+    talk: m => talkIs(m),
+    /** The game is over: the box makes room for the result, unless you are writing. */
+    over() { if (!(draft && talking())) closePanel(); },
     /** You don't want to read what this person says. */
     mutes: name => muted.has(name),
     /** The result screen: one word to the others. */
@@ -274,7 +354,7 @@ export function createFriends(o) {
     /** Does the leave button ask how? (An older host's game doesn't know it; and nothing to ask when the AI has the seat already.) */
     get asksToLeave() { return canLeave && !mine; },
     /** A new connection: who the AI plays for now, who is here. */
-    welcome(m) { canLeave = !!m.aiPlay; sitting(m.people); ais.clear(); mine = null; asked = false; root.querySelector('.tw-aiseat')?.remove(); for (const a of m.seatAi || []) seatAi(a, true); },
+    welcome(m) { canLeave = !!m.aiPlay; talkIs(m.talk); sitting(m.people); ais.clear(); mine = null; asked = false; root.querySelector('.tw-aiseat')?.remove(); for (const a of m.seatAi || []) seatAi(a, true); },
     passed(m) { o.dropQuestion?.(); toast(m.text || 'Your host passed for you this once.', '', 5000); },
     playedByAi: name => [...ais.values()].includes(name),
     get away() { return !!mine; },

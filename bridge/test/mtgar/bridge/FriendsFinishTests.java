@@ -123,6 +123,11 @@ public class FriendsFinishTests {
             OnlineTests.waitFor(() -> p.hostSaw("\"text\":\"Good game\""), 5000, "and so does the host at the table");
             check(FriendSeatTests.ok(FriendSeatTests.host(p, "chat", "{\"text\":\"One sec\"}")), "the host answers");
             OnlineTests.waitFor(() -> FriendSeatTests.last(gus, "chat", m -> "Hana".equals(str(m, "from"))) != null, 5000, "Gus reads it");
+            // who came with the code may write during the game, as in the room before it
+            check(gus.welcome.has("talk") && gus.welcome.getAsJsonObject("talk").get("free").getAsBoolean(), "the table says that people may type: " + gus.welcome.get("talk"));
+            gus.ws.send("{\"type\":\"chat\",\"text\":\"" + "x".repeat(300) + "\"}");
+            OnlineTests.waitFor(() -> FriendSeatTests.last(olga, "chat", m -> str(m, "text").equals("x".repeat(200))) != null, 5000, "typed at the table, cut at 200 letters");
+            check(p.on.tableTalk().getAsJsonArray("said").toString().contains("Good game"), "who comes back reads what was said");
             gus.stop = true;
             check(FriendSeatTests.ok(FriendSeatTests.host(p, "kick", "{\"seat\":2}")), "removed by the seat");
             check(OnlineTests.hostSeat(p.on, "Gus") == null && OnlineTests.hostSeat(p.on, "Olga") != null, "Gus is out, Olga is not");
