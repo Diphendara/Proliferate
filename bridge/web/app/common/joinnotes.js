@@ -7,7 +7,7 @@ import { awayNote, over, looking, plainName } from './awaynote.js';
 
 /** Why nothing came of asking at a table (Find a game shows the same words). */
 export const KNOCK_WORDS = { no: 'The host said no this time. Try another table.', full: 'Somebody else was faster: that table is full.', gone: 'That table has closed.', slow: 'You asked a lot of tables in a short time. Wait a minute, then ask again.',
-  over: 'That table is not looking for players any more. Here are the tables that are open now.', away: 'That host is away for a moment. Try again in half a minute.',
+  over: 'That table is not looking for players any more. Find me a game looks for another one.', away: 'That host is away for a moment. Try again in half a minute.',
   busy: 'Too many people are asking at that table. Try again in a minute.', own: 'You have a table of your own. Close it first, then ask at another one.', late: "The host didn't answer. Try another table." };
 const ANSWER = { in: 'The host lets you in', no: 'The host said no', full: 'That table is full', gone: 'That table has closed', late: "The host didn't answer" };
 const toTable = () => { if (!gameMounted() && !/^#\/?online/.test(location.hash)) location.hash = '#/online'; };

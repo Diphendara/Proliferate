@@ -154,32 +154,50 @@ html.online-off .nav-item[data-route="online"] .label::after { content: "Soon"; 
 .ol-acts { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 
 /* 0.3.6 Friends and Find a game (views/friends.js): the same panels and rows as the room */
-/* 0.3.6: the first page (three ways in), the one line that says what comes next, and what is folded away */
-.fr-you { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px 22px; }
+/* the first page: who I am, two choices, a box for a link, and the rest folded away */
+.fr-you { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px 22px; margin-bottom: 18px; }
+.fr-you[hidden], .fr-paste[hidden], #frMore[hidden] { display: none; }
 .fr-you > p { grid-column: 1 / -1; margin: 0; }
-.fr-ways { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); gap: 18px; margin-top: 18px; }
-.fr-ways > .panel { margin: 0; }
-/* with friends in the list: the list on the left, the other two ways above each other */
-.fr-ways:has(.fr-list, .fr-news) { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
-@media (min-width: 1101px) { .fr-ways:has(.fr-list, .fr-news) > .panel:first-child { grid-row: 1 / span 2; } .fr-ways:has(.fr-list, .fr-news) { grid-template-rows: auto 1fr; } }
-.fr-ways .fr-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 350px), 1fr)); }
-@media (max-width: 1100px) { .fr-ways, .fr-ways:has(.fr-list, .fr-news) { grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 12px; } }
-.fr-ways .row { margin-top: 12px; }
-.fr-ways .field .row { margin-top: 0; flex-wrap: nowrap; }
-.fr-ways .field input { flex: 1; min-width: 0; }
-.fr-ways p { margin: 12px 0 0; line-height: 1.5; }
-.fr-start:not(:first-child) { margin-top: 12px; }
-.fr-start { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; }
-.fr-start > .row { margin: 0; }
-.fr-start > p { flex: 1 1 100%; margin: 0; }
-.fr-start > .notice { flex: 1; align-items: center; }
-.fr-start > .notice > div { flex: 1; }
+:is(#frErr, #frLinkErr):not(:empty) { margin: 12px 0; }
+.fr-stage { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 18px; }
+.fr-stage > .panel { margin: 0; }
+.fr-card { display: flex; flex-direction: column; padding: 28px 32px; }
+.fr-card h2, .fr-search h2 { margin: 0 0 6px; font-size: 26px; }
+.fr-card > p, .fr-search > p { margin: 0; color: var(--ink-dim); line-height: 1.55; font-size: 16px; }
+.fr-card > .row, .fr-search > .row { margin-top: 18px; }
+.fr-big { min-height: 48px; padding-inline: 26px; font-size: 16px; }
+.fr-on { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 16px; }
+.fr-want { margin-top: 14px; }
+.fr-card > .fr-pick { margin-top: 10px; }
+.fr-post { margin: 12px 0 0; font-size: 13.5px; color: var(--ink-dim); }
+.fr-here .notice { margin: 0; align-items: center; } .fr-here .notice > div { flex: 1; }
+.fr-paste { margin-top: 18px; padding-block: 20px; }
+.fr-paste form { display: flex; align-items: center; gap: 14px; margin: 0; padding-inline: 8px; }
+.fr-paste label { white-space: nowrap; }
+.fr-paste input { flex: 1; min-width: 0; min-height: 44px; }
+.fr-paste .btn { min-height: 44px; padding-inline: 24px; }
+.fr-search { padding: 34px 36px; }
+.fr-search h2 .spinner { margin-right: 8px; }
+.fr-search > .fr-news { margin: 18px 0 0; max-width: 720px; }
+.fr-seats { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.fr-seat { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 1.5px dashed var(--line-strong); color: var(--ink-dim); }
+.fr-seat.on { border: 1.5px solid var(--accent); color: var(--accent-ink); background: var(--accent); }
+.fr-seats b { margin-left: 6px; font-weight: 600; }
+.fr-search > .fr-posted { margin-top: 14px; font-size: 13.5px; }
+.fr-more-l { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; }
+.fr-more-l > .btn { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 5px; padding: 13px 16px; white-space: normal; text-align: left; line-height: 1.35; }
+.fr-more-l span { font-size: 13px; font-weight: 400; color: var(--ink-dim); }
+.fr-how { margin: 14px 0 0; padding-left: 20px; line-height: 1.7; }
+#frMain > .fr-row, #frMain > .ol-list { margin-bottom: 16px; }
+@media (max-height: 760px) and (min-width: 1101px) { .fr-you { margin-bottom: 14px; } .fr-card { padding: 22px 30px; } .fr-card > .row { margin-top: 14px; } .fr-stage { gap: 14px; } .fr-paste { margin-top: 14px; padding-block: 16px; } }
+html.phone .fr-stage { gap: 12px; } html.phone .fr-card, html.phone .fr-search { padding: 20px 18px; } html.phone .fr-card h2, html.phone .fr-search h2 { font-size: 21px; }
+html.phone .fr-card .fr-big, html.phone .fr-search > .row > .btn { flex: 1 1 100%; white-space: normal; }
+html.phone .fr-paste { margin-top: 12px; } html.phone .fr-paste form { flex-wrap: wrap; gap: 10px; padding: 0; } html.phone .fr-paste label { flex: 1 1 100%; }
+html.phone .fr-stage .ol-way-link, html.phone .fr-post { min-height: 44px; } html.phone .fr-post { align-items: center; }
 .fr-fold { margin-top: 16px; }
 .fr-fold > summary { cursor: pointer; list-style: revert; color: var(--ink-dim); font-size: 14px; width: fit-content; padding: 4px 0; }
 .fr-fold > summary:hover, .fr-fold[open] > summary { color: var(--ink); }
 .fr-fold[open] > summary { margin-bottom: 8px; }
-.fr-how { margin-inline: 22px; }
-.fr-how ol { margin: 0; padding-left: 20px; line-height: 1.7; color: var(--ink-dim); }
 .fr-add { margin-top: 12px; }
 .ol-step { margin: 0 0 14px; font-size: 17px; font-weight: 600; line-height: 1.4; color: var(--ink); }
 #olLink .ol-copy { flex-wrap: nowrap; }
@@ -251,7 +269,6 @@ html.phone .ol-choice > .btn { flex: 1 1 0; }
 html.phone #olLink .ol-copy { flex-wrap: wrap; }
 html.phone #olLink code { flex: 1 1 100%; }
 html.phone #olLink .btn { flex: 1 1 0; }
-html.phone .fr-how { margin-inline: 12px; }
 html.phone .fr-fold > summary { min-height: 40px; display: list-item; padding: 9px 0; }
 
 .fr-grid { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
@@ -315,10 +332,9 @@ html.phone .fr-seek .notice > .btn { flex: 1 1 100%; }
 .ol-room > .fr-seek { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(0, 0, 0, .16); }
 .ol-room > .fr-seek:has(> .notice) { padding: 0; border: 0; background: none; }
 .ol-chat-form[hidden] { display: none; }
-html.phone .page-head .actions .ol-tabs { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; width: 100%; }
 html.phone .fr-row:not(.fr-hot, .fr-table) > .ol-acts { flex: 0 0 auto; grid-column: auto; }
 html.phone .fr-row:not(.fr-hot, .fr-table) > .ol-main { flex: 1 1 120px; }
-html.phone .fr-mine .fr-seg, html.phone .ol-anyone .fr-seg, html.phone .fr-seek .fr-seg { display: grid; grid-auto-flow: column; width: 100%; }
+html.phone .fr-card .fr-seg, html.phone .fr-mine .fr-seg, html.phone .ol-anyone .fr-seg, html.phone .fr-seek .fr-seg { display: grid; grid-auto-flow: column; width: 100%; }
 html.phone .fr-seg:has(> :nth-child(4)) { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
 #olInvite:not(:empty) { margin: 10px 0 14px; padding-top: 2px; border-top: 1px solid var(--line); }
 #olInvite .fr-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }

@@ -53,7 +53,7 @@ async function look() {
 function paint() {
   if (!I.open && !asking) {   // (whoever asked in time still waits for the answer)
     $('#head').textContent = 'This table is not looking for players any more';
-    $('#what').textContent = 'Look in the channel on Discord for another one. If you have Proliferate, you also find open tables under Play with friends › Find a game.';
+    $('#what').textContent = 'Look in the channel on Discord for another one. If you have Proliferate, Play with friends › Find me a game looks for an open table.';
     $('#ask').hidden = true;
     return;
   }
