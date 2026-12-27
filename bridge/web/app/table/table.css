@@ -256,7 +256,7 @@
 .tw-table .tw-countb { color: var(--t-accent-ink); font-weight: 800; }
 .tw-table .tw-look-ok { color: var(--t-accent-ink); }
 /* on a small card the count moves to the left, clear of power and toughness (it hid the first of the two) */
-.tw-table:not(.tw-m) .tw-row > .tw-card:has(> .tw-ov .tw-st-pt) > .tw-countb { left: min(50%, calc(100% - 3.55em)); }
+.tw-table:not(.tw-m) .tw-row > .tw-card:has(> .tw-ov .tw-st-pt) > .tw-countb { left: clamp(16%, calc(100% - 3.55em), 50%); }
 .tw-table .tw-countb:hover { background: var(--t-ink); color: var(--t-bg0); }
 .tw-table .tw-countb.tw-countb-open { background: var(--t-panel); color: var(--t-ink); border-color: var(--t-line); }
 /* R18 attack (owner): while you declare attackers / blockers, a stack of identical tokens shows how many of it you chose: a

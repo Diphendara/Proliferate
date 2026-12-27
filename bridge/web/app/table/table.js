@@ -2770,7 +2770,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       if (field.classList.contains(k) !== on) field.classList.toggle(k, on);
     }
     if (cre.classList.contains('tw-wrap2')) cre.classList.remove('tw-wrap2');
-    const landW = Math.max(cwB * 3, Math.floor((W - pad) * 0.38));
+    // (three lands wide at the least, but in a narrow panel, six players in "All", that left the others 30 px: they stood outside their box)
+    const landW = Math.max(Math.floor((W - pad) * 0.38), Math.min(cwB * 3, Math.floor(W * 0.4) - pad - 20));
     const side = Math.max(30, (W - pad - landW - 20) / 2);
     const cols = `minmax(0, 1fr) ${landW}px minmax(0, 1fr)`;
     if (back && back.style.gridTemplateColumns !== cols) back.style.gridTemplateColumns = cols;
