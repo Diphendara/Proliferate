@@ -238,6 +238,7 @@ export async function render(view, params = {}) {
     $('[data-lead]').onclick = () => { if (v.f.lead) delete v.f.lead; else v.f.lead = true; look(); };
     $('[data-filters]').onclick = () => openFilters(!filtersOpen);
     $('[data-choose]').onclick = () => choosing(!chosenCards);
+    if (!phone() && tab === 'cards') { $('.col-grid').classList.add('open'); $('.col-detail').hidden = false; }   // the first card opens in a moment: its place is there from the start, so the list never jumps narrower (no card: the list closes it)
     list = cardList();
     head();
     paintBar();
