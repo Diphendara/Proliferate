@@ -148,6 +148,7 @@ public final class HeadlessGui implements InvocationHandler {
         }
         if (text == null) return by == null ? null : j;
         j.addProperty("abilityText", text);
+        if (controller.anyCard()) j.addProperty("anyCard", true);   // fb-0442: a kept answer holds for every card that sets it off
         String trig = AbilityText.triggerOf(sa);
         if (trig != null && !trig.equals(text)) j.addProperty("abilityTrigger", trig);
         return j;
