@@ -2231,7 +2231,7 @@ public class AiController {
 
         {
             // Malevolent Rumble and the like: the spell whose token pays for the next one goes first
-            final SpellAbility tokenMana = RampPlan.tokenManaStep(player, this::loopApproved);
+            final SpellAbility tokenMana = RampPlan.tokenManaStep(player, sa -> loopApproved(sa) && SmartMoments.tokenFirst(player, sa));
             if (tokenMana != null && !isFailedCast(tokenMana)) {
                 VetoLog.note(player, "token-mana-first | " + tokenMana.getHostCard().getName());
                 return singleSpellAbilityList(tokenMana);

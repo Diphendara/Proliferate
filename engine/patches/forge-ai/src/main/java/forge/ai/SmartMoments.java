@@ -48,6 +48,11 @@ final class SmartMoments {
         return ai != null && sa.getHostCard() != null && FIRST.contains(sa.getHostCard().getName()) && SmartCasts.ignoresMark(ai, sa);
     }
 
+    /** "The spell whose token pays for the next one goes first" (RampPlan) knows no marks: Covetous Elegy cost the AI its creatures for a Treasure. */
+    static boolean tokenFirst(final Player ai, final SpellAbility sa) {
+        return !ComputerUtilCard.isCardRemAIDeck(sa.getHostCard()) || SmartCasts.ignoresMark(ai, sa) && !Boolean.FALSE.equals(SmartSpells.decide(ai, sa));
+    }
+
     /** null = no rule for it here. */
     static Boolean decide(final Player ai, final SpellAbility sa) {
         return switch (sa.getHostCard().getName()) {
@@ -60,7 +65,7 @@ final class SmartMoments {
             case "Whirlpool Whelm" -> attacked(ai) ? aim(sa, biggest(ai)) : before(ai) && aim(sa, best(rivals(ai), c -> value(c) >= 180 || c.isToken() ? value(c) : 0));
             case "Vanish into Memory" -> attacked(ai) && biggest(ai) != null && biggest(ai).getNetPower() >= 4 ? aim(sa, biggest(ai))
                     : before(ai) && aim(sa, best(rivals(ai), c -> c.getNetPower() >= 3 ? 10 * c.getNetPower() - (c.isToken() ? 0 : 5 * c.getNetToughness()) : 0));
-            case "Stunning Reversal", "Glorious End" -> attacked(ai) && ComputerUtilCombat.lifeInSeriousDanger(ai, combat(ai));
+            case "Stunning Reversal", "Glorious End" -> attacked(ai) && ComputerUtilCombat.lifeThatWouldRemain(ai, combat(ai)) < 1;
             case "Simulacrum" -> simulacrum(ai, sa);
             // ---- a fight
             case "Righteousness" -> boost(ai, sa, c -> 7, c -> 7);
@@ -276,7 +281,7 @@ final class SmartMoments {
     }
 
     /** One mode of a "choose one" spell, with the best target of this list (null: the mode needs none, or a player: itself). */
-    private static boolean mode(final Player ai, final SpellAbility sa, final int which, final CardCollectionView list, final ToIntFunction<Card> value) {
+    static boolean mode(final Player ai, final SpellAbility sa, final int which, final CardCollectionView list, final ToIntFunction<Card> value) {
         sa.setChosenList(null);
         sa.setSubAbility(null);
         final List<AbilitySub> modes = Lists.newArrayList(CharmEffect.makePossibleOptions(sa));
@@ -322,6 +327,11 @@ final class SmartMoments {
 
     /** The best of its creatures (no token) that is about to die: in this combat or by what is on top of the stack. */
     static Card doomed(final Player ai, final SpellAbility sa) {
+        return best(endangered(ai), c -> c.isToken() || c.getCounters(CounterEnumType.P1P1) > 0 || !sa.canTarget(c) ? 0 : value(c));
+    }
+
+    /** All of them. */
+    static CardCollection endangered(final Player ai) {
         final CardCollection list = new CardCollection();
         if (fight(ai)) {
             list.addAll(dying(ai));
@@ -332,7 +342,7 @@ final class SmartMoments {
                 }
             }
         }
-        return best(list, c -> c.isToken() || c.getCounters(CounterEnumType.P1P1) > 0 || !sa.canTarget(c) ? 0 : value(c));
+        return list;
     }
 
     /** +X/+Y for the creature of its own that then survives, kills or wins. */
@@ -633,6 +643,14 @@ final class SmartMoments {
         return !is(ai, sa, "Reverse the Sands") || richest(ai) == null ? null : richest(ai).getLife() <= ai.getLife() ? List.of() : List.of(ai, richest(ai));
     }
 
+    /** "Of your choice": Volcano Hellion deals its target what kills it, not as much as there is mana left. */
+    static Integer number(final Player ai, final SpellAbility sa, final int min, final int max) {
+        final SpellAbility damage = is(ai, sa, "Volcano Hellion") ? sa.getSubAbility() : null;
+        final Card at = damage == null ? null : damage.getTargetCard();
+        final int kills = at == null || !at.getController().isOpponentOf(ai) ? 0 : at.getLethalDamage();
+        return damage == null ? null : kills < min || kills > max || kills + 5 > ai.getLife() ? min : kills;
+    }
+
     /** The life total this player gets of them. */
     static Integer newLife(final Player ai, final SpellAbility sa, final List<Integer> totals, final Player who) {
         return !is(ai, sa, "Reverse the Sands") || totals.isEmpty() ? null : who.isOpponentOf(ai) ? java.util.Collections.min(totals) : java.util.Collections.max(totals);
@@ -811,7 +829,7 @@ final class SmartMoments {
             final List<Card> die = new ArrayList<>(CardLists.filter(rivals(ai), c -> sa.canTarget(c) && c.getLethalDamage() <= size && !c.hasKeyword(Keyword.INDESTRUCTIBLE)));
             die.sort(Comparator.comparingInt(SmartMoments::value).reversed());
             final List<forge.game.GameObject> list = new ArrayList<>(die.subList(0, Math.min(n, die.size())));
-            final int value = die.stream().limit(n).mapToInt(SmartMoments::value).sum() - 45 * n;
+            final int value = die.stream().limit(n).mapToInt(SmartMoments::value).sum() - 80 * n;
             for (final Player p : ai.getOpponents()) {
                 if (list.size() < n && sa.canTarget(p)) {
                     list.add(p);
