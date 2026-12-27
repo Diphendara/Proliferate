@@ -111,7 +111,7 @@ listen on this PC only (127.0.0.1). Playing online needs no permission there: "C
 
 ## Friends list and open tables (0.3.6)
 
-**Play with friends** has one first page: **Play with friends / Make a link**, **Find a game / Find me a game**, and one box for a link or a code. All the rest is behind **More options**:
+**Play with friends** has one first page: **Play with friends / Make a link**, **Host a game**, **Join a game**, and one box for a link or a code. All the rest is behind **More options**:
 **Friends list**, **All open tables**, **Set up a table**, **Codes and Wi-Fi**. In the code these are `friends` (first page), `people`, `find`, `host` and `join`. Without online rooms (no relay) Set up a table is first.
 
 | Part | Where |
@@ -136,7 +136,7 @@ listen on this PC only (127.0.0.1). Playing online needs no permission there: "C
 
 ### The way to a game: first page, table, guest (0.3.6)
 
-- **First page** (`views/friends.js friendsTab`): name and deck, then *Play with friends* (**Make a link**, and up to three friends who are there), *Find a game*, and the box for a link or a code. Friend codes and blocked people are under
+- **First page** (`views/friends.js friendsTab`): name and deck, then *Play with friends* (**Make a link**, and up to three friends who are there), *Host a game*, *Join a game* (who hosts right now), and the box for a link or a code. Friend codes and blocked people are under
   More options > Friends list (`peopleTab`). Without a deck chosen it is the newest one of mine, else "A ready-made deck" (settled to a named one when the table opens).
 - **A new table for friends copies its link by itself** (`copyDue`, `copyLink`) and says so. If the browser says no, the gold button is there; if that fails too, the link is marked for Ctrl+C. An invite from the list copies nothing.
 - **One line says what is next** (`stepOf` in `views/online.js`), and only the button of that step is gold. An empty seat: the button reads "Start with an AI", with a line below the seats; no question any more. Friends who are here and not ready are still asked about.
@@ -172,13 +172,13 @@ says `phone:true`, and only the host's view of that seat has it ("On a phone").
 
 ### Look for players on Discord (0.3.6)
 
-A host who picks **Anyone** can also look for players in one channel of the Proliferate Discord, for 5, 10 or 20 minutes. One message goes there: name, format, strength, free seats, whether the
+A host who picks **Anyone** can also look for players in one channel of the Proliferate Discord, for 5, 10 or 20 minutes. One message goes there: name, bracket (or format), free seats, whether the
 table talks on Discord (with its voice room), a link to ask, and Discord's own countdown. It follows the free seats and goes away when the time is up, the table is full, the game starts, the host stops
 or closes the room, or the host's app or room has been away for half a minute. A table for friends is never written anywhere.
 
 - The relay writes (`tools/relay-cloudflare/src/seek.js`), through one webhook that is a secret of the Worker. Without it the relay says nothing about this in its `ready`, and the app shows nothing of it.
 - **The link** `https://<relay>/t/<16 letters>` opens `seek.html`: who is looking, a name, **Ask to join**. It is a number of its own for each search and opens nothing by itself: whoever comes with it
-  asks the host like somebody from Find a game. The room's code goes out only with the host's yes (then `seek.html` goes on to `join.html` with the pass). Afterwards the link says that the table is not looking any more.
+  asks the host like somebody from Join a game. The room's code goes out only with the host's yes (then `seek.html` goes on to `join.html` with the pass). Afterwards the link says that the table is not looking any more.
 - A browser has no friends key, so the page makes one for this visit; the host reads "from a web browser" and has no "Add friend" or "Block" for that person, only "No" and "Remove".
 - With the app: **Open in Proliferate** (`proliferate://table/<16 letters>`, `JoinLink.java`), or the link pasted under Join. The app shows the table on the first page; the person presses Ask to join. The phone app does not take this link yet: there the browser page is used.
 - "We talk on Discord" gives the table its voice room although strangers sit there (`Room.voice`). The chat stays with the ready phrases.
@@ -187,27 +187,33 @@ or closes the room, or the host's app or room has been away for half a minute. A
 
 - **A ping** (relay): with `TABLES_ROLE` (a role's number) a new message mentions that one role, once for a table and never sooner than `PING_PAUSE_MIN` after the last ping. Empty = never.
 
-### Find me a game
+### Host a game, Join a game
 
-`common/findgame.js` holds the whole search (no page in it, so it is tested with a made-up clock), `views/friends.js` draws it.
+Nothing hosts or asks by itself. `common/findgame.js` has the rules and the ready sentences (no page in it), `views/friends.js` draws it.
 
-1. **Look**: the open tables from the relay. One fits with the same format, the same strength (if both say one), a free seat and the same rules version (`v`, only new relays and apps say it). A friend's table goes first, then the one nearest to full.
-2. **Ask** there. The host still says yes. No, full, closed or 40 seconds without an answer: the next one. Nobody is asked twice in one search, also not at a new table; after five tables or two minutes it goes on with 3.
-3. **Open** the player's own table for anyone, and say so in one sentence. Somebody who comes in leads on to the table's page. **Start now** gives the empty seats to the AI.
-4. **Two in the same second**: such a table says `auto`. In its first 8 seconds, with nobody at its door, it gives way to a fitting table, or, if that one is `auto` too, to the one with the smaller id. So one stays.
-5. **Discord**: only when the relay offers it, after those 8 seconds, for 10 minutes, and only while the switch on the card is on (`findPost` in `app.online`). Without it the card says nothing about Discord.
+- **Host a game**: one row *What do you want to play?*, Any or Bracket 1 to 5 with its plain word; it starts at the bracket of the chosen deck. Players 2 to 4. The table is on the open list at once, and on
+  Discord too while the tick box is on (`findPost` in `app.online`; only where the relay offers it, for 10 minutes). Constructed is under *Change* and has no bracket. The page waits there until somebody
+  sits down; a reloaded page goes on (`sessionStorage online.waiting`).
+- **Join a game**: up to four open tables, those that fit my deck first (`sortTables`), the rest under *All open tables*. The list is asked for while the page is open.
+- **Brackets** are an estimate by rules (`BracketAnalyzer`), so the page says "looks like". A table asks for *at most* that bracket. Asking with a stronger deck brings a line first, with up to three own decks
+  that fit (or one ready-made), and *Ask anyway*. A weaker deck is never a warning.
+- **At the door** the host reads name, commander and bracket. The knock carries only these two (`OnlineHost.announced`), never the list. A commander's name is shown only if a card has it (`Friends.deckOf`), so no
+  words travel that way. Above the table: "above your table", and Let in is not gold.
+- **Ready sentences**: only a number travels, the relay takes no others: a host three at most to one person, the other side one answer to each. While they wait they can pick another deck; the host's row follows at once.
+- **At the table** the host's app works out the bracket itself from the deck that really came, also for browser guests ("Bracket unknown" until then). Stronger than the table: the same words in that seat's row, with
+  what they had said. Nobody is put out by the app.
+- **Older apps and relays**: a table also says `power` (Bracket 1 and 2 = 1, 3 and 4 = 2, 5 = 3), and a table without `bracket` is read as "Casual decks" (up to 2), "Strong decks" (4), "No limits". A relay without
+  these parts drops them: the host then reads "Bracket unknown" and has no Message button (`words` is missing).
 
-**Cancel** takes back the question or closes the table, without asking. A reloaded page goes on (`sessionStorage online.search`). No sound and no pop-up in a search.
-
-Tests: `bridge/test/web/findgame.check.mjs`, `friendslist.browser.mjs` ("find me a game: ...").
+Tests: `bridge/test/web/findgame.check.mjs`, `friendslist.browser.mjs` ("join: ...", "host: ...", "pictures"), `FriendsListTests.openBrackets`, `tools/relay-cloudflare/test/friends.test.mjs`.
 
 Tests of the message: `tools/relay-cloudflare/test/seek.test.mjs` (with a small Discord on this PC, `discord.mjs`), `FriendsListTests.lookingForPlayers`, `friendslist.browser.mjs` ("look for players").
 
 Routes (127.0.0.1 only): `GET /api/online/friends` (what the page shows) and `POST /api/online/friends/<what>`: `open {name, relay, here}`, `add {code}`, `accept|refuse|remove {id}`,
-`forget|unblock {code}`, `block {id | code, name | guest}`, `invite {id}`, `answer {id, ok}`, `look {on}`, `knock {table}`, `unknock`, `let {id, ok}`, `state {playing}`, `seen`,
-`proof {room, ask}` (for the hello of a room we join). `POST /api/online/host` takes `open` and `power` (0 any, 1 casual, 2 strong, 3 no limits); without them the table stays as it is.
+`forget|unblock {code}`, `block {id | code, name | guest}`, `invite {id}`, `answer {id, ok}`, `look {on}`, `knock {table, deck}`, `deck {deck}` (another one while the host decides), `say {id, n}` (host) or `say {n}` (who asks), `unknock`, `let {id, ok}`, `state {playing}`, `seen`,
+`proof {room, ask}` (for the hello of a room we join). `POST /api/online/host` takes `open` and `bracket` (0 any, 1 to 5); without them the table stays as it is.
 
-Tests: `FriendsListTests.java` (`friendsList`, `openTables`, `friendsAtTable`, `friendsKey`, `friendsOldRelay`; the first four with `RELAY=cloudflare`), `tools/relay-cloudflare/test/friends.test.mjs`,
+Tests: `FriendsListTests.java` (`friendsList`, `openTables`, `openBrackets`, `friendsAtTable`, `friendsKey`, `friendsOldRelay`; the first five with `RELAY=cloudflare`), `tools/relay-cloudflare/test/friends.test.mjs`,
 `bridge/test/web/friendslist.check.mjs`, `bridge/test/web/browser/friendslist.browser.mjs`.
 
 ## Phones and PCs together (R22 p2p)

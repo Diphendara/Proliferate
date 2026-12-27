@@ -4,6 +4,7 @@ import { post } from './api.js';
 import { toast } from './ui.js';
 import { gameMounted } from './game.js';
 import { askNews } from './joinnotes.js';
+import { says } from './findgame.js';
 
 const said = new Set();
 let playing = null, first = true;
@@ -21,7 +22,8 @@ export function friendNews(p) {
   const news = [...p.invites.map(i => ['i' + i.id + i.at, `${i.name} invites you to a game`, 'Join', '#/online?invite=' + encodeURIComponent(i.id)]),
     ...p.asks.map(a => ['a' + a.id, `${a.name} wants to be your friend`, 'Look', '#/online?tab=friends']),
     ...p.knocks.map(k => ['k' + k.id, `${k.name} asks to join your table`, 'Look', '#/online']),
-    ...(p.letIn ? [['l' + p.letIn, `${p.letIn} lets you in: your seat waits a minute`, 'Go there', '#/online?tab=find']] : [])];
+    ...(p.letIn ? [['l' + p.letIn, `${p.letIn} lets you in: your seat waits a minute`, 'Go there', '#/online?tab=friends']] : []),
+    ...(p.hostSays ? [['s' + JSON.stringify(p.hostSays), `${p.hostSays.name}: ${says(p.hostSays.n, p.hostSays.t, p.hostSays.d)}`, 'Answer', '#/online?tab=friends']] : [])];   // (the host's ready sentence to me)
   const here = /^#\/?online/.test(location.hash), keys = new Set(news.map(x => x[0]));
   for (const k of said) if (!keys.has(k)) said.delete(k);   // (asked again later: said again)
   if (now) return;

@@ -14,15 +14,19 @@ const FULL = () => ({ ...EMPTY(), friends: [person('A', 'Ben', 'online'), person
 const TABLES = [{ id: 'table-aaaa', name: 'Pal', format: 'commander', power: 1, people: 4, free: 2, friend: true }, { id: 'table-bbbb', name: 'Bartholomew the Great', format: 'constructed', power: 2, people: 2, free: 1 }, { id: 'table-cccc', name: 'Zoe', format: 'commander', power: 0, people: 3, free: 1 }, { id: 'table-dddd', name: 'Max Power', format: 'commander', power: 3, people: 2, free: 1 }];
 
 /** The app with a friends list. s.F = what the list says, s.sent = every request [what, body], s.room = the open room. */
-async function app(b, { F = FULL(), room = null, phone = false, w = 1920, h = 1080, state = {}, relay = RELAY, hash = '#/online' } = {}) {
-  const s = fakeServer({ decks: { [DECK]: 'Commander\n1 Krenko, Mob Boss\n\nDeck\n99 Mountain' } }), orig = s.answer;
+const LIST = 'Commander\n1 Krenko, Mob Boss\n\nDeck\n99 Mountain', br = n => ({ bracket: n, name: 'x', gc: 0, applies: true, rules: '2026-12-14' });
+async function app(b, { F = FULL(), room = null, phone = false, w = 1920, h = 1080, state = {}, relay = RELAY, hash = '#/online', brackets = {} } = {}) {
+  const s = fakeServer({ decks: { [DECK]: 'Commander\n1 Krenko, Mob Boss\n\nDeck\n99 Mountain', ...Object.fromEntries(Object.keys(brackets).filter(n => n !== DECK).map(n => [n, LIST])) } }), orig = s.answer;
   Object.assign(s, { F, room, sent: [], people: null, door: [], open: false, online: 'ready', more: {} });
   const view = () => { if (!s.room) return { ok: true, hosting: false }; const r = s.room, seats = [{ seat: 1, kind: 'host', name: 'Hana', deck: 'Goblins at home', commander: 'Krenko, Mob Boss', ready: true, friend: s.F.code }];
     r.seats.forEach((x, i) => { x.sid ??= 's' + i; seats.push({ seat: i + 2, sid: x.sid, ...(x.kind === 'ai' ? { kind: 'ai', name: ['Aria', 'Bram', 'Cyra', 'Dorn', 'Esme'][i], deck: x.deck?.precon || 'Random precon', spec: x.deck || { random: true }, ...(x.style ? { style: x.style } : {}) } : (s.guests || [])[i] ? { kind: 'friend', connected: true, via: 'online', ...s.guests[i] } : { kind: 'open', ...(s.gone || [])[i] }) }); });
-    return { ok: true, hosting: true, code: ROOM, format: r.format, open: !!r.open, power: r.power || 0, free: seats.filter(x => x.kind === 'open').length, ...(r.open ? { quick: true } : {}), seats, chat: [], started: false, door: s.door, lan: { enabled: false }, online: { enabled: true, status: s.online, relay: 'wss://relay.example' }, internet: { enabled: false }, ...s.more }; };
+    return { ok: true, hosting: true, code: ROOM, format: r.format, open: !!r.open, bracket: r.bracket || 0, free: seats.filter(x => x.kind === 'open').length, ...(r.open ? { quick: true } : {}), seats, chat: [], started: false, door: s.door, lan: { enabled: false }, online: { enabled: true, status: s.online, relay: 'wss://relay.example' }, internet: { enabled: false }, ...s.more }; };
   s.answer = r => { const u = new URL(r.request().url()).pathname, body = () => JSON.parse(r.request().postData() || '{}'), f = /^\/api\/online\/friends(?:\/(\w+))?$/.exec(u);
     if (f) { const what = f[1]; if (!what) return r.fulfill({ json: s.F }); const x = body(); if (what === 'proof') return r.fulfill({ json: { ok: true, proof: 'PROOF.' + x.room } });
       s.sent.push([what, x]); const no = s.on?.(what, x); return r.fulfill({ json: no ? { ...s.F, ok: false, error: no } : s.F }); }
+    if (u === '/api/bracket/decks') return r.fulfill({ json: { ok: true, ready: true, decks: Object.fromEntries(Object.entries(brackets).map(([n, x]) => [n, br(x)])) } });
+    if (u === '/api/bracket/precons') return r.fulfill({ json: { ok: true, ready: true, precons: { 'Mutant Menace': br(2), 'Gold Rush': br(3) } } });
+    if (u === '/api/bracket') { const q = body(), n = q.file ? brackets[q.file] : { 'Mutant Menace': 2, 'Gold Rush': 3 }[q.precon]; return r.fulfill({ json: n ? { ok: true, ...br(n), reasons: n > 3 ? ['5 Game Changers', '2 two-card combos'] : ['No Game Changers'] } : { ok: false, error: 'x' } }); }
     if (u === '/api/online/seat') { const q = body(); s.sent.push(['SEAT', q]); const no = s.onSeat?.(q); if (no) return r.fulfill({ json: { ok: false, error: no } }); seatChange(s.room, q); return r.fulfill({ json: view() }); }
     if (u === '/api/online/host') { const x = body(); s.sent.push(['HOST', structuredClone(x)]); s.room = { ...x, seats: x.seats || s.room.seats }; return r.fulfill({ json: view() }); }
     if (u === '/api/online/stop') { s.room = null; s.sent.push(['STOP', {}]); return r.fulfill({ json: { ok: true } }); }
@@ -41,8 +45,8 @@ const news = 1900;   // (the page looks every 1.5 s)
 const act = (p, a, i = 0) => p.locator(`#olBody [data-act="${a}"]`).nth(i);
 /** One of the pages behind "More options" ('friends' = back to the first page). */
 const to = (p, tab) => p.evaluate(t => { const at = q => document.querySelector(q), it = `#frMore [data-tab="${t}"]`; if (t === 'friends' || !at(it)) at('#olUp').click(); if (t !== 'friends') at(it).click(); }, tab);
-/** How many people my next table has, set beside the open tables. */
-const people = async (p, n) => { await to(p, 'find'); await p.click(`[data-people="${n}"]`); await to(p, 'friends'); };
+/** How many people my next table has. */
+const people = async (p, n) => { await p.evaluate(n => { const o = JSON.parse(localStorage.getItem('app.online')); localStorage.setItem('app.online', JSON.stringify({ ...o, people: n })); }, n); await go(p, '#/home'); await go(p, '#/online'); };
 /** Opens what is folded away. */
 const unfold = (p, sel) => p.evaluate(q => { for (const d of document.querySelectorAll(q)) d.open = true; }, sel);
 /** What is wider than the screen, cut off, or lies on a panel's corner ornament. */
@@ -108,39 +112,35 @@ cases['join at an invite'] = async b => {
   eq('blocking the host: out of the room', [x.did('block')[0]?.[1].code, got.at(-1).type, await p.locator('#olGList').count()], [code('A'), 'leave', 0]);
   await x.close();
 };
-cases['find a game'] = async b => {
-  const x = await app(b, { F: { ...FULL(), invites: [], asks: [], tables: TABLES } }), { s, p, got, did } = x; await to(p, 'find'); await sleep(300);
+cases['all open tables, and let in'] = async b => {
+  const x = await app(b, { F: { ...FULL(), invites: [], asks: [], tables: TABLES, looked: true } }), { s, p, got, did } = x; await to(p, 'find'); await sleep(300);
   eq('looks while the page is open', did('look').at(-1)[1], { on: true });
-  eq('the tables', await p.locator('.fr-table').allTextContents().then(l => l.map(t => t.replace(/\s+/g, ' ').trim())), ['Pal Friend2 seats free Commander4 peopleCasual decks Ask to join', 'Bartholomew the Great1 seat free Constructed1 against 1Strong decks Ask to join', 'Zoe1 seat free Commander3 peopleAny strength Ask to join', 'Max Power1 seat free Commander1 against 1No limits Ask to join']);
-  await act(p, 'knock', 1).click(); await sleep(200); eq('asks at that table', did('knock')[0][1], { table: 'table-bbbb' });
-  s.F = { ...s.F, knock: { table: 'table-bbbb', state: 'waiting', name: 'Bartholomew the Great' } }; await sleep(news);
-  eq('says that it waits; no second table meanwhile', [/Asking Bartholomew the Great/.test(await p.locator('.fr-knock').textContent()), await p.locator('[data-act="knock"]:not([disabled])').count()], [true, 0]);
-  if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'asking 1920x1080.png') });
-  for (const [st, words] of [['no', /said no/], ['full', /full/], ['gone', /closed/], ['late', /didn't answer/], ['slow', /Wait a minute/], ['busy', /Too many people/]]) { s.F = { ...s.F, knock: { ...s.F.knock, state: st } }; await sleep(news); eq('words for ' + st, words.test(await p.locator('.fr-knock').textContent()), true); }
+  eq('the tables, a friend first, another format last; an older app has its own words', await p.locator('.fr-t').allTextContents().then(l => l.map(t => t.replace(/\s+/g, ' ').trim())), ['Pal FriendCasual decks4 players, 2 seats free Ask to join', 'ZoeAny deck3 players, 1 seat free Ask to join', 'Max PowerNo limits2 players, 1 seat free Ask to join', 'Bartholomew the GreatConstructed2 players, 1 seat free Ask to join']);
+  await act(p, 'knock', 3).click(); await sleep(300); eq('asks at that table, back on the first page', [did('knock')[0][1], await p.locator('#frStage').count()], [{ table: 'table-bbbb' }, 1]);
+  s.F = { ...s.F, knock: { table: 'table-bbbb', state: 'waiting', name: 'Bartholomew the Great', format: 'constructed', people: 2, free: 1 } }; await sleep(news);
+  eq('says that it waits; no second table meanwhile', [/Asking Bartholomew the Great/.test(await p.locator('#frStage').textContent()), await p.locator('[data-act="knock"]').count()], [true, 0]);
+  for (const [st, words] of [['no', /said no/], ['full', /full/], ['gone', /closed/], ['late', /didn't answer/], ['slow', /Wait a minute/], ['busy', /Too many people/]]) { s.F = { ...s.F, knock: { ...s.F.knock, state: st } }; await sleep(news); eq('words for ' + st, [words.test(await p.locator('.fr-knock').textContent()), await p.locator('.fr-t').count()], [true, 4]); }
   x.answers((ws, m) => { if (m.type === 'hello') ws.send(JSON.stringify(x.lobby({}, { quick: true }))); });
   s.F = { ...s.F, knock: { table: 'table-bbbb', name: 'Bartholomew the Great', state: 'in', code: ROOM, pass: 'PASS'.repeat(6), host: code('Z') } }; await p.waitForSelector('#olGList .ol-row', { timeout: 6000 });
   const hi = got.find(m => m.type === 'hello'); eq('let in: goes in by itself, once, with the pass', [hi.room, hi.pass, got.filter(m => m.type === 'hello').length], [ROOM, 'PASS'.repeat(6), 1]);
   eq('only the ready phrases there', [await p.locator('#olGChat form').isVisible(), await p.locator('.ol-quick-note').isVisible()], [false, true]);
   await sleep(news); eq('still once', got.filter(m => m.type === 'hello').length, 1);
   x.clear(); await p.click('#olGLeave'); await press(p, 'Leave'); await sleep(news); eq('left: the seat is given back, and not taken again', [did('unknock').length, got.filter(m => m.type === 'hello').length], [1, 1]);
-  await to(p, 'friends'); await to(p, 'host'); await sleep(200); eq('away from the page: looks no more', s.sent.filter(y => y[0] === 'look').every(y => y[1].on === false) , true);
+  await to(p, 'friends'); await to(p, 'host'); await sleep(200); eq('away from the page: looks no more', did('look').at(-1)[1].on, false);
   await x.close();
-  const e = await app(b, { F: EMPTY() }); await to(e.p, 'find'); await sleep(300); e.clear();
-  await e.p.click('[data-people="4"]'); await e.p.click('[data-power="2"]'); await act(e.p, 'open').click(); await sleep(400);
-  eq('nobody there: my own table for anyone', e.did('HOST').map(y => [y[1].open, y[1].power, y[1].seats.length]), [[true, 2, 3]]); await e.close();
 };
 cases['the door of my table'] = async b => {
-  const room = { open: true, power: 1, format: 'commander', seats: [{ kind: 'friend' }, { kind: 'friend' }, { kind: 'ai' }] };
+  const room = { open: true, bracket: 2, format: 'commander', seats: [{ kind: 'friend' }, { kind: 'friend' }, { kind: 'ai' }] };
   const x = await app(b, { room, F: { ...FULL(), knocks: [person('K', 'Kim')], tableSays: 'listed' }, state: { 'app.online': JSON.stringify({ name: 'Hana', deck: 'file:' + DECK, seats: ['friend', 'friend', 'ai'], format: 'commander', online: true }) } }), { s, p, did } = x;
   s.door = [{ id: 'link-123456789012', name: 'Web Guy' }]; s.guests = [{ id: 'g1', name: 'Nice Stranger', stranger: true, friend: code('N'), deck: 'Own deck', ready: false }]; await sleep(news);
   eq('who asks', await p.locator('#olDoor .ol-who').allTextContents(), ['Kim', 'Web Guy']);
   eq('somebody from a browser can only be let in or not', await p.locator('#olDoor .ol-row').nth(1).locator('button').allTextContents().then(l => l.map(t => t.trim())), ['Let in', 'No']);
-  eq('the list has it', await p.locator('#olWhoNote').textContent(), 'On the open list · Casual decks');
+  eq('the list has it', await p.locator('#olWhoNote').textContent(), 'On the open list · Bracket 2, like a precon');
   if (SHOTS) for (const [w, h] of [[2560, 1440], [1920, 1080], [1280, 720]]) { await p.setViewportSize({ width: w, height: h }); await sleep(250); eq(`${w}x${h}: the door fits`, await misfits(p), []); await p.screenshot({ path: path.join(SHOTS, `door ${w}x${h}.png`) }); }
   x.clear(); await act(p, 'letIn').click(); await sleep(150); await act(p, 'letNo', 1).click(); await sleep(150); eq('let in, no', did('let').map(y => y[1]), [{ id: id('K'), ok: true }, { id: 'link-123456789012', ok: false }]);
   await unfold(p, '.ol-rowmore, #olTableOpts'); await p.locator('#olList [data-act="addFriend"]').click(); await sleep(150); eq('add friend at the table', did('add')[0]?.[1], { code: code('N'), name: 'Nice Stranger' });
   await p.locator('#olList [data-act="block"]').click(); await press(p, 'Block'); eq('block at the table names the seat', did('block')[0]?.[1], { guest: 'g1' });
-  await p.click('[data-wopen="0"]'); await sleep(300); eq('friends only again: the same table', did('HOST').map(y => [y[1].open, y[1].power, 'seats' in y[1]]), [[false, 1, false]]);   // (the seats stay as they are)
+  await p.click('[data-wopen="0"]'); await sleep(300); eq('friends only again: the same table', did('HOST').map(y => [y[1].open, y[1].bracket, 'seats' in y[1]]), [[false, 2, false]]);   // (the seats stay as they are)
   eq('and the free chat is back', await p.locator('#olChat form').isVisible(), true);
   await x.close();
 };
@@ -183,8 +183,8 @@ cases['the link when copying or the online rooms fail'] = async b => {
 };
 cases['the first page'] = async b => {
   const x = await app(b, { F: EMPTY(), state: { 'app.online': '{}' } }), { p, did } = x, gold = () => p.evaluate(() => [...document.querySelectorAll('#olBody .btn.primary')].filter(e => e.checkVisibility()).map(e => e.textContent.trim()));
-  eq('two choices and a box; no tabs, no codes, no empty list, no Discord', [await p.locator('#frStage h2').allTextContents(), await p.locator('.fr-paste label').textContent(), await p.locator('#frCode').isVisible(), await p.locator('#frMain').textContent(), await p.locator('#olSettings').isVisible(), /Discord/.test(await p.locator('#olBody').innerText())], [['Play with friends', 'Find a game'], 'Got a link?', false, '', false, false]);
-  eq('two gold buttons, my deck is there', [await gold(), await p.locator('#frDeck').inputValue()], [['Make a link', 'Find me a game'], 'file:' + DECK]);
+  eq('two choices and a box; no tabs, no codes, no empty list, no Discord', [await p.locator('#frStage h2').allTextContents(), await p.locator('.fr-paste label').textContent(), await p.locator('#frCode').isVisible(), await p.locator('#frMain').textContent(), await p.locator('#olSettings').isVisible(), /Discord/.test(await p.locator('#olBody').innerText())], [['Play with friends', 'Host a game', 'Join a game'], 'Got a link?', false, '', false, false]);
+  eq('two gold buttons, my deck is there', [await gold(), await p.locator('#frDeck').inputValue()], [['Make a link', 'Host a game'], 'file:' + DECK]);
   await unfold(p, '#frMore'); eq('everything else behind one line', [await p.locator('#frMore b').allTextContents(), await misfits(p)], [['Friends list', 'All open tables', 'Set up a table', 'Codes and Wi-Fi'], []]);
   await act(p, 'openMine').click(); await sleep(200); eq('no name: says what to do, right there', [did('HOST').length, (await p.locator('#frErr').textContent()).trim(), await p.evaluate(() => document.activeElement.id)], [0, 'Type your name first, so the others know who you are.', 'frName']);
   await p.fill('#frName', 'Pia'); await p.fill('#frLink', 'not a link'); await p.click('[data-act="useLink"]'); await sleep(300); eq('no link and no code: the reason, beside the box', [await p.locator('#frLink').inputValue(), /This is not a link or a room code/.test(await p.locator('#frLinkErr').textContent())], ['not a link', true]);
@@ -281,8 +281,8 @@ cases['host setup'] = async b => {
   const x = await app(b, { F: EMPTY() }), { p, did } = x; await to(p, 'host'); await p.waitForSelector('#olSeats .ol-row');
   eq('friends only, to begin with', [await p.locator('[data-open][aria-pressed="true"]').textContent(), await p.locator('#olAnyone').isVisible()], ['Friends only', false]);
   await p.click('[data-size="2"]'); eq('1 against 1', await p.locator('#olSeats .ol-row').count(), 2);
-  await p.click('[data-open="1"]'); await p.click('[data-hpower="3"]'); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'host setup anyone 1920x1080.png') });
-  eq('fits', await misfits(p), []); await p.click('#olOpen'); await sleep(300); eq('opened for anyone', did('HOST').map(y => [y[1].open, y[1].power, y[1].seats, y[1].online]), [[true, 3, [{ kind: 'friend' }], true]]);
+  await p.click('[data-open="1"]'); await p.click('[data-hbr="4"]'); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'host setup anyone 1920x1080.png') });
+  eq('fits', await misfits(p), []); await p.click('#olOpen'); await sleep(300); eq('opened for anyone', did('HOST').map(y => [y[1].open, y[1].bracket, y[1].seats, y[1].online]), [[true, 4, [{ kind: 'friend' }], true]]);
   await x.close();
 };
 cases['look for players'] = async b => {
@@ -302,10 +302,10 @@ cases['look for players'] = async b => {
 };
 cases['a link from Discord in the app'] = async b => {
   const T = 'ABCDEFGHJKLM2345', x = await app(b, { F: EMPTY(), hash: '#/online?table=' + T }), { s, p, did } = x; await sleep(300);
-  eq('the first page, and what is it with this link', [await p.locator('#frStage h2').count(), did('peek')[0][1], did('knock').length], [2, { table: T }, 0]);
+  eq('the first page, and what is it with this link', [await p.locator('#frStage h2').count(), did('peek')[0][1], did('knock').length], [3, { table: T }, 0]);
   s.F = { ...s.F, link: { table: T, known: true, open: true, name: 'Zoe <b>', format: 'commander', power: 1, people: 4, free: 2, talk: true } }; await sleep(news);
-  eq('who is looking', (await p.locator('.fr-link > div').textContent()).trim(), 'Zoe <b> is looking for playersCommander · 4 people · Casual decks · 2 of 4 seats open · they talk on Discord'); eq('fits', await misfits(p), []); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'link in the app.png') });
-  await p.locator('.fr-link [data-act="knock"]').click(); await sleep(150); eq('asks when the person says so', did('knock')[0][1], { table: T });
+  eq('who is looking', (await p.locator('.fr-link > div').textContent()).trim(), 'Zoe <b> is hosting a gameCasual decks · 4 people · 2 of 4 seats open · they talk on Discord'); eq('fits', await misfits(p), []); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'link in the app.png') });
+  await p.locator('.fr-link [data-act="knock"]').click(); await sleep(150); eq('asks when the person says so', did('knock')[0][1], { table: T, deck: { file: DECK } });
   s.F = { ...s.F, link: { table: T, known: true, open: false } }; await sleep(news); eq('too late: said', /not looking for players any more/.test(await p.locator('.fr-link').textContent()), true);
   await to(p, 'join'); await p.fill('#olJCode', 'https://relay.example.org/t/' + T); x.clear(); await p.click('#olJoin'); await sleep(300); eq('pasted under Join: the same', did('peek')[0]?.[1], { table: T });
   await p.fill('#frLink', 'https://relay.example.org/t/' + T); x.clear(); await act(p, 'useLink').click(); await sleep(300); eq('and in the box of the first page', did('peek')[0]?.[1], { table: T });
@@ -360,12 +360,11 @@ cases['another window is in front'] = async b => {
   s.F = { ...s.F, knocks: [person('P', '<b>Olga</b>')] }; await sleep(2600); eq('behind: the page still asks the server; sound, title, message, a name without markup', await told(p), { title: 'Someone wants to join · Proliferate', notes: [['Someone wants to join', 'b Olga /b wants to join your table.']], sounds: 1, silent: false });
   s.F = { ...s.F, knocks: [person('P', 'Olga'), person('Q', 'Kim'), person('R', 'Dan')] }; await sleep(4500); eq('more of them: one sound', [(await told(p)).sounds, (await told(p)).notes.length], [1, 3]);
   await away(p, false); await sleep(news); eq('back: the title too', await p.title(), title0);
-  s.room = null; s.F = { ...EMPTY(), tables: TABLES }; await sleep(news); await to(p, 'find'); await sleep(300);
-  if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'tell me find 1366.png') });
-  eq('Find a game: the choice is kept', await p.locator('#olBody [data-tell]').isChecked(), true);
+  s.room = null; s.F = { ...EMPTY(), tables: TABLES }; await sleep(news); await to(p, 'friends'); await sleep(300);
   // my own request: turned down, then let in (and in I go, also with the page behind)
   const knock = (state, more) => { s.F = { ...s.F, knock: { table: 'table-aaaa', name: 'Pal', state, ...more } }; };
-  knock('waiting'); await sleep(news); await away(p, true); await p.evaluate(() => { window.__notes = []; }); knock('no'); await sleep(2600);
+  knock('waiting'); await sleep(news); eq('while I ask: the choice is kept', await p.locator('#olBody [data-tell]').isChecked(), true); await away(p, true); knock('waiting', { said: { n: 2 } }); await sleep(2600);
+  eq('the host wrote', [(await told(p)).title, (await told(p)).notes.at(-1)], ['Pal wrote to you · Proliferate', ['Pal wrote to you', 'One minute, please.']]); await away(p, false); await sleep(news); await away(p, true); await p.evaluate(() => { window.__notes = []; }); knock('no'); await sleep(2600);
   eq('turned down', [(await told(p)).title, (await told(p)).notes, (await told(p)).sounds], ['The host said no · Proliferate', [['The host said no', 'The host said no this time. Try another table.']], 2]);
   await away(p, false); knock('waiting'); await sleep(news); await away(p, true);
   answers((ws, m) => { if (m.type === 'hello') ws.send(JSON.stringify(lobby())); }); knock('in', { code: ROOM, pass: 'P'.repeat(24) }); await sleep(3000);
@@ -395,7 +394,7 @@ cases['the page of a link from Discord, another window in front'] = async b => {
   await ctx.addInitScript(() => { const was = () => sessionStorage.getItem('t.away') === '1'; Object.defineProperty(document, 'hidden', { get: was, configurable: true }); Object.defineProperty(document, 'visibilityState', { get: () => was() ? 'hidden' : 'visible', configurable: true }); document.hasFocus = () => !was(); });
   const behind = on => p.evaluate(v => { sessionStorage.setItem('t.away', v ? '1' : '0'); document.dispatchEvent(new Event('visibilitychange')); }, on), title = t => p.waitForFunction(x => document.title === x, t, { timeout: 9000 }).then(() => true, async () => p.title());
   await p.goto(`${ORIGIN}/t/${LINK}`); await p.waitForSelector('#ask:not([hidden])'); await p.fill('#name', 'Gus'); const knock = async () => { said = []; await p.click('#go'); for (let i = 0; i < 40 && !said.includes('knock'); i++) await sleep(100); await sleep(300); };
-  await knock(); eq('asks', said, ['hi', 'knock']); await behind(true); line.send('{"t":"let","ok":false,"why":"no"}'); eq('turned down', [await title('The host said no · Proliferate'), await p.evaluate(() => window.__sfxLog.filter(x => x.bus === 'away').map(x => !!x.silent))], [true, [true]]);
+  await knock(); eq('asks', said, ['hi', 'knock']); line.send('{"t":"said","n":99}'); line.send('{"t":"said","n":2,"text":"free words"}'); await sleep(200); eq('the host\'s ready sentence', await p.locator('#waitSays').textContent(), 'Hana: One minute, please.'); await behind(true); line.send('{"t":"let","ok":false,"why":"no"}'); eq('turned down', [await title('The host said no · Proliferate'), await p.evaluate(() => window.__sfxLog.filter(x => x.bus === 'away').map(x => !!x.silent))], [true, [true]]);
   await behind(false); await sleep(200); await knock(); await behind(true); await p.evaluate(() => { const r = Date.now; Date.now = () => r() + 190000; }); eq('ran out', await title("The host didn't answer · Proliferate"), true);
   await behind(false); await sleep(200); eq('back: the title too', /^(The host|No)/.test(await p.title()), false); await p.reload(); await p.waitForSelector('#ask:not([hidden])'); await knock(); await behind(true); line.send(JSON.stringify({ t: 'let', ok: true, code: ROOM, pass: 'PASS' }));
   eq('accepted: in, and said by the page of the room', [await title('The host lets you in · Proliferate'), said.at(-1), await p.locator('#lobby').isVisible()], [true, 'pass PASS', true]); await close();
@@ -426,56 +425,75 @@ for (const [name, w, h, phone] of [['2560x1440', 2560, 1440], ['1920x1080', 1920
 };
 
 /** The app with a relay that answers: s.net = the open tables of the others; a knock waits until the case says how it ends (s.end(state)). */
-async function finding(b, { tables = [], seek = null, ...more } = {}) {
-  const x = await app(b, { F: { ...EMPTY(), ...(seek ? { seek: { ...seek, on: false } } : {}) }, ...more }), { s } = x; s.net = structuredClone(tables);
-  const set = o => { s.F = { ...s.F, ...o }; for (const k in o) if (o[k] === undefined) delete s.F[k]; };
+const BR = { [DECK]: 2, 'Dimir Control.txt': 4, 'Elves of Llanowar.txt': 2, 'Big Dinosaurs.txt': 1 }, HIGH = JSON.stringify({ name: 'Hana', deck: 'file:Dimir Control.txt' });
+async function finding(b, { tables = [], seek = null, high = false, ...more } = {}) {
+  const x = await app(b, { brackets: BR, F: { ...EMPTY(), ...(seek ? { seek: { ...seek, on: false } } : {}) }, ...(high ? { state: { 'app.online': HIGH } } : {}), ...more }), { s } = x; s.net = structuredClone(tables);
+  const set = o => { s.F = { ...s.F, ...o }; for (const k in o) if (o[k] === undefined) delete s.F[k]; }; s.set = set; s.looking = true;
   s.end = (state, o) => set({ knock: { ...s.F.knock, state, ...o } });
-  s.show = () => set({ tables: s.looking ? s.net.map(t => ({ ...t })) : [], looked: s.looking || undefined, ...(s.room ? { tableSays: 'listed', tableId: 'mmm' } : { tableSays: undefined, tableId: undefined, ...(s.F.seek ? { seek: { ...seek, on: false } } : {}) }) });
-  s.on = (w, q) => { if (w === 'look') s.looking = q.on; if (w === 'knock') set({ knock: { table: q.table, name: s.net.find(t => t.id === q.table)?.name, state: 'waiting' } }); if (w === 'unknock') set({ knock: undefined }); if (w === 'seek') set({ seek: { ...seek, on: q.on, ...(q.on ? { up: true, left: 599000 } : { why: 'stopped', wait: 60000 }) } }); s.show(); };
+  const deckOf = d => d ? { bracket: d.file ? BR[d.file] : { 'Mutant Menace': 2, 'Gold Rush': 3 }[d.precon], commander: ['Krenko, Mob Boss'] } : undefined;
+  s.show = () => set({ tables: s.looking ? s.net.map(t => ({ ...t })) : [], looked: s.looking || undefined, ...(s.room ? { tableSays: 'listed' } : { tableSays: undefined, ...(s.F.seek ? { seek: { ...seek, on: false } } : {}) }) });
+  s.on = (w, q) => { if (w === 'look') s.looking = q.on; if (w === 'knock') { const { id, ...t } = s.net.find(t => t.id === q.table) || {}; set({ knock: { ...t, table: q.table, state: 'waiting', deck: deckOf(q.deck) } }); } if (w === 'deck') set({ knock: { ...s.F.knock, deck: deckOf(q.deck), changed: true } });
+    if (w === 'say' && !q.id) set({ knock: { ...s.F.knock, answer: q.n } }); if (w === 'say' && q.id) set({ knocks: s.F.knocks.map(k => k.id === q.id ? { ...k, said: { n: q.n, t: s.room.bracket, d: k.deck?.bracket || 0 }, sent: (k.sent || 0) + 1 } : k) });
+    if (w === 'unknock') set({ knock: undefined }); if (w === 'seek') set({ seek: { ...seek, on: q.on, ...(q.on ? { up: true, left: 599000 } : { why: 'stopped', wait: 60000 }) } }); s.show(); };
   const t = setInterval(s.show, 200), close = x.close; x.close = async () => { clearInterval(t); await close(); };
-  await x.p.evaluate(async () => { const { TIMES } = await import('/app/common/findgame.js'); Object.assign(TIMES, { answer: 3500, settle: 3000 }); });
-  return { ...x, head: () => x.p.locator('#frStage h2').first().textContent().then(t => t.trim()), text: () => x.p.locator('#frStage').innerText().then(t => t.replace(/\s+/g, ' ')), step: async (what, ms = 9000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(60)) if (what.test(await x.p.locator('#frStage').innerText().catch(() => ''))) return true; return x.p.locator('#frStage').innerText(); } };
+  return { ...x, text: q => x.p.locator(q || '#frStage').innerText().then(t => t.replace(/\s+/g, ' ')), step: async (what, ms = 9000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(60)) if (what.test(await x.p.locator('#frStage').innerText().catch(() => ''))) return true; return x.p.locator('#frStage').innerText(); } };
 }
-const OPEN = { id: 'table-aaaa', name: 'Pal', format: 'commander', power: 0, people: 4, free: 2, v: 1 }, SEEK = { where: 'find-a-game', talk: true };
-cases['find me a game: a table is there'] = async b => {
-  const x = await finding(b, { tables: [OPEN], seek: SEEK }), { s, p, did } = x; await sleep(news);
-  eq('told before anything is posted, and it can be switched off', [/Your own table is also posted on Discord, with your name\./.test(await x.text()), await p.locator('[data-findpost]').isChecked()], [true, true]);
-  x.clear(); await act(p, 'findMe').click(); eq('looks', await x.step(/Looking for a table/), true); eq('asks there', [await x.step(/Asking Pal/), did('knock').map(y => y[1]), did('HOST').length], [true, [{ table: 'table-aaaa' }], 0]);
-  eq('nothing else on the page meanwhile, and a Cancel', [await p.locator('.fr-you').isVisible(), await p.locator('.fr-paste').isVisible(), await p.locator('#frMore').isVisible(), await p.locator('#frStage .btn').allTextContents(), await misfits(p)], [false, false, false, ['Cancel'], []]);
-  x.answers((ws, m) => { if (m.type === 'hello') ws.send(JSON.stringify(x.lobby({}, { quick: true }))); }); s.end('in', { code: ROOM, pass: 'P'.repeat(24) }); await p.waitForSelector('#olGList .ol-row', { timeout: 6000 });
-  eq('yes: in, with the pass', [x.got.find(m => m.type === 'hello').pass, did('HOST').length, did('seek').length], ['P'.repeat(24), 0, 0]); await x.close();
+const OPEN = [{ id: 'table-aaaa', name: 'Smiles', format: 'commander', bracket: 2, power: 1, people: 4, free: 3, v: 1 }, { id: 'table-bbbb', name: 'Zoe', format: 'commander', bracket: 4, power: 2, people: 4, free: 1, v: 1 }, { id: 'table-cccc', name: 'Pal', format: 'commander', power: 1, people: 3, free: 2 }], SEEK = { where: 'find-a-game', talk: true };
+const KIM = more => person('K', 'Kim', '', { words: true, deck: { bracket: 4, commander: ['Tymna the Weaver', 'Thrasios, Triton Hero'] }, ...more });
+cases['join: the tables that fit my deck first'] = async b => {
+  const x = await finding(b, { tables: OPEN }), { s, p, did } = x; await x.step(/Smiles/); const rows = () => p.locator('.fr-t').evaluateAll(l => l.map(e => [e.querySelector('.ol-who').textContent.trim(), e.querySelector('.fr-tw').textContent, e.querySelector('.btn').classList.contains('primary')]));
+  eq('my deck is a 2', [await rows(), await p.locator('#frLooks').textContent()], [[['Pal', 'Casual decks', true], ['Smiles', 'Bracket 2, like a precon', true], ['Zoe', 'Bracket 4, high power', true]], 'looks like Bracket 2, like a precon']);
+  await p.selectOption('#frDeck', 'file:Dimir Control.txt'); await sleep(300);
+  eq('with a 4 the 4 is first, the others are not gold', [await rows(), await p.locator('#frLooks').textContent(), await p.locator('#frLooks').getAttribute('title')], [[['Zoe', 'Bracket 4, high power', true], ['Pal', 'Casual decks', false], ['Smiles', 'Bracket 2, like a precon', false]], 'looks like Bracket 4, high power', '5 Game Changers · 2 two-card combos']);
+  s.net = Array.from({ length: 7 }, (_, i) => ({ ...OPEN[0], id: 'table-000' + i, name: 'H' + i })); await x.step(/All open tables \(7\)/); eq('four of seven, the rest one click away', await p.locator('.fr-t').count(), 4); await p.locator('.fr-all button').click(); await sleep(300); eq('all of them', await p.locator('.fr-t').count(), 7);
+  eq('nothing was opened or asked by itself', did('HOST', 'knock').length, 0); await x.close();
 };
-cases['find me a game: no, silence, too full: the next one, then my own'] = async b => {
-  const x = await finding(b, { tables: [{ ...OPEN, free: 1 }, { ...OPEN, id: 'table-bbbb', name: 'Zoe' }, { ...OPEN, id: 'table-cccc', name: 'Max', format: 'constructed' }, { ...OPEN, id: 'table-dddd', name: 'New', v: 9 }], seek: SEEK }), { s, p, did } = x; await sleep(news); x.clear(); await act(p, 'findMe').click();
-  await x.step(/Asking Pal/); s.end('no'); eq('no: the next one', await x.step(/Asking Zoe/), true); eq('silence: my own, and it says why', await x.step(/No seat at the other tables this time, so your own table is open/), true);
-  eq('nobody twice, nobody who doesn\'t fit; four seats, for anyone, opened by the search', [did('knock').map(y => y[1].table), did('HOST').map(y => [y[1].open, y[1].auto, y[1].seats.length, y[1].format])], [['table-aaaa', 'table-bbbb'], [[true, true, 3, 'commander']]]);
-  eq('on Discord a moment later', [did('seek').length, await x.step(/Also on Discord in #find-a-game, 10 minutes more/), did('seek').map(y => y[1])], [0, true, [{ on: true, minutes: 10, talk: false }]]); eq('no pop-up in all this', await toasts(p), []);
-  await act(p, 'seekStop').click(); await sleep(news); eq('taken down: the table stays', [did('seek').at(-1)[1], /Discord/.test(await x.text()), await x.head()], [{ on: false }, false, 'Your table is open']); await x.close();
+cases['join: my deck is above the table'] = async b => {
+  const x = await finding(b, { tables: OPEN, high: true }), { p, did } = x; await x.step(/Smiles/); await sleep(300); x.clear();
+  await p.locator('[aria-label="Ask to join Smiles"]').click(); eq('a word first, nobody is asked', [await x.step(/This table is Bracket 2\. Your deck looks like a 4\./), did('knock').length, await p.locator('.fr-fit b').allTextContents()], [true, 0, ['Goblins at home', 'Elves of Llanowar', 'Big Dinosaurs']]);
+  await act(p, 'askNot').click(); eq('back', await x.step(/Zoe/), true); await p.locator('[aria-label="Ask to join Pal"]').click(); eq('an older app\'s table too', await x.step(/This table is for casual decks\. Your deck looks like a 4\./), true);
+  await act(p, 'askWith', 1).click(); eq('one click: the other deck, asked', [await x.step(/Asking Pal/), did('knock').map(y => y[1]), await p.inputValue('#frDeck')], [true, [{ table: 'table-cccc', deck: { file: 'Elves of Llanowar.txt' } }], 'file:Elves of Llanowar.txt']); await act(p, 'unknock').click(); await x.step(/Join a game/);
+  await p.selectOption('#frDeck', 'file:Dimir Control.txt'); await p.locator('[aria-label="Ask to join Smiles"]').click(); await x.step(/Ask anyway/); x.clear(); await act(p, 'askAnyway').click(); await x.step(/Asking Smiles/); eq('asked anyway, with this deck', did('knock').map(y => y[1]), [{ table: 'table-aaaa', deck: { file: 'Dimir Control.txt' } }]); await act(p, 'unknock').click(); await x.step(/Join a game/);
+  await p.selectOption('#frDeck', 'random:'); x.clear(); await p.locator('[aria-label="Ask to join Smiles"]').click(); await x.step(/Asking Smiles/); eq('"A ready-made deck" becomes one that fits', did('knock')[0][1].deck, { precon: 'Mutant Menace' }); await x.close();
+  const y = await finding(b, { tables: OPEN, brackets: { [DECK]: 4 } }); await y.step(/Smiles/); await sleep(300); await y.p.locator('[aria-label="Ask to join Smiles"]').click(); await y.step(/Take one/); eq('no own one that fits: a ready-made', await y.p.locator('.fr-fit').allTextContents(), ['Mutant MenaceReady-made, Bracket 2']); await y.close();
 };
-cases['find me a game: my own table'] = async b => {
-  const x = await finding(b, { seek: SEEK }), { s, p, did } = x; await sleep(news); await p.click('.fr-post'); x.clear(); await act(p, 'findPick').click(); await p.click('[data-fpeople="3"]'); await p.click('[data-fpower="1"]'); eq('the small choices', [/Commander · 3 people · Casual decks/.test(await x.text()), await misfits(p)], [true, []]);
-  await act(p, 'findMe').click(); eq('none there: mine, in one sentence', [await x.step(/No table was open, so this one is yours\. Whoever wants to play asks you here\./), did('HOST').map(y => [y[1].power, y[1].seats.length])], [true, [[1, 2]]]);
-  eq('seats, start now, cancel', [/1 of 3 seats taken/.test(await x.text()), await p.locator('#frStage .btn').allTextContents(), await misfits(p)], [true, ['Start now, AI plays the empty seats', 'Cancel'], []]); await sleep(4500); eq('kept off Discord, and that is remembered', [did('seek').length, await p.evaluate(() => JSON.parse(localStorage.getItem('app.online')).findPost)], [0, false]);
-  s.F = { ...s.F, knocks: [person('K', 'Kim')] }; await x.step(/Kim/); eq('who asks stands here', await p.locator('#frStage .fr-news .btn').allTextContents().then(l => l.map(t => t.trim())), ['Let in', 'No', 'Block']); x.clear(); await act(p, 'letIn').click(); await sleep(200); eq('let in', did('let').map(y => y[1]), [{ id: id('K'), ok: true }]);
-  await p.reload(); await sleep(news); eq('the page loaded again: still my table', await x.head(), 'Your table is open');
-  s.F = { ...s.F, knocks: [] }; s.guests = [{ id: 'g1', name: 'Kim', stranger: true, friend: code('K') }]; await p.waitForSelector('#olList .ol-row', { timeout: 5000 }); eq('somebody sits down: the table\'s own page', await p.locator('#olList .ol-who').first().textContent().then(t => /Hana/.test(t)), true); await x.close();
+cases['join: the host writes'] = async b => {
+  const x = await finding(b, { tables: OPEN, high: true }), { s, p, did } = x; await x.step(/Smiles/); await sleep(300); await p.locator('[aria-label="Ask to join Smiles"]').click(); await act(p, 'askAnyway').click(); await x.step(/Asking Smiles/);
+  s.end('waiting', { said: { n: 2 } }); eq('a short word: nothing to answer', [await x.step(/One minute, please\./), await act(p, 'keep').count(), await act(p, 'unknock').innerText()], [true, 0, 'Stop asking']);
+  s.end('waiting', { said: { n: 1, t: 2, d: 4 } }); eq('about my deck', [await x.step(/We're playing Bracket 2\. Your deck looks like a 4\. Do you have a lower one\?/), await p.locator('.fr-said .btn').allTextContents()], [true, ['Pick another deck', 'Keep this one', 'Leave']]);
+  x.clear(); await act(p, 'other').click(); eq('those that fit first, all others in the menu', [await p.locator('.fr-swap .fr-fit b').allTextContents(), await p.locator('#frSwap').count()], [['Goblins at home', 'Elves of Llanowar', 'Big Dinosaurs'], 1]);
+  await act(p, 'swap').click(); eq('they see it at once', [await x.step(/Smiles sees your new deck now/), did('deck').map(y => y[1]), await act(p, 'other').count()], [true, [{ deck: { file: DECK } }], 0]);
+  s.end('waiting', { said: { n: 1, t: 2, d: 4 }, changed: undefined }); await x.step(/Keep this one/); x.clear(); await act(p, 'keep').click(); eq('one answer', [await x.step(/You: I'd like to keep this one\./), did('say').map(y => y[1]), await act(p, 'keep').count()], [true, [{ n: 1 }], 0]);
+  s.end('no'); eq('no: said, and the tables are there again', [await x.step(/Join a game/), /said no/.test(await p.locator('.fr-knock').textContent())], [true, true]); await x.close();
 };
-cases['find me a game: cancel, start now, change the table'] = async b => {
-  const x = await finding(b, { tables: [OPEN] }), { s, p, did } = x; x.clear(); await act(p, 'findMe').click(); await x.step(/Asking Pal/); await act(p, 'findStop').click(); await sleep(400); eq('Cancel while asking', [await p.locator('#frStage h2').allTextContents(), did('unknock').length, did('HOST').length], [['Play with friends', 'Find a game'], 1, 0]);
-  s.net = []; await act(p, 'findMe').click(); await x.step(/Your table is open/); await act(p, 'findStop').click(); await sleep(400); eq('Cancel at my table: closed, without a question', [did('STOP').length, await p.locator('#frStage h2').count(), await p.locator('dialog[open]').count()], [1, 2, 0]);
-  await act(p, 'findMe').click(); await x.step(/Your table is open/); await act(p, 'findRoom').click(); await p.waitForSelector('#olList .ol-row'); eq('everything about the table', await p.locator('#olTableOpts').count(), 1); await to(p, 'friends'); eq('and back', await x.head(), 'Your table is open');
-  await act(p, 'findStop').click(); await sleep(300); await act(p, 'findMe').click(); await x.step(/Your table is open/); s.net = [{ ...OPEN, id: 'aaa', name: 'Same Second', auto: true }]; eq('two in the same second: the one with the smaller number stays, I ask there', [await x.step(/Asking Same Second/), did('STOP').length], [true, 3]); s.end('gone'); s.net = []; eq('gone: mine again', await x.step(/No seat at the other tables/), true);
-  let started = 0; await x.ctx.route('**/api/online/start', r => { started++; return r.fulfill({ json: { ok: false, error: 'The test ends here.' } }); }); await act(p, 'findStart').click(); await sleep(600); eq('Start now: started; what is wrong is said', [started, (await p.locator('#olStartErr').textContent()).trim()], [1, 'The test ends here.']); await x.close();
+cases['host: a table of my own'] = async b => {
+  const x = await finding(b, { seek: SEEK, high: true }), { s, p, did } = x; eq('nobody there: one line, a button, nothing by itself', [await x.step(/Nobody's hosting right now/), await act(p, 'hostIt').count(), did('HOST').length], [true, 1, 0]); await sleep(300);
+  const on = () => p.locator('[data-fbr][aria-pressed="true"]').textContent(); eq('the bracket of my deck, in plain words', [await on(), (await p.locator('.fr-says').textContent())], ['4', 'High power']);
+  await p.click('[data-fbr="2"]'); eq('picked by hand; my own deck is above it', [await on(), await p.locator('.fr-says').textContent()], ['2', 'Like a preconYour own deck looks like a 4.']);
+  await p.selectOption('#frDeck', 'file:Big Dinosaurs.txt'); await sleep(300); eq('another deck: its bracket', await on(), '1'); await p.click('[data-fbr="2"]'); await p.click('[data-fpeople="3"]');
+  x.clear(); await act(p, 'hostIt').first().click(); eq('open, and it says what for', await x.step(/Your table is open Bracket 2, like a precon\. Everybody/.source ? /Bracket 2, like a precon\. Everybody who looks for a game sees it/ : /./), true);
+  eq('asked for', did('HOST').map(y => [y[1].open, y[1].bracket, y[1].seats.length, y[1].seek]), [[true, 2, 2, { on: true, minutes: 10, talk: false }]]);
+  s.set({ knocks: [KIM()] }); eq('who asks: commander, bracket, a word', [await x.step(/Kim/), await x.text('.fr-ask'), await act(p, 'letIn').evaluate(e => e.classList.contains('primary'))], [true, 'Kim asks to join with Tymna the Weaver and Thrasios, Triton Hero Looks like Bracket 4, above your table Let in Message No Block', false]);
+  await act(p, 'write').click(); eq('ready sentences, no field to type in', [await p.locator('.fr-write .btn').allTextContents(), await p.locator('.fr-search :is(input[type="text"], textarea)').count()], [["We're playing Bracket 2. Your deck looks like a 4. Do you have a lower one?", 'One minute, please.', "We're waiting for one more."], 0]);
+  x.clear(); await act(p, 'say').click(); eq('one click sends its number', [await x.step(/You: We're playing Bracket 2\./), did('say').map(y => y[1]), await p.locator('.fr-write').count()], [true, [{ id: id('K'), n: 1 }], 0]);
+  s.set({ knocks: [{ ...s.F.knocks[0], answer: 1 }] }); eq('their answer', await x.step(/Kim: I'd like to keep this one\./), true); s.set({ knocks: [KIM({ changed: true, deck: { bracket: 2, commander: ['Krenko, Mob Boss'] } })] }); eq('another deck: no warning any more', [await x.step(/has another deck now: Krenko, Mob Boss/), await p.locator('.fr-ask .ol-warn').count()], [true, 0]);
+  s.set({ knocks: [KIM({ deck: undefined, words: undefined, web: true }), KIM({ id: id('L'), sent: 3 })] }); await sleep(news); eq('a browser: not known; no message to who can\'t read one, or had three', [/Bracket unknown/.test(await x.text('.fr-ask >> nth=0')), await act(p, 'write').count()], [true, 0]);
+  await p.reload(); await sleep(1500); await go(p, '#/online'); eq('loaded again: my table waits on', await x.step(/Your table is open/), true);
+  s.guests = [{ id: 'g1', name: 'Kim', stranger: true, deck: 'Own deck', ready: false, bracket: 4, over: true, said: 2, why: '5 Game Changers.' }]; await p.waitForSelector('#olList .ol-row'); await sleep(300); const chip = p.locator('#olList .chip.ol-warn'); eq('they sit down, and the deck is stronger than they said', [await chip.textContent(), await chip.getAttribute('title')], [' Bracket 4, above your table', 'They said Bracket 2. An estimate by the cards in the deck. 5 Game Changers.']); await x.close();
 };
-cases['find me a game: no line'] = async b => {
-  for (const [st, words] of [['error', /can't be reached right now/], ['old', /not switched on/], ['elsewhere', /open in another Proliferate/]]) { const x = await finding(b); x.s.F.status = st; await sleep(news); await x.p.evaluate(async () => { (await import('/app/common/findgame.js')).TIMES.list = 1500; }); x.clear(); await act(x.p, 'findMe').click(); eq(st + ': said, with a way on', [await x.step(words), await x.p.locator('#frStage .btn').allTextContents(), x.did('HOST').length], [true, ['Try again', 'Back'], 0]); x.s.F.status = 'ready'; await act(x.p, 'findMe').click(); eq('again', await x.step(/Your table is open/), true); await x.close(); }
+cases['host: close, start now, change, constructed, a problem'] = async b => {
+  const x = await finding(b, { seek: SEEK }), { s, p, did } = x; await x.step(/Nobody/); await sleep(300); await p.uncheck('[data-findpost]'); x.clear(); await act(p, 'hostIt').first().click(); await x.step(/Your table is open/); eq('not on Discord when not ticked', ['seek' in did('HOST')[0][1], /Discord/.test(await x.text())], [false, false]);
+  await act(p, 'ownStop').click(); await x.step(/Host a game/); eq('closed', did('STOP').length, 1); await act(p, 'hostIt').first().click(); await x.step(/Your table is open/); await act(p, 'ownRoom').click(); await p.waitForSelector('#olList .ol-row'); eq('the full page of the table', await p.locator('#olWhoNote').textContent(), 'On the open list · Bracket 2, like a precon');
+  await p.evaluate(() => 0); await to(p, 'friends'); await sleep(300); eq('back on the first page: the way to my table', /Go to my table/.test(await x.text()), true); await act(p, 'room').click(); await p.click('#olClose'); await sleep(400); const y = p.locator('dialog[open] button.danger, dialog[open] .btn').last(); if (await y.count()) await y.click(); await sleep(500); await x.close();
+  const c = await finding(b, {}); await c.step(/Nobody/); await act(c.p, 'findPick').click(); await c.p.click('[data-ffmt="constructed"]'); await sleep(200); eq('without Commander no bracket', [await c.p.locator('[data-fbr]').count(), await c.p.locator('#frLooks').textContent()], [0, '']); c.clear(); await act(c.p, 'hostIt').first().click(); await c.step(/Constructed\. Everybody/); eq('a table for two', c.did('HOST').map(y => [y[1].format, y[1].bracket, y[1].seats.length]), [['constructed', 0, 1]]); await c.close();
+  for (const [st, words] of [['error', /can't be shown right now/], ['old', /can't be shown right now/]]) { const e = await finding(b, {}); e.s.set({ status: st }); eq('no line: ' + st, await e.step(words), true); await e.close(); }
 };
 /** The pictures for the owner, and nothing may be cut off or scroll. */
-for (const [w, h, phone] of [[1920, 1080], [1366, 700], [390, 844, true]]) cases['find me a game: pictures ' + w] = async b => {
-  const x = await finding(b, { w, h, phone, tables: [OPEN], seek: SEEK }), { s, p } = x, shot = async (what, still = true) => { eq(`${w}: ${what} fits`, await misfits(p), []); if (still && !phone) eq(`${w}: ${what} does not scroll`, await p.evaluate(() => { const m = document.querySelector('#main'); return m.scrollHeight - m.clientHeight <= 1; }), true); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${what} ${w}.png`), fullPage: false }); };
-  await sleep(news); await shot('1 main page'); await p.locator('#frMore summary').click(); await sleep(200); if (phone) await p.evaluate(() => { document.querySelector('#main').scrollTop = 9999; }); await shot('2 more options', false); await p.locator('#frMore summary').click(); await act(p, 'findPick').click(); await shot('3 change', false); await act(p, 'findPick').click();
-  await p.evaluate(async () => { Object.assign((await import('/app/common/findgame.js')).TIMES, { answer: 60000 }); });
-  await act(p, 'findMe').click(); await x.step(/Looking/); await shot('4 looking'); await x.step(/Asking/); await shot('5 asking'); s.end('no'); s.net = []; await x.step(/Also on Discord/); await shot('6 own table'); s.F = { ...s.F, knocks: [person('K', 'Kim')] }; await x.step(/Kim/); await shot('7 somebody asks'); await x.close();
+for (const [w, h, phone] of [[1920, 1080], [1366, 700], [390, 844, true]]) cases['pictures ' + w] = async b => {
+  const shot = async (x, what, still = true) => { await sleep(250); eq(`${w}: ${what} fits`, await misfits(x.p), []); if (still && !phone) eq(`${w}: ${what} does not scroll`, await x.p.evaluate(() => { const m = document.querySelector('#main'); return Math.max(0, m.scrollHeight - m.clientHeight); }), 0); if (SHOTS) await x.p.screenshot({ path: path.join(SHOTS, `${what} ${w}.png`), fullPage: false }); if (SHOTS && phone && !still) { await x.p.evaluate(() => { document.querySelector('#main').scrollTop = 9999; }); await sleep(200); await x.p.screenshot({ path: path.join(SHOTS, `${what} ${w} end.png`) }); await x.p.evaluate(() => { document.querySelector('#main').scrollTop = 0; }); } };
+  const x = await finding(b, { w, h, phone, tables: OPEN, seek: SEEK }), { s, p } = x; await x.step(/Smiles/); await sleep(300); await shot(x, '1 join, three tables', false);
+  await p.selectOption('#frDeck', 'file:Dimir Control.txt'); await sleep(300); await p.locator('[aria-label="Ask to join Smiles"]').click(); await x.step(/This table is/); await shot(x, '3 my deck is above the table', false); await act(p, 'askAnyway').click(); await x.step(/Asking/); s.end('waiting', { said: { n: 1, t: 2, d: 4 } }); await x.step(/lower one/); await shot(x, '6 the host wrote'); await act(p, 'other').click(); await shot(x, '7 another deck', false); await x.close();
+  const y = await finding(b, { w, h, phone, seek: SEEK }); await y.step(/Nobody/); await sleep(300); await shot(y, '2 nobody hosts', false); await act(y.p, 'hostIt').first().click(); await y.step(/Your table is open/); y.s.set({ knocks: [KIM()] }); await y.step(/Kim/); await shot(y, '4 somebody asks'); await act(y.p, 'write').click(); await shot(y, '5 the message', false); await y.close();
 };
 
 const b = await browser();

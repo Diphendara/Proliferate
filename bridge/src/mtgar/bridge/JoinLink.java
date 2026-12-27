@@ -29,7 +29,7 @@ final class JoinLink {
 
     /**
      * The room code of a join address, or null for anything else. Also the 16 letters of a table that looks for players on Discord
-     * (proliferate://table/..., web/app/seek.html): the app shows that table under Find a game, and the person presses "Ask to join".
+     * (proliferate://table/..., web/app/seek.html): the app shows that table on Play with friends, and the person presses "Ask to join".
      */
     static String code(String address) {
         if (address == null || address.length() > 64) return null;

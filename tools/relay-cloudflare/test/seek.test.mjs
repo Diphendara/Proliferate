@@ -42,7 +42,7 @@ const clean = async () => { d.next = []; d.delay = 0; await until('the channel i
 
 test('how it reads; a name is only a name', () => {
   const t = { format: 'commander', power: 1, people: 4, free: 2 }, m = message({ name: 'Smiles', t, until: 1_800_000_000_000, link: 'https://r/t/X', talk: 'https://r/t/X/talk' });
-  assert.equal(m.embeds[0].description, ['### Smiles is looking for 2 more players', 'Commander · Casual decks · **2 of 4 seats open**', 'They talk on Discord: [go to their voice room](https://r/t/X/talk)', '',
+  assert.equal(m.embeds[0].description, ['### Smiles is hosting a Commander game', 'Commander · Casual decks · **2 of 4 seats open**', 'They talk on Discord: [go to their voice room](https://r/t/X/talk)', '',
     '**[Ask to join](https://r/t/X)** · in your web browser or in Proliferate. The host says yes to each player.', 'This message goes away <t:1800000000:R>.'].join('\n'));
   assert.deepEqual(m.allowed_mentions, { parse: [] }); assert.equal(m.content, undefined);
   assert.equal(plain('**a** [b](c) _d_ :e: #f ~g~'), '\\*\\*a\\*\\* \\[b\\]\\(c\\) \\_d\\_ \\:e\\: \\#f \\~g\\~');
@@ -54,12 +54,12 @@ test('one message: seats follow, no code in it; time is up: it goes, and the lin
   const m = await seek(a, 10); assert.ok(m.left > 6000 && m.left <= 8000);
   assert.equal(d.messages.size, 1);
   const [text] = d.texts, l = link(text), post = d.log[0];
-  assert.match(text, /^### \\\*\\\*Hana\\\*\\\* \\\[x\\\]\\\(y\\\) is looking for 2 more players\n.*2 of 4 seats open/); assert.doesNotMatch(text, /voice/);
+  assert.match(text, /^### \\\*\\\*Hana\\\*\\\* \\\[x\\\]\\\(y\\\) is hosting a Commander game\n.*2 of 4 seats open/); assert.doesNotMatch(text, /voice/);
   assert.deepEqual(post.body.allowed_mentions, { parse: [] }); assert.ok(post.url.endsWith('?wait=true'));
   assert.ok(!JSON.stringify(post.body).includes(a.room) && !JSON.stringify(post.body).includes(KEY));
   assert.deepEqual(await info(l), { open: true, name: '**Hana** [x](y)', format: 'commander', power: 2, people: 4, free: 2, talk: false });
   assert.equal((await fetch(l + '/talk', { redirect: 'manual' })).status, 404);
-  await a.t({ free: 1 }); await until('one seat', () => /one more player\n.*1 of 4 seats open/.test(d.texts[0]));
+  await a.t({ free: 1 }); await until('one seat', () => /1 of 4 seats open/.test(d.texts[0]));
   await a.t({ free: 0, hold: 1 }); await until('promised', () => /the last seat is being taken/.test(d.texts[0]));
   assert.equal(d.log.filter(x => x.what === 'POST').length, 1);
   await a.t({ free: 1 });
@@ -82,12 +82,15 @@ test('the role: once for a table, a pause between two tables, never for a change
   await clean(); await mf.dispose(); await up();
 });
 
-test('a table says its number to its host, and to the others which rules and how it was opened', async () => {
-  const a = await new App('Hana').on({}); await a.get('seek'); a.room = code(); a.host = await host(WS, a.room, a.ip);
-  a.say({ t: 'table', open: true, code: a.room, key: KEY, format: 'commander', power: 0, people: 4, free: 3, v: 1, auto: true }); const said = await a.get('table');
-  const b = await new App('Bo').on({}); await b.get('seek'); b.say({ t: 'find', on: true }); const row = (await b.get('tables')).list.find(x => x.name === 'Hana');
-  assert.deepEqual(row, { id: said.id, name: 'Hana', format: 'commander', power: 0, people: 4, free: 3, v: 1, auto: true });
-  a.say({ t: 'table', open: false });
+test('a table with a bracket: on the list, in the message on Discord and in what the link says; not without Commander', async () => {
+  await clean();
+  const a = await hosting('Hana', { bracket: 2, power: 1, people: 4, free: 3, v: 1 }); await seek(a);
+  assert.match(d.texts[0], /^### Hana is hosting a Bracket 2 game\nCommander · like a precon · \*\*3 of 4 seats open/); assert.equal((await info(link(d.texts[0]))).bracket, 2);
+  const b = await new App('Bo').on({}); await b.get('seek'); b.say({ t: 'find', on: true }); const { id, ...row } = (await b.get('tables')).list.find(x => x.name === 'Hana');
+  assert.deepEqual(row, { name: 'Hana', format: 'commander', power: 1, bracket: 2, people: 4, free: 3, v: 1 });
+  await a.t({ format: 'constructed', bracket: 2, power: 0 }); assert.equal('bracket' in (await b.get('tables')).list[0], false);
+  await until('the message too', () => /Hana is hosting a Constructed game\nConstructed · \*\*/.test(d.texts[0]), 9000);
+  a.say({ t: 'seek', on: false }); await until('gone', () => d.messages.size === 0, 9000);
 });
 
 test('two strangers with the link: one in, one not; only the yes brings the code; full: it goes', async () => {
@@ -136,7 +139,7 @@ test('the relay starts again: with the host the message goes on, without him it 
   const a = await hosting(), b = await hosting('Bo'); await seek(a); await seek(b);
   await mf.dispose(); assert.equal(d.messages.size, 2); await up();
   await b.on(); assert.equal((await b.get('seek')).on, true); b.host = await host(WS, b.room, b.ip); await b.t({ free: 1 });
-  await until('only his', () => d.messages.size === 1 && /Bo is looking for one more/.test(d.texts[0]), 9000);
+  await until('only his', () => d.messages.size === 1 && /Bo is hosting a/.test(d.texts[0]), 9000);
   await fetch(HTTP + '/test/abort').catch(() => {}); await sleep(300);   // (moved by Cloudflare; nobody comes back, nothing wakes it but its alarm)
   await until('gone by the alarm alone, at the latest when its time is up', () => !d.messages.size, 20000);
 });

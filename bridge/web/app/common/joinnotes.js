@@ -4,18 +4,19 @@
 import { get } from './api.js';
 import { gameMounted } from './game.js';
 import { awayNote, over, looking, plainName } from './awaynote.js';
+import { says } from './findgame.js';
 
-/** Why nothing came of asking at a table (Find a game shows the same words). */
+/** Why nothing came of asking at a table (Join a game shows the same words). */
 export const KNOCK_WORDS = { no: 'The host said no this time. Try another table.', full: 'Somebody else was faster: that table is full.', gone: 'That table has closed.', slow: 'You asked a lot of tables in a short time. Wait a minute, then ask again.',
-  over: 'That table is not looking for players any more. Find me a game looks for another one.', away: 'That host is away for a moment. Try again in half a minute.',
+  over: 'That table is not looking for players any more. Look under Join a game for another one.', away: 'That host is away for a moment. Try again in half a minute.',
   busy: 'Too many people are asking at that table. Try again in a minute.', own: 'You have a table of your own. Close it first, then ask at another one.', late: "The host didn't answer. Try another table." };
 const ANSWER = { in: 'The host lets you in', no: 'The host said no', full: 'That table is full', gone: 'That table has closed', late: "The host didn't answer" };
 const toTable = () => { if (!gameMounted() && !/^#\/?online/.test(location.hash)) location.hash = '#/online'; };
 const names = l => { const [a, ...more] = l.map(p => plainName(p.name)); return more.length > 1 ? `${a} and ${more.length} others` : [a, ...more].join(' and '); };
 
-let hosting = false, asking = false, asks = 0, here = null, free = 0;
+let hosting = false, asking = false, asks = 0, words = 0, heard = '', here = null, free = 0;
 const waiting = { list: new Set(), room: new Set() };
-/** Who wants in at my table. from = 'list' (Find a game, Friends.knocks) or 'room' (with the link, the room's door). */
+/** Who wants in at my table. from = 'list' (All open tables, Friends.knocks) or 'room' (with the link, the room's door). */
 export function askNews(list, from = 'list') {
   const now = new Set(list.map(p => from + p.id));
   for (const k of waiting[from]) if (!now.has(k)) over(k);
@@ -29,6 +30,9 @@ export function friendsNews(v) {
   const s = v.knock?.state || '', was = asking;
   asking = s === 'waiting';
   if (asking && !was) asks++;
+  const S = v.knock?.said, said = S ? asks + JSON.stringify(S) : '';   // (the host has written a ready sentence)
+  if (asking && said && said !== heard && !gameMounted()) awayNote('said' + ++words, 'answer', `${plainName(v.knock.name, 'The host')} wrote to you`, says(S.n, S.t, S.d), toTable);
+  heard = said;
   if (was && s && !asking && !gameMounted()) awayNote('answer' + asks, 'answer', ANSWER[s] || 'Your request was answered', s === 'in' ? `${plainName(v.knock.name, 'The host')} lets you in. Come back to the table.` : KNOCK_WORDS[s] || KNOCK_WORDS.gone, toTable);
   clock();
 }

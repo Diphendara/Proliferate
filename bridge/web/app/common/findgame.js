@@ -1,120 +1,36 @@
-// Proliferate: "Find me a game" (Play with friends). Asks at an open table that fits; nobody has one, or nobody answers: my own table opens.
-// Only what happens and when; views/friends.js draws it. The host of each table still says yes (docs/MULTIPLAYER.md). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
+// Proliferate: Host a game / Join a game (Play with friends): which tables fit my deck, which of my decks fit a table, and the ready sentences between
+// a host and who asks. Only rules and words, no page in it: views/friends.js draws it. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
+import { bracketPlain } from './bracket.js';
 
-/** ms: for the list to come; for a host's answer; for all asking together; how long a new table of mine gives way to somebody else's. tables = how many are asked. */
-export const TIMES = { list: 8000, answer: 40000, all: 120000, settle: 8000, tables: 5 };
+/** How strong a table of an app before 0.3.8 is (it knows no brackets). */
+export const POWER = ['Any deck', 'Casual decks', 'Strong decks', 'No limits'];
+/** The strongest bracket a table is meant for; 0 = any. (An older app's table: its word.) */
+export const limit = t => !t || t.format === 'constructed' ? 0 : t.bracket || [0, 2, 4, 5][t.power] || 0;
+/** Is a deck of this bracket too strong there? (0 = nobody knows its bracket: then nobody is warned.) */
+export const above = (bracket, t) => !!bracket && !!limit(t) && bracket > limit(t);
+/** "Bracket 2, like a precon", "Casual decks", "Any deck"; without Commander "Constructed". */
+export const tableWord = t => t.format === 'constructed' ? 'Constructed' : t.bracket ? `Bracket ${t.bracket}, ${bracketPlain(t.bracket)}` : POWER[t.power] || POWER[0];
+/** "This table is Bracket 2. Your deck looks like a 4." */
+export const aboveWords = (bracket, t) => `This table is ${t.bracket ? 'Bracket ' + t.bracket : `for ${POWER[t.power].toLowerCase()}`}. Your deck looks like a ${bracket}.`;
 
-/** want = {format, power (0 = any), v}. (Both sides see it the same way: two who search in the same moment agree on whose table stays.) */
-export const fits = (t, want) => t.free > 0 && t.format === want.format && (!t.power || !want.power || t.power === want.power) && (!t.v || !want.v || t.v === want.v);
-/** The table to ask at: a friend's, else the one that is nearest to full. gone = who said no or nothing in this search. */
-export function pickTable(list, want, gone) {
-  const l = (list || []).filter(t => fits(t, want) && !gone.some(g => g.id === t.id || g.name === t.name));
-  return l.sort((a, b) => !!b.friend - !!a.friend || a.free - b.free)[0] || null;
+/** The open tables, those that fit my deck first. me = {format, bracket (0 = not known), v = the rules version of my app}. */
+export function sortTables(list, me) {
+  const far = t => !limit(t) || !me.bracket ? .5 : t.bracket ? Math.abs(limit(t) - me.bracket) : 0;
+  const key = t => [other(t, me) || t.format !== me.format, above(me.bracket, t), !t.friend, far(t), t.free];
+  return (list || []).map(t => [key(t), t]).sort(([a], [b]) => { for (let i = 0; i < a.length; i++) if (+a[i] !== +b[i]) return a[i] - b[i]; return 0; }).map(x => x[1]);
 }
+/** An app with other rules for a room: it can't sit there. */
+export const other = (t, me) => !!t.v && !!me.v && t.v !== me.v;
 
-/**
- * o: {view() the friends list's answer, call(what, body) -> bool (says nothing itself), room() -> the open room or {hosting: false}, open(want) -> room, close(),
- *     here() is my table not looked at in its own page, seated(room) somebody came, paint(), store?: Storage, now?()}
- */
-export function createSearch(o) {
-  const KEY = 'online.search', now = o.now || Date.now;
-  let S = null, busy = false;
-  const keep = () => { try { if (S && S.step !== 'fail') o.store?.setItem(KEY, JSON.stringify({ ...S, room: null, seen: now() })); else o.store?.removeItem(KEY); } catch { /* private mode */ } };
-  const to = (step, more) => { Object.assign(S, { step, at: now(), ...more }); keep(); o.paint(); };
-  const over = () => { S = null; keep(); o.paint(); };
-  /** This search was stopped, or another one began, while we waited for the server. */
-  const mine = s => S === s;
+/** My decks for this table, the strongest that still fits first, newest first among equals. decks = [{v, title, bracket, at}] */
+export const fitting = (decks, max, n = 3) => decks.filter(d => d.bracket && d.bracket <= max).sort((a, b) => b.bracket - a.bracket || (b.at || 0) - (a.at || 0)).slice(0, n);
 
-  async function ask(t) {
-    const s = S;
-    to('ask', { table: { id: t.id, name: t.name, format: t.format, people: t.people, free: t.free, power: t.power } });
-    const ok = await o.call('knock', { table: t.id });
-    if (mine(s) && !ok) await next(s);   // (the server doesn't let us ask right now)
-  }
-  /** Not this table: the next one, or my own. */
-  async function next(s, enough) {
-    s.gone.push({ id: s.table.id, name: s.table.name });
-    if (o.view()?.knock) await o.call('unknock');
-    if (mine(s)) await look(s, enough);
-  }
-  async function look(s, enough) {
-    s.enough ||= !!enough || s.gone.length >= TIMES.tables || now() - s.began >= TIMES.all;
-    const t = !s.enough && pickTable(o.view()?.tables, s.want, s.gone);
-    return t ? ask(t) : own(s);
-  }
-  async function own(s) {
-    to('open', { table: null });
-    let room = null, why = '';
-    try { room = await o.open(s.want); } catch (e) { why = e.message; }
-    if (!mine(s)) { if (room) await o.close(); return; }
-    if (room) to('own', { room, settled: false }); else to('fail', { why });
-  }
-
-  async function turn(s) {
-    const F = o.view(), t = now() - s.at;
-    if (s.step === 'look') {
-      if (!s.heard && t < 3000) return;                                      // (what is known is still from the last time)
-      if (F?.status === 'ready' && (F.looked || t > 2500)) return look(s);   // (an older app server doesn't say "looked")
-      if (['old', 'elsewhere'].includes(F?.status) || t > TIMES.list) to('fail', { why: '', status: F?.status || 'error' });
-    } else if (s.step === 'ask') {
-      const k = F?.knock;
-      if (k?.state === 'in') return over();                                  // (views/online.js goes in)
-      if (k?.state === 'waiting' ? t > TIMES.answer : k || t > 3000) return next(s, k?.state === 'slow');
-    } else if (s.step === 'own') {
-      const room = await o.room();
-      if (!mine(s) || !room) return;
-      if (!room.hosting) return over();
-      if (room.started || room.seats.some(x => x.kind === 'friend')) { over(); return o.seated(room); }
-      const was = JSON.stringify(s.room); s.room = room;
-      if (!s.settled) {
-        // somebody else pressed the button in the same moment: one of the two tables stays, the one with the smaller number
-        if (room.door?.length) s.enough = true;
-        const other = !s.enough && o.here() && F?.tableId && pickTable(F.tables, s.want, s.gone);
-        if (other && (!other.auto || other.id < F.tableId)) { await o.close(); if (mine(s)) await ask(other); return; }
-        if (now() - s.at > TIMES.settle) { s.settled = true; o.call('look', { on: false }); if (s.post && F?.seek && !F.seek.on) o.call('seek', { on: true, minutes: 10, talk: false }); }
-      }
-      if (JSON.stringify(room) !== was) o.paint();
-    }
-    keep();
-  }
-
-  return {
-    get now() { return S; },
-    /** post = my table may be written on Discord, and I was told so. */
-    start(want, post) {
-      if (S && S.step !== 'fail') return;
-      S = { want, post, gone: [], began: now(), step: '' };
-      const s = S;
-      to('look');
-      o.call('look', { on: true }).then(() => { s.heard = true; this.step(); });
-    },
-    /** Looks what is new; asked often. */
-    async step() {
-      if (S?.step === 'own' && o.view()?.knocks?.length) S.enough = true;   // (somebody found mine: it stays, also when I say no at once and they open their own)
-      if (!S || busy || S.step === 'fail') return;
-      busy = true;
-      try { await turn(S); } finally { busy = false; }
-    },
-    /** Cancel. Nobody is asked any more, my table is closed. */
-    async stop() {
-      const s = S;
-      if (!s) return;
-      over();
-      o.call('look', { on: false });
-      if (s.step === 'ask') await o.call('unknock');
-      else if (s.step === 'own') await o.close();
-    },
-    /** On with the full page of my table. */
-    leave() { if (S) over(); },
-    /** The page was loaded again a moment ago, or somebody comes back to the table this search opened. */
-    resume(hosting) {
-      let s = null;
-      try { s = JSON.parse(o.store?.getItem(KEY) || 'null'); } catch { /* nothing */ }
-      if (!s || S) return;
-      const fresh = now() - s.seen < 15000;
-      s.heard = true;
-      if (s.step === 'open') s.step = 'own';
-      if (s.step === 'own' ? hosting : fresh && !hosting && ['look', 'ask'].includes(s.step)) { S = s; if (s.step !== 'own' || !s.settled) o.call('look', { on: true }); o.paint(); } else keep();
-    },
-  };
-}
+// ---------------------------------------------------------------- ready sentences: only their number travels (the relay knows no others: tools/relay-cloudflare/src/friends.js)
+/** What a host can say to who asks. t = the table's bracket, d = the bracket of their deck. */
+const SAY = { 1: (t, d) => `We're playing Bracket ${t}. ${d ? `Your deck looks like a ${d}. Do you have a lower one?` : 'Does your deck fit?'}`, 2: () => 'One minute, please.', 3: () => "We're waiting for one more." };
+/** What they can answer, once. */
+const ANSWER = { 1: "I'd like to keep this one." };
+export const says = (n, t, d) => n === 1 && !t ? '' : SAY[n]?.(t, d) || '';
+export const answers = n => ANSWER[n] || '';
+/** The sentences that make sense now: about the deck only where it is above the table. */
+export const sayings = (t, d) => Object.keys(SAY).map(Number).filter(n => n > 1 || t && d > t);

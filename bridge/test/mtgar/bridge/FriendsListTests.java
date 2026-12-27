@@ -11,6 +11,7 @@ import com.google.gson.JsonObject;
  * Friends list and open tables (Friends.java, OnlineHost, tools/relay-cloudflare/src/friends.js), whole apps on one relay:
  *   friendsList     two apps: request by code, yes, who is there, invite and join, no thanks, remove, block, the line breaks, the app starts again
  *   openTables      four apps: find a game, knock, let in, only ready words, full, remove, block, started, the host leaves
+ *   openBrackets    a table with a bracket: who asks is shown with commander and bracket, ready sentences, another deck, and what the deck at the table really is
  *   friendsAtTable  what must not happen at a table: a claimed friend code, a blocked one who stays or comes back, old talk shown to strangers, free words in deck
  *                   names, a seat promised for ever or taken by another, two tables at once; who has only the link of an open table is asked about too
  *   friendsKey      the key and the list outlive a busy file; requests taken back, refused, asked again; another relay; the names of names.json
@@ -226,9 +227,9 @@ public class FriendsListTests {
                 hana.open(); ben.open();
                 OnlineTests.waitFor(() -> hana.view().has("seek"), 8000, "the relay offers it");
                 // asked for with the table: it goes out as soon as the table is on the list
-                String code = str(hana.host("'open':true,'power':1,'seats':[{'kind':'friend'},{'kind':'friend'}],'seek':{'on':true,'minutes':20,'talk':true}"), "code");
+                String code = str(hana.host("'open':true,'bracket':2,'seats':[{'kind':'friend'},{'kind':'friend'}],'seek':{'on':true,'minutes':20,'talk':true}"), "code");
                 OnlineTests.waitFor(() -> wrote.size() == 1 && "true".equals(str(hana.view().getAsJsonObject("seek"), "up")), 8000, () -> "the message: " + wrote + hana.view());
-                check(wrote.get(0).contains("Hana is looking for 2 more players") && wrote.get(0).contains("2 of 3 seats open") && wrote.get(0).contains("voice room") && !wrote.get(0).contains(code), wrote.get(0));
+                check(wrote.get(0).contains("Hana is hosting a Bracket 2 game") && wrote.get(0).contains("2 of 3 seats open") && wrote.get(0).contains("voice room") && !wrote.get(0).contains(code), wrote.get(0));
                 check(str(hana.on.hostView(), "talk").endsWith("/talk/" + code), "this table has a voice room");
                 java.util.regex.Matcher m = java.util.regex.Pattern.compile("/t/([A-Z2-9]{16})\\)").matcher(wrote.get(0));
                 check(m.find(), "the link");
@@ -266,13 +267,13 @@ public class FriendsListTests {
             for (App a : new App[] {hana, ben, cat, dan}) a.open();
             for (App a : new App[] {ben, cat, dan}) { a.does("look", "{'on':true}"); check(a.view().getAsJsonArray("tables").isEmpty(), "nobody plays yet"); }
             check(!FriendSeatTests.ok(hana.on.host(OnlineTests.obj("{'name':'Hana','deck':{'random':true},'open':true,'online':true,'lan':false,'seats':[{'kind':'friend'},{'kind':'friend'},{'kind':'friend'},{'kind':'friend'}]}"))), "four people at most");
-            JsonObject room = hana.host("'open':true,'auto':true,'power':2,'seats':[{'kind':'friend'},{'kind':'friend'}]");
+            JsonObject room = hana.host("'open':true,'bracket':3,'seats':[{'kind':'friend'},{'kind':'friend'}]");
             String code = str(room, "code");
             JsonObject t = ben.gets("tables", "Hana");
-            check(t.get("people").getAsInt() == 3 && t.get("free").getAsInt() == 2 && t.get("power").getAsInt() == 2 && "commander".equals(str(t, "format")), "the table on the list: " + t);
+            check(t.get("people").getAsInt() == 3 && t.get("free").getAsInt() == 2 && t.get("bracket").getAsInt() == 3 && t.get("power").getAsInt() == 2 && "commander".equals(str(t, "format")), "the table on the list: " + t);
             check(!ben.view().toString().contains(code), "its code is not");
-            check("true".equals(str(ben.view(), "looked")) && !hana.view().has("looked"), "who looks knows when the list has come: 'Find me a game' waits for it");
-            check(str(t, "id").equals(str(hana.view(), "tableId")) && t.get("v").getAsInt() == OnlineHost.PROTOCOL && "true".equals(str(t, "auto")), "the host knows the number of his table; its rules and how it was opened: " + t + str(hana.view(), "tableId"));
+            check("true".equals(str(ben.view(), "looked")) && !hana.view().has("looked"), "who looks knows when the list has come: before that the page says that it looks");
+            check(t.get("v").getAsInt() == OnlineHost.PROTOCOL, "the rules of its app: " + t);
             check(!hana.on.hostView().has("talk"), "no voice room with strangers");
             // Ben knocks and is let in; he gets no code before
             ben.does("knock", "{'table':'" + str(t, "id") + "'}");
@@ -361,7 +362,63 @@ public class FriendsListTests {
     }
 
     private static JsonObject open(App h, int seats) throws Exception {
-        return h.host("'open':true,'power':1,'seats':[" + String.join(",", java.util.Collections.nCopies(seats, "{'kind':'friend'}")) + "]");
+        return h.host("'open':true,'bracket':2,'seats':[" + String.join(",", java.util.Collections.nCopies(seats, "{'kind':'friend'}")) + "]");
+    }
+
+    /** Two decks in Ben's folder: 99 Mountains, and seven of the strongest cards there are. */
+    private static final String LOW = "Commander\n1 Krenko, Mob Boss\n\nDeck\n99 Mountain", HIGH = "Commander\n1 Krenko, Mob Boss\n\nDeck\n1 The One Ring\n1 Chrome Mox\n1 Mana Vault\n1 Grim Monolith\n1 Jeska's Will\n1 Gamble\n1 Ancient Tomb\n92 Mountain";
+
+    static void openBrackets() throws Exception {
+        if (!cloudflare()) { System.out.println("  (needs RELAY=cloudflare; not run)"); return; }
+        int port = OnlineTests.freePort();
+        Process relay = OnlineTests.startRelay(port);
+        try (App hana = new App("Hana", port); App ben = new App("Ben", port)) {
+            Files.writeString(ben.tmp.resolve("my-decks/low.txt"), LOW);
+            Files.writeString(ben.tmp.resolve("my-decks/high.txt"), HIGH);
+            hana.open(); ben.open();
+            ben.does("look", "{'on':true}");
+            String code = str(hana.host("'open':true,'bracket':2,'seats':[{'kind':'friend'},{'kind':'friend'}]"), "code");
+            JsonObject t = ben.gets("tables", "Hana");
+            check(t.get("bracket").getAsInt() == 2 && t.get("power").getAsInt() == 1, "Bracket 2; an older app reads 'casual decks': " + t);
+            ben.does("knock", "{'table':'" + str(t, "id") + "','deck':{'file':'high.txt'}}");
+            JsonObject at = hana.gets("knocks", "Ben"), d = at.getAsJsonObject("deck"), mine = ben.view().getAsJsonObject("knock");
+            int high = d.get("bracket").getAsInt();
+            check(high >= 4 && d.toString().contains("Krenko, Mob Boss") && d.size() == 2 && at.has("words"), "the host sees bracket and commander: " + at);
+            check(!hana.view().toString().contains("Mountain") && !hana.view().toString().contains("One Ring"), "and nothing of the list");
+            check("Hana".equals(str(mine, "name")) && mine.get("bracket").getAsInt() == 2 && mine.get("people").getAsInt() == 3 && mine.getAsJsonObject("deck").equals(d), "Ben sees where he asks, and with what: " + mine);
+            // the host's sentence, his answer, another deck
+            ben.does("say", "{'n':1}");
+            hana.does("say", "{'id':'" + str(at, "id") + "','n':9}");
+            hana.does("say", "{'id':'" + str(at, "id") + "','n':1,'text':'free words'}");
+            OnlineTests.waitFor(() -> ben.view().getAsJsonObject("knock").has("said"), 5000, "Ben reads it");
+            JsonObject said = ben.view().getAsJsonObject("knock").getAsJsonObject("said");
+            check(said.equals(OnlineTests.obj("{'n':1,'t':2,'d':" + high + "}")) && said.equals(hana.in("knocks", "Ben").getAsJsonObject("said")), "the same sentence on both sides: " + said);
+            check(ben.on.friends().news().getAsJsonObject("hostSays").get("n").getAsInt() == 1, "also on the other pages");
+            ben.does("say", "{'n':1}");
+            OnlineTests.waitFor(() -> hana.in("knocks", "Ben").has("answer"), 5000, "his answer");
+            ben.does("deck", "{'deck':{'file':'low.txt'}}");
+            OnlineTests.waitFor(() -> hana.in("knocks", "Ben").has("changed"), 5000, "the other deck is there at once");
+            int low = hana.in("knocks", "Ben").getAsJsonObject("deck").get("bracket").getAsInt();
+            check(low <= 2 && !ben.view().toString().contains(code), "a deck that fits: " + low);
+            // let in; then he brings the strong one: the host's app reckons it itself
+            hana.does("let", "{'id':'" + str(at, "id") + "','ok':true}");
+            OnlineTests.waitFor(() -> "in".equals(str(ben.view().getAsJsonObject("knock"), "state")), 5000, "Ben is let in");
+            check(ben.no("deck", "{'deck':{'file':'low.txt'}}").contains("already"), "too late for another deck there");
+            var b = ben.join(code, str(ben.view().getAsJsonObject("knock"), "pass"));
+            for (String list : new String[] {LOW, HIGH}) {
+                JsonObject deck = OnlineTests.obj("{'type':'deck','name':'x'}");
+                deck.addProperty("text", list);
+                b.lobby.send(deck);
+                check(b.lobby.nextOfType("deckOk", 30000) != null, "the deck");
+                JsonObject seat = OnlineTests.hostSeat(hana.on, "Ben");
+                boolean strong = list.equals(HIGH);
+                check(seat.get("bracket").getAsInt() == (strong ? high : low) && seat.has("over") == strong && seat.get("said").getAsInt() == low, "at the table: " + seat);
+                if (strong) check(str(seat, "why").contains("Game Changer"), "and why: " + str(seat, "why"));
+            }
+            check(!b.lobby.nextOfType("lobby", 5000).toString().contains("\"why\""), "only the host is told");
+        } finally {
+            relay.destroy();
+        }
     }
 
     private static JsonObject knock(App v, App h) throws Exception {
@@ -418,7 +475,7 @@ public class FriendsListTests {
             check(lastLobby(real).contains("\"chat\":[]"), "the table is open to anyone: the talk is gone");
             // the page of an older app changes something without a word about open: the table stays as it is
             hana.host("'seats':[{'kind':'friend'},{'kind':'friend'}]");
-            check(hana.on.hostView().get("open").getAsBoolean() && hana.on.hostView().get("power").getAsInt() == 1, "still open to anyone: " + hana.on.hostView());
+            check(hana.on.hostView().get("open").getAsBoolean() && hana.on.hostView().get("bracket").getAsInt() == 2, "still open to anyone: " + hana.on.hostView());
             JsonObject in = letIn(cat, hana);
             var c = new FriendsLinkTests.Friend("Cat", cat.url(str(in, "code")));
             check(!c.hello(",'pass':'" + str(in, "pass") + "'").toString().contains("555"), "a stranger's first screen has nothing of it");

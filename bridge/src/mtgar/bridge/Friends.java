@@ -51,6 +51,8 @@ final class Friends {
     static final int MAX_FRIENDS = 200, MAX_WANTS = 20, MAX_BLOCKED = 200, MAX_ASKS = 200, AT_THE_DOOR = 20;
     static final long INVITE_MS = 10 * 60_000, PAGE_MS = 90_000;
     static long PING_MS = 60_000;
+    /** Ready sentences (common/findgame.js): the numbers a host has, those who asks has, and how many a host may send to one who asks (the relay's friends.js). */
+    private static final int SAY = 3, ANSWER = 1, SAID = 3;
     /** Who knocks waits this long for the host's answer. */
     static long KNOCK_MS = 3 * 60_000;
     private static final String LINK = "[A-HJ-NP-Z2-9]{16}", CODE = "[A-HJ-NP-Z2-9]{12}", ID = "[A-Za-z0-9_-]{22}";
@@ -60,6 +62,10 @@ final class Friends {
         final String id, code;
         String name, state = "";       // "" = not there, "online", "game"
         String asked = "";             // our invite: "" | sent | no | away | slow
+        JsonObject deck;               // at our door: {bracket, commander: [names]} as their app says it, or null
+        boolean words, changed;        // their app can show a ready sentence; they have brought another deck meanwhile
+        JsonObject said;               // our last ready sentence to them: {n, t, d} (common/findgame.js), or null
+        int sent, answer;              // how many of ours; the number of their answer (0 = none)
         boolean web;                   // at our door from a web browser: a key for this visit only, so nobody to add or to block
         long at = System.currentTimeMillis();
         Person(String id, String code, String name) { this.id = id; this.code = code; this.name = name; }
@@ -88,9 +94,9 @@ final class Friends {
     private final Map<String, Invite> invites = new LinkedHashMap<>();   // by who
     private final Map<String, Person> knocks = new LinkedHashMap<>();    // by id: who wants in at our open table
     private JsonArray tables = new JsonArray();
-    private JsonObject myKnock;                                           // {table, state: waiting|in|no|full|gone|slow, code?, pass?}
+    private JsonObject myKnock;                                           // {table, state: waiting|in|no|full|gone|slow, deck?, said?, answer?, changed?, code?, pass?} and what the list said of that table
     private JsonObject table;                                             // our open table as the relay should have it; null = none
-    private String tableSays = "", tableId = "";                          // (its number on the list, as the others see it)
+    private String tableSays = "";
     /** "Look for players on Discord" (the relay's seek.js). Null = this relay has no such channel: nothing of it is shown. */
     private JsonObject seekOffer;
     private JsonObject seek = new JsonObject();                           // {on, until, up, why, again}: as the relay said it last
@@ -346,7 +352,9 @@ final class Friends {
                 case "unblock" -> { if (blocked.remove(c) != null) { save(); sendLists(); } }
                 case "answer" -> { if (invites.remove(who) != null) { JsonObject m = msg("answer"); m.addProperty("to", who); m.addProperty("ok", bool(b, "ok")); send(m); } }
                 case "look" -> { looking = bool(b, "on"); looked = false; JsonObject m = msg("find"); m.addProperty("on", looking); send(m); if (!looking) tables = new JsonArray(); }
-                case "knock" -> no = knock(str(b, "table"));
+                case "knock" -> no = knock(str(b, "table"), deckOf(b));
+                case "deck" -> no = deck(deckOf(b));
+                case "say" -> no = who.isEmpty() ? reply((int) num(b, "n")) : words(who, (int) num(b, "n"));
                 case "peek" -> { String t = str(b, "table"); link = null; if (t.matches(LINK)) { link = new JsonObject(); link.addProperty("table", t); send("peek", "table", t); } }
                 case "unknock" -> { if (myKnock != null && java.util.List.of("waiting", "in").contains(str(myKnock, "state"))) send(msg("unknock")); myKnock = null; if (link != null) send("peek", "table", str(link, "table")); }
                 case "seen" -> note = "";
@@ -430,19 +438,105 @@ final class Friends {
         return null;
     }
 
-    private String knock(String t) {
+    /** "deck" of a request or a message: {bracket: 1..5, commander: [at most two real card names]}, or null. (A name no card has is left out: nobody sends words this way.) */
+    private static JsonObject deckOf(JsonObject m) {
+        if (!m.has("deck") || !m.get("deck").isJsonObject()) return null;
+        JsonObject d = m.getAsJsonObject("deck"), o = new JsonObject();
+        int b = (int) num(d, "bracket");
+        if (b >= 1 && b <= 5) o.addProperty("bracket", b);
+        JsonArray names = new JsonArray();
+        if (LiveGame.forgeReady() && d.has("commander") && d.get("commander").isJsonArray()) for (JsonElement e : d.getAsJsonArray("commander")) {
+            if (names.size() > 1 || !e.isJsonPrimitive() || e.getAsString().length() > 80) continue;
+            String card = CardLookup.exactName(e.getAsString());
+            if (card != null) names.add(card);
+        }
+        if (names.size() > 0) o.add("commander", names);
+        return o.size() == 0 ? null : o;
+    }
+
+    private String knock(String t, JsonObject deck) {
         if (!ready) return "The connection is not there yet. Try again in a moment.";
         if (!t.matches("[A-Za-z0-9_-]{6,40}")) return "That table is gone.";
         JsonObject m = msg("knock");
         m.addProperty("table", t);
+        m.addProperty("w", 1);                                            // (this app shows a ready sentence of the host)
+        if (deck != null) m.add("deck", deck);
         send(m);
         myKnock = new JsonObject();
+        JsonObject row = link != null && t.equals(str(link, "table")) ? link : null;
+        for (JsonElement e : tables) if (t.equals(str(e.getAsJsonObject(), "id"))) row = e.getAsJsonObject();
+        if (row != null) for (String k : List.of("name", "format", "power", "bracket", "people", "free")) if (row.has(k)) myKnock.add(k, row.get(k));
         myKnock.addProperty("table", t);
         myKnock.addProperty("state", "waiting");
+        if (deck != null) myKnock.add("deck", deck);
         knockAt = System.currentTimeMillis();
-        if (link != null && t.equals(str(link, "table"))) myKnock.addProperty("name", str(link, "name"));
-        for (JsonElement e : tables) if (t.equals(str(e.getAsJsonObject(), "id"))) myKnock.addProperty("name", str(e.getAsJsonObject(), "name"));
         return null;
+    }
+
+    private boolean asking() { return myKnock != null && "waiting".equals(str(myKnock, "state")); }
+
+    /** Another deck while the host decides. */
+    private String deck(JsonObject deck) {
+        if (!asking()) return "That table has answered already.";
+        JsonObject m = msg("deck");
+        if (deck != null) m.add("deck", deck);
+        send(m);
+        myKnock.remove("deck");
+        if (deck != null) myKnock.add("deck", deck);
+        myKnock.addProperty("changed", true);
+        knockAt = System.currentTimeMillis();
+        return null;
+    }
+
+    /** Our one answer to the host's ready sentence. */
+    private String reply(int n) {
+        if (!asking() || !myKnock.has("said") || myKnock.has("answer") || n < 1 || n > ANSWER) return null;
+        JsonObject m = msg("say");
+        m.addProperty("n", n);
+        send(m);
+        myKnock.addProperty("answer", n);
+        return null;
+    }
+
+    /** A ready sentence to somebody at our door. */
+    private String words(String who, int n) {
+        Person p = knocks.get(who);
+        if (p == null) return "They are gone already.";
+        int t = table == null ? 0 : (int) num(table, "bracket");
+        if (!p.words || n < 1 || n > SAY || n == 1 && t == 0 || p.sent >= SAID) return null;
+        JsonObject m = msg("say");
+        m.addProperty("to", who);
+        m.addProperty("n", n);
+        send(m);
+        p.said = said(n, t, p.deck);
+        p.sent++;
+        p.answer = 0;
+        p.changed = false;
+        return null;
+    }
+
+    /** {n: which sentence, t: the table's bracket, d: the deck's}: all the page needs for the words. */
+    private static JsonObject said(int n, int t, JsonObject deck) {
+        JsonObject o = new JsonObject();
+        o.addProperty("n", n);
+        o.addProperty("t", t);
+        o.addProperty("d", deck == null ? 0 : (int) num(deck, "bracket"));
+        return o;
+    }
+
+    /** Who is at our door, with what their app says about the deck and what we wrote. */
+    private JsonArray knocksJson() {
+        JsonArray a = people(knocks.values());
+        int i = 0;
+        for (Person p : knocks.values()) {
+            JsonObject o = a.get(i++).getAsJsonObject();
+            if (p.deck != null) o.add("deck", p.deck);
+            if (p.words) o.addProperty("words", true);
+            if (p.changed) o.addProperty("changed", true);
+            if (p.said != null) { o.add("said", p.said); o.addProperty("sent", p.sent); }
+            if (p.answer > 0) o.addProperty("answer", p.answer);
+        }
+        return a;
     }
 
     /** What Play with friends shows. Never the key; codes of rooms only where somebody invited us or let us in. */
@@ -473,12 +567,11 @@ final class Friends {
         o.add("invites", invitesJson());
         o.add("tables", tables);
         if (looked) o.addProperty("looked", true);
-        o.add("knocks", people(knocks.values()));
+        o.add("knocks", knocksJson());
         if (myKnock != null) o.add("knock", myKnock);
         if (link != null) o.add("link", link);
         if (seekOffer != null) o.add("seek", seekJson());
         if (!tableSays.isEmpty()) o.addProperty("tableSays", tableSays);
-        if (!tableId.isEmpty()) o.addProperty("tableId", tableId);
         if (!note.isEmpty() && System.currentTimeMillis() - noteAt < 60_000) o.addProperty("note", note);
         return o;
     }
@@ -507,8 +600,9 @@ final class Friends {
         o.addProperty("playing", playing);
         o.add("invites", invitesJson());
         o.add("asks", people(asks.values()));
-        o.add("knocks", people(knocks.values()));
+        o.add("knocks", knocksJson());
         if (myKnock != null && "in".equals(str(myKnock, "state"))) o.addProperty("letIn", str(myKnock, "name"));   // (said also on the other pages: the seat waits a minute)
+        if (asking() && myKnock.has("said")) { JsonObject s = myKnock.getAsJsonObject("said").deepCopy(); s.addProperty("name", str(myKnock, "name")); o.add("hostSays", s); }
         return o;
     }
 
@@ -526,7 +620,7 @@ final class Friends {
         if (t == null ? table == null : t.equals(table)) return;
         boolean gone = t == null;
         table = t;
-        if (gone) { knocks.clear(); tableSays = tableId = ""; seek = new JsonObject(); seekWish = null; }                      // (the relay tells them that the table is gone: nobody said no)
+        if (gone) { knocks.clear(); tableSays = ""; seek = new JsonObject(); seekWish = null; }                      // (the relay tells them that the table is gone: nobody said no)
         sendTable();
         if (!gone) tick();
     }
@@ -599,12 +693,12 @@ final class Friends {
         }
     }
 
-    /** The host's answer to somebody at the door. The person (code, name), or null: gone. */
+    /** The host's answer to somebody at the door. The person (id, code, name, the bracket they said: "" = none), or null: gone. */
     synchronized String[] letIn(String who, boolean ok, String pass) {
         Person p = knocks.remove(who);
         if (p == null) return null;
         let(who, ok, pass);
-        return new String[] {p.id, p.web ? "" : p.code, p.name};
+        return new String[] {p.id, p.web ? "" : p.code, p.name, p.deck == null ? "" : str(p.deck, "bracket")};
     }
 
     private void let(String who, boolean ok, String pass) {
@@ -723,7 +817,7 @@ final class Friends {
     private void away() {
         ws = null;
         ready = looked = false;
-        tableSays = tableId = "";
+        tableSays = "";
         tables = new JsonArray();
         invites.clear();
         knocks.clear();
@@ -820,7 +914,6 @@ final class Friends {
             case "uninvite" -> invites.remove(from);
             case "table" -> {
                 tableSays = bool(m, "ok") ? "listed" : tableNo(str(m, "why"));
-                tableId = table != null && bool(m, "ok") ? str(m, "id") : "";
                 if (seekWish != null && tableSays.equals("listed")) { send(seekWish); seekWish = null; seek.addProperty("on", true); seek.addProperty("until", System.currentTimeMillis()); }
                 else if (seekWish != null && !tableSays.isEmpty()) { seekWish = null; seek.addProperty("why", "table"); }
             }
@@ -835,12 +928,33 @@ final class Friends {
             case "tables" -> { tables = looking && m.get("list").isJsonArray() ? m.getAsJsonArray("list") : new JsonArray(); looked = looking; }
             case "knock" -> {
                 if (table == null || !c.matches(CODE) || !from.matches(ID)) return;
-                if (knocks.size() < AT_THE_DOOR || knocks.containsKey(from)) { Person p = new Person(from, c, called); p.web = bool(m, "web"); knocks.put(from, p); return; }
+                if (knocks.size() < AT_THE_DOOR || knocks.containsKey(from)) {
+                    Person p = new Person(from, c, called), was = knocks.get(from);
+                    p.web = bool(m, "web");
+                    p.words = bool(m, "words");
+                    p.deck = deckOf(m);
+                    if (was != null) {                                    // (still the same question: another deck, or our line is new)
+                        p.said = was.said; p.sent = was.sent; p.answer = was.answer;
+                        p.changed = was.changed || p.deck != null && !p.deck.equals(was.deck);
+                    }
+                    knocks.put(from, p);
+                    return;
+                }
                 JsonObject n = msg("let");                                // (a full door says so)
                 n.addProperty("to", from);
                 n.addProperty("ok", false);
                 n.addProperty("why", "busy");
                 send(n);
+            }
+            case "said" -> {
+                int n = (int) num(m, "n");
+                if (!from.isEmpty()) { Person p = knocks.get(from); if (p != null && p.said != null && n >= 1 && n <= ANSWER) p.answer = n; return; }
+                if (!asking() || n < 1 || n > SAY) return;
+                int t = (int) num(m, "b");
+                myKnock.add("said", said(n, t <= 5 ? t : 0, myKnock.has("deck") ? myKnock.getAsJsonObject("deck") : null));
+                myKnock.remove("answer");
+                myKnock.remove("changed");
+                knockAt = System.currentTimeMillis();
             }
             case "unknock" -> { knocks.remove(from); left.add(from); }
             case "let" -> {

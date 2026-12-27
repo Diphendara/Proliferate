@@ -30,17 +30,18 @@ const AT_ONCE = 3, POST_WAIT = 60_000, WAIT = 20_000;
 const TRIES = 6, GIVE_UP = 24 * HOUR;
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const HOOK = /^(https:\/\/(?:\w+\.)?discord(?:app)?\.com\/api\/(?:v\d+\/)?webhooks\/\d+\/[\w-]+|http:\/\/127\.0\.0\.1:\d+\/[\w\/-]+)\/?$/;
-const POWER = ['Any strength', 'Casual decks', 'Strong decks', 'No limits'];   // (as in bridge/web/app/views/friends.js)
+const POWER = ['Any deck', 'Casual decks', 'Strong decks', 'No limits'];   // (as in bridge/web/app/common/findgame.js)
+const BRACKET = ['', 'just for fun', 'like a precon', 'stronger than a precon', 'high power', 'no limits'];   // (as in bridge/web/app/common/bracket.js)
 
 /** A name inside Discord's markup: every sign is only a sign (no bold, no link, no mention, no emoji). */
 export const plain = name => String(name).replace(/[!-/:-@[-`{-~]/g, '\\$&');
 
 /** The message. t = the table as friends.js has it, until = ms, talk = the table's voice room or '', role = the role that is pinged or ''. */
 export function message({ name, t, until, link, talk, role = '' }) {
-  const n = t.free, seats = n ? `${n} of ${t.people} seats open` : 'the last seat is being taken';
+  const n = t.free, game = t.format === 'constructed' ? 'Constructed' : 'Commander', seats = n ? `${n} of ${t.people} seats open` : 'the last seat is being taken';
   const lines = [
-    `### ${plain(name)} is looking for ${n > 1 ? n + ' more players' : 'one more player'}`,
-    `${t.format === 'constructed' ? 'Constructed' : 'Commander'} · ${POWER[t.power] || POWER[0]} · **${seats}**`,
+    `### ${plain(name)} is hosting a ${t.bracket ? 'Bracket ' + t.bracket : game} game`,
+    `${game} · ${t.format === 'constructed' ? '' : `${t.bracket ? BRACKET[t.bracket] : POWER[t.power] || POWER[0]} · `}**${seats}**`,
     ...(talk ? [`They talk on Discord: [go to their voice room](${talk})`] : []),
     '',
     `**[Ask to join](${link})** · in your web browser or in Proliferate. The host says yes to each player.`,
@@ -134,7 +135,7 @@ export class Seeking {
     const r = this.rows.get(id), h = r && this.relay.people.by.get(r.who), t = h && h.p.table;
     if (!r || r.over || r.until <= Date.now()) return { open: false };
     if (!t || !this.relay.people.open(h) && t.free) return { open: true, away: true };
-    return { open: true, name: h.p.name, format: t.format, power: t.power, people: t.people, free: t.free, talk: r.talk };
+    return { open: true, name: h.p.name, format: t.format, power: t.power, ...(t.bracket ? { bracket: t.bracket } : {}), people: t.people, free: t.free, talk: r.talk };
   }
   /** The host whom somebody with this link asks: his line, or why not. */
   host(id) {

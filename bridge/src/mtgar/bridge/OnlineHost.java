@@ -266,6 +266,9 @@ final class OnlineHost {
         /** 2026-12-17: "Contains 2 banned cards (allowed by house rules): X, Y" (null = none). */
         String bannedNote;
         Deck deck;
+        /** How strong that deck is by its list (BracketAnalyzer; 0 = no Commander deck, or not known), why, and what they said when they asked (0 = nothing). Only the host hears it. */
+        int bracket, saidBracket;
+        String why = "";
         /** 0.3.6: a deck of theirs that an AI may play, if the host picks it (null = none). */
         Deck offer;
         boolean ready, inGame;
@@ -291,7 +294,7 @@ final class OnlineHost {
     }
 
     /** A seat promised to somebody who was let in and is on the way. */
-    private record Pass(String id, String code, long until) {}
+    private record Pass(String id, String code, long until, int bracket) {}
     /** Before the game: an empty seat is given to somebody new when the room is full and its owner has been away this long, or to the same name after the shorter time. */
     static long GIVE_UP_SEAT_MS = 60_000, SAME_NAME_MS = 4_000;
     /** So long a promised seat is kept. */
@@ -308,12 +311,11 @@ final class OnlineHost {
         boolean commander = true, strict = false, strongAi = false, lan = true, online = false;
         /** 2026-12-17: the host's "Allow banned cards" house rule (only the host sets it; every friend sees it in the lobby). */
         boolean houseRules = false;
-        /** "Anyone can join": the table is on the relay's open list, with this strength (0 = any, 1 = precon level, 2 = upgraded, 3 = strong). */
+        /** "Anyone can join": the table is on the relay's open list, for this bracket (0 = any). power = the same for apps before 0.3.8, which know no brackets (1 = precon level, 2 = upgraded, 3 = strong). */
         boolean open, hostOwnDeck;
-        boolean auto;                          // opened by "Find me a game" (common/findgame.js)
         /** The host looks for players on Discord and said that this table talks there: then it has its voice room, also among strangers. */
         boolean voice;
-        int power;
+        int bracket, power;
         /** Who was let in from the open list and is on the way: the number they show -> who they are. */
         final Map<String, Pass> passes = new HashMap<>();
         final Map<String, Visitor> door = new LinkedHashMap<>();
@@ -494,8 +496,9 @@ final class OnlineHost {
             case "let" -> no = letIn(str(b, "id"), bool(b, "ok", false));
             case "knock" -> {
                 if (room != null) no = "You have a table of your own. Close it first, then ask at another one.";
-                else return friends().api(what, b, defaultRelay());
+                else { announced(b); return friends().api(what, b, defaultRelay()); }
             }
+            case "deck" -> { announced(b); return friends().api(what, b, defaultRelay()); }
             case "block" -> { return block(b); }
             case "proof" -> {
                 JsonObject o = new JsonObject();
@@ -508,6 +511,29 @@ final class OnlineHost {
         JsonObject o = friends().view();
         if (no != null) { o.addProperty("ok", false); o.addProperty("error", no); }
         return o;
+    }
+
+    /** "deck" of a request, a deck spec -> what the host is told of it: {bracket, commander: [names]}, never the list. Away when nothing can be said. Without our lock: a big list takes a moment. */
+    private void announced(JsonObject b) {
+        JsonElement spec = b.remove("deck");
+        if (spec == null || !spec.isJsonObject() || spec.getAsJsonObject().has("random") || !LiveGame.forgeReady()) return;
+        try {
+            Deck d = app.resolveDeck(spec, true, new Random(), "You");
+            JsonObject o = new JsonObject(), a = strength(d);
+            if (a != null) o.add("bracket", a.get("bracket"));
+            JsonArray names = new JsonArray();
+            if (d.getCommanders() != null) d.getCommanders().stream().limit(2).forEach(c -> names.add(c.getName()));
+            o.add("commander", names);
+            b.add("deck", o);
+        } catch (Exception e) { /* the table says what is wrong with the deck when it is there */ }
+    }
+
+    /** The full answer about a Commander deck's bracket (BracketAnalyzer), or null. */
+    private JsonObject strength(Deck d) {
+        try {
+            JsonObject a = BracketAnalyzer.analyze(BracketAnalyzer.cardsOf(d), app.value.data());
+            return bool(a, "applies", false) && a.has("bracket") ? a : null;
+        } catch (Exception e) { return null; }
     }
 
     /** The host's yes or no to somebody at the door: from the open list (Friends), or with the link of an open table (Room.door). Null = done. */
@@ -525,7 +551,7 @@ final class OnlineHost {
         if (v != null) {
             if (!ok && was != null) { was.left = null; v.session.refuse("The host lets the AI play on in your seat. Ask them for another one, then press Join again."); broadcastLobby(); return null; }
             if (!ok) { v.session.refuse("The host said no this time. Ask at another table, or open one of your own."); return null; }
-            r.passes.put(pass, new Pass("", v.code, System.currentTimeMillis() + PASS_MS));
+            r.passes.put(pass, new Pass("", v.code, System.currentTimeMillis() + PASS_MS, 0));
             v.hello.addProperty("pass", pass);
             v.session.kind = null;
             v.session.hello(v.hello);
@@ -535,7 +561,7 @@ final class OnlineHost {
         String[] p = friends().letIn(who, ok, pass);
         if (p == null) return "They are gone already.";
         if (ok) {
-            r.passes.put(pass, new Pass(p[0], p[1], System.currentTimeMillis() + PASS_MS));
+            r.passes.put(pass, new Pass(p[0], p[1], System.currentTimeMillis() + PASS_MS, p[3].isEmpty() ? 0 : Integer.parseInt(p[3])));
             syncTable();
             later(PASS_MS + 100, "seat-promised", this::syncTable);   // (they never came: the seat is free again, and the open list has to hear it)
         }
@@ -590,7 +616,7 @@ final class OnlineHost {
         return o;
     }
 
-    private static final String NOT_HERE = "You can't join this table. Ask for another one, or look under Find a game.";
+    private static final String NOT_HERE = "You can't join this table. Ask for another one, or look under Join a game.";
 
     /** Seats a friend can still take; somebody who was let in a moment ago has one. Hold this. */
     private int seatsFree(Room r) {
@@ -621,10 +647,10 @@ final class OnlineHost {
                 t.addProperty("key", r.key);
                 t.addProperty("format", r.commander ? "commander" : "constructed");
                 t.addProperty("power", r.power);
+                if (r.commander && r.bracket > 0) t.addProperty("bracket", r.bracket);
                 t.addProperty("people", r.friendSlots() + 1);
                 t.addProperty("free", seatsFree(r));
                 t.addProperty("v", PROTOCOL);
-                if (r.auto) t.addProperty("auto", true);
                 if (!r.passes.isEmpty()) t.addProperty("hold", r.passes.size());   // (promised: somebody is on the way)
             }
             friends.table(t);
@@ -667,8 +693,8 @@ final class OnlineHost {
      * "seats":[{"kind":"friend"},{"kind":"ai","deck":{"random":true}},...] (the other seats, max 5; an AI's deck is a deck spec too,
      * or {"offered":"<friend's id>"}: the deck that friend offered),
      * "lan":true,"online":true,"relay":"wss://...","strict":false,"strongAi":false,
-     * "open":true (anyone may ask to join: the table is on the open list), "power":0..3, "seek":{"on":true,"minutes":5|10|20,"talk":true} (and
-     * look for players on Discord as soon as it is on the list); without these two a room stays as it is; "auto":true ("Find me a game" opened it)}
+     * "open":true (anyone may ask to join: the table is on the open list), "bracket":0..5 (0 = any), "seek":{"on":true,"minutes":5|10|20,"talk":true} (and
+     * look for players on Discord as soon as it is on the list); without these a room stays as it is}
      * Starts hosting (or, before the game started, changes the room: same code, friends keep their seats).
      */
     synchronized JsonObject host(JsonObject req) {
@@ -782,9 +808,10 @@ final class OnlineHost {
             }
         }
         r.open = open;
-        r.auto = open && bool(req, "auto", r.auto);
         if (!open) emptyDoor(r, "The host changed the table. Press Join again.", false);
-        if (req.has("power") && req.get("power").isJsonPrimitive()) try { r.power = Math.max(0, Math.min(3, (int) Double.parseDouble(str(req, "power")))); } catch (NumberFormatException e) { /* stays */ }
+        if (req.has("bracket") && req.get("bracket").isJsonPrimitive()) try { r.bracket = Math.max(0, Math.min(5, (int) Double.parseDouble(str(req, "bracket")))); } catch (NumberFormatException e) { /* stays */ }
+        if (!commander) r.bracket = 0;
+        r.power = new int[] {0, 1, 1, 2, 2, 3}[r.bracket];
         r.hostOwnDeck = req.has("deck") && req.get("deck").isJsonObject() && !req.getAsJsonObject("deck").has("precon") && !req.getAsJsonObject("deck").has("random");
         if (open) friends();
         room = r;
@@ -1411,7 +1438,7 @@ final class OnlineHost {
         o.addProperty("strict", r.strict);
         o.addProperty("houseRules", r.houseRules);   // 2026-12-17
         o.addProperty("open", r.open);
-        o.addProperty("power", r.power);
+        if (r.bracket > 0) o.addProperty("bracket", r.bracket);
         o.addProperty("free", seatsFree(r));
         if (r.turnedAway != null && seatsFree(r) < 1 && System.currentTimeMillis() - r.turnedAwayAt < 120_000) o.addProperty("turnedAway", r.turnedAway);
         if (strangers(r)) o.addProperty("quick", true);
@@ -1514,6 +1541,12 @@ final class OnlineHost {
                     if (g.deckName != null) s.addProperty("deck", strangers && g.ownDeck && viewer != g ? "Own deck" : g.deckName);
                     if (!g.friend.isEmpty()) s.addProperty("friend", g.friend);
                     if (forHost && g.proven) s.addProperty("stranger", true);
+                    if (forHost && r.open && r.commander && g.deck != null && g.bracket > 0) {   // (worked out here, from the list they brought: views/online.js friendChips)
+                        s.addProperty("bracket", g.bracket);
+                        if (r.bracket > 0 && g.bracket > r.bracket) s.addProperty("over", true);
+                        if (g.saidBracket > 0) s.addProperty("said", g.saidBracket);
+                        s.addProperty("why", g.why);
+                    }
                     if (forHost && g.phone) s.addProperty("phone", true);
                     if (g.commander != null) s.addProperty("commander", g.commander);
                     s.addProperty("ready", g.ready);
@@ -1877,6 +1910,7 @@ final class OnlineHost {
                                 || !r.houseRules && !HouseRules.banned(r.commander ? "commander" : "constructed", g.deck).isEmpty())) { g.deck = null; g.deckName = null; g.commander = null; g.legality = null; g.bannedNote = null; }
                         g.inGame = false; g.seat = 0; g.backCode = null;
                     }
+                    if (pass != null) g.saidBracket = pass.bracket;
                     g.ask = ask;
                     g.proven = sure && g.proven || pass != null && (oldSeat == null || r.open);
                     if (theirs.matches("[A-HJ-NP-Z2-9]{12}")) { g.friend = theirs; g.friendId = who[0]; }
@@ -2233,8 +2267,12 @@ final class OnlineHost {
             }
             return;
         }
+        JsonObject strong = r.commander ? strength(d) : null;
         synchronized (this) {
             g.deck = d;
+            g.bracket = strong == null ? 0 : strong.get("bracket").getAsInt();
+            g.why = "";
+            if (strong != null) for (JsonElement e : strong.getAsJsonArray("reasons")) if (g.why.length() < 160) g.why += (g.why.isEmpty() ? "" : " \u00b7 ") + e.getAsString();
             g.deckName = d.getName();
             g.ownDeck = msg.has("text");
             g.commander = commanderNames(d);
