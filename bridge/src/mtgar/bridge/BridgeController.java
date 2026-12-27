@@ -2424,6 +2424,7 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
                         continue;
                     if (!(s.usesTargeting() && s.getTargetRestrictions() != null && s.getTargetRestrictions().getZone().contains(ZoneType.Stack)
                             && (s.canTargetSpellAbility(top) || targetsWithItself(sa, s, top)))) continue;
+                    if (s.getApi() == forge.game.ability.ApiType.Counter && s.getParamOrDefault("ConditionPresent", "").contains("ManaSpent EQ0") && top.getTotalManaSpent() > 0) continue;   // fb-0487: Nix does nothing to a spell that was paid for
                     // 0.3.3 (hunt batch 1 #9: Deflecting Swat / Spellskite asked about every spell and trigger): a redirect
                     // answers only an item with chosen targets, and Spellskite only one that could target Spellskite
                     if (s.getApi() == forge.game.ability.ApiType.ChangeTargets && !redirectable(top, s.hasParam("DefinedMagnet") ? sa.getHostCard() : null)) continue;

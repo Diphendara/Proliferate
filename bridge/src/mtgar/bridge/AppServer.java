@@ -808,12 +808,12 @@ public final class AppServer {
 
     /**
      * A deck name as saveDeck/renameDeck write it: letters (any language, R14 shell: accented names stay as typed),
-     * digits, space and _ . , ( ) ' & + - ; emoji are dropped; no ".."; max 80; Windows' reserved device names
+     * digits, space and _ . , ( ) ' & + - ! (fb-0484); emoji are dropped; no ".."; max 80; Windows' reserved device names
      * (CON, NUL, COM1...) get " deck" added. The same rules live in common/decksave.js cleanDeckName.
      */
     static String cleanDeckName(String raw) {
         String name = raw.replaceFirst("(?i)\\.(txt|dck|dec)$", "").replaceAll("[\\p{So}\\p{Sk}\\p{Cs}\\uFE0F\\u200D]", "")
-                .replaceAll("[^\\p{L}\\p{N}\\p{M} _.,()'&+\\-]", " ").replaceAll("( *- *){2,}", " - ").replaceAll("_{2,}", "_")
+                .replaceAll("[^\\p{L}\\p{N}\\p{M} _.,()'&+!\\-]", " ").replaceAll("( *- *){2,}", " - ").replaceAll("_{2,}", "_")
                 .replaceAll(" {2,}", " ").replaceAll("\\.{2,}", ".").replaceAll("^[ ._\\-]+|[ ._\\-]+$", "").trim();   // 2026-12-18 QA F5
         if (name.length() > 80) name = name.substring(0, 80).trim();
         if (name.matches("(?i)(con|prn|aux|nul|com[0-9]|lpt[0-9])(\\..*)?")) name = name.replaceFirst("^([^.]*)", "$1 deck");   // R14 shell
@@ -1419,7 +1419,7 @@ public final class AppServer {
     static String bannedProblem(String format, List<Deck> decks, List<JsonElement> specs, List<String> names, boolean houseRules, boolean practice) {
         if (decks.isEmpty()) return null;
         List<String> mine = HouseRules.banned(format, decks.get(0));
-        if (!mine.isEmpty() && !houseRules) return HouseRules.refusal("Your deck", mine);
+        if (!mine.isEmpty() && !houseRules) return HouseRules.refusal("Your deck", mine, format);
         if (practice) return null;   // the practice dummy has no real deck
         for (int i = 1; i < decks.size() && i < specs.size(); i++) {
             if (!HouseRules.ownList(specs.get(i))) continue;
@@ -1974,7 +1974,7 @@ public final class AppServer {
                 if (fspec != null && fspec.commanderDecks() && d.getCommanders().isEmpty()) throw new IllegalArgumentException(noCommander);
                 String fmt = fspec != null ? fspec.format() : format == GameType.Commander ? "commander" : "constructed";
                 List<String> b = HouseRules.banned(fmt, d);
-                if (!b.isEmpty() && !allow) throw new IllegalArgumentException(i == 0 ? HouseRules.refusal(whose, b).replace("Allow banned cards", "Allow banned cards in Play setup") : HouseRules.rivalRefusal(names.get(i), b));
+                if (!b.isEmpty() && !allow) throw new IllegalArgumentException(i == 0 ? HouseRules.refusal(whose, b, fmt).replace("Allow banned cards", "Allow banned cards in Play setup") : HouseRules.rivalRefusal(names.get(i), b));
                 if (cardsOf(d).equals(cardsOf(next.get(i)))) { next.set(i, d); continue; }   // maybe another printing
                 String no = Formats.legality(fmt, d, allow);
                 if (no != null) throw new IllegalArgumentException(whose + " was changed and is not legal now: it " + no.trim().replaceAll(":\\s*\\n+\\s*", ": ").replaceAll("\\s*\\n+\\s*", ", ")

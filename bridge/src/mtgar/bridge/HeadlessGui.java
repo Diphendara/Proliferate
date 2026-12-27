@@ -1370,6 +1370,13 @@ public final class HeadlessGui implements InvocationHandler {
                 extra.addProperty("important", true);   // asked each time: a kept answer would pay for every card
                 extra.add("card", ViewJson.card(asked, me()));
             }
+            if (offer == null && (input instanceof InputConfirm && !(input instanceof InputConfirmMulligan) || input instanceof InputPayMana)) {
+                Card about = UnlessAbout.of(game(), currentSa(), me());   // fb-0490: which creature died
+                if (about != null) {
+                    if (extra == null) extra = new JsonObject();
+                    if (!extra.has("card")) extra.add("card", ViewJson.card(about, me()));
+                }
+            }
             // R15 live-practice: surveil 1 asks "Put Island on the top of library or graveyard?" about YOUR library's top card
             // (Forge shows it to you for the question); only the source (Consider) was sent, so the card itself never showed
             if (offer == null && input instanceof InputConfirm sc && !(input instanceof InputConfirmMulligan)) {

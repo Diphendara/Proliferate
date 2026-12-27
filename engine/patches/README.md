@@ -33,6 +33,9 @@ Copied over a fresh Forge checkout (the commit in `engine/FORGE_COMMIT`) before 
   the AI played alone): Slobad's indestructible only for an own artifact in danger (`aiSlobad`), a small token given up for a card (`aiTokenForCard`), Soul-Guide
   Lantern kept until it answers something (`aiLantern`), the game can be copied after the monarchy changed hands (`aiCopyAfterMonarch`). The attack that kills a
   rival for sure and mana kept for spells are in `AiAttackController.java`, `AiController.java` and `FlatMonteCarloPicker.java` (`aiFinish`, `aiUpkeepMana`).
+- `forge-ai/.../ComputerUtilCost.java` (fb-0486): X leaves the mana for a "counter it unless that player pays {1}" (Chancellor of the Annex, Nether Void); what that
+  costs is now one method, `spellTax`. `ability/SacrificeWorth.java` (new here, fb-0491): the AI gives up a permanent that would otherwise deal it deadly damage
+  (Enchanter's Bane). Plain Java. Tests: `LiveTests r27Tax r27Bane`.
 
 Card, token and edition files here are never replaced by a card update (0.3.3, `OurCards.java`): `setup` lists them in
 `forge-run/res/proliferate-cards.json`. When it overwrites such a file it adds the old version's hash to
