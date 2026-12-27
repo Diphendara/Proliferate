@@ -641,7 +641,7 @@ public class FriendsLinkTests {
             List<JsonObject> after = lines(ben);
             System.out.println("  Ann answered " + (ann.asked.get() - 1) + " questions at once, Ben read " + before.size() + " lines; then: " + after.subList(before.size(), after.size()));
             for (JsonObject w : after) check(!w.has("kind"), "never what kind of question: " + w);
-            check(before.stream().noneMatch(w -> "Ann".equals(ScriptPolicy.str(w, "name")) && !w.has("disconnected") && w.has("for") && w.get("for").getAsInt() < 3), "quick answers show nothing: " + before);
+            check(before.stream().noneMatch(w -> "Ann".equals(ScriptPolicy.str(w, "name")) && !w.has("disconnected") && !w.has("first") /* (who starts: Ann won the toss) */ && w.has("for") && w.get("for").getAsInt() < 3), "quick answers show nothing: " + before);
             check(after.size() > before.size(), "a longer wait is told");
             JsonObject last = after.get(after.size() - 1);
             check("another player".equals(ScriptPolicy.str(last, "name")) && !last.has("seat"), "but not who holds an answer: " + last);

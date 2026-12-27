@@ -100,7 +100,7 @@ final class JoinLinkTests {
         try (InstallTests.Fake f = new InstallTests.Fake("O'Brien & S\u00F6hne")) {
             InstallTests.Click a = f.click("anna", "PROLIFERATE_LINK_KEY", key);
             check(!f.waitFor(f.port).isEmpty(), "the app runs: " + a.text());
-            String want = JoinLink.command(f.root.resolve("Proliferate.exe"));
+            String want = JoinLink.command(f.root.toRealPath().resolve("Proliferate.exe"));   // the temp folder can come as RUNNER~1
             for (int i = 0; i < 40 && !want.equals(JoinLink.read(key)); i++) Thread.sleep(250);
             check(want.equals(JoinLink.read(key)), "the link opens this copy: " + JoinLink.read(key));
         } finally {
