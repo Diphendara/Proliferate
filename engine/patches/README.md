@@ -629,3 +629,6 @@ run don't have the script patches, so those tests put the patched script in plac
   creatures it kills are small, few and no danger. Test: `LiveTests nightSmallWipe`. Plain Java.
 - `forge-ai/.../AiController.java` (`waitsToPayWard`, fb-0351): with the ward of its own target on the stack the AI pays before it casts anything else
   (it answered with a second removal for the same creature). Tests: `LiveTests nightWard` and `AiReports036Tests`. Plain Java.
+- `forge-ai/.../AiAttackController.java` (new method `attackToDropFromHand`, called last from `AiController.declareAttackers`, fb-0479): a creature whose own
+  attack puts a creature card from the hand onto the battlefield (Kaalia of the Vast, Preeminent Captain) attacks a player who can't block and kill it, or any
+  player when the card is better than it, too expensive for the mana left and survives that player's blockers. Test: `LiveTests aiKaalia`. Plain Java.

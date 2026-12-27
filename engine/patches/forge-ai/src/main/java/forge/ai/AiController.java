@@ -2014,6 +2014,7 @@ public class AiController {
             refineAttackWithFlatMonteCarlo(attacker, combat);
             restoreCommittedAttackers(combat, committed);
             aiAtk.attackOthersWithLeftOut(combat); // Proliferate: creatures that can't attack the chosen player
+            aiAtk.attackToDropFromHand(combat); // Proliferate (fb-0479): Kaalia of the Vast
         } catch (AITimeoutTracker.Expired e) {
             // out of time: attack with what was decided so far; the validity check below repairs an illegal declaration
         } catch (final RuntimeException | StackOverflowError e) {
