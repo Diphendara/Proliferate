@@ -324,6 +324,56 @@ public class FriendSeatTests {
         }
     }
 
+    /** "Let the AI play for me" on the leave button: a friend and the host, at once and without a time limit; the game goes on, and both get their seat back. */
+    static void aiWhenILeave() throws Exception {
+        try (var p = new FriendsLinkTests.Party(2, 0, true)) {
+            var gus = p.join("Gus", true);
+            var olga = p.join("Olga", true);
+            p.hostPasses = olga.passes = gus.passes = true;
+            p.start();
+            OnlineTests.waitFor(() -> gus.asked.get() >= 2 && turn(player(p, "Gus")) >= 4, 180000, "a few turns are played");
+            check(gus.welcome.has("aiPlay"), "the page reads that this table knows it: " + gus.welcome.keySet());
+            Player g = player(p, "Gus"), h = g.getGame().getPlayers().stream().filter(x -> !List.of("Gus", "Olga").contains(x.getName())).findFirst().orElseThrow();
+            FriendsLinkTests.grace(p, 5);
+            // a friend, in the middle of his own question
+            gus.quiet = true;
+            int n = gus.asked.get();
+            OnlineTests.waitFor(() -> gus.asked.get() > n, 120000, "Gus has a question open");
+            gus.ws.send("{\"type\":\"aiPlay\"}");
+            OnlineTests.waitFor(() -> last(gus, "seatAi", m -> m.get("ai").getAsBoolean()) != null, 5000, "he reads that the AI plays, and may go");
+            check("left".equals(ScriptPolicy.str(last(gus, "seatAi", m -> true), "why")), "because he said so");
+            gus.ws.abort();
+            OnlineTests.waitFor(() -> last(olga, "seatAi", m -> m.get("ai").getAsBoolean()) != null, 5000, "Olga reads it");
+            int t = turn(g);
+            // the host too: now only Olga is a person, and the game goes on longer than anybody's time to come back
+            p.table.send(OnlineTests.obj("{'type':'aiPlay'}"));
+            OnlineTests.waitFor(() -> of(olga, "seatAi").size() >= 2, 5000, "the host's seat is the AI's");
+            String token;
+            synchronized (p.hana.received()) { token = p.hana.received().stream().filter(m -> "welcome".equals(ScriptPolicy.str(m, "type"))).map(m -> ScriptPolicy.str(m, "token")).findFirst().orElseThrow(); }
+            p.table.close();
+            long t0 = System.currentTimeMillis();
+            OnlineTests.waitFor(() -> olga.over || turn(g) >= t + 6 && System.currentTimeMillis() - t0 > 8000, 240000, "the game goes on without both");
+            System.out.println("  turn " + t + " to " + turn(g) + " in " + (System.currentTimeMillis() - t0) + " ms, life " + g.getLife() + " and " + h.getLife());
+            check(!g.conceded() && !h.conceded(), "nobody conceded");
+            if (olga.over || g.hasLost() || h.hasLost()) return;
+            check(!(h.getController() instanceof BridgeController), "the AI has the host's seat");
+            // both come back
+            gus.quiet = false;
+            gus.sit();
+            OnlineTests.waitFor(() -> gus.rejoined, 20000, () -> "Gus is at the table again: " + gus.error);
+            check("left".equals(ScriptPolicy.str(gus.welcome.getAsJsonArray("seatAi").get(0).getAsJsonObject(), "why")), "his page reads why the AI plays: " + gus.welcome.get("seatAi"));
+            int a = gus.asked.get();
+            gus.ws.send("{\"type\":\"takeBack\"}");
+            OnlineTests.waitFor(() -> gus.asked.get() > a || gus.over || g.hasLost(), 120000, "Gus is asked again");
+            OnlineTests.Ws host = OnlineTests.Ws.open(p.tableUrl);
+            host.send("{\"type\":\"join\",\"asks\":1,\"token\":\"" + token + "\"}");
+            JsonObject w = host.nextOfType("welcome", 10000);
+            check(w != null && w.has("seatAi"), "the host is back and reads that the AI plays: " + w);
+            host.send("{\"type\":\"takeBack\"}");
+            OnlineTests.waitFor(() -> olga.over || h.hasLost() || h.getController() instanceof BridgeController, 60000, "the host has the seat again");
+        }
+    }
+
     static void aiTakesSeat() throws Exception {
         for (boolean online : new boolean[] {false, true}) try (var p = new FriendsLinkTests.Party(2, 0, online)) {
             var gus = p.join("Gus", online);

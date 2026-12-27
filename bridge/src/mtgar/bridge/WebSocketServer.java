@@ -98,7 +98,7 @@ public class WebSocketServer {
 
     /**
      * From now on the AI plays this seat, or its player does again. Everybody is told. An open question ends with a stand-in answer
-     * (Decider), and the controllers change places at the next safe moment (SeatAi). why: "away", "host" or "back".
+     * (Decider), and the controllers change places at the next safe moment (SeatAi). why: "away", "left" (they said so), "host" or "back".
      */
     private boolean ai(Seat s, boolean on, String why) {
         synchronized (s) {
@@ -999,7 +999,9 @@ public class WebSocketServer {
                 return;
             }
             if (mine != null && mine.connection == ctx.channel() && "nudge".equals(type(msg))) { nudge(mine); return; }   // 0.3.6
-            if (mine != null && mine.connection == ctx.channel() && "takeBack".equals(type(msg))) { if (mine.presetToken) ai(mine, false, "back"); return; }
+            if (mine != null && mine.connection == ctx.channel() && "takeBack".equals(type(msg))) { if (aiSteps) ai(mine, false, "back"); return; }
+            // "Let the AI play for me" on the leave button: at once, no time to wait for. Also the host's own seat (the game runs on in their program)
+            if (mine != null && mine.connection == ctx.channel() && "aiPlay".equals(type(msg))) { if (aiSteps) ai(mine, true, "left"); return; }
             if (mine != null) {
                 if (mine.connection != ctx.channel()) {
                     // a replaced (or dropped) connection: its messages must not answer the seat's decisions any more
@@ -1175,6 +1177,7 @@ public class WebSocketServer {
                     people.add(p);
                 }
                 welcome.add("people", people);
+                if (aiSteps) welcome.addProperty("aiPlay", true);   // this table knows "Let the AI play for me"
             }
             if (rejoin) {
                 welcome.addProperty("rejoined", true);

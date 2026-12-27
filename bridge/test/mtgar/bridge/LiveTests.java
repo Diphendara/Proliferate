@@ -376,6 +376,7 @@ public class LiveTests {
         run("hostPassesFor", only, FriendSeatTests::hostPassesFor);
         run("aiTakesSeat", only, FriendSeatTests::aiTakesSeat);
         run("aiAnyMoment", only, FriendSeatTests::aiAnyMoment);
+        run("aiWhenILeave", only, FriendSeatTests::aiWhenILeave);
         run("roomAgain", only, FriendSeatTests::roomAgain);
         run("aiDecks", only, FriendSeatTests::aiDecks);
         run("lookStays", only, Reliability033Tests::lookStays);
