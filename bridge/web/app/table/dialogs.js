@@ -2,7 +2,7 @@
 // One consistent frame: title, prompt, cards or options, a footer with the buttons. Ordering works by
 // click-sequence and by dragging. Cards inside dialogs can be hovered and right-clicked like table cards.
 
-import { el, esc, icon, grantedFrom, grantedText, shortLabel, isLand, cleanForge, saveOrder, isEffectOrder, ordersAll, offerVerb, manaPips, richText, promptKey, appDialogOpen, questionHasTab, aboutCards } from './util.js';
+import { el, esc, icon, grantedFrom, grantedText, shortLabel, isLand, cleanForge, saveOrder, isEffectOrder, ordersAll, offerVerb, manaPips, richText, promptKey, appDialogOpen, chatting, questionHasTab, aboutCards } from './util.js';
 import { goalOf, okWaits, costWords, assistOf, cantPay, autoCosts, handPay } from './casting.js';
 import { capFirst, isRestAttack, noRemember, rememberKey, unlessSkippable } from './decide.js';   // R15 table-prompts2: noRemember; R15 table-polish: unlessSkippable
 
@@ -974,7 +974,7 @@ export function createDialogs(ctx) {
     // R23 table: on a touch screen the field is not focused (that raised the phone's keyboard over the sheet; - / + / Max
     // are there); a tap on it still types, with the number keypad
     if (root.classList.contains('tw-touch')) inp.inputMode = 'numeric';
-    else setTimeout(() => { inp.focus(); inp.select(); }, 30);
+    else setTimeout(() => { if (chatting()) return; inp.focus(); inp.select(); }, 30);
   }
 
   function textInput(d, f) {
@@ -986,7 +986,7 @@ export function createDialogs(ctx) {
     inp.onkeydown = e => { if (e.key === 'Enter') ok.click(); };
     for (const o of d.options.filter(o => o.button)) f.right.append(optButton(d, o, '', () => ctx.choose([o.id])));
     f.right.append(ok);
-    setTimeout(() => inp.focus(), 30);
+    setTimeout(() => { if (!chatting()) inp.focus(); }, 30);
   }
 
   // ---------------------------------------------------------------- choose / select / convoke / input:*
@@ -1208,7 +1208,7 @@ export function createDialogs(ctx) {
         f.left.append(nb);
         if (d.lastError && lastNamed) { box.value = lastNamed; }
         box.addEventListener('keydown', ev => { if (ev.key === 'Enter' && box.value.trim()) lastNamed = box.value.trim(); }, true);
-        if (nameTiles || d.lastError) setTimeout(() => box.focus(), 30);
+        if (nameTiles || d.lastError) setTimeout(() => { if (!chatting()) box.focus(); }, 30);
         if (d.lastError) f.body.insertBefore(el('div', 'tw-guide', `<b>${items.length} close name${items.length === 1 ? '' : 's'}</b> <span class="tw-dim">— choose one, or change the text and ${ctx.touchText?.('click') === 'tap' ? 'tap Name it' : 'press Enter / Name it'}</span>`), box);
       }
     }

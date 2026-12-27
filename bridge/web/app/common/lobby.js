@@ -108,7 +108,7 @@ export function connectLobby(url, { room, name, key = '', app = '', back = '', p
           const problem = versionProblem(m.protocol, m.app);
           if (problem) { closed = true; clearTimeout(timer); try { my.close(); } catch { /* gone */ } call('onGone', problem, 'version'); break; }
           if (app && m.app && m.app !== app && !warned) { warned = true; call('onNotice', `Your host has Proliferate ${m.app}, you have ${app}. You can play together; if anything looks odd, both update.`); }
-          opened = true; lastOk = Date.now(); okAt ||= lastOk; retry = 0; if (m.key) { lobbyKey = m.key; joined(url); } talk.link = m.talk; call('onStatus', 'open'); call('onLobby', m); if (deckWish && send({ type: 'deck', ...deckWish })) deckWish = null; break;
+          opened = true; lastOk = Date.now(); okAt ||= lastOk; retry = 0; if (m.key) { lobbyKey = m.key; joined(url); } talk.link = m.talk; talk.free = !m.quick; call('onStatus', 'open'); call('onLobby', m); if (deckWish && send({ type: 'deck', ...deckWish })) deckWish = null; break;
         }
         case 'waiting': retry = 0; okAt ||= Date.now(); call('onStatus', 'waiting', m.text || ''); call('onWaiting', m.text || ''); break;
         case 'start': call('onStart', m); break;
@@ -214,6 +214,9 @@ const TALK = 'online.talk';
 export const talk = {
   get link() { try { const l = sessionStorage.getItem(TALK) || ''; return /^https?:\/\/[^\s"'<>]+\/talk\/[A-Z0-9]{6}$/.test(l) ? l : ''; } catch { return ''; } },
   set link(l) { try { if (l) sessionStorage.setItem(TALK, l); else sessionStorage.removeItem(TALK); } catch { /* private mode: no button */ } },
+  /** May people type here, or are there only the ready phrases? What the room said last: the table asks it only when the host's app is too old to say it itself. */
+  get free() { try { return sessionStorage.getItem(TALK + '.free') === '1'; } catch { return false; } },
+  set free(on) { try { sessionStorage.setItem(TALK + '.free', on ? '1' : '0'); } catch { /* private mode: only the ready phrases */ } },
   tip: 'Opens the voice room of your table on the Proliferate Discord. Everybody at this table gets the same room.',
   open() { if (this.link) window.open(this.link, '_blank', 'noopener'); },
 };

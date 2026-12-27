@@ -9,7 +9,7 @@ import { el, esc, icon, foldStack, fightNoteGoes, linesFor, grantedFrom, extraTu
 import { setGameServer } from './images.js';
 import { createAnimator } from './anim.js';
 import { createArrows } from './arrows.js';
-import { questionKey } from './util.js';   // 0.3.3 (J-32)
+import { chatting, questionKey } from './util.js';   // 0.3.3 (J-32)
 import { createFriends } from './friends.js';   // 0.3.6
 import { canUnpack, harmless, readPacked } from '../common/packed.js';   // 0.3.6
 import { createPulse } from '../common/pulse.js';   // 0.3.6
@@ -752,7 +752,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   /** R10 online: "Waiting for Bob…" / "Waiting for Bob to reconnect (2:52)…" while another human decides. */
   let withFriends = false;   // 0.3.3: another person plays at this table (only then does the server say who it waits for)
   // 0.3.6: who the game waits for, reminders, the AI on a friend's seat (friends.js)
-  const friends = createFriends({ root, ctx, el, toast, isRemote, send, signal, chime: () => sfx.nudge(), release: () => pace.release(), redraw: () => { if (ctx.state) renderOpponents(ctx.state); },
+  const friends = createFriends({ root, ctx, el, toast, isRemote, send, signal, online: () => online(), chime: () => sfx.nudge(), release: () => pace.release(), redraw: () => { if (ctx.state) renderOpponents(ctx.state); },
     dropQuestion() { if (!ctx.decision) return; ctx.decision = null; decide.reset(); dialogs.close(); arrows.stopAim(); decide.render(); } });
   function showWaiting(m) { friends.waiting(gameOver ? null : m); }
 
@@ -1108,7 +1108,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       case 'seatAi': friends.seatAi(m); break;           // ... the AI plays a friend's seat, or not any more
       case 'passedFor': friends.passed(m); break;        // ... the host passed for you, this once
       case 'waitingFor': withFriends = true; showWaiting(m); break;          // R10 online: another human is deciding (or reconnecting)
-      case 'chat': if (m.text && !friends.mutes?.(m.from)) { addLog([{ text: `${m.from || 'Friend'}: ${m.text}`, hidden: true }], ctx.state); toast(`${m.from || 'Friend'}: ${m.text}`); } break;
+      case 'chat': if (m.text && !friends.mutes?.(m.from)) { addLog([{ text: `${m.from || 'Friend'}: ${m.text}`, hidden: true }], ctx.state); friends.chat(m); } break;
+      case 'talk': friends.talk(m); break;               // ... only the ready phrases from now on, or typing again
       case 'notice': showNotice(m); break;               // a targeted spell you could not answer (server, Dec 10)
       // R19 rules (#11): a calm note only you get ("Timely Ward is on top of your library: you'll draw it next turn")
       case 'info': if (m.text) ctx.tell(m.text); break;
@@ -4919,7 +4920,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       };
       over.querySelector('.tw-over-btns').insertBefore(b, over.querySelector('.tw-over-again'));
     }
-    friends.closePanel(); friends.goodGame(over.querySelector('.tw-over-btns'));
+    friends.over(); friends.goodGame(over.querySelector('.tw-over-btns'));
     if (device.phone) {   // a phone: who won, your deck, the three numbers and what comes next; everything else behind "Details"
       const box = over.firstElementChild, more = el('details', 'tw-over-det'); more.append(el('summary', '', 'Details'));
       const last = box.querySelector('.tw-over-stats'), log = box.querySelector('.tw-over-log');
@@ -4951,7 +4952,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     phone.closeSheet();
     // on a phone the log, the settings, help and a card's details fill the screen, above the result: Back left the table and the result was never seen
     if (root.classList.contains('tw-m')) { inspect.hide(); inspect.closePin(); inspect.closeZone(); sandbox.escape(); for (const s of ['.tw-settings', '.tw-log', '.tw-help', '.tw-metrics']) { const w = $(s); if (w) w.hidden = true; } }
-    setTimeout(() => { const o = $('.tw-over'), b = o.firstElementChild; if ((gameOver || ended) && b && !o.hidden && !o.contains(document.activeElement)) { b.tabIndex = -1; b.style.outline = 'none'; b.focus(); } }, 30);
+    setTimeout(() => { const o = $('.tw-over'), b = o.firstElementChild; if ((gameOver || ended) && b && !o.hidden && !o.contains(document.activeElement) && !chatting()) { b.tabIndex = -1; b.style.outline = 'none'; b.focus(); } }, 30);
   }
   // 2026-12-18 (QA): a watched game's results (watch.js) offer Save log too, like a played game's (the same file)
   function addWatchSaveLog() {

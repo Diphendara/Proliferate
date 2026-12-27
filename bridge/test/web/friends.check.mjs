@@ -63,6 +63,11 @@ export default async ({ eq, page }) => {
         talk.link = 'https://relay.example/talk/K7QP4M'; eq('Talk on Discord: the table knows the link of the room', talk.link, 'https://relay.example/talk/K7QP4M');
         talk.link = 'javascript:alert(1)//talk/K7QP4M'; eq('... only a web address', talk.link, '');
         talk.link = undefined; eq('... gone with the next home game', talk.link, '');
+        // typing at the table: what the host says counts; an older host says nothing, then what its room said
+        const free0 = talk.free; talk.free = true; const free1 = talk.free; talk.free = false; eq('may people type: not before somebody said so', [free0, free1, talk.free], [false, true, false]);
+        { const seen = [], g = createFriends({ root, ctx: { me: 'Gus' }, el: node, toast: (t, cls, ms) => { seen.push([t, cls, ms]); }, isRemote: true, send() {} });
+          g.welcome({ talk: { free: true, said: [] } }); g.chat({ from: 'Gus', text: 'One sec', at: 5 }); muted.set('Pia', true); g.chat({ from: 'Pia', text: 'zxqv', at: 6 }); muted.set('Pia', false);
+          g.chat({ from: 'Gus', text: 'x'.repeat(200), at: 7 }); eq('a line shows for a moment, a long one longer, a muted person\'s not at all', seen.map(([t, c, ms]) => [t.length, c, ms]), [[12, 'tw-said', 2600], [205, 'tw-said', 7000]]); }
         eq('nobody is muted by itself', f.mutes('Olga'), false);
         muted.set('Olga', true); eq('muted: only she', [f.mutes('Olga'), f.mutes('Hana')], [true, false]);
         const n = toasts.length; globalThis.document.hidden = false;

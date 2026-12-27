@@ -283,7 +283,13 @@ it. The rules:
   because the relay takes three rooms from one address.
 - **Remove**: in the room (x at the name) and, for the host, at the table. With the code they could come back; New code keeps them out.
 - **Mute**: in the room and at the table, for one person, only in this tab and only for you: what they say and their reminders. They don't notice.
-- **A quick word at the table**: the speech bubble in the top bar (under More on a phone), only there when friends play. "Say good game" on the result.
+- **Talking at the table**: the speech bubble in the top bar (under More on a phone), only there when friends play: the last lines, one text
+  field (Enter sends), the ready phrases, Mute, and the voice room's link if the table has one. Who could type in the room can type during the
+  game; with somebody from the open list there are only the ready phrases. A dot on the bubble: something new was said while the box was closed.
+  A line shows for a moment in the top bar's row, never over a card or a question, and stands in the Log. Writing never plays: the field keeps
+  its keys, also when a question comes up meanwhile (then only the field stays, in the top bar). Esc closes the box only, what you had written
+  is there again the next time. The host checks it all: 200 characters, one line a second (bursts to 8), free words only among friends.
+  "Say good game" on the result.
 
 ### Undo with friends (0.3.6)
 
@@ -517,6 +523,9 @@ and the open decision again).
   the `welcome` (`"seatAi":[...]`), for somebody who comes back.
 - `{"type":"passedFor"}`: the host passed for you, this once.
 - `{"type":"chat","from":"Gus","text":"Good game","at":ms}`: chat, to friends' tables and lobby pages, and (0.3.6) to the host's table.
+- `"talk":{"free":true,"said":[{"type":"chat",...}]}` in the `welcome` of a friends' table: may people type here (false: only the ready
+  phrases), and what was said in the room so far (40 lines at most). `{"type":"talk","free":false}`: that changed during the game. An older page
+  ignores both; with an older host the page goes by the room's `"quick"`.
 - `"people":[{"seat":1,"name":"Hana"},...]` in the `welcome` of a friends' table: the people, without the AI seats (0.3.6).
 
 ### Host API (127.0.0.1 only)

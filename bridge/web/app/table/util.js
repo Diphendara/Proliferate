@@ -638,6 +638,8 @@ export function applySavedOrder(settings, d) {
 
 /** 0.3.3 (D-143): one of the app's own windows (Report a bug, What's new: a native <dialog>) lies over the table: every key is its own. */
 export const appDialogOpen = () => !!document.querySelector('dialog[open]');
+/** You are writing to your friends (friends.js): a question that comes up meanwhile must not take the keys, its Enter would answer it. */
+export const chatting = () => !!document.activeElement?.closest?.('.tw-fr-form');
 /**
  * 0.3.3 (D-143): the table's windows, the one on top first: the result covers everything after it (a graveyard that was open
  * when the game ended). Not the Practice tools, the log or the click counter: people play with those open.
