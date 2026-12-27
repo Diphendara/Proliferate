@@ -411,7 +411,7 @@ export async function render(view, params = {}) {
           </div>
           <p class="small opp-lost" role="status" style="color:var(--warn);margin:6px 0 0" hidden></p>
           <div data-o="precon" hidden></div>
-          <div data-o="mine" hidden><div class="opp-mine"></div><div class="opp-check"></div><p class="small dim opp-cmdr" style="margin:6px 0 0" hidden></p></div>
+          <div data-o="mine" hidden><button type="button" class="btn sm ghost opp-mine-rand" data-mine-rand title="Pick one of your saved decks at random" hidden>${icon('shuffle', 'sm')} Pick one at random</button><div class="opp-mine"></div><div class="opp-check"></div><p class="small dim opp-cmdr" style="margin:6px 0 0" hidden></p></div>
           <div data-o="paste" hidden></div>
         </div>`);
       box.appendChild(el);
@@ -446,13 +446,24 @@ export async function render(view, params = {}) {
         line.textContent = `This is a Commander deck. In Constructed, ${AI_NAMES[i]} plays it with ${r.commanders.join(' and ')} shuffled into the deck.`;
         line.hidden = false;
       };
+      const pickMine = v => { o.file = v; o.lost = null; drawLost(); persist(); summary(); showCheck(check.show(v)); };
+      const randBtn = el.querySelector('[data-mine-rand]');
       const drawMine = () => {
         const box = el.querySelector('.opp-mine'), items = deckItems(myFiles).map(x => ({ ...x, colors: deckInfo(x.value).colors ?? null, sub: tileShort('file:' + x.value) }));
         drawLost();
+        randBtn.hidden = !items.length;
         if (!items.length) { minePick = null; box.innerHTML = '<p class="small dim" style="margin:6px 0 0">You have no saved decks yet. <a href="#/decks?new=1">Import a list</a> in the Deck Library, or choose Paste.</p>'; return; }
         if (!minePick) minePick = makePicker(box, items, { selected: o.file, placeholder: `Search ${items.length} of your decks…`, label: `Your deck for ${AI_NAMES[i]}`, maxHeight: 190, choose: `Choose one of your decks for ${AI_NAMES[i]}`,
-          onPick: v => { o.file = v; o.lost = null; drawLost(); persist(); summary(); showCheck(check.show(v)); } });
+          onPick: pickMine });
         else { minePick.setItems(items); minePick.set(o.file); }
+      };
+      // One of your saved decks at random (another one than the deck chosen now, when there are two or more)
+      randBtn.onclick = () => {
+        const files = deckItems(myFiles).map(x => x.value), others = files.length > 1 ? files.filter(f => f !== o.file) : files;
+        if (!others.length || !minePick) return;
+        const v = others[Math.floor(Math.random() * others.length)];
+        minePick.set(v);
+        pickMine(v);
       };
       oppViews[i] = { read: check.read, recheck: () => showCheck(check.recheck()), redraw: () => { drawMine(); if (el.querySelector('[data-m][aria-pressed="true"]')?.dataset.m !== o.mode) setMode(o.mode); else if (o.mode === 'mine') showCheck(check.show(o.file)); } };
       const setMode = (m, focus = false) => {

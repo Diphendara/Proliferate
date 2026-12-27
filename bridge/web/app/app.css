@@ -1120,6 +1120,7 @@ body:has(#tableLayer:not([hidden])) #updateNotices { display: none !important; }
 .setup2 .opp-head > .seg { flex-wrap: wrap; max-width: 100%; }
 @media (max-width: 1500px) { .setup2 .opp-head > .seg button { padding-left: 11px; padding-right: 11px; } }   /* a very narrow window or large text: a second row, never cut off */
 .opp-mine { margin-top: 8px; }   /* 0.3.3: a rival with one of your decks */
+.opp-mine-rand:not([hidden]) { margin-top: 8px; }   /* one of your decks at random, above the search */
 .opp-check:not([hidden]) { margin-top: 8px; }
 .setup2 .divider { margin: 12px 0; }
 .setup2 .deck-filters { margin-bottom: 10px; }
