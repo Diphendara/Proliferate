@@ -58,6 +58,12 @@ export default async function ({ eq, page }) {
     const there = 'wss://r.example/g/K7QP4M', full = await l.whyNoRoom(there, 'K7QP4M', async () => ({ ok: false, status: 503 })), maybe = await l.whyNoRoom(there, 'K7QP4M', async (u, o) => { if (o.mode === 'cors') throw new TypeError('no'); return { ok: false, type: 'opaque' }; });
     eq('the rooms are full: never "no such room"', [/too busy/.test(full), /no open room/.test(full), /no open room.*too busy/.test(maybe)], [true, false, true]);
 
+    // 0.3.8: the host's program was started again and has no such room: said only when it says so itself
+    const says = (status, t) => async u => { asked.push(u); return { status, text: async () => t }; }, HOME = 'ws://192.168.1.20:7780/r/K7QP4M';
+    asked.length = 0;
+    eq('the host answers and the room is gone', [await l.roomOver(HOME, says(404, '<h1>No room here</h1>')), asked], ["Your host's Proliferate is running, but this game is no longer there.", ['http://192.168.1.20:7780/r/K7QP4M']]);
+    eq('the room is there / nobody answers / somebody else answers / online: not said', [await l.roomOver(HOME, says(200, 'join')), await l.roomOver(HOME, dead), await l.roomOver(HOME, says(404, 'Not found')), await l.roomOver('wss://r.example/g/K7QP4M', says(404, 'No room here'))], ['', '', '', '']);
+
     l.muted.set('Gus', true); l.muted.set('Olga', true); l.muted.set('Olga', false);
     eq('muted: one person, by name', [l.muted.has('Gus'), l.muted.has('Olga'), l.muted.list()], [true, false, ['Gus']]);
     eq('the button is safe with any name', /<b>/.test(l.muteButton('<b>"x')), false);
