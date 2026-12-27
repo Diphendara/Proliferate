@@ -264,7 +264,7 @@ html:not(.phone) #olDoor > :is(.ol-still, .fr-ask) { min-height: 100px; }
 @media (max-width: 700px) { .fr-ask > .ol-acts { flex: 1 1 100%; flex-wrap: wrap; margin: 0; } .fr-ask .fr-bl { flex: 1 1 100%; } }
 .ol-p:has(.ol-warn) > .ol-kind { margin-left: auto; }
 .ol-table { animation: ol-in .25s ease-out; } @keyframes ol-in { from { opacity: 0; } } @media (prefers-reduced-motion: reduce) { .ol-table { animation: none; } }
-@media (max-height: 760px) and (min-width: 1101px) { .ol-players .ol-p { padding-block: 5px; min-height: 52px; } .ol-players .ol-list { gap: 5px; } .ol-players .fr-news { margin-bottom: 8px; } .ol-players .ol-more { margin-top: 8px; } .ol-players .ol-startrow { margin-top: 10px; } .ol-players .ol-tell { margin-top: 10px; } .ol-room > .fr-seek { margin-bottom: 8px; } .ol-room #olInvite:not(:empty) { margin: 6px 0 10px; } .ol-room .ol-chat-log { max-height: 72px; } .ol-room #olChat { row-gap: 6px; } }
+@media (max-height: 760px) and (min-width: 1101px) { .ol-players .ol-p { padding-block: 5px; min-height: 52px; } .ol-players .ol-list { gap: 5px; } .ol-players .fr-news { margin-bottom: 8px; } .ol-players .ol-more { margin-top: 8px; } .ol-players .ol-startrow { margin-top: 10px; } .ol-players .ol-tell { margin-top: 10px; } .ol-room > .fr-seek { margin-bottom: 8px; } .ol-room .fr-gone { display: none; } .ol-room .fr-seek .notice { padding-block: 9px; } .ol-room #olInvite:not(:empty) { margin: 6px 0 10px; } .ol-room .ol-chat-log { max-height: 72px; } .ol-room #olChat { row-gap: 6px; } }
 .ol-choice { display: flex; gap: 8px; flex-wrap: wrap; }
 .ol-again { flex: 1 1 100%; display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; padding-top: 6px; }
 .ol-players .ol-more { margin-top: 10px; }

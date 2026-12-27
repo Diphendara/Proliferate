@@ -540,7 +540,7 @@ export function createFriends(o) {
       if (!s || !v.open || v.started || !v.free && !s.on) return '';
       if (s.on) {
         const min = Math.round((s.left || 0) / 60000);
-        return `<div class="notice">${s.up ? icon('search') : '<span class="spinner"></span>'}<div><b>${s.up ? 'Looking for players on Discord' : 'Putting your message on Discord…'}</b>${s.up ? `<br><span class="small">${min > 1 ? `${min} minutes left` : 'About a minute left'}. The message also goes away when your table is full or you start.</span>` : ''}</div>${btn('seekStop', 'Stop looking')}</div>`;
+        return `<div class="notice">${s.up ? icon('search') : '<span class="spinner"></span>'}<div><b>${s.up ? 'Looking for players on Discord' : 'Putting your message on Discord…'}</b>${s.up ? `<br><span class="small">${min > 1 ? `${min} minutes left` : 'About a minute left'}.<span class="fr-gone"> The message also goes away when your table is full or you start.</span></span>` : ''}</div>${btn('seekStop', 'Stop looking')}</div>`;
       }
       const why = seekWhy[s.why] || '', again = why && s.why !== 'table' ? 'Look again' : 'Look for players on Discord', says = `<p class="small ${why ? '' : 'dim'}">${why || seekWhat(s)}</p>`;
       const how = `<div class="row">${seekHow(s)}${btn('seek', `${icon('search', 'sm')} ${again}`, s.wait > 0 ? 'disabled title="In a moment"' : '')}</div>`;
