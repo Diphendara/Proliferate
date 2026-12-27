@@ -546,6 +546,12 @@ run don't have the script patches, so those tests put the patched script in plac
   be cast or used when they don't: Unspeakable Symbol, Claws of Gix, Winnowing) and, when all of these and Forge's own AI say no, `SmartAny`: it adds up what each part of a spell or ability is worth and casts it when the
   sum is clearly good. `AiCostDecision` (new patch) keeps the right cards when a cost discards or reveals. `SmartAi.playsAnyway` tells
   tests and our own reports (never the player) which marked cards are played: this list, lands, counterspells, and the groups above. To add a card: screen it, add its name to the list, and give it a board in `AiCastTests` when it has a rule.
+- Next update: 86 more marked cards in `SmartCasts.PLAYS` (fogs, "draw a card" tricks, Cataclysm, Death Cloud, Gather Specimens, Bioshift,
+  Dust of Moments and Timecrafting for suspended cards ...), rules in `SmartMoments` and `SmartReturns`. The number for Volcano Hellion is what
+  kills its target (`PlayerControllerAi.announceRequirements` gave the mana left over). `AiController`: "the spell whose token pays for the
+  next one goes first" now looks at the mark and the rule: it cast Covetous Elegy for a Treasure and gave up the AI's own creatures. Tests
+  `aiCastWaits`, `aiCastFights`, `aiCastSense`. Off: cards that only change a word (Mind Bend ...), Tunnel Vision (its choice looks into the
+  opponent's deck), Mirror of Fate, Standardize, Valor Made Real, Desperate Gambit, Cultural Exchange.
 
 - `forge-ai/.../RepeatedTriggers.java` (0.3.4, new; fb-0162, fb-0183): an AI that passed on a trigger doesn't think in full about each of a
   big pile of the same ones, also when two kinds take turns or each one changes life. `ComputerUtil.filterCreaturesThatWillDieThisTurn`
