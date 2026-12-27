@@ -718,7 +718,7 @@ final class OnlineHost {
         boolean commander = !"constructed".equalsIgnoreCase(str(req, "format"));
         JsonArray seats = req.has("seats") && req.get("seats").isJsonArray() ? req.getAsJsonArray("seats") : new JsonArray();
         boolean sameSeats = seats.isEmpty() && room != null && !room.started;   // (the open room keeps the seats it has: they are changed one by one, see seat())
-        if (seats.isEmpty() && !sameSeats) return error("Add at least one friend or AI seat.");
+        if (seats.isEmpty() && !sameSeats) return error("Add at least one player or AI seat.");
         if (seats.size() + 1 > MAX_SEATS) return error("At most " + MAX_SEATS + " players in a game.");
         List<SeatPlan> plan = new ArrayList<>();
         int friends = 0;
@@ -731,7 +731,7 @@ final class OnlineHost {
             plan.add(p);
         }
         if (sameSeats) { plan = room.plan; friends = room.friendSlots(); }
-        else if (friends == 0) return error("Add at least one seat for a friend.");
+        else if (friends == 0) return error("Add at least one seat for a " + (bool(req, "open", false) ? "player." : "friend."));
         String name = cleanName(str(req, "name"), "Host");
         boolean open = bool(req, "open", room != null && !room.started && room.open);
         if (open && friends > 3) return error("A table anyone can join has at most 4 people.");
@@ -1918,7 +1918,7 @@ final class OnlineHost {
                         r.turnedAway = cleanName(str(msg, "name"), "Friend");
                         if (r.open) r.turnedAway = CleanNames.clean(r.turnedAway);
                         r.turnedAwayAt = System.currentTimeMillis();
-                        refuse("Every seat for a friend is taken. Ask your host for one more (they see your name and a button for it), then press Join again.");
+                        refuse("Every seat " + (r.open ? "" : "for a friend ") + "is taken. Ask your host for one more (they see your name and a button for it), then press Join again.");
                         return;
                     }
                     if (r.open && pass == null && (who == null || friends == null || !friends.friend(who[0])) && !(sure && was.how.equals("left"))) { atTheDoor(msg, ask, theirs, null); return; }
@@ -1992,7 +1992,7 @@ final class OnlineHost {
             if (msg.has("pack")) conn.pack();
             if (msg.has("hb")) pulse.on();
             String id = "link-" + randomId(9);
-            r.door.put(id, new Visitor(id, CleanNames.clean(str(msg, "name").isBlank() ? "Friend" : str(msg, "name")), code, this, msg.deepCopy(), seat));
+            r.door.put(id, new Visitor(id, CleanNames.clean(str(msg, "name").isBlank() ? "Player" : str(msg, "name")), code, this, msg.deepCopy(), seat));
             doorWords(true);
         }
         private String oldSeat;   // (waits because an AI has the seat they had)
@@ -2010,7 +2010,7 @@ final class OnlineHost {
             List<String> taken = new ArrayList<>(List.of(AI_NAMES));
             taken.add(r.hostName);
             for (Guest x : r.guests.values()) if (x != g) taken.add(x.name);
-            String n = cleanName(str(msg, "name"), "Friend");
+            String n = cleanName(str(msg, "name"), r.open ? "Player" : "Friend");
             return unique(r.open || g.proven ? CleanNames.clean(n) : n, taken);
         }
 
