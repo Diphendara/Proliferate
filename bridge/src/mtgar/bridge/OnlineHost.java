@@ -480,10 +480,11 @@ final class OnlineHost {
                     Room r = room;
                     if (r == null || r.started && anyInGame(r)) no = "Open a table first, then invite.";
                     else if (!r.online || !"ready".equals(r.relayStatus)) no = "Your table is not online yet. Friends can be invited as soon as its link is there.";
-                    else if (seatsFree(r) < 1) no = "Every seat for a friend is taken. Add one first.";
-                    else no = friends().invite(str(b, "id"), r.code, r.key, seatsFree(r), r.commander ? "commander" : "constructed");
+                    else if (seatsFree(r, str(b, "id")) < 1) no = kept(r, "").isEmpty() ? "Every seat for a friend is taken. Add one first." : seatKept(r);
+                    else { no = friends().invite(str(b, "id"), r.code, r.key, seatsFree(r, str(b, "id")), r.commander ? "commander" : "constructed", r.commander && r.open ? r.bracket : 0, r.friendSlots() + 1); syncTable(); }
                 }
             }
+            case "uninvite" -> { friends().uninvite(str(b, "id")); syncTable(); }
             case "seek" -> {
                 synchronized (this) {
                     Room r = room;
@@ -542,7 +543,7 @@ final class OnlineHost {
         if (r == null) return "Your table is closed.";
         SeatPlan was = r.door.get(who) == null || r.door.get(who).seat == null ? null : r.seat(r.door.get(who).seat);
         if (ok && seatsFree(r) < 1) {
-            if (was == null || !was.kind.equals("ai")) return "Every seat is taken.";
+            if (was == null || !was.kind.equals("ai")) return kept(r, "").isEmpty() ? "Every seat is taken." : seatKept(r);
             if (r.open && r.friendSlots() >= 3) return FULL_OPEN;
             toFriend(was);   // (the AI gives the seat back)
         }
@@ -619,10 +620,24 @@ final class OnlineHost {
     private static final String NOT_HERE = "You can't join this table. Ask for another one, or look under Join a game.";
 
     /** Seats a friend can still take; somebody who was let in a moment ago has one. Hold this. */
-    private int seatsFree(Room r) {
+    private int seatsFree(Room r) { return seatsFree(r, ""); }
+    /** The same for this friend: the seat kept for them is theirs. */
+    private int seatsFree(Room r, String who) {
         r.passes.values().removeIf(p -> p.until < System.currentTimeMillis());
-        return Math.max(0, r.friendSlots() - r.guests.size() - r.passes.size());
+        return Math.max(0, r.friendSlots() - r.guests.size() - r.passes.size() - kept(r, who).size());
     }
+
+    /** At a table anyone may ask at, an invited friend has a seat kept until they answer, for ten minutes at most: no stranger takes the last one meanwhile. Their names. */
+    private List<String> kept(Room r, String but) {
+        List<String> l = new ArrayList<>();
+        if (!r.open || friends == null || r.started && anyInGame(r)) return l;
+        for (String[] p : friends.invited()) {
+            if (p[0].equals(but) || r.passes.values().stream().anyMatch(x -> x.id.equals(p[0])) || r.guests.values().stream().anyMatch(g -> p[0].equals(g.friendId))) continue;
+            l.add(p[1]);
+        }
+        return l;
+    }
+    private String seatKept(Room r) { return "The free seat is kept for " + String.join(" and ", kept(r, "")) + ". Take the invite back first, or add a seat."; }
 
     /** "Look for players on Discord": {on, minutes, talk}. Hold this. */
     private void seek(Room r, JsonObject b) {
@@ -651,7 +666,8 @@ final class OnlineHost {
                 t.addProperty("people", r.friendSlots() + 1);
                 t.addProperty("free", seatsFree(r));
                 t.addProperty("v", PROTOCOL);
-                if (!r.passes.isEmpty()) t.addProperty("hold", r.passes.size());   // (promised: somebody is on the way)
+                int hold = r.passes.size() + kept(r, "").size();
+                if (hold > 0) t.addProperty("hold", Math.min(5, hold));   // (promised: somebody is on the way)
             }
             friends.table(t);
         }
@@ -942,7 +958,7 @@ final class OnlineHost {
             if (bool(q, "remove", false)) {
                 if (g != null) return error(g.name + " has just taken that seat.");
                 if (r.plan.size() < 2) return error("A game needs two players.");
-                if (!ai && seatsFree(r) < 1) return error(ON_THE_WAY);
+                if (!ai && seatsFree(r) < 1) return error(kept(r, "").isEmpty() ? ON_THE_WAY : seatKept(r));
                 r.plan.remove(p);
                 for (Visitor v : new ArrayList<>(r.door.values())) if (p.sid.equals(v.seat)) { r.door.remove(v.id); v.session.refuse("Your host has taken that seat away. Ask them for one, then press Join again."); }
             } else if (bool(q, "keep", false)) {
@@ -955,7 +971,7 @@ final class OnlineHost {
                 }
             } else if (ai || kind.equals("ai")) {
                 if (g != null && !g.id.equals(str(q, "instead"))) return error(g.name + " has just taken that seat.");
-                if (!ai && g == null && seatsFree(r) < 1) return error(ON_THE_WAY);
+                if (!ai && g == null && seatsFree(r) < 1) return error(kept(r, "").isEmpty() ? ON_THE_WAY : seatKept(r));
                 SeatPlan want = new SeatPlan("ai", q.has("deck") ? q.get("deck") : ai ? p.deck : RANDOM_DECK.deepCopy());   // (read first: a deck that can't be played changes nothing)
                 if (ai && !q.has("deck")) { want.chosen = p.chosen; want.own = p.own; }
                 String no = aiDeck(r, want, r.commander, r.houseRules);
@@ -1440,6 +1456,8 @@ final class OnlineHost {
         o.addProperty("open", r.open);
         if (r.bracket > 0) o.addProperty("bracket", r.bracket);
         o.addProperty("free", seatsFree(r));
+        List<String> kept = kept(r, "");
+        if (!kept.isEmpty()) { JsonArray k = new JsonArray(); kept.forEach(k::add); o.add("kept", k); }
         if (r.turnedAway != null && seatsFree(r) < 1 && System.currentTimeMillis() - r.turnedAwayAt < 120_000) o.addProperty("turnedAway", r.turnedAway);
         if (strangers(r)) o.addProperty("quick", true);
         o.addProperty("started", r.started && anyInGame(r));
@@ -1895,8 +1913,8 @@ final class OnlineHost {
                     for (SeatPlan p : r.plan) if (p.left != null && (same(p.left.key, key) || who != null && !who[0].isEmpty() && who[0].equals(p.left.friendId))) was = p;
                     boolean sure = was != null;
                     if (was == null && !r.open && !called.equals("Friend")) for (SeatPlan p : r.plan) if (p.left != null && called.equalsIgnoreCase(p.left.name)) was = p;
-                    if (was != null && was.kind.equals("ai") && seatsFree(r) < 1) { atTheDoor(msg, ask, theirs, was.sid); broadcastLobby(); return; }
-                    if (seatsFree(r) < 1) {   // (promised ones too)
+                    if (was != null && was.kind.equals("ai") && seatsFree(r, who == null ? "" : who[0]) < 1) { atTheDoor(msg, ask, theirs, was.sid); broadcastLobby(); return; }
+                    if (seatsFree(r, who == null ? "" : who[0]) < 1) {   // (promised ones too)
                         r.turnedAway = cleanName(str(msg, "name"), "Friend");
                         if (r.open) r.turnedAway = CleanNames.clean(r.turnedAway);
                         r.turnedAwayAt = System.currentTimeMillis();
@@ -1916,6 +1934,7 @@ final class OnlineHost {
                     if (theirs.matches("[A-HJ-NP-Z2-9]{12}")) { g.friend = theirs; g.friendId = who[0]; }
                     g.name = freeName(msg, g);
                     r.guests.put(g.id, g);
+                    if (friends != null && who != null) friends.came(who[0]);
                     if (was != null) { if (was.kind.equals("friend") && was.guest == null) sit(was, g); else was.left = null; }
                     if (r.turnedAway != null && (r.open ? CleanNames.clean(cleanName(str(msg, "name"), "Friend")) : cleanName(str(msg, "name"), "Friend")).equalsIgnoreCase(r.turnedAway)) r.turnedAway = null;   // (here now)
                     System.err.println("Online: " + g.name + " joined room " + r.code + " (" + conn.via() + ")");

@@ -100,6 +100,9 @@ test('invite: only to a friend, only into a room that is open here; answer; call
   assert.deepEqual(await b.get('invite'), { t: 'invite', from: a.id, name: 'Ann', code: 'NVTA23', free: 1, format: 'commander' });
   assert.equal((await a.get('sent')).ok, true);
   b.say({ t: 'answer', to: a.id, ok: false }); assert.deepEqual(await a.get('answer'), { t: 'answer', from: b.id, ok: false });
+  a.say({ t: 'invite', to: b.id, code: 'NVTA23', key: KEY, free: 2, format: 'commander', bracket: 2, people: 4 }); await a.get('sent');
+  assert.deepEqual(await b.get('invite'), { t: 'invite', from: a.id, name: 'Ann', code: 'NVTA23', free: 2, format: 'commander', bracket: 2, people: 4 }, 'what the table is for');
+  for (const odd of [{ bracket: 9, people: 'x' }, { bracket: 2, format: 'constructed' }]) { a.say({ t: 'invite', to: b.id, code: 'NVTA23', key: KEY, free: 1, ...odd }); await a.get('sent'); assert.equal('bracket' in await b.get('invite'), false); }
   a.say({ t: 'uninvite', to: b.id }); await b.get('uninvite');
   a.say({ t: 'invite', to: c.id, code: 'NVTA23', key: KEY, free: 1 }); assert.equal((await a.get('sent')).why, 'away'); await c.nothing(100);
   const g = await open(WS, '/g/NVTA23', b.ip); assert.ok(g, 'the invited friend joins with the code'); assert.equal(await h.next(), 'O1');

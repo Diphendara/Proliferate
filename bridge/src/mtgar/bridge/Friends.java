@@ -61,7 +61,8 @@ final class Friends {
     private static final class Person {
         final String id, code;
         String name, state = "";       // "" = not there, "online", "game"
-        String asked = "";             // our invite: "" | sent | no | away | slow
+        String asked = "";             // our invite: "" | sent | coming (they said yes) | no | away | slow
+        long askedAt;
         JsonObject deck;               // at our door: {bracket, commander: [names]} as their app says it, or null
         boolean words, changed;        // their app can show a ready sentence; they have brought another deck meanwhile
         JsonObject said;               // our last ready sentence to them: {n, t, d} (common/findgame.js), or null
@@ -72,7 +73,7 @@ final class Friends {
     }
 
     /** An invite to us. */
-    private record Invite(String from, String name, String code, int free, String format, long at) {}
+    private record Invite(String from, String name, String code, int free, String format, int bracket, int people, long at) {}
 
     private final Path dir;
     private final Net.Client http;
@@ -107,6 +108,7 @@ final class Friends {
     private boolean playing, looking, looked;                             // (looked: the relay has said which tables there are)
     private boolean keyBusy, listBusy;                                    // the file is there, but something else (a virus scanner, a backup) holds it right now
     private final List<String> left = new ArrayList<>();                  // for whenLeft
+    private boolean moved;                                               // an invite was answered: maybe a seat less or more is kept (the table is told, outside of our lock)
 
     private Net.WebSocket ws;
     private CompletableFuture<?> chain = CompletableFuture.completedFuture(null);
@@ -555,7 +557,7 @@ final class Friends {
             x.addProperty("code", p.code);
             x.addProperty("name", p.name);
             x.addProperty("state", p.state.isEmpty() ? "offline" : p.state);
-            if (!p.asked.isEmpty()) x.addProperty("invited", p.asked);
+            if (!p.asked.isEmpty() && !late(p)) x.addProperty("invited", p.asked);
             f.add(x);
         }
         o.add("friends", f);
@@ -587,6 +589,8 @@ final class Friends {
             x.addProperty("code", i.code);
             x.addProperty("free", i.free);
             x.addProperty("format", i.format);
+            if (i.bracket > 0) x.addProperty("bracket", i.bracket);
+            if (i.people > 0) x.addProperty("people", i.people);
             x.addProperty("at", i.at);
             a.add(x);
         }
@@ -670,7 +674,7 @@ final class Friends {
     }
 
     /** Invites a friend to our room. Null = on its way, else why not. */
-    synchronized String invite(String who, String room, String key, int free, String format) {
+    synchronized String invite(String who, String room, String key, int free, String format, int bracket, int people) {
         Person p = friends.get(who);
         if (p == null) return "That is nobody in your friends list.";
         if (p.state.isEmpty()) { p.asked = "away"; return p.name + " is not online. Copy the link and send it to them."; }
@@ -680,9 +684,40 @@ final class Friends {
         m.addProperty("key", key);                                        // (only the room's host may invite into it)
         m.addProperty("free", free);
         m.addProperty("format", format);
+        if (bracket > 0) m.addProperty("bracket", bracket);
+        m.addProperty("people", people);
         send(m);
         p.asked = "sent";
+        p.askedAt = System.currentTimeMillis();
+        OnlineHost.later(INVITE_MS + 100, "invite-over", whenReady);       // (no answer: at an open table the seat is free for others again)
         return ready ? null : "The connection is not there yet. Try again in a moment.";
+    }
+
+    /** Nobody waits for this invite any longer, and no seat is kept. */
+    private static boolean late(Person p) { return p.asked.equals("sent") && System.currentTimeMillis() - p.askedAt > INVITE_MS || p.asked.equals("coming") && System.currentTimeMillis() - p.askedAt > OnlineHost.PASS_MS; }
+    private static boolean open(Person p) { return (p.asked.equals("sent") || p.asked.equals("coming")) && !late(p); }
+
+    /** Who is invited and may still come: {id, name}. At an open table each of them has a seat kept (OnlineHost.kept). */
+    synchronized List<String[]> invited() {
+        List<String[]> l = new ArrayList<>();
+        for (Person p : friends.values()) if (open(p)) l.add(new String[] {p.id, p.name});
+        return l;
+    }
+
+    /** The host takes an invite back. */
+    synchronized void uninvite(String who) {
+        Person p = friends.get(who);
+        if (p == null || !open(p)) return;
+        send("uninvite", "to", who);
+        p.asked = "";
+    }
+
+    /** They sit at the table. (With the link instead of the invite: that one is over too.) */
+    synchronized void came(String who) {
+        Person p = friends.get(who);
+        if (p == null) return;
+        if (p.asked.equals("sent")) send("uninvite", "to", who);
+        p.asked = "";
     }
 
     /** The room is closed, or its game has begun: nobody needs our invites any more. */
@@ -764,7 +799,8 @@ final class Friends {
                     boolean was = ready;
                     try { if (!t.equals("P")) heard(JsonParser.parseString(t).getAsJsonObject(), u); }
                     catch (Exception e) { System.err.println("Friends: a message from the relay failed: " + e.getClass().getSimpleName()); }
-                    now = ready && !was;
+                    now = ready && !was || moved;
+                    moved = false;
                     went = new ArrayList<>(left);
                     left.clear();
                 }
@@ -890,7 +926,7 @@ final class Friends {
             }
             case "off" -> {
                 Person p = friends.get(who);
-                if (p != null) p.state = "";
+                if (p != null) { p.state = ""; if (open(p)) { p.asked = ""; moved = true; } }   // (their app forgets our invite with the line)
                 invites.remove(who);
             }
             case "gone" -> { Person p = friends.remove(who); if (p != null) { wants.remove(p.code); invites.remove(who); save(); sendLists(); } }
@@ -903,13 +939,21 @@ final class Friends {
             case "no" -> { Person p = wants.remove(c); if (p != null) { friends.values().removeIf(x -> x.code.equals(c)); save(); say((p.name.isEmpty() ? show(c) : p.name) + " did not take your friend request."); sendLists(); } }
             case "sent" -> {
                 Person p = friends.get(str(m, "to"));
-                if (p != null) p.asked = bool(m, "ok") ? "sent" : str(m, "why");
+                if (p != null && !p.asked.equals("coming")) { p.asked = bool(m, "ok") ? "sent" : str(m, "why"); moved = true; }
             }
-            case "answer" -> { Person p = friends.get(from); if (p != null) p.asked = bool(m, "ok") ? "" : "no"; }
+            case "answer" -> {
+                Person p = friends.get(from);
+                if (p == null || !open(p)) return;
+                p.asked = bool(m, "ok") ? "coming" : "no";
+                p.askedAt = System.currentTimeMillis();
+                moved = true;
+                if (bool(m, "ok")) OnlineHost.later(OnlineHost.PASS_MS + 100, "invite-over", whenReady);
+            }
             case "invite" -> {
                 if (!friends.containsKey(from) || !c.matches("[A-HJ-NP-Z2-9]{6}")) return;
                 invites.remove(from);
-                invites.put(from, new Invite(from, called, c, Math.max(1, Math.min(5, m.get("free").getAsInt())), "constructed".equals(str(m, "format")) ? "constructed" : "commander", System.currentTimeMillis()));
+                invites.put(from, new Invite(from, called, c, Math.max(1, Math.min(5, m.get("free").getAsInt())), "constructed".equals(str(m, "format")) ? "constructed" : "commander",
+                        num(m, "bracket") <= 5 ? (int) num(m, "bracket") : 0, num(m, "people") <= 6 ? (int) num(m, "people") : 0, System.currentTimeMillis()));
             }
             case "uninvite" -> invites.remove(from);
             case "table" -> {

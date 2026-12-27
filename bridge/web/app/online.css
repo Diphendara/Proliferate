@@ -186,7 +186,11 @@ html.online-off .nav-item[data-route="online"] .label::after { content: "Soon"; 
 .fr-card > p, .fr-search > p { margin: 0; color: var(--ink-dim); line-height: 1.55; font-size: 16px; }
 .fr-card > .row, .fr-search > .row { margin-top: 18px; }
 .fr-big { min-height: 48px; padding-inline: 26px; font-size: 16px; }
-.fr-on { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 16px; }
+.fr-mates { display: flex; flex-direction: column; gap: 2px; margin-top: 16px; } .fr-mates > p { margin: 0; }
+.fr-mate { display: flex; align-items: center; gap: 9px; min-height: 34px; } .fr-mn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; color: var(--ink); } .fr-mate > :is(.dim, .btn, .ol-good) { flex: none; }
+.fr-mate .btn.sm { min-height: 30px; padding: 3px 11px; }
+.fr-mlinks { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; font-size: 14px; }
+.fr-seat.kept { border-style: solid; border-color: var(--accent); color: var(--accent); } .fr-own-inv { max-width: 900px; } .fr-own-inv:empty { display: none; }
 .fr-want { margin-top: 14px; }
 .fr-card > .fr-pick { margin-top: 10px; }
 .fr-post { margin: 12px 0 0; font-size: 13.5px; color: var(--ink-dim); }
@@ -209,11 +213,11 @@ html.online-off .nav-item[data-route="online"] .label::after { content: "Soon"; 
 .fr-more-l span { font-size: 13px; font-weight: 400; color: var(--ink-dim); }
 .fr-how { margin: 14px 0 0; padding-left: 20px; line-height: 1.7; }
 #frMain > .fr-row, #frMain > .fr-add, #frMain > .ol-list { margin-bottom: 16px; }
-@media (max-height: 760px) and (min-width: 1101px) { .fr-you { margin-bottom: 14px; } .fr-card { padding: 20px 26px; } .fr-card > .row { margin-top: 14px; } .fr-stage { gap: 14px; } .fr-paste { margin-top: 14px; padding-block: 16px; } }
+@media (max-height: 760px) and (min-width: 1101px) { .fr-you { margin-bottom: 14px; } .fr-card { padding: 20px 26px; } .fr-card > .row { margin-top: 14px; } .fr-mates { margin-top: 10px; }  .fr-mate { min-height: 32px; } .fr-mlinks { margin-top: 5px; } .fr-stage { gap: 14px; } .fr-paste { margin-top: 14px; padding-block: 16px; } }
 html.phone .fr-stage { gap: 12px; } html.phone .fr-card, html.phone .fr-search { padding: 20px 18px; } html.phone .fr-card h2, html.phone .fr-search h2 { font-size: 21px; }
 html.phone .fr-card .fr-big, html.phone .fr-search > .row > .btn { flex: 1 1 100%; white-space: normal; }
 html.phone .fr-paste { margin-top: 12px; } html.phone .fr-paste form { flex-wrap: wrap; gap: 10px; padding: 0; } html.phone .fr-paste label { flex: 1 1 100%; }
-html.phone .fr-stage .ol-way-link, html.phone .fr-post { min-height: 44px; } html.phone .fr-post { align-items: center; }
+html.phone .fr-stage .ol-way-link, html.phone .fr-mate, html.phone .fr-post { min-height: 44px; } html.phone .fr-post { align-items: center; }
 .fr-fold { margin-top: 16px; }
 .fr-fold > summary { cursor: pointer; list-style: revert; color: var(--ink-dim); font-size: 14px; width: fit-content; padding: 4px 0; }
 .fr-fold > summary:hover, .fr-fold[open] > summary { color: var(--ink); }
@@ -260,7 +264,7 @@ html:not(.phone) #olDoor > :is(.ol-still, .fr-ask) { min-height: 100px; }
 @media (max-width: 700px) { .fr-ask > .ol-acts { flex: 1 1 100%; flex-wrap: wrap; margin: 0; } .fr-ask .fr-bl { flex: 1 1 100%; } }
 .ol-p:has(.ol-warn) > .ol-kind { margin-left: auto; }
 .ol-table { animation: ol-in .25s ease-out; } @keyframes ol-in { from { opacity: 0; } } @media (prefers-reduced-motion: reduce) { .ol-table { animation: none; } }
-@media (max-height: 760px) and (min-width: 1101px) { .ol-players .ol-p { padding-block: 5px; min-height: 52px; } .ol-players .ol-list { gap: 5px; } .ol-players .fr-news { margin-bottom: 8px; } .ol-players .ol-more { margin-top: 8px; } .ol-players .ol-startrow { margin-top: 10px; } .ol-players .ol-tell { margin-top: 10px; } }
+@media (max-height: 760px) and (min-width: 1101px) { .ol-players .ol-p { padding-block: 5px; min-height: 52px; } .ol-players .ol-list { gap: 5px; } .ol-players .fr-news { margin-bottom: 8px; } .ol-players .ol-more { margin-top: 8px; } .ol-players .ol-startrow { margin-top: 10px; } .ol-players .ol-tell { margin-top: 10px; } .ol-room .fr-list { gap: 5px; } .ol-room .fr-row { padding-block: 5px; } }
 .ol-choice { display: flex; gap: 8px; flex-wrap: wrap; }
 .ol-again { flex: 1 1 100%; display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; padding-top: 6px; }
 .ol-players .ol-more { margin-top: 10px; }

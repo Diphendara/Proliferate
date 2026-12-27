@@ -88,16 +88,18 @@ export function createFriends(o) {
   }
   const note = () => F && F.note ? `<div class="notice">${icon('info')}<div>${esc(F.note)}</div>${btn('seen', 'OK')}</div>` : '';
 
-  function friendRow(p, plain) {
+  const invited = p => p.invited === 'sent' || p.invited === 'coming';
+  function friendRow(p, plain, room) {
     const on = p.state !== 'offline', what = { online: 'Online', game: 'In a game', offline: 'Not online' }[p.state];
-    const said = { sent: 'Invited, waiting for an answer', no: 'Said no this time', slow: 'Too many invites at once: wait a minute', room: 'The invite did not work: try again' }[p.invited] || '';
+    const said = { sent: plain === true ? 'Waiting for an answer' : 'Invited, waiting for an answer', coming: 'Said yes and is coming', no: 'Said no this time', slow: 'Too many invites at once: wait a minute', room: 'The invite did not work: try again' }[p.invited] || '';
     const go = !on ? '' : inviting.has(p.id) ? '<span class="dim small"><span class="spinner"></span> Inviting…</span>'
-      : p.invited === 'sent' ? '<span class="chip ol-good">Invited</span>' : btn('invite', `${icon('swords', 'sm')} Invite`, id(p), p.state === 'online' && plain !== true ? 'sm primary' : 'sm');
+      : invited(p) ? `<span class="chip ol-good">${p.invited === 'sent' ? 'Invited' : 'Coming'}</span>${plain === true && p.invited === 'sent' ? btn('uninvite', 'Take it back', id(p), 'sm ghost') : ''}`
+      : btn('invite', `${icon('swords', 'sm')} Invite`, `${id(p)} ${plain === true && !room.free ? 'disabled title="Every seat is taken or kept"' : ''}`, p.state === 'online' && plain !== true ? 'sm primary' : 'sm');
     return row('', p.state, esc(p.name), said || what, (o.seated() ? '' : go) + (plain === true ? '' : btn('more', glyph('more', 'sm'), `${id(p)} aria-expanded="${more.has(p.id)}" aria-label="More for ${esc(p.name)}" title="Remove or block"`, 'sm ghost fr-more')),
       plain !== true && more.has(p.id) ? `<div class="fr-under">${btn('remove', 'Remove from my list', id(p))}${btn('block', 'Block', id(p))}<span class="dim small">Friend code ${showCode(p.code)}</span></div>` : '');
   }
   const askRow = p => row('fr-hot', 'new', esc(p.name), 'wants to be your friend', btn('accept', `${icon('check', 'sm')} Accept`, id(p), 'sm primary') + btn('refuse', 'No thanks', id(p)) + btn('block', 'Block', id(p), 'sm ghost'));
-  const inviteRow = p => row('fr-hot', 'new', `${esc(p.name)} invites you`, `${fmt(p.format)} · ${seats(p.free)}`, btn('join', `${icon('play', 'sm')} Join`, id(p), 'sm primary') + btn('no', 'Not now', id(p)));
+  const inviteRow = p => row('fr-hot', 'new', `${esc(p.name)} invites you`, `${p.bracket ? tableWord(p) : fmt(p.format)} · ${seats(p.free)}`, btn('join', `${icon('play', 'sm')} Join`, id(p), 'sm primary') + btn('no', 'No thanks', id(p)));
   const wantRow = p => row('fr-wait', '', p.name ? esc(p.name) : showCode(p.code), `${p.name ? showCode(p.code) + ' · ' : ''}Request sent. They see it when they are online.`, btn('forget', 'Take it back', id(p)));
 
   const who = () => `<label class="field">Your name<input type="text" id="frName" maxlength="24" value="${esc(opts.name || '')}" placeholder="The name others see" autocomplete="nickname" spellcheck="false"></label>
@@ -155,10 +157,10 @@ export function createFriends(o) {
 
   function cardsHtml() {
     if (mineIs()) return `<section class="panel fr-here">${mineIs()}</section>`;
-    const on = F ? F.friends.filter(p => p.state === 'online') : [], s = F && F.seek, f = format(), b = hostBracket(), mine = strength().bracket;
-    return `<section class="panel fr-card" aria-labelledby="h-frp"><h2 id="h-frp">Play with friends</h2><p>Send one link. They click it and they're in.</p>
+    const s = F && F.seek, f = format(), b = hostBracket(), mine = strength().bracket;
+    return `<section class="panel fr-card" aria-labelledby="h-frp"><h2 id="h-frp">Play with friends</h2><p>Send one link, and they're in.</p>
         <div class="row">${btn('openMine', 'Make a link', '', 'primary fr-big')}</div>
-        ${on.length ? `<div class="fr-on"><span class="small dim">Online now</span>${on.slice(0, 3).map(p => inviting.has(p.id) ? `<span class="small dim"><span class="spinner"></span> ${esc(p.name)}</span>` : p.invited === 'sent' ? `<span class="small dim">${esc(p.name)} is invited</span>` : btn('invite', `Invite ${esc(p.name)}`, id(p))).join('')}</div>` : ''}</section>
+        ${matesHtml()}</section>
       <section class="panel fr-card fr-host" aria-labelledby="h-frh"><h2 id="h-frh">Host a game</h2>
         ${f === 'commander' ? `<p>What bracket do you want to play?</p>${bracketSeg(b, 'data-fbr')}<p class="fr-says" role="status">${bracketSays(b)}${b && mine > b ? `<span class="fr-over">Your own deck looks like a ${mine}.</span>` : ''}</p>` : '<p>Constructed, 60-card decks.</p>'}
         <div class="fr-size"><span>Players</span>${seg('data-fpeople', [2, 3, 4].map(n => [n, n]), findPeople(), 'How many players')}</div>
@@ -167,6 +169,14 @@ export function createFriends(o) {
         <div class="fr-want small dim">${fmt(f)} <button type="button" class="ol-way-link" data-act="findPick" aria-expanded="${picking}">${picking ? 'Done' : 'Change'}</button></div>
         ${picking ? `<div class="fr-pick">${seg('data-ffmt', [['commander', 'Commander'], ['constructed', 'Constructed']], f, 'Format')}${btn('custom', 'More choices')}</div>` : ''}</section>
       <section class="panel fr-card fr-join" aria-labelledby="h-frj">${joinHtml()}</section>`;
+  }
+  /** The friends on the first card: who is there first (the server sorts them), one click to invite. */
+  function matesHtml() {
+    if (!F || F.status === 'old' || F.status === 'off') return '';
+    const word = { online: 'Online', game: 'In a game', offline: 'Not online' };
+    return `<div class="fr-mates">${F.friends.slice(0, 4).map(p => `<div class="fr-mate"><span class="fr-dot ${p.state}" aria-hidden="true"></span><span class="fr-mn" title="${esc(p.name)}">${esc(p.name)}</span><span class="small dim">${word[p.state]}</span>${p.state !== 'online' ? ''
+      : inviting.has(p.id) ? '<span class="spinner"></span>' : invited(p) ? '<span class="small ol-good">Invited</span>' : btn('invite', 'Invite', `${id(p)} aria-label="Invite ${esc(p.name)}"`)}</div>`).join('') || `<p class="small dim">Add a friend, and you see here when they're online.</p>`}
+      <div class="fr-mlinks"><button type="button" class="ol-way-link" data-act="addGo">Add a friend</button>${F.friends.length ? `<button type="button" class="ol-way-link" data-tab="people">All friends${F.friends.length > 4 ? ` (${F.friends.length})` : ''}</button>` : ''}</div></div>`;
   }
   /** Join a game: who hosts right now; or the word before I ask at a table that is below my deck. */
   function joinHtml() {
@@ -177,7 +187,8 @@ export function createFriends(o) {
     if (!l.length) return `${head}<p>Nobody's hosting right now. Host one, and people see it here${F.seek && opts.findPost !== false ? ' and on Discord' : ''}.</p>`;
     return `${head}<div class="fr-open">${l.slice(0, 4).map(openRow).join('')}</div>${l.length > 4 ? `<p class="fr-all"><button type="button" class="ol-way-link" data-tab="find">All open tables (${l.length})</button></p>` : ''}`;
   }
-  const tableOf = id => (F?.tables || []).find(t => t.id === id) || (F?.link?.table === id && F.link.open ? { ...F.link, id } : null);
+  const INV = 'i:', invOf = id => String(id).startsWith(INV) && F?.invites.find(i => INV + i.id === id);   // (an invite to a table below my deck: the same word before I go there)
+  const tableOf = id => invOf(id) || (F?.tables || []).find(t => t.id === id) || (F?.link?.table === id && F.link.open ? { ...F.link, id } : null);
   function openRow(t) {
     const no = other(t, me()), fits = !no && t.format === format() && !above(strength().bracket, t);
     return `<div class="fr-t"><div class="ol-main"><div class="ol-who">${esc(t.name)}${t.friend ? ' <span class="chip ol-good">Friend</span>' : ''}</div><div class="fr-tw">${tableWord(t)}</div><div class="small dim">${no ? 'Has another version of Proliferate' : `${t.people} players, ${seats(t.free)}`}</div></div>
@@ -191,7 +202,7 @@ export function createFriends(o) {
   function warnHtml(t) {
     const l = fitHtml(t, 'askWith'), S = strength();
     return `<p class="fr-warn">${icon('warn', 'sm')}<span role="status">${aboveWords(S.bracket, t)}</span></p>${S.reasons.length ? `<p class="small dim">${esc(S.reasons.slice(0, 2).join(' · '))}</p>` : ''}
-      ${l ? `<p class="fr-take">Take one that fits:</p><div class="fr-fits">${l}</div>` : ''}<div class="row">${btn('askAnyway', 'Ask anyway', '', '')}${btn('askNot', 'Back', '', 'ghost')}</div>`;
+      ${l ? `<p class="fr-take">Take one that fits:</p><div class="fr-fits">${l}</div>` : ''}<div class="row">${btn('askAnyway', invOf(t.id && INV + t.id) ? 'Join anyway' : 'Ask anyway', '', '')}${btn('askNot', 'Back', '', 'ghost')}</div>`;
   }
 
   // ---- my question at a table, while the host decides
@@ -241,14 +252,15 @@ export function createFriends(o) {
   function ownHtml() {
     const v = own.room;
     if (!v) return `<section class="panel fr-search"><h2><span class="spinner"></span> <span role="status">Opening your table</span></h2><div class="row">${btn('ownStop', 'Cancel', '', '')}</div></section>`;
-    const people = v.seats.length, taken = people - v.free, door = doorHtml(v), k = F && F.seek, line = (F && F.tableSays) || '';
+    const people = v.seats.length, kept = v.kept || [], taken = people - v.free - kept.length, door = doorHtml(v), k = F && F.seek, line = (F && F.tableSays) || '';
     const left = k && k.on ? Math.max(1, Math.round((k.left || 0) / 60000)) : 0;
     const posted = !k || !own.post ? '' : k.on ? `<p class="small dim fr-posted">${k.up ? `Also on Discord in #${esc(k.where)}, ${left > 1 ? `${left} minutes` : 'a minute'} more.` : `Goes on Discord too, in #${esc(k.where)}.`} <button type="button" class="ol-way-link" data-act="seekStop">Take it down</button></p>`
       : k.why && k.why !== 'stopped' ? `<p class="small dim fr-posted">${seekWhy[k.why] || ''}${k.wait > 0 || k.why === 'off' ? '' : ' <button type="button" class="ol-way-link" data-act="findPost">Post it again</button>'}</p>` : '';
     return `<section class="panel fr-search"><h2><span role="status">Your table is open</span></h2>
-      <p>${line && line !== 'listed' ? esc(line) : `${tableWord(v)}. Everybody who looks for a game sees it. Whoever wants to play asks you here.`}</p>
+      <p>${line && line !== 'listed' ? esc(line) : `${tableWord(v)}. ${v.free || !kept.length ? 'Everybody who looks for a game sees it. Whoever wants to play asks you here.' : 'Every free seat is kept for who you invited, so nobody else can ask right now.'}`}</p>
       ${door ? `<div class="ol-list fr-news">${door}</div>` : ''}
-      <div class="fr-seats" role="img" aria-label="${taken} of ${people} seats taken">${Array.from({ length: people }, (_, i) => `<span class="fr-seat ${i < taken ? 'on' : ''}">${icon('users', 'sm')}</span>`).join('')}<b>${taken} of ${people} seats taken</b></div>
+      <div class="fr-seats" role="img" aria-label="${taken} of ${people} seats taken${kept.length ? `, ${kept.length} kept` : ''}">${Array.from({ length: people }, (_, i) => `<span class="fr-seat ${i < taken ? 'on' : i < taken + kept.length ? 'kept' : ''}">${icon('users', 'sm')}</span>`).join('')}<b>${taken} of ${people} seats taken${kept.length ? `, ${kept.length === 1 ? 'one' : kept.length} kept for ${kept.map(esc).join(' and ')}` : ''}</b></div>
+      ${F ? `<div class="fr-own-inv">${invitesHtml(v)}</div>` : ''}
       <div class="row">${btn('ownStart', 'Start now, AI plays the empty seats', '', door ? '' : 'primary')}${btn('ownStop', 'Close the table', '', '')}</div>${posted}
       <p class="small fr-posted"><button type="button" class="ol-way-link" data-act="ownRoom">Change seats, decks or rules</button></p>${tellChoice('Tell me when somebody asks')}</section>`;
   }
@@ -269,13 +281,20 @@ export function createFriends(o) {
     const l = [...((F && F.knocks) || []), ...(v.door || []).filter(p => !p.seat)], max = v.format === 'constructed' ? 0 : v.bracket || 0;   // (who wants an old seat back: in that seat's row)
     return l.map(p => {
       const d = p.deck || {}, b = d.bracket || 0, over = max && b > max, S = p.said, text = S && says(S.n, S.t, S.d), may = p.words && (p.sent || 0) < 3;
-      const what = v.free < 1 ? 'asks to join, but every seat is taken' : p.changed ? 'has another deck now:' : `asks to join${p.web ? ' from a web browser' : ''}${d.commander?.length ? ' with' : ''}`;
+      const what = v.free < 1 ? `asks to join, but ${v.kept?.length ? `the free seat is kept for ${esc(v.kept[0])}` : 'every seat is taken'}` : p.changed ? 'has another deck now:' : `asks to join${p.web ? ' from a web browser' : ''}${d.commander?.length ? ' with' : ''}`;
       const chip = v.format === 'constructed' ? '' : b ? `<span class="chip ${over ? 'ol-warn' : ''}" title="An estimate by the cards in the deck">${over ? icon('warn', 'sm') + ' ' : ''}Looks like Bracket ${b}${over ? ', above your table' : ''}</span>` : max ? '<span class="chip" title="It shows at the table, as soon as they have picked a deck">Bracket unknown</span>' : '';
       const talk = text ? `<div class="fr-talk">You: ${esc(text)}${p.answer ? `<br><b>${esc(p.name)}: ${esc(answers(p.answer))}</b>` : ''}</div>` : '';
       return row('fr-hot fr-ask', 'new', esc(p.name), `${what}${d.commander?.length ? ` <b>${d.commander.map(esc).join(' and ')}</b>` : ''}${talk}`,
         (chip ? `<span class="fr-bl">${chip}</span>` : '') + btn('letIn', `${icon('check', 'sm')} Let in`, `${id(p)} ${v.free < 1 ? 'disabled title="Every seat is taken"' : ''}`, over ? 'sm' : 'sm primary') + (may ? btn('write', 'Message', `${id(p)} aria-expanded="${writing === p.id}"`) : '') + btn('letNo', 'No', id(p)) + (p.code ? btn('block', 'Block', id(p), 'sm ghost') : ''),
         may && writing === p.id ? `<div class="fr-under fr-write">${sayings(max, b).map(n => btn('say', esc(says(n, max, b)), `data-id="${esc(p.id)}" data-n="${n}"`)).join('')}</div>` : '');
     }).join('');
+  }
+  /** My table: friends to invite with one click. Whoever is invited comes in without asking, and at an open table their seat is kept (OnlineHost.kept). */
+  function invitesHtml(v) {
+    if (!F || !F.friends.length || v.started) return '';
+    const here = new Set(v.seats.map(s => s.friend).filter(Boolean)), on = F.friends.filter(p => p.state !== 'offline' && !here.has(p.code));
+    if (!v.free && !on.some(invited)) return '';
+    return `<h3 class="fr-h">Invite a friend</h3>${on.length ? `<div class="ol-list fr-list">${on.slice(0, 6).map(p => friendRow(p, true, v)).join('')}</div>${on.length > 6 ? `<p class="small dim">${on.length - 6} more under <b>Friends list</b>.</p>` : ''}` : '<p class="small dim">None of your friends is online right now.</p>'}`;
   }
   /** What stands above the two cards: only when there is something. */
   function topHtml() {
@@ -438,14 +457,16 @@ export function createFriends(o) {
       case 'here': open(true); break;
       case 'copy': if (F && F.code) navigator.clipboard.writeText(showCode(F.code)).then(() => toast('Copied. Send it to your friend.', 'good'), () => toast('Select it and press Ctrl+C', 'bad')); break;
       case 'invite': await invite(who, name); break;
+      case 'uninvite': b.disabled = true; await call('uninvite', { id: who }); break;
+      case 'addGo': o.show('people'); body.querySelector('#frAddCode')?.focus(); break;
       case 'remove': if (await confirmDialog(`Remove ${name}?`, 'You are out of each other\'s list. You can add each other again at any time.', 'Remove', 'danger')) call('remove', { id: who }); break;
       case 'block': if (await confirmDialog(`Block ${name}?`, 'They can\'t send you requests or invites, don\'t see your open table and can\'t join your games. They are not told. Undo it under More options, Friends list.', 'Block', 'danger')) { if (await call('block', { ...(b.dataset.guest ? { guest: b.dataset.guest } : { id: who, code, name }) })) { toast(`${name} is blocked`); o.blocked?.(code); } } break;
       case 'addFriend': if (await call('add', { code, name })) toast(`${name} is asked`, 'good'); break;
       case 'join': { const i = F.invites.find(x => x.id === who); if (i) await accept(i); break; }
       case 'no': call('answer', { id: who, ok: false }); break;
       case 'knock': b.disabled = true; await ask(who); b.disabled = false; break;
-      case 'askWith': { const t = warn; with_(b.dataset.deck); await ask(t, true); break; }
-      case 'askAnyway': await ask(warn, true); break;
+      case 'askWith': { const t = warn, i = invOf(t); with_(b.dataset.deck); if (i) await accept(i, true); else await ask(t, true); break; }
+      case 'askAnyway': { const i = invOf(warn); if (i) await accept(i, true); else await ask(warn, true); break; }
       case 'askNot': warn = ''; paint(); break;
       case 'other': swapping = !swapping; paint(); break;
       case 'swap': swap(b.dataset.deck); break;
@@ -471,9 +492,13 @@ export function createFriends(o) {
       case 'accept': case 'refuse': case 'forget': case 'unblock': case 'unknock': case 'seen': call(what, { id: who, code }); break;
     }
   }
-  /** Join at an invite. */
-  async function accept(i) {
-    if (!(await o.leaveFirst(`join ${i.name}`))) return;
+  /** Join at an invite. Where my deck is above the table there is a word before it, as before a question. */
+  async function accept(i, sure) {
+    if (!sure && !(await o.leaveFirst(`join ${i.name}`))) return;
+    if (own) { own = null; keepOwn(); }
+    if (!sure && above(strength().bracket, i)) { warn = INV + i.id; o.show('friends'); const w = body.querySelector('.fr-join'); w?.scrollIntoView({ block: 'nearest' }); w?.querySelector('.btn')?.focus({ preventScroll: true }); return; }
+    warn = '';
+    if (limit(i)) with_(o.settled(deck(), 'commander', limit(i)));
     call('answer', { id: i.id, ok: true });
     o.join(i.code, '', i.name);
   }
@@ -526,12 +551,7 @@ export function createFriends(o) {
     /** The host's view: who asks to join. door = with the link (from the room), F.knocks = from the open list. */
     door: doorHtml,
     /** The host's room: friends to invite with one click. */
-    invites(v) {
-      if (!F || !F.friends.length || v.started) return '';
-      const here = new Set(v.seats.map(s => s.friend).filter(Boolean)), on = F.friends.filter(p => p.state !== 'offline' && !here.has(p.code));
-      if (!v.free && !on.some(p => p.invited === 'sent')) return '';
-      return `<h3 class="fr-h">Invite a friend</h3>${on.length ? `<div class="ol-list fr-list">${on.slice(0, 6).map(p => friendRow(p, true)).join('')}</div>${on.length > 6 ? `<p class="small dim">${on.length - 6} more under <b>Friends list</b>.</p>` : ''}` : '<p class="small dim">None of your friends is online right now.</p>'}`;
-    },
+    invites: invitesHtml,
     end() { alive = false; clearInterval(timer); body.removeEventListener('click', click); body.removeEventListener('change', onChange); if (looking) post('/api/online/friends/look', { on: false }).catch(() => {}); },
   };
 }

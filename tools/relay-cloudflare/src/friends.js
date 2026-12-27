@@ -365,7 +365,8 @@ const DO = new Map(Object.entries({
     if (!this.often(this.invites, c, INVITES, now)) return no('slow');
     const q = this.there(c, m.to);
     if (!q) return no('away');
-    this.say(q, { t: 'invite', from: c.p.id, name: c.p.name, code: m.code, free, format: m.format === 'constructed' ? 'constructed' : 'commander' });
+    this.say(q, { t: 'invite', from: c.p.id, name: c.p.name, code: m.code, free, format: m.format === 'constructed' ? 'constructed' : 'commander',
+      ...(m.format !== 'constructed' && whole(m.bracket, 1, 5) ? { bracket: m.bracket } : {}), ...(whole(m.people, 2, 6) ? { people: m.people } : {}) });
     this.say(c, { t: 'sent', to: q.p.id, ok: true });
   },
   uninvite(c, m) { const q = this.there(c, m.to); if (q) this.say(q, { t: 'uninvite', from: c.p.id }); },

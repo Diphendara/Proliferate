@@ -204,6 +204,11 @@ Nothing hosts or asks by itself. `common/findgame.js` has the rules and the read
   what they had said. Nobody is put out by the app.
 - **The table goes on** after somebody was let in: above the seats stands "Your table is still open. 2 seats left.", and whoever asks next stands in that very place (same height, nothing moves), with the same row as on
   the first page (`doorHtml`). The head says format and bracket. Both are gone when the table is full, started, or for friends only (`stillOpen` in `views/online.js`).
+- **Friends on the first page**: the card *Play with friends* shows up to four (online, in a game, not online), *Invite* beside those online, *Add a friend* and *All friends* (the friends list, with Remove and Block).
+- **An invited friend comes in without asking**, also at an open table. There a seat is **kept** for each open invite (`OnlineHost.kept`, `Friends.invited`): `free` counts without it, the relay gets it as `hold`, and nobody from
+  the list or with the link gets that seat. It is free again with "no thanks", *Take it back* (`friends/uninvite {id}`), when their app goes, a minute after a yes without coming, or after ten minutes. A table for friends only keeps none: first come.
+- **The invite says what for** (`bracket`, `people`; the relay passes them on, an older one drops them): "Smiles invites you: Bracket 2, 2 seats free" with *Join* and *No thanks* on every page. With a deck above that the same
+  line comes before joining as before asking.
 - **Older apps and relays**: a table also says `power` (Bracket 1 and 2 = 1, 3 and 4 = 2, 5 = 3), and a table without `bracket` is read as "Casual decks" (up to 2), "Strong decks" (4), "No limits". A relay without
   these parts drops them: the host then reads "Bracket unknown" and has no Message button (`words` is missing).
 
@@ -215,7 +220,7 @@ Routes (127.0.0.1 only): `GET /api/online/friends` (what the page shows) and `PO
 `forget|unblock {code}`, `block {id | code, name | guest}`, `invite {id}`, `answer {id, ok}`, `look {on}`, `knock {table, deck}`, `deck {deck}` (another one while the host decides), `say {id, n}` (host) or `say {n}` (who asks), `unknock`, `let {id, ok}`, `state {playing}`, `seen`,
 `proof {room, ask}` (for the hello of a room we join). `POST /api/online/host` takes `open` and `bracket` (0 any, 1 to 5); without them the table stays as it is.
 
-Tests: `FriendsListTests.java` (`friendsList`, `openTables`, `openBrackets`, `friendsAtTable`, `friendsKey`, `friendsOldRelay`; the first five with `RELAY=cloudflare`), `tools/relay-cloudflare/test/friends.test.mjs`,
+Tests: `FriendsListTests.java` (`friendsList`, `openTables`, `openBrackets`, `friendsKept`, `friendsAtTable`, `friendsKey`, `friendsOldRelay`; the first six with `RELAY=cloudflare`), `tools/relay-cloudflare/test/friends.test.mjs`,
 `bridge/test/web/friendslist.check.mjs`, `bridge/test/web/browser/friendslist.browser.mjs`.
 
 ## Phones and PCs together (R22 p2p)

@@ -394,6 +394,7 @@ public class LiveTests {
         run("friendsList", only, FriendsListTests::friendsList);   // friends list, open tables (FriendsListTests.java)
         run("openTables", only, FriendsListTests::openTables);
         run("openBrackets", only, FriendsListTests::openBrackets);
+        run("friendsKept", only, FriendsListTests::friendsKept);
         run("lookingForPlayers", only, FriendsListTests::lookingForPlayers);
         run("friendsAtTable", only, FriendsListTests::friendsAtTable);
         run("friendsKey", only, FriendsListTests::friendsKey);

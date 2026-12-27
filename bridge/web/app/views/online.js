@@ -318,7 +318,7 @@ export async function render(view, params = {}) {
     const live = !v.started, me = s.kind === 'host', open = s.kind === 'open', ai = s.kind === 'ai', name = s.name || '', more = v.seats.length > 2;
     const lost = s.kind === 'friend' && s.away >= 4 && live, left = !ai && live && (s.left || lost ? s.left || name : ''), back = live && ai && (v.door || []).find(d => d.seat === s.sid);
     const face = open && !left ? `<span class="avatar ol-free">${icon('users', 'sm')}</span>` : `<span class="avatar" style="background:${COLORS[(s.seat - 1) % 6]}">${esc([...(left || name || '?')][0].toUpperCase())}</span>`;
-    const says = left ? (lost ? 'Closed the page or lost the connection. The seat waits.' : 'The seat is free.') : open ? (draft ? 'You get a link for them' : v.open ? 'Open: people can still ask to join' : 'Send them the link')
+    const says = left ? (lost ? 'Closed the page or lost the connection. The seat waits.' : 'The seat is free.') : open ? (draft ? 'You get a link for them' : s.keptFor ? `Kept for ${s.keptFor}, who is invited` : v.open ? 'Open: people can still ask to join' : 'Send them the link')
       : ai ? '' : s.deck ? `${s.commander ? `${s.commander}${s.deck === 'Own deck' ? '' : ` · ${preconTitle(s.deck)}`}` : preconTitle(s.deck)}${s.offers ? ` · offers ${s.offers} for an AI` : ''}` : s.kind === 'friend' ? 'Choosing a deck…' : '';
     const title = left ? (lost ? `${left} is gone` : s.how === 'removed' ? `You removed ${left}` : `${left} left`) : open ? 'Open seat' : name;
     const who = `<div class="ol-main"><div class="ol-who">${esc(title)}${me ? ' <span class="dim small">· you</span>' : ai ? ' <span class="dim small">· AI</span>' : ''}</div>${says && !(me && live) ? `<div class="dim small ol-says${s.kind === 'friend' ? ' ol-two' : ''}"${s.kind === 'friend' ? ` title="${esc(says)}"` : ''}>${esc(says)}</div>` : ''}</div>`;
@@ -334,7 +334,8 @@ export async function render(view, params = {}) {
   }
   /** Draws the rows that changed (an open menu or a click in another row is not lost). */
   function paintRows(list, v, draft) {
-    const rows = [...list.children];
+    const rows = [...list.children], open = v.seats.filter(s => s.kind === 'open' && !s.left);
+    (v.kept || []).slice(0, open.length).forEach((n, i) => { open.at(-1 - i).keptFor = n; });
     v.seats.forEach((s, i) => {
       const html = tableRow(s, v, draft), key = s.sid || 'me';
       let el = rows[i];
@@ -575,8 +576,10 @@ export async function render(view, params = {}) {
     };
     /** An open table with a free seat says that it goes on, in the place (and the height) of whoever asks next: then nothing moves. */
     function stillOpen(v) {
-      if (!v.open || v.started || v.free < 1) return '';
+      const kept = v.kept || [];
+      if (!v.open || v.started || v.free < 1 && !kept.length) return '';
       const says = (F.view && F.view.tableSays) || '', listed = says === 'listed', seated = v.seats.some(s => s.kind === 'friend');
+      if (v.free < 1) return `<div class="ol-still"><b>${kept.length > 1 ? 'The free seats are' : 'The last seat is'} kept for ${esc(names(kept))}.</b><span class="dim small">Take the invite back, and others can ask again.</span></div>`;
       return `<div class="ol-still"><b>${listed ? `Your table is ${seated ? 'still ' : ''}open. ${v.free} seat${v.free === 1 ? '' : 's'} left.` : esc(says || 'Your table goes on the open list…')}</b>${listed || !says ? `<span class="dim small">Whoever asks shows up here${v.format === 'constructed' ? '' : ' with their deck and bracket'}.</span>` : ''}</div>`;
     }
     /** The one line that says what comes next, and which button is the gold one: 'copy', 'start' or none. */
@@ -780,7 +783,7 @@ export async function render(view, params = {}) {
       { // a seat more; for somebody who found every seat taken an AI makes room first, else the table grows
         const taken = v.seats.filter(s => s.kind === 'friend' || s.kind === 'open').length, full = v.open && taken >= 3, ai = v.seats.filter(s => s.kind === 'ai').at(-1), want = !v.free && v.turnedAway, more = body.querySelector('#olMoreBtn'), can = !v.started && (v.seats.length < 6 || want && ai && !full);
         body.querySelector('#olMore').hidden = !can;
-        body.querySelector('#olAway2').textContent = want ? `${want} wants to come in, but every seat is taken.` : '';
+        body.querySelector('#olAway2').textContent = want ? `${want} wants to come in, but ${v.kept ? 'the free seat is kept' : 'every seat is taken'}.` : '';
         const label = `${icon('plus', 'sm')} ${want && !full ? `A seat for ${esc(want)}` : 'Add a seat'}`;
         if (more._html !== label) more.innerHTML = more._html = label;
         more.classList.toggle('primary', !!want && !full);

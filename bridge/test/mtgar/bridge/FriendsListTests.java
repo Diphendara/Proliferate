@@ -12,12 +12,13 @@ import com.google.gson.JsonObject;
  *   friendsList     two apps: request by code, yes, who is there, invite and join, no thanks, remove, block, the line breaks, the app starts again
  *   openTables      four apps: find a game, knock, let in, only ready words, full, remove, block, started, the host leaves
  *   openBrackets    a table with a bracket: who asks is shown with commander and bracket, ready sentences, another deck, and what the deck at the table really is
+ *   friendsKept     an invited friend at an open table: a seat is kept, no stranger takes it, the invite says the bracket; no, taken back, too late, gone: free again
  *   friendsAtTable  what must not happen at a table: a claimed friend code, a blocked one who stays or comes back, old talk shown to strangers, free words in deck
  *                   names, a seat promised for ever or taken by another, two tables at once; who has only the link of an open table is asked about too
  *   friendsKey      the key and the list outlive a busy file; requests taken back, refused, asked again; another relay; the names of names.json
  *   friendsOldRelay a relay without this part: the app says so, and rooms work as before
  *   oneAgainstOne   two people and no AI, through the relay, in Commander and in Constructed: whole games, then back to the room
- * friendsList, openTables, friendsAtTable and friendsKey need the Cloudflare relay: RELAY=cloudflare (and RELAY_NODE = node 22 or newer).
+ * friendsList, openTables, friendsKept, friendsAtTable and friendsKey need the Cloudflare relay: RELAY=cloudflare (and RELAY_NODE = node 22 or newer).
  */
 public class FriendsListTests {
     private static void check(boolean ok, String what) { LiveTests.check(ok, what); }
@@ -367,6 +368,57 @@ public class FriendsListTests {
 
     /** Two decks in Ben's folder: 99 Mountains, and seven of the strongest cards there are. */
     private static final String LOW = "Commander\n1 Krenko, Mob Boss\n\nDeck\n99 Mountain", HIGH = "Commander\n1 Krenko, Mob Boss\n\nDeck\n1 The One Ring\n1 Chrome Mox\n1 Mana Vault\n1 Grim Monolith\n1 Jeska's Will\n1 Gamble\n1 Ancient Tomb\n92 Mountain";
+
+    static void friendsKept() throws Exception {
+        if (!cloudflare()) { System.out.println("  (needs RELAY=cloudflare; not run)"); return; }
+        int port = OnlineTests.freePort();
+        Process relay = OnlineTests.startRelay(port);
+        try (App ann = new App("Ann", port); App ben = new App("Ben", port); App kim = new App("Kim", port)) {
+            ann.open(); kim.open();
+            ben.does("open", "{'name':'Ben'}");
+            OnlineTests.waitFor(() -> "ready".equals(str(ben.view(), "status")), 20000, "Ben's line");
+            ann.does("add", "{'code':'" + str(ben.view(), "code") + "'}");
+            ben.does("accept", "{'id':'" + str(ben.gets("asks", "Ann"), "id") + "'}");
+            ann.sees("Ben", "online");
+            String who = "{'id':'" + str(ann.in("friends", "Ben"), "id") + "'}";
+            kim.does("look", "{'on':true}");
+            String code = str(ann.host("'open':true,'bracket':2,'seats':[{'kind':'friend'},{'kind':'ai'}]"), "code");
+            JsonObject t = kim.gets("tables", "Ann");
+            check(!ann.on.hostView().has("kept") && ann.on.hostView().get("free").getAsInt() == 1, "one seat, free for anybody");
+            // the last seat is Ben's while the invite is open
+            ann.does("invite", who);
+            JsonObject inv = ben.gets("invites", "Ann");
+            check(inv.get("bracket").getAsInt() == 2 && inv.get("free").getAsInt() == 1 && inv.get("people").getAsInt() == 2, "the invite says what for: " + inv);
+            JsonObject v = ann.on.hostView();
+            check(v.get("free").getAsInt() == 0 && "[\"Ben\"]".equals(v.get("kept").toString()), "the seat is kept: " + v.get("free") + " " + v.get("kept"));
+            kim.loses("tables", "Ann");
+            var g = new FriendsLinkTests.Friend("Kim", ann.url(code));
+            JsonObject no = g.hello("");
+            check(!"lobby".equals(str(no, "type")), "a stranger with the link does not get it: " + no);
+            ann.does("invite", who);                                      // (again: his own seat is no hindrance)
+            ben.gets("invites", "Ann");
+            // no thanks, taken back, the line is gone: free again, and the list hears it each time
+            ben.does("answer", "{'id':'" + str(ben.in("invites", "Ann"), "id") + "','ok':false}");
+            kim.gets("tables", "Ann");
+            check("no".equals(str(ann.in("friends", "Ben"), "invited")) && ann.on.hostView().get("free").getAsInt() == 1, "no thanks: free again");
+            ann.does("invite", who); kim.loses("tables", "Ann");
+            ann.does("uninvite", who); kim.gets("tables", "Ann"); ben.loses("invites", "Ann");
+            check(ann.in("friends", "Ben").get("invited") == null, "taken back");
+            // yes: kept while he is on the way, and he comes in without asking
+            ann.does("invite", who); ben.gets("invites", "Ann");
+            ben.does("answer", "{'id':'" + str(ben.in("invites", "Ann"), "id") + "','ok':true}");
+            OnlineTests.waitFor(() -> "coming".equals(str(ann.in("friends", "Ben"), "invited")), 5000, "he said yes");
+            check(ann.on.hostView().get("free").getAsInt() == 0 && ann.on.hostView().has("kept"), "still his");
+            var b = ben.join(code, "");
+            v = ann.on.hostView();
+            check(!v.has("kept") && v.get("free").getAsInt() == 0 && ann.in("friends", "Ben").get("invited") == null, "he sits there: " + v.get("seats"));
+            JsonObject deck = OnlineTests.obj("{'type':'deck','name':'x'}");
+            deck.addProperty("text", HIGH);
+            b.lobby.send(deck);
+            check(b.lobby.nextOfType("deckOk", 30000) != null, "his deck");
+            check(OnlineTests.hostSeat(ann.on, "Ben").has("over"), "above the table: the same word as for everybody: " + OnlineTests.hostSeat(ann.on, "Ben"));
+        } finally { relay.destroy(); }
+    }
 
     static void openBrackets() throws Exception {
         if (!cloudflare()) { System.out.println("  (needs RELAY=cloudflare; not run)"); return; }

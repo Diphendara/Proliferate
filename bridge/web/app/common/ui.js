@@ -90,6 +90,7 @@ export function toast(text, kind = '', ms = 4200, action = null) {
     b.textContent = action.label;
     b.onclick = async () => { b.disabled = true; close(); try { await action.run(); } catch (e) { toast(e.message, 'bad'); } };
     t.appendChild(b);
+    if (action.other) { const c = h(`<button type="button" class="btn sm ghost toast-action"></button>`); c.textContent = action.other.label; c.onclick = () => { close(); action.other.run(); }; t.appendChild(c); }   // (a second answer: "No thanks")
   }
   box.appendChild(t);
   announce(action ? `${text} (${action.label} button in the notice)` : text);
