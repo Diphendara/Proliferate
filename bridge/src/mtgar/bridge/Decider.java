@@ -469,6 +469,7 @@ public class Decider {
         if (!"order".equals(kind) && !question.has("loopStop")) choicesAsked++;
         if (way != null && way.askAgain(kind, question)) question.addProperty("askAgain", true);
         if ("mulligan".equals(kind) && game != null && forge.game.mulligan.MulliganService.isFirstMulliganFree(game)) question.addProperty("freeFirst", true);   // 0.3.6
+        if (firstPick != null && people > 1) question.addProperty("firstPick", firstPick);
         try {
             question = loop.decorate(kind, question, game);   // R26 loops: "loopOffer" from the 4th repeat, "chain" on targets
         } catch (RuntimeException e) {
@@ -681,12 +682,26 @@ public class Decider {
     private JsonObject receiveWaiting() {
         if (disconnected) return null;   // 0.3.3 (SG-1): gone for good in a subgame: nobody answers in the main game either
         waitingSince = System.currentTimeMillis();
+        OpeningHands h = hands;
+        boolean paused = h != null && h.pause();   // everybody chooses their opening hand at the same time
         try {
             return channel.receive();
         } finally {
+            if (paused) h.goOn();
             waitingSince = 0;
         }
     }
+
+    /** This player is picking who goes first: "toss" or "lost" (the last game). With other people only: they read it (WebSocketServer.firstTurn). */
+    String firstPick = null;
+
+    /** Play with friends: set while (and after) this seat's opening hand was chosen side by side with the others'. */
+    volatile OpeningHands hands = null;
+
+    /** The open question needs no answer any more (the game is over). */
+    void wake() { channel.wake(); }
+
+    int seatNumber() { return player == null ? 0 : player.getId() + 1; }
 
     /** Exactly one option, with extra fields on the decision message (e.g. why we stopped). */
     public int askOne(String kind, String prompt, Options options, JsonObject extra) {
@@ -1177,8 +1192,11 @@ public class Decider {
         }
     }
 
-    /** Tell the client something without asking (no reply expected). Held-back updates are sent first (Round 6). */
-    public synchronized void send(JsonObject msg) {
+    /**
+     * Tell the client something without asking (no reply expected). Held-back updates are sent first (Round 6).
+     * Not "synchronized": while everybody chooses their opening hand, another seat's thread tells this one something as its question is open.
+     */
+    public void send(JsonObject msg) {
         // Round 10: cards shown to this player (a reveal) are information: no undo back past it
         if (msg.has("type") && "reveal".equals(msg.get("type").getAsString())) UndoSupport.barrier(game, "Information revealed");
         synchronized (out) {
@@ -1714,7 +1732,7 @@ public class Decider {
         if (game == null) return;
         // (not while somebody pays or picks targets: that spell is only on its way, the others see it when it is cast)
         boolean settled = "priority".equals(kind) || "attack".equals(kind) || "block".equals(kind);
-        for (Decider d : otherSeats()) { d.flushPending(); if (settled) d.catchUp(); }
+        for (Decider d : otherSeats()) { d.flushPending(); if (settled) d.catchUp(); else if (channel.friend() || d.channel.friend()) d.firstBoard(); }
     }
 
     /** What the last board sent to this seat showed, in one number (see boardNow). Guarded by 'out'. */
@@ -1726,6 +1744,12 @@ public class Decider {
      */
     private void catchUp() {
         synchronized (out) { if (shownBoard == 0 || finished || shownBoard == boardNow()) return; }
+        pushState("Board");
+    }
+
+    /** Play with friends: while the winner of the coin toss picks, the others see the table and who sits there (they had nothing but "Shuffling..."). */
+    private void firstBoard() {
+        synchronized (out) { if (shownBoard != 0 || finished) return; }
         pushState("Board");
     }
 

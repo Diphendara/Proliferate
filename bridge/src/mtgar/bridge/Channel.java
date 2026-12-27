@@ -44,6 +44,9 @@ public interface Channel {
         return m;
     }
 
+    /** The question this seat is asked right now needs no answer any more: receive() comes back with a stand-in. Nothing is open = nothing happens. */
+    default void wake() {}
+
     /** 0.3.6: does a friend sit here, somebody else than who runs the game? */
     default boolean friend() { return false; }
 
