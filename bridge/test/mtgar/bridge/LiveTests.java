@@ -597,6 +597,7 @@ public class LiveTests {
         if (!only.isEmpty()) run("landfallPile", only, () -> Reports037Tests.run("landfallPile"));   // fb-0421
         run("aiCommanderTax", only, () -> CommanderTaxTests.run("aiCommanderTax"));   // fb-0417
         if (!only.isEmpty()) run("aiCommanderTaxPods", only, () -> CommanderTaxTests.run("aiCommanderTaxPods"));
+        run("countersWithoutPlayer", only, CountersTargetTests::countersWithoutPlayer);   // Shadrix Silverquill without a target player
         for (String[] t : AiPlanTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> AiPlanTests.run(t[0]));
         for (String[] t : AiBendingTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> AiBendingTests.run(t[0]));
         for (String[] t : AiCastTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> AiCastTests.run(t[0]));
