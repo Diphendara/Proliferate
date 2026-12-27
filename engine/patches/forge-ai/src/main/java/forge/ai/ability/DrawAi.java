@@ -828,12 +828,22 @@ public class DrawAi extends SpellAbilityAi {
             return false; // "you may draw" while an opponent's Notion Thief takes the card
         }
         int numCards = sa.hasParam("NumCards") ? AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParam("NumCards"), sa) : 1;
-        // AI shouldn't mill itself
-        if (numCards < player.getZone(ZoneType.Library).size())
+        // AI shouldn't mill itself, except it has Laboratory Maniac
+        final int library = player.getZone(ZoneType.Library).size();
+        if (numCards >= library) {
+            return player.isCardInPlay("Laboratory Maniac");
+        }
+        // Proliferate (fb-0459: Selvala, Heart of the Wilds, over a hundred times "may draw a card"): this said yes down to the last
+        // card. It stops where every other draw of its own does (targetAI), and earlier while its hand is full anyway.
+        if (player.isCardInPlay("Laboratory Maniac") || player.cantLoseCheck(GameLossReason.Milled) || DoomsdayPile.drawsThroughPile(player, numCards)) {
             return true;
-        // except it has Laboratory Maniac
-        return player.isCardInPlay("Laboratory Maniac");
+        }
+        final boolean full = player.getCardsIn(ZoneType.Hand).size() >= player.getMaxHandSize() && !drawEngine(player);
+        return numCards < library - (full ? LIBRARY_WITH_FULL_HAND : 3);
     }
+
+    /** fb-0459: with a full hand, "you may draw" is turned down from this many cards in the library on. */
+    private static final int LIBRARY_WITH_FULL_HAND = 20;
 
     @Override
     public boolean willPayUnlessCost(Player payer, SpellAbility sa, Cost cost, boolean alreadyPaid, FCollectionView<Player> payers) {
