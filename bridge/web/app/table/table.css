@@ -51,6 +51,9 @@
 .tw-table button { font: inherit; color: inherit; cursor: pointer; }
 .tw-table button:disabled { cursor: default; opacity: .45; }
 .tw-table :focus-visible { outline: 2px solid var(--t-target); outline-offset: 2px; }
+.tw-table .tw-clicked:focus-visible { outline: none; }   /* table.js: clicked, not reached with Tab */
+/* a group that cuts off what lies outside it: the ring goes inside the button, whole */
+.tw-table :is(.tw-viewsel, .tw-playgrp) button:focus-visible { outline-offset: -3px; border-radius: 7px; }
 .tw-ic { width: 1.15em; height: 1.15em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.2em; flex: none; }
 .tw-dim { color: var(--t-dim); }
 .tw-center { text-align: center; }

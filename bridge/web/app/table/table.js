@@ -5010,7 +5010,12 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
 
   let spaceTimer = 0, spacePinned = false, spaceDown = false;
   let clicked = null;   // 0.3.3 (hunt): the button last pressed with the mouse or a finger (until Tab)
-  root.addEventListener('pointerdown', e => { clicked = e.target.closest?.('button, a[href]') || null; }, { capture: true, signal });
+  // a clicked button keeps the browser's focus, and any key after it (Space for "pass", even Shift) drew the ring around it: the red
+  // bar beside Pause. The ring is for the keyboard: a clicked one shows none until Tab is used
+  let ringless = null;
+  const noRing = b => { if (ringless === b) return; ringless?.classList.remove('tw-clicked'); ringless = b; b?.classList.add('tw-clicked'); };
+  root.addEventListener('pointerdown', e => { noRing(clicked = e.target.closest?.('button, a[href]') || null); }, { capture: true, signal });
+  addEventListener('keydown', e => { if (e.key === 'Tab') noRing(null); }, { capture: true, signal });
   // R2-6: only real text fields keep the keys; checkboxes, buttons and selects in drawers do not
   const typing = e => isTextInput(e.target);
   root.addEventListener('click', e => { if (!isTextInput(e.target) && !e.target.closest('select')) setTimeout(refocus, 0); }, { signal });
