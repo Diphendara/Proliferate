@@ -401,10 +401,11 @@ public final class ViewJson {
         if (c.isCommander() && CommanderTrack.shows(c, viewer)) {
             j.addProperty("commander", true);
             // R6 audio: the commander entrance effect is tinted by colour identity (e.g. ["B","G"]; [] = colourless)
-            if (c.getRules() != null) {
+            forge.card.CardRules rules = c.getRealCommander() == null ? c.getRules() : c.getRealCommander().getRules();   // (in a mutated pile: not the bottom card's)
+            if (rules != null) {
                 JsonArray ci = new JsonArray();
                 for (byte color : forge.card.MagicColor.WUBRG) {
-                    if (c.getRules().getColorIdentity().hasAnyColor(color)) ci.add(forge.card.MagicColor.toShortString(color));
+                    if (rules.getColorIdentity().hasAnyColor(color)) ci.add(forge.card.MagicColor.toShortString(color));
                 }
                 j.add("colorIdentity", ci);
             }

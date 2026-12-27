@@ -65,7 +65,8 @@ Each player has `command` (cards in the command zone: a commander waiting to be 
 `[{"commander":"The Wise Mothman","id":230,"owner":"You","damage":5}]`; 21 from one commander loses the game).
 In Commander games each player also has `commanders`:
 `[{"id":230,"name":"The Wise Mothman","zone":"Battlefield","timesCast":2,"tax":4}]` (`tax` = the extra {N}
-the next cast from the command zone costs); commander cards carry `"commander":true`.
+the next cast from the command zone costs); commander cards carry `"commander":true`; a commander in a mutated pile
+has its own `set`, `collectorNumber` and `art` here, as the card on the battlefield has the top card's.
 0.3.3: `taxLife` beside `tax` when that tax is paid in life instead of mana (Liesa, Shroud of Dusk): the life the next cast costs, e.g.
 `"tax":4,"taxLife":4`; then no extra mana is due. Absent for every other commander and before the first cast.
 **Visual data (for the Quest client's table):** every visible card also has `types` (`["Artifact","Creature"]`),

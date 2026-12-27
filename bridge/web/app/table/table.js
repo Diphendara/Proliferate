@@ -2456,7 +2456,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     // R2-7 / R3: the server's own words ("zoneLabel") win; nothing for a player who is out
     for (const cm of away) {
       const wrap = el('div', 'tw-cmdslot tw-cmd-away');
-      wrap.append(cards.copy({ ...(ctx.findCard(cm.id) || { id: cm.id, name: cm.name }), tapped: false }), cmdCaption(cm, cm.zoneLabel || CMD_ZONE[cm.zone]));   // 2026-12-18 (QA F17): never drawn tapped here
+      const own = cm.set ? { picName: cm.name, set: cm.set, collectorNumber: cm.collectorNumber, art: cm.art, token: false, tokenSet: null, imageKey: null, melded: false } : {};   // fb-0438: in a mutated pile: its own picture, not the top card's
+      wrap.append(cards.copy({ ...(ctx.findCard(cm.id) || { id: cm.id, name: cm.name }), ...own, tapped: false }), cmdCaption(cm, cm.zoneLabel || CMD_ZONE[cm.zone]));   // 2026-12-18 (QA F17): never drawn tapped here
       box.append(wrap);
     }
     box.classList.toggle('tw-cmd-two', box.children.length > 1);

@@ -68,6 +68,7 @@ final class MutateLooksTests {
         final List<List<String>> you = new ArrayList<>(), opp = new ArrayList<>();
         final Map<String, String> stack = new TreeMap<>();   // text -> source
         final List<String> asked = new ArrayList<>();
+        final List<String> box = new ArrayList<>();   // the commander's box, and the colours of its card in play
         List<String> graveyard = List.of(), command = List.of();
         int done;
     }
@@ -90,6 +91,11 @@ final class MutateLooksTests {
             for (JsonElement e : st.getAsJsonArray("stack")) { JsonObject i = e.getAsJsonObject(); s.stack.put(ScriptPolicy.str(i, "text"), looks(i.getAsJsonObject("source"))); }
             if (is(d, "priority") && stackEmpty(d)) {
                 s.you.add(zone(st, "battlefield"));
+                if (command != null) {
+                    String colours = "";
+                    for (JsonElement e : player(st, "You").getAsJsonArray("battlefield")) if (e.getAsJsonObject().has("colorIdentity")) colours += " " + e.getAsJsonObject().get("colorIdentity");
+                    s.box.add(looks(player(st, "You").getAsJsonArray("commanders").get(0).getAsJsonObject()) + colours);
+                }
                 s.graveyard = zone(st, "graveyard"); s.command = zone(st, "command");
                 if (opp.lastState != null) s.opp.add(zone(opp.lastState, "battlefield"));
                 if (++at[0] >= steps.length) return concede();
@@ -135,6 +141,8 @@ final class MutateLooksTests {
         List<String> after = new ArrayList<>(s.graveyard); after.addAll(s.command);
         eq(bad, "each card by itself again", after.stream().filter(x -> !x.matches("(Murder|Quasi).*")).sorted().toList(),
                 List.of("Chittering Harvester = IKO 288", "Dreamtail Heron = IKO 284", GEM, OTRIMI + " = C20 12"));
+        String own = OTRIMI + " = C20 12 [\"U\",\"B\",\"G\"]", none = OTRIMI + " = no printing";
+        eq(bad, "the commander's box keeps its own picture in the pile", s.box, List.of(none, own, own, own, own, none));
         check(s.opp.size() > 3, "the opponent saw the pile");
         for (List<String> o : s.opp) if (!s.you.contains(o)) bad.add("the opponent saw " + o);
         System.out.println("  asked " + s.asked + "\n  stack " + s.stack);
@@ -147,6 +155,7 @@ final class MutateLooksTests {
         Seen s = game(HARVESTER, GEMRAZER, OTRIMI + "|IsCommander", new Step("Mutate " + OTRIMI, "Chittering Harvester", "Chittering Harvester"), new Step("Mutate Gemrazer", "Chittering Harvester", "Gemrazer"));
         eq(bad, "the commander underneath", s.you.get(1), List.of("Chittering Harvester = IKO 288"));
         eq(bad, "another one on top", s.you.get(2), List.of(GEM));
+        eq(bad, "the commander's box", s.box.get(1), OTRIMI + " = C20 12 [\"U\",\"B\",\"G\"]");
         check(bad.isEmpty(), String.valueOf(bad));
     }
 
