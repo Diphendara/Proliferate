@@ -182,6 +182,34 @@ cases['app: back to the room'] = async b => {
   await close();
 };
 
+/** 0.3.8: the host's program fell over in a home-network game: while nobody answers the page keeps trying; started again without the game, it says that it is over. */
+for (const app of [false, true]) cases[app ? 'app: the game is gone' : 'the game is gone'] = async b => {
+  const at = app ? 'app: ' : 'browser: ', HI = { type: 'welcome', name: 'Gus', seat: 2, token: 'T1' }, away = p => p.evaluate(() => document.querySelector('.tw-hostaway')?.textContent || '');
+  let p, host, ctx, close;
+  if (app) {
+    const s = fakeServer(), orig = s.answer;
+    s.answer = r => { const u = new URL(r.request().url()).pathname, j = { '/api/status': { ready: true, status: 'idle', done: 0, total: 0, platform: 'desktop', os: 'windows', online: true }, '/api/online/info': { ok: true, relayDefault: '', lanPort: 7780, addresses: [], graceSeconds: 180, appVersion: '0.3.8', protocol: 1 } }[u]; return j ? r.fulfill({ json: j }) : orig(r); };
+    ({ ctx, page: p, close } = await b.open(s, { web: WEB })); host = await hostOf(ctx);
+    await go(p, '#/online'); await p.evaluate(() => document.querySelector('[data-tab="join"]').click()); await p.fill('#olJName', 'Gus'); await p.fill('#olJCode', URL_.replace('ws://', '').replace('/r/', '/')); await p.click('#olJoin'); await p.waitForSelector('#olGList .ol-row');
+  } else { ({ p, host, ctx, close } = await joinPage(b, { w: 1366, h: 768 })); await join(p); await p.waitForSelector('#seats .ol-row'); }
+  let back = false; await ctx.route(/\/r\/[A-Z0-9]{6}$/, r => back ? r.fulfill({ status: 404, contentType: 'text/html', headers: { 'Access-Control-Allow-Origin': '*' }, body: '<h1>No room here</h1>' }) : r.abort());
+  host.started = true; host.lobby(); host.say({ type: 'start', seat: 2, name: 'Gus', token: 'T1' }); await p.waitForSelector('.tw-table'); await p.waitForFunction(() => document.querySelector('.tw-table')); await sleep(1200);
+  host.sockets.at(-1).send(JSON.stringify(HI)); await sleep(500);
+  host.open = false; for (const x of host.sockets) await x.close({ code: 1011 }).catch(() => {});
+  await p.waitForSelector('.tw-hostaway', { timeout: 15000 }); await sleep(3000);
+  eq(at + 'nobody answers: it keeps trying, and promises nothing it cannot know', [/this page keeps trying/.test(await away(p)), /If Proliferate was closed there, this game is over/.test(await away(p)), /Your seat is kept/.test(await away(p)), await p.locator('.tw-ended').isVisible()], [true, true, false, false]);
+  if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `gone ${app ? 'app' : 'browser'} away.png`) });
+  back = true; await p.waitForSelector('.tw-ended', { timeout: 20000 }).catch(() => {});
+  if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `gone ${app ? 'app' : 'browser'} over.png`) });
+  const said = await p.locator('.tw-ended').innerText({ timeout: 1000 }).catch(() => '');
+  eq(at + 'the host is back without the game: over, and what now', [/This game has ended/.test(said), /this game is no longer there\. If you want to play on, ask your host to open a new room and send you its link\./.test(said), await away(p), /Reconnecting/.test(await p.locator('.tw-turn-who').textContent())], [true, true, '', false]);
+  if (said) await p.locator('.tw-over-exit').click(); await sleep(900);
+  eq(at + 'the way back', app ? [await p.evaluate(() => location.hash), await p.locator('#olJCode').isVisible()] : [await p.locator('#tableLayer').isVisible(), await p.locator('#name').isVisible(), /no longer there/.test(await p.locator('#err').textContent())], app ? ['#/online?tab=join', true] : [false, true, true]);
+  if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `gone ${app ? 'app' : 'browser'} back.png`) });
+  const n = host.got.length; await sleep(2500); eq(at + 'and it stops trying', host.got.length - n, 0);
+  await close();
+};
+
 /** The host's side: which deck each AI plays, before and in the room, also one a friend offers; and the volume with friends. */
 for (const phone of [false, true]) cases[phone ? 'phone: AI decks' : 'AI decks'] = async b => {
   const s = fakeServer({ decks: { 'Goblins at home.txt': 'Commander\n1 Krenko, Mob Boss\n\nDeck\n99 Mountain' } }), orig = s.answer, sent = [], at = phone ? 'phone: ' : '';

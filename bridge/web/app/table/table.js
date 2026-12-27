@@ -13,7 +13,7 @@ import { chatting, questionKey } from './util.js';   // 0.3.3 (J-32)
 import { createFriends } from './friends.js';   // 0.3.6
 import { canUnpack, harmless, readPacked } from '../common/packed.js';   // 0.3.6
 import { createPulse } from '../common/pulse.js';   // 0.3.6
-import { hostIsBack } from '../common/lobby.js';   // 0.3.6
+import { hostIsBack, roomOver } from '../common/lobby.js';   // 0.3.6
 import { createOpenWatch, createJoinKey, longWait } from './openwatch.js';   // 0.3.3 (J-38)
 import { layField, countField, bestShare } from './phonefield.js';   // phone: the boards as square tiles
 import { createRowGuide } from './rowguide.js';   // 0.3.3 (J-36)
@@ -691,7 +691,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       welcomedAt = 0;
       // 0.3.6: the host's line broke for a moment and is back already: go on there at once, without a word (if that fails, the usual way)
       if (fine && hostIsBack(ev)) { blip = true; reconnectTimer = setTimeout(() => { reconnectTimer = 0; connect(); }, 50 + Math.random() * 200); return; }
-      if (ev?.code === 1012) hostGone = true;   // the relay is there, the host is not
+      if (ev?.code === 1012 || isRemote && /\/r\/\w+\/?$/.test(String(ws))) hostGone = true;   // the relay is there, the host is not (0.3.8: on the home network there is only the host)
       scheduleReconnect();
     };
     if (packs) readPacked(my, { onText: take, onClose: my.onclose, onBad: drop });
@@ -737,7 +737,13 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     reconnectTimer = setTimeout(() => { reconnectTimer = 0; connect(); }, delay);
   }
   async function checkStopped() {
-    if (isRemote || !location.protocol.startsWith('http')) return;   // R10 online: the host's socket says "ended" itself
+    if (isRemote) {   // R10 online: the host's socket says "ended" itself; 0.3.8: a host whose program was started again has nothing to say it with
+      const t = await roomOver(ws);
+      if (!t || signal.aborted || ended || replaced || sock?.readyState === 1) return;
+      if (gameOver) serverGone(t); else showEnded({ text: t, toFriends: true });
+      return;
+    }
+    if (!location.protocol.startsWith('http')) return;
     try {
       const r = await fetch('/api/game/status', { cache: 'no-store' });
       if (!r.ok) return;
@@ -876,6 +882,10 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       over.querySelector('p').textContent = /\bask\b/i.test(why) ? why : `${why} If you want to play on, ask your host to open a new room and send you its link.`;
     }
     over.querySelector('.tw-over-exit').onclick = () => exit();
+    if (isRemote && m.toFriends && location.hash.startsWith('#/')) {   // 0.3.8: in the app: straight to where the new link goes (a browser goes back to the room's page)
+      over.querySelector('.tw-over-exit').textContent = 'Play with friends';
+      over.querySelector('.tw-over-exit').onclick = () => { exit(); setTimeout(() => { location.hash = '#/online?tab=join'; }, 50); };
+    }
     if (!isRemote) over.querySelector('.tw-over-new').onclick = () => { exit(); setTimeout(() => { if (location.hash.startsWith('#/home') || !location.hash) location.hash = '#/play'; }, 50); };
     over.querySelector('.tw-over-board').onclick = () => {
       const peek = over.classList.toggle('tw-peek');

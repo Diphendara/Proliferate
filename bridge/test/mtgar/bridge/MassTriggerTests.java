@@ -57,8 +57,8 @@ final class MassTriggerTests {
             case "massTwoTargets" -> twoTargets();
             case "massKonrad" -> same("Damnation", 0, "p0hand=Damnation", "p1life=40", "p1library=" + many("Island", 60), "p0battlefield=" + many("Swamp", 4) + ";Mindcrank;Syr Konrad, the Grim;" + many("Grizzly Bears", 14));
             case "massReclamation" -> same("Splendid Reclamation", 15, "p0hand=Splendid Reclamation", "p0graveyard=" + many("Forest", 9), "p0battlefield=" + many("Forest", 5) + ";" + many("Scute Swarm", 4));
-            case "massStop" -> stop(false);
-            case "massHold" -> stop(true);
+            case "massStop" -> stop(false, 1);
+            case "massHold" -> stop(true, 1);
             case "massPacked" -> packed();
             case "massThousand" -> thousand(1);
             case "massTable" -> thousand(3);
@@ -186,16 +186,20 @@ final class MassTriggerTests {
     }
 
     /** Stop pressed (or Hold switched on) while the counter runs: this player is asked, with much of the pile still there. */
-    private static void stop(boolean hold) throws Exception {
+    private static void stop(boolean hold, int tries) throws Exception {
         boolean[] pressed = { false };
+        int[] left = { 0 };
         Run r = go("Forest", 1, (bot, m) -> {
             if (pressed[0] || !m.has("pile") || !m.get("running").getAsBoolean()) return;
-            pressed[0] = true;
+            pressed[0] = true; left[0] = m.get("limit").getAsInt() - m.get("done").getAsInt();
             Decider.forChannel(bot.server).stops.apply(j(hold ? "{'hold':true}" : "{'loopStop':true}"), null);   // the table's Stop
         }, "p0hand=Forest", "p0battlefield=" + many("Forest", 7) + ";" + many("Scute Swarm", 900));
-        System.out.println("  pressed " + pressed[0] + ", asked " + r.asked.stream().limit(4).toList() + ", last " + r.loop);
+        System.out.println("  pressed " + pressed[0] + " with " + left[0] + " left, asked " + r.asked.stream().limit(4).toList() + ", last " + r.loop);
         check(pressed[0], "the counter showed while the pile ran");
-        check(r.asked.stream().anyMatch(a -> a.startsWith("priority") && Integer.parseInt(a.substring(a.lastIndexOf(' ') + 1)) > 20), "asked with the pile still there: " + r.asked.stream().limit(6).toList());
+        // the counter comes at most every 1.5 s (Decider.MAX_REST_MS): on a busy PC most of the pile had gone by before it could be pressed at all (once 13 of 891 were left)
+        if (left[0] <= 30 && tries < 3) { stop(hold, tries + 1); return; }
+        int then = r.asked.stream().filter(a -> a.startsWith("priority")).mapToInt(a -> Integer.parseInt(a.substring(a.lastIndexOf(' ') + 1))).findFirst().orElse(0);
+        check(then > 0 && left[0] - then <= 30, "asked at once, with the pile still there: " + left[0] + " left when it was pressed, asked " + r.asked.stream().limit(6).toList());
     }
 
     /** The short form of a stack and a battlefield reads back to exactly what it was. */

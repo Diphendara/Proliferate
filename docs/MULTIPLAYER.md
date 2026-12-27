@@ -82,7 +82,7 @@ Where things are:
   "The host closed Proliferate." (or restarted, or is updating it) instead of "Reconnecting".
 - **The host's PC goes to sleep:** while a friends game runs the app asks Windows (and macOS) not to sleep by itself
   (`KeepAwake.java`; the screen may turn off; closing the lid still sleeps). If it is gone anyway, the friends read that the
-  host's PC doesn't answer, that their seat is kept and that the page keeps trying. After waking the host's link comes back
+  host's PC doesn't answer, that the game goes on if it only sleeps and that the page keeps trying. After waking the host's link comes back
   with the same code, and whoever was away has the whole 3 minutes again.
 - **The host's answer to a joining friend gets lost** (0.3.6): the page makes up a long random number for each join (`"ask"` in the
   `hello`, kept in the tab until the key is here) and sends the same one at every try, also when Join is pressed again. The host
@@ -205,6 +205,8 @@ Nothing hosts or asks by itself. `common/findgame.js` has the rules and the read
 - **The table goes on** after somebody was let in: above the seats stands "Your table is still open. 2 seats left.", and whoever asks next stands in that very place (same height, nothing moves), with the same row as on
   the first page (`doorHtml`). The head says format and bracket. Both are gone when the table is full, started, or for friends only (`stillOpen` in `views/online.js`).
 - **Friends on the first page**: the card *Play with friends* shows up to four (online, in a game, not online), *Invite* beside those online, *Add a friend* and *All friends* (the friends list, with Remove and Block).
+- **At my table** (*Invite a friend*): at most three friends who are there, as the same short rows; who is invited is always among them; the rest under *All friends*. Below them the chat, then *Other ways to join* and *Table options*, so that on 1366x700 the ready phrases are seen without scrolling. Once somebody sits there *Look for more players on Discord* is one line that opens.
+- **Player or friend**: at a table that anybody can join the pages say *Player* (`online.js guests`, `lobby.js seatLine(s, anyone)`; who joins knows it from the lobby's `quick`), at one with only a link *Friend*.
 - **An invited friend comes in without asking**, also at an open table. There a seat is **kept** for each open invite (`OnlineHost.kept`, `Friends.invited`): `free` counts without it, the relay gets it as `hold`, and nobody from
   the list or with the link gets that seat. It is free again with "no thanks", *Take it back* (`friends/uninvite {id}`), when their app goes, a minute after a yes without coming, or after ten minutes. A table for friends only keeps none: first come.
 - **The invite says what for** (`bracket`, `people`; the relay passes them on, an older one drops them): "Smiles invites you: Bracket 2, 2 seats free" with *Join* and *No thanks* on every page. With a deck above that the same
@@ -338,7 +340,8 @@ that was cancelled while it was paid for, is never named (`UndoSupport.seen`).
 | The game is running | A return code if you were in it, else Join again when it is over |
 | Another lobby protocol | Who has to update |
 | Your own internet is off | Check your Wi-Fi; it goes back by itself |
-| The host's PC doesn't answer | Ask them whether it is asleep or Proliferate is closed; the seat is kept |
+| The host's PC doesn't answer | If it only sleeps the seat is kept; if Proliferate was closed there, ask for a new link |
+| The host's program fell over and was started again (0.3.8, home network) | This game is no longer there; ask for a new link (`lobby.js roomOver`; the host answers for ten minutes: `OnlineHost.markOpenRooms`) |
 | The host closed the room or the app | Ask them to open a new room and send you its link |
 
 ### The opening hands

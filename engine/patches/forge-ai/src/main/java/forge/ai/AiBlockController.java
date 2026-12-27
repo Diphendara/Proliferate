@@ -258,8 +258,10 @@ public class AiBlockController {
         final FCollectionView<GameEntity> defenders = combat.getDefenders();
         final List<Card> attackingCmd = ComputerUtilCombat.getLifeThreateningCommanders(ai, combat);
 
+        // Proliferate (fb-0461: Mcload): a commander about to deal lethal damage took this way too, with several players around; the first of
+        // them is often somebody else, so the AI saw no attackers and blocked nothing.
         // If I don't have any planeswalkers then sorting doesn't really matter
-        if (defenders.size() == 1 || !attackingCmd.isEmpty()) {
+        if (defenders.size() == 1) {
             final CardCollection attackers = combat.getAttackersOf(defenders.get(0));
             // Begin with the attackers that pose the biggest threat
             ComputerUtilCard.sortByEvaluateCreature(attackers);
@@ -307,6 +309,9 @@ public class AiBlockController {
             sortedAttackers.addAll(0, firstAttacker);
         } else {
             sortedAttackers.addAll(firstAttacker);
+        }
+        if (!attackingCmd.isEmpty()) {
+            sortedAttackers.sort(Comparator.comparing(a -> !attackingCmd.contains(a))); // the commander about to deal its 21st damage first
         }
         return sortedAttackers;
     }

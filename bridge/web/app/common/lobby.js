@@ -145,8 +145,9 @@ export function connectLobby(url, { room, name, key = '', app = '', back = '', p
     clearTimeout(timer);
     const delay = Math.min(10000, 1000 * 2 ** retry);
     retry = Math.min(retry + 1, 5);
-    call('onStatus', 'reconnecting', `${offline() ? `You are offline. Check your Wi-Fi. ${opened ? 'Your seat is kept. ' : ''}` : opened && retry > 2 ? "Your host's PC doesn't answer. Ask them whether it is asleep or Proliferate is closed. Your seat is kept. " : ''}Reconnecting in ${Math.round(delay / 1000)} s…`);
+    call('onStatus', 'reconnecting', `${offline() ? `You are offline. Check your Wi-Fi. ${opened ? 'Your seat is kept. ' : ''}` : opened && retry > 2 ? "Your host's PC doesn't answer. If it only sleeps, your seat is kept. If Proliferate was closed there, ask your host for a new link. " : ''}Reconnecting in ${Math.round(delay / 1000)} s…`);
     timer = setTimeout(open, delay);
+    if (opened && retry > 1) roomOver(url).then(t => { if (!t || closed || ws && ws.readyState === 1) return; closed = true; clearTimeout(timer); call('onGone', t + NEXT.closed, 'closed'); });
   }
   function send(obj) { if (ws && ws.readyState === 1) { ws.send(JSON.stringify(obj)); return true; } return false; }
   open();
@@ -162,6 +163,20 @@ export function connectLobby(url, { room, name, key = '', app = '', back = '', p
     get key() { return lobbyKey; },
     get open() { return !!ws && ws.readyState === 1 && Date.now() - lastOk >= 0; },
   };
+}
+
+/**
+ * 0.3.8: the host's program is there and has no room with this code (it was closed or fell over, and was started again): what to say, else ''.
+ * Home network only: there the host itself answers. Online it is the relay, and a host can still come back to it.
+ */
+const HOME_ROOM = /\/r\/[A-Za-z0-9]+\/?$/;
+export async function roomOver(url, ask = typeof fetch === 'function' ? fetch : null) {
+  if (!ask || !HOME_ROOM.test(String(url))) return '';
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), 5000);
+  try {
+    const r = await ask(String(url).replace(/^ws/, 'http'), { cache: 'no-store', signal: stop.signal });
+    return r.status === 404 && /No room here/.test(await r.text()) ? "Your host's Proliferate is running, but this game is no longer there." : '';
+  } catch { return ''; } finally { clearTimeout(t); }
 }
 
 /** 0.3.6: the relay kept our line while the host's was broken, and says that the host is there again: connect at once. */
