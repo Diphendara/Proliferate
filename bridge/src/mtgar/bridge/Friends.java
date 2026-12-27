@@ -858,7 +858,10 @@ final class Friends {
         invites.clear();
         knocks.clear();
         asks.clear();                                                     // (told again by the next line)
-        for (Person p : friends.values()) p.state = "";
+        for (Person p : friends.values()) {
+            p.state = "";
+            if (p.asked.equals("sent")) p.asked = "";                      // (their side took the invite away with our line: no seat is kept for it)
+        }
         if (myKnock != null && "waiting".equals(str(myKnock, "state"))) myKnock.addProperty("state", "gone");
     }
 

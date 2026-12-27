@@ -1740,7 +1740,7 @@ final class OnlineHost {
         volatile String kind;
         volatile Guest guest;
         Upstream up;
-        final Bucket messages = new Bucket(20, 60), lookups = new Bucket(3, 10), chats = new Bucket(1, 8), decks = new Bucket(0.2, 3);
+        final Bucket messages = new Bucket(20, 60), lookups = new Bucket(3, 10), chats = new Bucket(1, 8), seatWords = new Bucket(1, 5), decks = new Bucket(0.2, 3);
         /**
          * R15 live-friends: a seat's answers come as fast as the game asks (a mana payment or a long chain of quick
          * questions: 70+ in two seconds in the online test). Over the lobby's 20 a second the answer was DROPPED silently
@@ -2069,7 +2069,7 @@ final class OnlineHost {
                 }
                 case "settings" -> settings(msg);
                 case "resend" -> up.send("{\"type\":\"resend\"}");
-                case "nudge", "takeBack", "aiPlay" -> { if (chats.take()) up.send("{\"type\":\"" + type + "\"}"); }   // 0.3.6
+                case "nudge", "takeBack", "aiPlay" -> { if (seatWords.take()) up.send("{\"type\":\"" + type + "\"}"); }   // 0.3.6
                 case "join" -> {   // the table joins again on the same connection: only ever with its own seat token
                     JsonObject j = new JsonObject();
                     j.addProperty("type", "join");

@@ -339,6 +339,7 @@ public class FriendSeatTests {
             gus.quiet = true;
             int n = gus.asked.get();
             OnlineTests.waitFor(() -> gus.asked.get() > n, 120000, "Gus has a question open");
+            for (int i = 0; i < 10; i++) gus.ws.send("{\"type\":\"chat\",\"text\":\"bye " + i + "\"}");   // (much talk right before is no reason to drop it)
             gus.ws.send("{\"type\":\"aiPlay\"}");
             OnlineTests.waitFor(() -> last(gus, "seatAi", m -> m.get("ai").getAsBoolean()) != null, 5000, "he reads that the AI plays, and may go");
             check("left".equals(ScriptPolicy.str(last(gus, "seatAi", m -> true), "why")), "because he said so");

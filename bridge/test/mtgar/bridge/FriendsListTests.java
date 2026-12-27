@@ -404,6 +404,16 @@ public class FriendsListTests {
             ann.does("invite", who); kim.loses("tables", "Ann");
             ann.does("uninvite", who); kim.gets("tables", "Ann"); ben.loses("invites", "Ann");
             check(ann.in("friends", "Ben").get("invited") == null, "taken back");
+            // the host's own line breaks: Ben's invite is gone, so no seat is kept for it
+            ann.does("invite", who); kim.loses("tables", "Ann"); ben.gets("invites", "Ann");
+            var line = Friends.class.getDeclaredField("ws"); line.setAccessible(true);
+            var lost = Friends.class.getDeclaredMethod("lost", Net.WebSocket.class, int.class, String.class); lost.setAccessible(true);
+            var ws = (Net.WebSocket) line.get(ann.on.friends());
+            lost.invoke(ann.on.friends(), ws, 1006, "test"); ws.abort();
+            ben.loses("invites", "Ann");
+            OnlineTests.waitFor(() -> "ready".equals(str(ann.view(), "status")), 30000, "Ann's line is back");
+            check(ann.on.hostView().get("free").getAsInt() == 1 && !ann.on.hostView().has("kept"), "free again after the line broke: " + ann.on.hostView().get("kept"));
+            kim.gets("tables", "Ann"); ann.sees("Ben", "online");
             // yes: kept while he is on the way, and he comes in without asking
             ann.does("invite", who); ben.gets("invites", "Ann");
             ben.does("answer", "{'id':'" + str(ben.in("invites", "Ann"), "id") + "','ok':true}");
