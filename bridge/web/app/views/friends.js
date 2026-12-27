@@ -200,7 +200,7 @@ export function createFriends(o) {
   }
   /** What stands above the two cards: only when there is something. */
   function topHtml() {
-    const hot = hotHtml(), last = F && !o.hosting() && !o.seated() && o.lastPlayed(), bad = F && ['full', 'error', 'elsewhere', 'old'].includes(F.status) ? lineNote() : '';
+    const hot = hotHtml(), last = F && !search.now && !o.hosting() && !o.seated() && o.lastPlayed(), bad = F && ['full', 'error', 'elsewhere', 'old'].includes(F.status) ? lineNote() : '';
     return F ? `${bad}${note()}${hot ? `<div class="ol-list fr-news">${hot}</div>` : ''}${linkHtml()}${knockHtml()}${last ? addLine([last]) : ''}` : '';
   }
 

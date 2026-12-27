@@ -188,7 +188,7 @@ html.online-off .nav-item[data-route="online"] .label::after { content: "Soon"; 
 .fr-more-l > .btn { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 5px; padding: 13px 16px; white-space: normal; text-align: left; line-height: 1.35; }
 .fr-more-l span { font-size: 13px; font-weight: 400; color: var(--ink-dim); }
 .fr-how { margin: 14px 0 0; padding-left: 20px; line-height: 1.7; }
-#frMain > .fr-row, #frMain > .ol-list { margin-bottom: 16px; }
+#frMain > .fr-row, #frMain > .fr-add, #frMain > .ol-list { margin-bottom: 16px; }
 @media (max-height: 760px) and (min-width: 1101px) { .fr-you { margin-bottom: 14px; } .fr-card { padding: 22px 30px; } .fr-card > .row { margin-top: 14px; } .fr-stage { gap: 14px; } .fr-paste { margin-top: 14px; padding-block: 16px; } }
 html.phone .fr-stage { gap: 12px; } html.phone .fr-card, html.phone .fr-search { padding: 20px 18px; } html.phone .fr-card h2, html.phone .fr-search h2 { font-size: 21px; }
 html.phone .fr-card .fr-big, html.phone .fr-search > .row > .btn { flex: 1 1 100%; white-space: normal; }
