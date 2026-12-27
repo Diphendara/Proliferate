@@ -202,7 +202,7 @@ export function createFriends(o) {
   };
   const talking = () => !!panel && !panel.classList.contains('tw-soundbox');
   const news = on => { root.classList.toggle('tw-talknew', on); const b = root.querySelector('.tw-b-friends'); if (b) b.title = on ? 'New message' : tipOf(); };
-  const tipOf = () => talk.link || free ? 'Talk to your friends' : 'Say something to your friends';
+  const tipOf = () => talk.link || free ? 'Talk to your friends' : 'Say something to the others';
   const others = l => l.from !== ctx.me && !muted.has(l.from);
   /** Somebody said something: it shows for a moment in the top bar's row, where no card and no question is, and stays in the box. */
   function chat(m) {
@@ -244,7 +244,7 @@ export function createFriends(o) {
     bar.insertBefore(b, bar.querySelector('.tw-b-log'));
     // 0.3.6 (owner): the sound of the game over a friend's voice: one click, no settings
     const v = el('button', 'tw-ibtn tw-b-sound', SPEAKER);
-    v.type = 'button'; v.title = 'How loud the game is. It starts low with friends, so you can hear each other.'; v.setAttribute('aria-label', 'Game volume'); v.setAttribute('aria-expanded', 'false');
+    v.type = 'button'; v.title = 'How loud the game is. It starts low when you play with others, so you can hear each other.'; v.setAttribute('aria-label', 'Game volume'); v.setAttribute('aria-expanded', 'false');
     v.onclick = () => { if (panel?.classList.contains('tw-soundbox')) closePanel(); else openSound(); };
     bar.insertBefore(v, b.nextSibling);
     ctx.refold?.();
@@ -265,7 +265,7 @@ export function createFriends(o) {
     range.value = String(Math.round(a.master * 100)); range.setAttribute('aria-label', 'Game volume');
     range.oninput = () => { setAudio({ master: Number(range.value) / 100, ...(getAudio().muted ? { muted: false } : {}) }); paint(); };
     off.type = 'button'; off.onclick = () => { setAudio({ muted: !getAudio().muted }); paint(); };
-    panel.appendChild(el('p', 'tw-sound-note', 'Music and game sounds together, for games with friends. Your games against the AI keep their own volume.'));
+    panel.appendChild(el('p', 'tw-sound-note', 'Music and game sounds together, for games with other people. Your games against the AI keep their own volume.'));
     paint(); range.focus();
   }
   function closePanel() { panel?.remove(); panel = paintLines = null; root.querySelector('.tw-b-sound')?.setAttribute('aria-expanded', 'false'); root.querySelector('.tw-b-friends')?.setAttribute('aria-expanded', 'false'); }

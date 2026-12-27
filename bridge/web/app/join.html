@@ -102,7 +102,8 @@ function paint(m) {
   me = m.seats.find(s => s.you) || null;
   $('#code').textContent = m.room || code;   // (the host may have made a new one)
   $('#talk').hidden = !talk.link;
-  $('#seats').innerHTML = m.seats.map(s => { const { who, deck } = seatLine(s);
+  if (m.quick) $('#lead').textContent = `${m.host || 'Your host'} hosts this game of Magic. No download, no account: pick a deck and play right here.`;   // (anybody can join: no friend)
+  $('#seats').innerHTML = m.seats.map(s => { const { who, deck } = seatLine(s, m.quick);
     return `<div class="ol-row ${s.kind === 'open' ? 'ol-open' : ''} ${s.you ? 'ol-you' : ''}"><span class="ol-num">${s.seat}</span><div class="ol-main"><div class="ol-who">${esc(who)}${s.you ? ' (you)' : ''}</div><div class="dim small">${esc(deck || (s.kind === 'friend' ? 'Choosing a deck…' : ''))}</div></div>${s.kind === 'host' || s.kind === 'friend' && !s.you ? muteButton(s.name) : ''}<div class="ol-badges">${s.kind === 'friend' ? (s.ready ? '<span class="chip ol-good">Ready</span>' : '<span class="chip ol-wait">Not ready</span>') : `<span class="chip">${s.kind === 'host' ? 'Host' : s.kind === 'ai' ? 'AI' : 'Open'}</span>`}</div></div>`; }).join('');
   $('#seats').querySelectorAll('[data-mute]').forEach(b => b.onclick = () => { muted.set(b.dataset.mute, !muted.has(b.dataset.mute)); paint(room); });
   $('#ready').disabled = !me || !me.deck || deckBad;   // (a refused list: nothing is played that they didn't choose just now)

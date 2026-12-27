@@ -100,6 +100,9 @@ test('invite: only to a friend, only into a room that is open here; answer; call
   assert.deepEqual(await b.get('invite'), { t: 'invite', from: a.id, name: 'Ann', code: 'NVTA23', free: 1, format: 'commander' });
   assert.equal((await a.get('sent')).ok, true);
   b.say({ t: 'answer', to: a.id, ok: false }); assert.deepEqual(await a.get('answer'), { t: 'answer', from: b.id, ok: false });
+  a.say({ t: 'invite', to: b.id, code: 'NVTA23', key: KEY, free: 2, format: 'commander', bracket: 2, people: 4 }); await a.get('sent');
+  assert.deepEqual(await b.get('invite'), { t: 'invite', from: a.id, name: 'Ann', code: 'NVTA23', free: 2, format: 'commander', bracket: 2, people: 4 }, 'what the table is for');
+  for (const odd of [{ bracket: 9, people: 'x' }, { bracket: 2, format: 'constructed' }]) { a.say({ t: 'invite', to: b.id, code: 'NVTA23', key: KEY, free: 1, ...odd }); await a.get('sent'); assert.equal('bracket' in await b.get('invite'), false); }
   a.say({ t: 'uninvite', to: b.id }); await b.get('uninvite');
   a.say({ t: 'invite', to: c.id, code: 'NVTA23', key: KEY, free: 1 }); assert.equal((await a.get('sent')).why, 'away'); await c.nothing(100);
   const g = await open(WS, '/g/NVTA23', b.ip); assert.ok(g, 'the invited friend joins with the code'); assert.equal(await h.next(), 'O1');
@@ -165,6 +168,25 @@ test('a table is only on the list with the key of its room, never for somebody b
   const r = await host(WS, 'PENC23', '10.7.7.8'), said = [];
   for (const x of many) { x.say({ t: 'table', open: true, code: 'PENC23', key: KEY, people: 2, free: 1 }); said.push((await x.get('table')).ok); }
   assert.deepEqual(said, [true, true, true, false]); for (const x of many) x.off(); r.ws.close(1000, 'closed');
+});
+
+test('a knock with a deck, another deck, ready sentences; free words and unknown numbers never get through', async () => {
+  const a = await new App('Ann').on(), b = await new App('Ben').on(), c = await new App('Cat').on();
+  const r = await table(a, 'DECK23', { people: 4, free: 3, power: 1, bracket: 2 }); b.say({ t: 'find', on: true }); const [t] = await rows(b); assert.equal(t.bracket, 2);
+  b.say({ t: 'knock', table: t.id, w: 1, deck: { bracket: 4, commander: ["Tymna the Weaver", 'Sm\u00e9agol, Helpful Guide', 'Third'], list: ['99 Forest'], note: 'hi' } });
+  assert.deepEqual(await a.get('knock'), { t: 'knock', from: b.id, code: b.code, name: 'Ben', deck: { bracket: 4, commander: ['Tymna the Weaver', 'Sm\u00e9agol, Helpful Guide'] }, words: true });
+  b.say({ t: 'say', n: 1 }); await a.nothing(150);                               // (nothing to answer yet)
+  for (const n of [0, 4, 99, '1', 'hello', { x: 1 }, null]) a.say({ t: 'say', to: b.id, n, text: 'free words' });
+  a.say({ t: 'say', to: c.id, n: 1 }); c.say({ t: 'say', to: b.id, n: 1 }); await b.nothing(200); await c.nothing(50);   // (only the host, only to who asks him)
+  a.say({ t: 'say', to: b.id, n: 1, text: 'free words' }); assert.deepEqual(await b.get('said'), { t: 'said', n: 1, b: 2 });
+  b.say({ t: 'say', n: 7 }); await a.nothing(100); b.say({ t: 'say', n: 1, text: 'x' }); assert.deepEqual(await a.get('said'), { t: 'said', from: b.id, n: 1 }); b.say({ t: 'say', n: 1 }); await a.nothing(100);   // (one answer)
+  b.say({ t: 'deck', deck: { bracket: 2, commander: ['<b>http://x</b>', 'x'.repeat(81), 7] } }); assert.deepEqual((await a.get('knock')).deck, { bracket: 2 });
+  b.say({ t: 'deck', deck: { bracket: 9 } }); assert.equal('deck' in await a.get('knock'), false);
+  a.say({ t: 'say', to: b.id, n: 2 }); await b.get('said'); a.say({ t: 'say', to: b.id, n: 3 }); await b.get('said'); a.say({ t: 'say', to: b.id, n: 2 }); await b.nothing(150);   // (three are enough)
+  a.say({ t: 'let', to: b.id, ok: false }); await b.get('let'); a.say({ t: 'say', to: b.id, n: 2 }); b.say({ t: 'deck', deck: { bracket: 1 } }); await b.nothing(100); await a.nothing(100);   // (over)
+  c.say({ t: 'knock', table: t.id }); assert.deepEqual(await a.get('knock'), { t: 'knock', from: c.id, code: c.code, name: 'Cat' }); a.say({ t: 'say', to: c.id, n: 2 }); await c.nothing(100);   // (an older app: it could not show it)
+  for (let i = 0; i < 12; i++) c.say({ t: 'deck', deck: { bracket: 3 } }); for (let i = 0; i < 10; i++) await a.get('knock'); await a.nothing(150);   // (ten decks a minute)
+  r.ws.close(1000, 'closed');
 });
 
 test('ten knocks a minute; names strangers read are clean', async () => {

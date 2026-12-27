@@ -4922,7 +4922,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       again.disabled = true; again.textContent = 'Waiting for the host'; again.title = 'The host starts the next game for everyone'; again.classList.add('tw-over-wait');
     }
     else if (withFriends) {   // 0.3.6: everybody back to the room, the same people and code, for a game with other decks
-      const b = el('button', 'tw-btn tw-over-room', 'Back to the room'); b.title = 'Same friends, same code. Everybody can take another deck.';
+      const b = el('button', 'tw-btn tw-over-room', 'Back to the room'); b.title = 'Same people, same code. Everybody can take another deck.';
       b.onclick = async () => {
         b.disabled = true;
         try {

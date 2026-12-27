@@ -29,10 +29,10 @@ const cases = {
     const s = server(), base = s.answer;
     s.answer = r => { const j = { '/api/status': { ready: true, status: 'idle', platform: 'desktop', os: 'windows', online: true }, '/api/online/info': { ok: true, ready: true, relayDefault: 'wss://relay.example', lanPort: 7780, addresses: [] }, '/api/online/lobby': { ok: true, hosting: false } }[new URL(r.request().url()).pathname]; return j ? r.fulfill({ json: j }) : base(r); };
     const { page: p, close } = await b.open(s, { hash: '#/online' }); await sleep(600);
-    await p.evaluate(() => document.querySelector('[data-tab="host"]').click()); await p.waitForSelector('#olDeck');
+    await p.evaluate(() => { document.querySelector('#frMore') || document.querySelector('#olUp').click(); document.querySelector('[data-tab="host"]').click(); }); await p.waitForSelector('#olDeck');
     eq('Play with friends: precons by year, plain names, the bracket', await p.locator('#olDeck optgroup').evaluateAll(l => l.map(g => g.label + ': ' + [...g.children].map(o => o.text).join(', '))),
       ['My decks: Krenko (B2), Sixty', 'Precons, 2025: Abzan Armor (B2), Jeskai Striker (B2)', 'Precons, 2022: First Flight (B2)', 'Precons, 2018: Adaptive Enchantment (B2)']);
-    await p.selectOption('#olDeck', 'precon:First Flight [SCD] [2022]'); await p.evaluate(() => document.querySelector('[data-tab="join"]').click()); await sleep(200); await p.evaluate(() => document.querySelector('[data-tab="host"]').click()); await sleep(400);
+    await p.selectOption('#olDeck', 'precon:First Flight [SCD] [2022]'); await p.evaluate(() => { document.querySelector('#frMore') || document.querySelector('#olUp').click(); document.querySelector('[data-tab="join"]').click(); }); await sleep(200); await p.evaluate(() => { document.querySelector('#frMore') || document.querySelector('#olUp').click(); document.querySelector('[data-tab="host"]').click(); }); await sleep(400);
     eq('the choice stays, by its full name', await p.locator('#olDeck').inputValue(), 'precon:First Flight [SCD] [2022]');
     await close();
   },

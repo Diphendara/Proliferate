@@ -9,6 +9,8 @@
 //                   The room's code is not in it. When the search is over the link says so.
 //   It goes away    when the time is up, the table is full, the host stops, closes the room or starts the game ("table" with open: false), or his app
 //                   or room has been away for AWAY.
+//   The ping        TABLES_ROLE, the number of the role people give themselves on Discord ("Looking to play"); empty = nobody is pinged. A table pings once,
+//                   however often it looks again, and between two pings of all tables PING_PAUSE_MIN minutes go by: the messages in between come without one.
 //   What is kept    in storage, one row for each search: whose it is, until when, the number of the message. So it goes away also after a restart, by the
 //                   object's alarm. A second row for the last hour's searches (numbers made of address and person, not the address) keeps the limits.
 //   One gap         If this object dies between "Discord has it" and "Discord's answer is here", nobody knows the message's number. Its countdown ends, its
@@ -23,27 +25,29 @@ const REST = 60_000;                                       // between two messag
 const PER_IP_HOUR = 10, LIVE_PER_IP = 3, LIVE = 40;
 const EDITS = 12;                                          // a minute, at most: seats that change quickly are one change
 const PER_MIN = 25, NEW_PER_MIN = 15;                      // Discord takes 30 a minute for a channel; taking away always has room
+const PING_PAUSE = 10;                                     // minutes between two pings, of all tables together
 const AT_ONCE = 3, POST_WAIT = 60_000, WAIT = 20_000;
 const TRIES = 6, GIVE_UP = 24 * HOUR;
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const HOOK = /^(https:\/\/(?:\w+\.)?discord(?:app)?\.com\/api\/(?:v\d+\/)?webhooks\/\d+\/[\w-]+|http:\/\/127\.0\.0\.1:\d+\/[\w\/-]+)\/?$/;
-const POWER = ['Any strength', 'Casual decks', 'Strong decks', 'No limits'];   // (as in bridge/web/app/views/friends.js)
+const POWER = ['Any deck', 'Casual decks', 'Strong decks', 'No limits'];   // (as in bridge/web/app/common/findgame.js)
+const BRACKET = ['', 'just for fun', 'like a precon', 'stronger than a precon', 'high power', 'no limits'];   // (as in bridge/web/app/common/bracket.js)
 
 /** A name inside Discord's markup: every sign is only a sign (no bold, no link, no mention, no emoji). */
 export const plain = name => String(name).replace(/[!-/:-@[-`{-~]/g, '\\$&');
 
-/** The message. t = the table as friends.js has it, until = ms, talk = the table's voice room or ''. */
-export function message({ name, t, until, link, talk }) {
-  const n = t.free, seats = n ? `${n} of ${t.people} seats open` : 'the last seat is being taken';
+/** The message. t = the table as friends.js has it, until = ms, talk = the table's voice room or '', role = the role that is pinged or ''. */
+export function message({ name, t, until, link, talk, role = '' }) {
+  const n = t.free, game = t.format === 'constructed' ? 'Constructed' : 'Commander', seats = n ? `${n} of ${t.people} seats open` : 'the last seat is being taken';
   const lines = [
-    `### ${plain(name)} is looking for ${n > 1 ? n + ' more players' : 'one more player'}`,
-    `${t.format === 'constructed' ? 'Constructed' : 'Commander'} · ${POWER[t.power] || POWER[0]} · **${seats}**`,
-    talk ? `They talk on Discord: [go to their voice room](${talk})` : 'No voice chat at this table.',
+    `### ${plain(name)} is hosting a ${t.bracket ? 'Bracket ' + t.bracket : game} game`,
+    `${game} · ${t.format === 'constructed' ? '' : `${t.bracket ? BRACKET[t.bracket] : POWER[t.power] || POWER[0]} · `}**${seats}**`,
+    ...(talk ? [`They talk on Discord: [go to their voice room](${talk})`] : []),
     '',
     `**[Ask to join](${link})** · in your web browser or in Proliferate. The host says yes to each player.`,
     `This message goes away <t:${Math.ceil(until / 1000)}:R>.`,
   ];
-  return { embeds: [{ description: lines.join('\n'), color: 0xd4a94e }], allowed_mentions: { parse: [] } };
+  return { ...(role ? { content: `<@&${role}>` } : {}), embeds: [{ description: lines.join('\n'), color: 0xd4a94e }], allowed_mentions: { parse: [], ...(role ? { roles: [role] } : {}) } };
 }
 
 export class Seeking {
@@ -52,9 +56,11 @@ export class Seeking {
     this.relay = relay;
     this.kv = relay.kv;
     this.hook = (HOOK.exec(String(env.DISCORD_TABLES_WEBHOOK || '').trim()) || [])[1] || '';
-    this.where = /^[\w -]{1,60}$/.test(env.TABLES_CHANNEL || '') ? env.TABLES_CHANNEL : 'looking-for-players';
+    this.where = /^[\w -]{1,60}$/.test(env.TABLES_CHANNEL || '') ? env.TABLES_CHANNEL : 'find-a-game';
+    this.role = (/^\d{15,22}$/.exec(String(env.TABLES_ROLE || '').trim()) || [''])[0];
     this.voices = String(env.TALK_LINKS || '').split(',').some(s => s.trim());
     this.minute = Number(env.SEEK_MINUTE_MS) || MIN;       // (the tests' minutes are shorter)
+    this.pingPause = (Number(env.PING_PAUSE_MIN) > 0 ? Number(env.PING_PAUSE_MIN) : PING_PAUSE) * this.minute;
     this.away = Number(env.SEEK_AWAY_MS) || AWAY;
     this.rest = Number(env.SEEK_REST_MS) || REST;
     this.dead = 0;                                         // Discord says that this address is not good (any more): off until then
@@ -90,6 +96,7 @@ export class Seeking {
     if (this.rows.size >= LIVE) return no('busy');
     const id = [...crypto.getRandomValues(new Uint8Array(16))].map(b => ALPHABET[b & 31]).join('');
     const r = { id, who: c.p.id, until: now + minutes * this.minute, talk: m.talk === true && this.voices, msg: '', sum: 0, over: '', away: 0, next: 0, tries: 0, out: false, edited: 0, busy: false };
+    if (this.role && !t.pinged && now - (this.kv.get('pinged') || 0) >= this.pingPause) { r.ping = t.pinged = true; this.kv.put('pinged', now); this.relay.people.save(c); }
     this.rows.set(id, r);
     this.save(r);
     this.relay.counts.add('seek');
@@ -128,7 +135,7 @@ export class Seeking {
     const r = this.rows.get(id), h = r && this.relay.people.by.get(r.who), t = h && h.p.table;
     if (!r || r.over || r.until <= Date.now()) return { open: false };
     if (!t || !this.relay.people.open(h) && t.free) return { open: true, away: true };
-    return { open: true, name: h.p.name, format: t.format, power: t.power, people: t.people, free: t.free, talk: r.talk };
+    return { open: true, name: h.p.name, format: t.format, power: t.power, ...(t.bracket ? { bracket: t.bracket } : {}), people: t.people, free: t.free, talk: r.talk };
   }
   /** The host whom somebody with this link asks: his line, or why not. */
   host(id) {
@@ -160,7 +167,7 @@ export class Seeking {
     const h = this.relay.people.by.get(r.who), t = h && h.p.table;
     if (!t || r.away) return null;
     const at = `${/^(127\.0\.0\.1|localhost)(:|$)/.test(h.p.host) ? 'http' : 'https'}://${h.p.host}/t/${r.id}`;
-    return message({ name: h.p.name, t, until: r.until, link: at, talk: r.talk ? at + '/talk' : '' });
+    return message({ name: h.p.name, t, until: r.until, link: at, talk: r.talk ? at + '/talk' : '', role: r.ping ? this.role : '' });   // (a change of the message pings nobody again: Discord does that only for a new one)
   }
 
   /** What there is to do for this one, and from when on. */

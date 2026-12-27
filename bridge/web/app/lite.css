@@ -111,7 +111,7 @@ dialog:is(.lt-sheet, .lt-page)::backdrop { background: rgba(3, 5, 12, 0.66); }
 /* ---------------------------------------------------------------- Settings: what a phone needs (the rest belongs to the PC app) */
 html.lite .view[data-route="settings"] :is(#set-updates, #s-cards, #s-updates, #s-insights, #s-support, [data-tour-replay]) { display: none !important; }
 /* a friend's table: only joining (rooms are opened on a computer) */
-html.lite .view[data-route="online"] :is(.ol-tabs, .ol-settings, .ol-help) { display: none !important; }
+html.lite .view[data-route="online"] :is(.ol-settings, .ol-help) { display: none !important; }
 html.lite .view[data-route="online"] :is(#olJoin, #olGReady) { width: 100%; min-height: 52px; font-size: 17px; justify-content: center; }
 html.lite .view[data-route="settings"] a[href="#/about"] { width: 100%; box-sizing: border-box; }
 html.lite .view:not(.lt) .btn { min-height: 44px; }

@@ -163,7 +163,7 @@ cases['app: back to the room'] = async b => {
   const s = fakeServer(), orig = s.answer;
   s.answer = r => { const at = new URL(r.request().url()).pathname, j = { '/api/status': { ready: true, status: 'idle', done: 0, total: 0, platform: 'desktop', os: 'windows', online: true }, '/api/online/info': { ok: true, relayDefault: '', lanPort: 7780, addresses: [], ready: true, hosting: false, appVersion: '0.3.6' }, '/api/online/discover': { ok: true, games: [] } }[at]; return j ? r.fulfill({ json: j }) : orig(r); };
   const { ctx, page: p, close } = await b.open(s, { web: WEB }), host = await hostOf(ctx);
-  await go(p, '#/online'); await p.evaluate(() => document.querySelector('[data-tab="join"]').click()); await p.fill('#olJName', 'Gus'); await p.fill('#olJCode', URL_.replace('ws://', '').replace('/r/', '/')); await p.click('#olJoin');
+  await go(p, '#/online'); await p.evaluate(() => { document.querySelector('#frMore') || document.querySelector('#olUp').click(); document.querySelector('[data-tab="join"]').click(); }); await p.fill('#olJName', 'Gus'); await p.fill('#olJCode', URL_.replace('ws://', '').replace('/r/', '/')); await p.click('#olJoin');
   await p.waitForSelector('#olGList .ol-row');
   const lobby = host.sockets.at(-1), tell = m => lobby.send(JSON.stringify(m)), play = async () => { host.sockets.push(lobby); host.started = true; host.lobby(); tell({ type: 'start', seat: 2, name: 'Gus', token: 'T1' }); await p.waitForSelector('.tw-table', { timeout: 10000 }); await sleep(400); };
   await play();
@@ -190,7 +190,7 @@ for (const app of [false, true]) cases[app ? 'app: the game is gone' : 'the game
     const s = fakeServer(), orig = s.answer;
     s.answer = r => { const u = new URL(r.request().url()).pathname, j = { '/api/status': { ready: true, status: 'idle', done: 0, total: 0, platform: 'desktop', os: 'windows', online: true }, '/api/online/info': { ok: true, relayDefault: '', lanPort: 7780, addresses: [], graceSeconds: 180, appVersion: '0.3.8', protocol: 1 } }[u]; return j ? r.fulfill({ json: j }) : orig(r); };
     ({ ctx, page: p, close } = await b.open(s, { web: WEB })); host = await hostOf(ctx);
-    await go(p, '#/online'); await p.evaluate(() => document.querySelector('[data-tab="join"]').click()); await p.fill('#olJName', 'Gus'); await p.fill('#olJCode', URL_.replace('ws://', '').replace('/r/', '/')); await p.click('#olJoin'); await p.waitForSelector('#olGList .ol-row');
+    await go(p, '#/online?tab=join'); await p.waitForSelector('#olJoin'); await p.fill('#olJName', 'Gus'); await p.fill('#olJCode', URL_.replace('ws://', '').replace('/r/', '/')); await p.click('#olJoin'); await p.waitForSelector('#olGList .ol-row');
   } else { ({ p, host, ctx, close } = await joinPage(b, { w: 1366, h: 768 })); await join(p); await p.waitForSelector('#seats .ol-row'); }
   let back = false; await ctx.route(/\/r\/[A-Z0-9]{6}$/, r => back ? r.fulfill({ status: 404, contentType: 'text/html', headers: { 'Access-Control-Allow-Origin': '*' }, body: '<h1>No room here</h1>' }) : r.abort());
   host.started = true; host.lobby(); host.say({ type: 'start', seat: 2, name: 'Gus', token: 'T1' }); await p.waitForSelector('.tw-table'); await p.waitForFunction(() => document.querySelector('.tw-table')); await sleep(1200);

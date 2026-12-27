@@ -278,10 +278,10 @@ export function rememberSeat(url, token) {
 /** One seat row's text: "Gus · Elves (Lathril)". */
 /** How an AI plays, in a word a newcomer knows (the server's names: AiStyles). */
 export const styleWord = id => ({ Default: 'Balanced', Cautious: 'Careful', Reckless: 'Aggressive' }[id] || id);
-export function seatLine(s) {
+export function seatLine(s, anyone) {   // (anyone = a table that anybody can join: no friends)
   const who = s.kind === 'open' ? 'Open seat' : s.name || '';
   const deck = s.deck ? `${s.deck}${s.commander ? ` (${s.commander})` : ''}` : '';
-  if (s.kind === 'open') return { who, deck: s.left ? `${s.left} left. The seat is free` : 'Waiting for a friend' };
+  if (s.kind === 'open') return { who, deck: s.left ? `${s.left} left. The seat is free` : `Waiting for a ${anyone ? 'player' : 'friend'}` };
   if (s.kind === 'ai' && s.style) return { who, deck: `${deck} · plays: ${styleWord(s.style).toLowerCase()}` };
   return { who, deck: s.offers ? `${deck}${deck ? ' · ' : ''}offers ${s.offers} for an AI` : deck };
 }

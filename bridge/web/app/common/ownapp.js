@@ -19,7 +19,7 @@ const onMac = () => /Macintosh/.test(navigator.userAgent);
  */
 export function ownApp({ box, address, link, home = false, here = false, onWay }) {
   if (onPhone()) { box.hidden = true; onWay('browser'); return { hide() {}, browser() {} }; }
-  const copies = home || onMac(), IN = 'In Proliferate, open <b>Play with friends</b>, press <b>I have a link or a code</b>, and paste it there.';
+  const copies = home || onMac(), IN = 'In Proliferate, open <b>Play with friends</b> and paste it there.';
   let timer = 0, off = null;
   const stop = () => { clearTimeout(timer); if (off) removeEventListener('blur', off); off = null; };
   const show = html => { box.hidden = false; box.innerHTML = html; };
@@ -57,12 +57,12 @@ export function ownApp({ box, address, link, home = false, here = false, onWay }
     keep('app');
     show(`<div class="notice"><div><b>Go on in Proliferate.</b><br><span class="small">The code is filled in there: press Join. You can close this page.</span></div></div>
       <div class="row ol-way-row"><button type="button" class="btn" data-way="app">Open it again</button>${BROWSER('Play in this browser instead')}</div>
-      <p class="small dim ol-way-more">Nothing opened? <button type="button" class="ol-way-link" data-copy>Copy this link</button> and paste it in Proliferate under <b>Play with friends › I have a link or a code</b>.</p>`);
+      <p class="small dim ol-way-more">Nothing opened? <button type="button" class="ol-way-link" data-copy>Copy this link</button> and paste it in Proliferate under <b>Play with friends</b>.</p>`);
     wire();
   }
   function nothing() {
     if (last() === 'app') keep('');   // (it does not work here any more: ask again next time)
-    show(`<div class="notice warn" role="status"><div><b>Proliferate did not open.</b><br><span class="small">It may not be on this computer, or it is older than 0.3.6. You can play right here, or copy this link and paste it in Proliferate under <b>Play with friends › I have a link or a code</b>.</span></div></div>
+    show(`<div class="notice warn" role="status"><div><b>Proliferate did not open.</b><br><span class="small">It may not be on this computer, or it is older than 0.3.6. You can play right here, or copy this link and paste it in Proliferate under <b>Play with friends</b>.</span></div></div>
       <div class="row ol-way-row">${BROWSER('Play in this browser')}<button type="button" class="btn" data-copy>Copy this link</button><button type="button" class="ol-way-link" data-way="app">Try again</button></div>`);
     wire();
   }
