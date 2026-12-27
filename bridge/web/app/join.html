@@ -16,12 +16,13 @@
 <body>
 <main class="ol-join-page" id="page">
   <div class="page-head"><div><div class="eyebrow">Proliferate</div><h1>Join the game</h1>
-    <p>Your friend hosts this game of Magic. No download, no account: type your name and play right here.</p>
+    <p id="lead">Your friend hosts this game of Magic. No download, no account: type your name and play right here.</p>
     <p id="appLink" hidden><a class="btn" id="appLinkA" href="#">Open in the Proliferate app</a> <span class="small dim">if it is on this phone: your own decks, no pasting.</span></p>
   </div></div>
   <section class="panel">
     <div class="panel-title"><h2>Room <span class="ol-code sm" id="code"></span></h2><span class="small dim" id="status"></span></div>
     <div class="row" id="backRow" style="margin-bottom:14px" hidden></div>
+    <div id="way" hidden></div><!-- the app or this browser (common/ownapp.js) -->
     <div class="row" id="nameRow"><label class="field" style="flex:1">Your name<input type="text" id="name" maxlength="24" placeholder="Friend"></label>
       <button type="button" class="btn primary" id="go" style="align-self:flex-end">Join</button></div>
     <div class="row" id="codeRow" hidden><label class="field" style="flex:1">Return code (your host sees it at your seat)<input type="text" id="backCode" maxlength="8" placeholder="K7QP4M" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
@@ -54,15 +55,13 @@
     <div id="tell"></div>
     <div id="err" style="margin-top:12px"></div>
   </section>
-  <!-- (below the way in: most friends who open the link have no app, and one thing to press is enough) -->
-  <p id="ownApp" class="small" style="margin-top:20px;line-height:2.3" hidden>Do you have Proliferate 0.3.6 or newer on this computer? Then play with your own saved decks: <span id="ownAppGo" hidden><button type="button" class="btn sm" id="ownAppOpen">Open in Proliferate</button> or </span><button type="button" class="btn sm" id="ownAppCopy">Copy this link</button> and paste it in the app under <b>Play with friends</b>.</p>
-  <p id="ownAppNo" class="small dim" role="status" hidden>Nothing opened? No problem: type your name and play right here. Not every Proliferate opens from a link yet, but the copied link works there too.</p>
 </main>
 <div class="table-layer" id="tableLayer" hidden style="position:fixed;inset:0"></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <script type="module">
 import { connectLobby, rememberSeat, QUICK_CHAT, seatLine, saveRoom, savedSeats, forgetRoom, seatGone, muted, muteButton, talk } from '/app/common/lobby.js';
 import { phoneNote } from '/app/common/phonenote.js';
+import { ownApp } from '/app/common/ownapp.js';
 import { awayNote, plainName, tellChoice } from '/app/common/awaynote.js';
 const $ = s => document.querySelector(s);
 phoneNote($('#nameRow'));
@@ -88,30 +87,9 @@ if (atHost && /Android/i.test(navigator.userAgent) && !/Proliferate-Android/.tes
   $('#appLinkA').href = `intent://join/${location.host}/${code}#Intent;scheme=proliferate;package=app.proliferate;S.browser_fallback_url=${encodeURIComponent(location.href)};end`;
   $('#appLink').hidden = false;
 }
-// 0.3.6 (owner: "work with their own app and know what decks they have"): on a computer, the way into the app you already have
-if (/^[A-Z2-9]{6}$/.test(code) && !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) {
-  $('#ownApp').hidden = false;
-  $('#ownAppCopy').onclick = async e => {
-    const b = e.currentTarget, link = location.origin + location.pathname;
-    try { await navigator.clipboard.writeText(link); b.textContent = 'Copied'; }
-    catch { b.replaceWith(Object.assign(document.createElement('b'), { textContent: link })); }   // (a home game: http has no clipboard)
-    setTimeout(() => { b.textContent = 'Copy this link'; }, 4000);
-  };
-  // proliferate://join/<CODE> (JoinLink.java) carries only the code, so it is for online rooms. It goes through a frame nobody sees: a
-  // browser that knows no such app stays on this page (Firefox and Safari would show an error page), and no browser says so to us.
-  $('#ownAppGo').hidden = atHost || /Macintosh/.test(navigator.userAgent);   // (a Mac: the app does not hear the link yet, tried on a real one Dec 25, 2026; the copied link works)
-  $('#ownAppOpen').onclick = () => {
-    let left = false;
-    const gone = () => { left = true; };   // (the browser's own question, or the app, is in front now)
-    addEventListener('blur', gone, { once: true });
-    let f = $('#ownAppFrame');
-    if (!f) { f = Object.assign(document.createElement('iframe'), { id: 'ownAppFrame', hidden: true, title: '' }); document.body.append(f); }
-    f.src = 'proliferate://join/' + code;
-    setTimeout(() => { removeEventListener('blur', gone); $('#ownAppNo').hidden = left; }, 2500);
-  };
-}
 $('#name').value = localStorage.getItem('join.name') || '';
 let room = null, lobby = null, me = null, wasPlaying = false, closeTable = null;   // (closeTable: the table is up; the host can bring everybody back to this page after a game)
+let tableToken = '';   // (our seat in the game that is on)
 let dealt = false, deckBad = false;   // (a ready-made deck was asked for by itself; the last deck was refused: true, or 'ask': which card is the commander?)
 let askedPrecons = false, sentForAi = false;
 const note = (el, kind, text) => { $(el).innerHTML = text ? `<div class="notice ${kind}"><div>${esc(text)}</div></div>` : ''; };
@@ -138,6 +116,10 @@ function paint(m) {
   $('#offerDeck').hidden = !m.offers || !m.seats.some(s => s.kind === 'ai');
   const missed = m.started && me && !me.inGame;
   note('#gameOn', '', missed ? `The game started without you. You can play in the next one: press "I'm ready". ${m.host} starts it when this game is over.` : '');
+  // they left the table (the AI plays, or their seat waits): the way back is the one thing to press
+  const mine = !!(m.started && me && me.inGame && tableToken);
+  if (mine) { $('#gameOn').innerHTML = `<div class="notice ol-game-back"><div><b>Your game is still on.</b><br><span class="small">Come back any time and play on yourself.</span></div><button type="button" class="btn primary">Back to the game</button></div>`; $('#gameOn button').onclick = () => openTable(); }
+  $('#lobby').classList.toggle('ol-left', mine);
   const others = m.seats.filter(s => s.kind === 'friend' && !s.you && !s.ready).length;
   $('#readyNote').textContent = deckBad === 'ask' ? 'Choose your commander above.' : deckBad ? 'You have no deck for this game yet.' : !me || !me.deck ? 'Getting a deck for you…' : missed && me.ready ? 'You are ready for the next game.' : m.started ? 'The game is still being played. When it is over, you can play in the next one.' : !me.ready ? '' : others ? 'You are ready. Waiting for the others.' : `You are ready. ${m.host} starts the game.`;
   note('#house', 'warn', m.houseRules ? "House rules: banned cards allowed. The host allows cards from the banned list in everyone's own deck for this game. Ready up only if that is fine with you." : '');   // 2026-12-17
@@ -159,9 +141,26 @@ $('#backCode').addEventListener('keydown', e => { if (e.key === 'Enter') $('#goC
 let pass = '';
 try { const p = JSON.parse(sessionStorage.getItem('join.pass') || 'null'); if (!atHost && p && p.code === code) pass = String(p.pass || ''); asked = !!pass; sessionStorage.removeItem('join.pass'); } catch { /* private mode */ }
 $('#go').onclick = () => { const name = $('#name').value.trim() || 'Friend'; localStorage.setItem('join.name', name); go(name, tabKey()); };
+/** The table over this page: at the start of the game, and again after they left it. */
+async function openTable() {
+  if (!$('#tableLayer').hidden) return;
+  const layer = $('#tableLayer');
+  layer.hidden = false; $('#page').hidden = true;
+  const box = document.createElement('div'); box.style.cssText = 'position:absolute;inset:0'; layer.append(box);
+  try {
+    const t = await import('/app/table/table.js');
+    const h = t.mountTable(box, { ws: url, onExit: () => closeTable && closeTable() });
+    closeTable = () => { closeTable = null; try { h && (h.unmount || h.destroy)?.call(h); } catch { /* gone */ } layer.innerHTML = ''; layer.hidden = true; $('#page').hidden = false; if (room) paint(room); };
+  } catch (e) {
+    // R15 live-friends: never an empty black screen: say so; a reload goes straight back to the seat
+    layer.innerHTML = ''; layer.hidden = true; $('#page').hidden = false;
+    note('#err', 'bad', `The table could not load (${e && e.message || e}). Reload this page to go back to your seat.`);
+  }
+}
 function go(name, key, back = '') {
   note('#err', '', '');
   $('#nameRow').hidden = $('#backRow').hidden = $('#codeRow').hidden = true;
+  if (way) way.hide();
   import('/app/common/audio.js').catch(() => {});   // (the soft sound: ready before the player goes to another window)
   room = null; deckBad = false;   // the room is shown when it answers: a wrong code never looked like one
   $('#findingWhat').textContent = 'Looking for the room…'; $('#finding').hidden = false;
@@ -192,24 +191,22 @@ function go(name, key, back = '') {
     },
     onStart: async m => {
       if (!$('#tableLayer').hidden) return;
-      rememberSeat(url, m.token);
+      rememberSeat(url, tableToken = m.token);
       awayNote('', 'start', 'The game is starting', `${plainName(room && room.host, 'The host')} starts the game.`);
-      const layer = $('#tableLayer');
-      layer.hidden = false; $('#page').hidden = true;
-      const box = document.createElement('div'); box.style.cssText = 'position:absolute;inset:0'; layer.append(box);
-      try {
-        const t = await import('/app/table/table.js');
-        const h = t.mountTable(box, { ws: url, onExit: () => closeTable && closeTable() });
-        closeTable = () => { closeTable = null; try { h && (h.unmount || h.destroy)?.call(h); } catch { /* gone */ } layer.innerHTML = ''; layer.hidden = true; $('#page').hidden = false; };
-      } catch (e) {
-        // R15 live-friends: never an empty black screen: say so; a reload goes straight back to the seat
-        layer.innerHTML = ''; layer.hidden = true; $('#page').hidden = false;
-        note('#err', 'bad', `The table could not load (${e && e.message || e}). Reload this page to go back to your seat.`);
-      }
+      await openTable();
     },
   });
 }
 offerBack();
+// 0.3.8 (owner): the first thing on the page: the app you have, or this browser. Not for somebody who sits here already, or whom the host just let in
+const LEAD = $('#lead').textContent;
+let way = null;
+if (/^[A-Z2-9]{6}$/.test(code)) way = ownApp({ box: $('#way'), address: 'proliferate://join/' + code, link: location.origin + location.pathname, home: atHost, here: !!pass || !!tabKey() || !$('#backRow').hidden,
+  onWay: (w, chosen) => {
+    $('#nameRow').hidden = $('#tell').hidden = w !== 'browser';
+    $('#lead').textContent = w === 'browser' ? LEAD : w === 'ask' ? 'Your friend hosts this game of Magic. How do you want to play?' : 'Your friend hosts this game of Magic.';
+    if (chosen) $('#name').focus();
+  } });
 // R15 live-friends: a reloaded page (this tab already has a seat key for the room) goes straight back in
 if ((pass || sessionStorage.getItem('join.key.' + code)) && localStorage.getItem('join.name')) $('#go').click();
 $('#ownDeck').onclick = () => { const w = $('#ownList'); w.hidden = !w.hidden; $('#ownDeck').setAttribute('aria-expanded', String(!w.hidden)); if (!w.hidden) $('#deckText').focus(); };
