@@ -250,6 +250,9 @@ export function createInspector(ctx) {
   function place(e) {
     const R = root.getBoundingClientRect(), r = e.getBoundingClientRect();
     const rel = q => ({ l: q.left - R.left, t: q.top - R.top, r: q.right - R.left, b: q.bottom - R.top });
+    const list = !touchPrev && !root.classList.contains('tw-m') && e.closest('.tw-viewer-box, .tw-modal .tw-dlg');
+    preview.classList.toggle('tw-prev-list', !!list);
+    if (list) { placeByList(R, rel(r), rel(list.getBoundingClientRect())); return; }
     const topEl = root.querySelector('.tw-top'), botEl = root.querySelector('.tw-bottom');
     const top = (topEl ? rel(topEl.getBoundingClientRect()).b : 46) + 6;
     const bottomTop = botEl && botEl.offsetHeight ? rel(botEl.getBoundingClientRect()).t : R.height;
@@ -294,6 +297,21 @@ export function createInspector(ctx) {
     const x2 = Math.max(4, Math.round((R.width - pw) / 2));
     preview.classList.toggle('tw-prev-high', high);
     preview.style.translate = `${x2}px ${Math.round(y)}px`;
+  }
+  /**
+   * A card in a list (a graveyard, a search, a choice): the preview stands beside the whole list with a gap, on its other side when
+   * there is no room, and stays there while the pointer goes from card to card. A list as wide as the window: at the window's edge
+   * away from the card, so the cards around the pointer stay in sight.
+   */
+  function placeByList(R, c, B) {
+    const gap = 14, edge = 8, size = w => { preview.style.setProperty('--prev-w', Math.round(w) + 'px'); return [preview.offsetWidth, preview.offsetHeight]; };
+    let w = Math.min(300, Math.max(232, R.width * .19)), [pw, ph] = size(w);
+    const room = Math.max(R.width - B.r, B.l) - gap - edge;
+    if (pw > room && room >= 190) [pw, ph] = size(w = w - (pw - room));
+    while (ph > R.height - 2 * edge && w > 150) [pw, ph] = size(w -= 20);
+    const x = B.r + gap + pw <= R.width - edge ? B.r + gap : B.l - gap - pw >= edge ? B.l - gap - pw : (c.l + c.r) / 2 < R.width / 2 ? R.width - pw - edge : edge;
+    preview.classList.remove('tw-prev-high');
+    preview.style.translate = `${Math.round(x)}px ${Math.round(Math.max(edge, Math.min(B.t, R.height - ph - edge)))}px`;
   }
   function hide() { clearTimeout(timer); preview.hidden = true; if (touchPrev) { touchPrev = false; preview.classList.remove('tw-prev-touch'); } }
   // 2026-12-18 perf: moving from a previewed card to the next one (within WARM_MS) shows the next one without the delay;
