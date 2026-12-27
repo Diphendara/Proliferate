@@ -1,0 +1,73 @@
+// mtg-ar bridge tests. Copyright (C) 2026 Smiles. GPL-3.0-or-later (see bridge/LICENSE).
+package mtgar.bridge;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import forge.ai.LobbyPlayerAi;
+import forge.deck.Deck;
+import forge.game.Game;
+import forge.game.GameRules;
+import forge.game.GameStage;
+import forge.game.GameType;
+import forge.game.Match;
+import forge.game.ability.ApiType;
+import forge.game.card.Card;
+import forge.game.card.CounterEnumType;
+import forge.game.phase.PhaseType;
+import forge.game.player.Player;
+import forge.game.player.RegisteredPlayer;
+import forge.game.spellability.AbilitySub;
+import forge.game.spellability.SpellAbility;
+import forge.game.zone.ZoneType;
+import forge.model.FModel;
+
+/** Shadrix Silverquill's "target player puts a counter on each creature they control" without its player: the game went down with it (Dec 27, 2026, an AI table). LiveTests countersWithoutPlayer. */
+final class CountersTargetTests {
+    private CountersTargetTests() {}
+
+    // ---- a small game between AI seats
+
+    private static Game game(int players, PhaseType phase, int active, GameType... variant) {
+        List<RegisteredPlayer> seats = new ArrayList<>();
+        for (int i = 0; i < players; i++) seats.add(new RegisteredPlayer(new Deck()).setPlayer(new LobbyPlayerAi("P" + i, null)));
+        GameRules rules = new GameRules(GameType.Constructed);
+        for (GameType v : variant) rules.addAppliedVariant(v);
+        Game g = new Game(seats, rules, new Match(rules, seats, "Test"));
+        g.setAge(GameStage.Play);
+        g.AI_TIMEOUT = 20;
+        for (Player p : g.getPlayers()) for (int i = 0; i < 12; i++) put("Runeclaw Bear", p, ZoneType.Library);
+        g.setStartingPlayer(g.getPlayers().get(active));
+        g.getPhaseHandler().devModeSet(phase, g.getPlayers().get(active));
+        g.getPhaseHandler().onStackResolved();
+        return g;
+    }
+
+    private static Card put(String name, Player p, ZoneType zone) {
+        Card c = Card.fromPaperCard(FModel.getMagicDb().getCommonCards().getCard(name), p);
+        c.setGameTimestamp(p.getGame().getNextTimestamp());
+        p.getZone(zone).add(c);
+        if (zone == ZoneType.Battlefield) c.setSickness(false);
+        return c;
+    }
+
+    private static void settle(Game g) { g.getAction().checkStateEffects(true); }
+
+    static void countersWithoutPlayer() throws Exception {
+        for (boolean target : new boolean[] { true, false }) {
+            Game g = game(3, PhaseType.COMBAT_BEGIN, 0);
+            Player me = g.getPlayers().get(0), rival = g.getPlayers().get(1);
+            Card dragon = put("Shadrix Silverquill", me, ZoneType.Battlefield), bear = put("Runeclaw Bear", rival, ZoneType.Battlefield);
+            settle(g);
+            SpellAbility charm = dragon.getTriggers().get(0).ensureAbility();
+            AbilitySub counters = charm.getAdditionalAbilityList("Choices").stream().filter(s -> s.getApi() == ApiType.PutCounterAll).findFirst().orElseThrow();
+            charm.setActivatingPlayer(me);
+            charm.setSubAbility(counters);   // as a chosen mode
+            counters.setActivatingPlayer(me);
+            if (target) counters.getTargets().add(rival);
+            counters.resolve();
+            int on = bear.getCounters(CounterEnumType.P1P1), own = dragon.getCounters(CounterEnumType.P1P1);
+            LiveTests.check(on == (target ? 1 : 0) && own == 0, (target ? "a target player" : "no target player") + ": " + on + " counters on their Bear, " + own + " on the Dragon, no error");
+        }
+    }
+}
