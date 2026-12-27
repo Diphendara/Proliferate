@@ -38,46 +38,62 @@ cases['a phone: one calm line, and the link for a computer'] = async b => {
   for (const [w, h, phone, what] of [[1280, 800, true, 'a tablet'], [800, 1280, true, 'a tablet upright'], [500, 800, false, 'a narrow window on a computer'], [1280, 860, false, 'a computer']]) { const { p, close } = await page(b, '/' + CODE, { phone, w, h }); eq(what + ': nothing', await p.locator('.ol-phone-note').count(), 0); await close(); }
 };
 
-cases['the button'] = async b => {
-  const { p, joins, close, sees } = await page(b, '/' + CODE.toLowerCase());
-  eq('it is there, quiet, beside the way in the browser', [await sees('#ownAppOpen'), await sees('#ownAppCopy'), await sees('#go'), await p.locator('#ownAppOpen').getAttribute('class'), await sees('#ownAppNo')], [true, true, true, 'btn sm', false]);
-  await shot(p, 'friend page');
-  const at = p.url();
-  await p.click('#ownAppOpen');
-  eq('only the code goes to the app', await p.locator('#ownAppFrame').getAttribute('src'), 'proliferate://join/' + CODE);
-  await sleep(2900);
-  eq('nobody there: the page stays, and says what now', [p.url(), await sees('#ownAppNo'), await sees('#go'), await wide(p)], [at, true, true, false]);
-  await shot(p, 'friend page without the app');
-  // (where the app is installed, Chrome now asks "Open Proliferate?"; hidden, nobody can answer, and a page under that question gets no mouse)
-  await p.evaluate(() => document.querySelector('#ownAppOpen').click()); eq('again: the same frame', await p.locator('iframe').count(), 1);
-  eq('nothing joined by itself', joins, []);
-  await p.fill('#name', 'Gus'); await p.evaluate(() => document.querySelector('#go').click()); await p.waitForSelector('#seats .ol-row');
-  eq('the browser way goes on; the app is not offered to somebody who sits here', [joins.length, await sees('#ownApp'), await sees('#ownAppNo')], [1, false, false]);
-  await close();
-};
-cases['the app came'] = async b => {
-  const { p, close, sees } = await page(b, '/' + CODE);
-  await p.click('#ownAppOpen'); await p.evaluate(() => dispatchEvent(new Event('blur'))); await sleep(2900);
-  eq('nothing to say then', await sees('#ownAppNo'), false);
-  await close();
-};
-cases['where it is not'] = async b => {
-  let x = await page(b, '/r/' + CODE); eq('at home the address is needed: only the copied link', [await x.sees('#ownAppOpen'), await x.sees('#ownAppCopy')], [false, true]); await shot(x.p, 'friend page at home'); await x.close();
-  x = await page(b, '/' + CODE, { phone: true, w: 390, h: 800 }); eq('a small window that is a computer: it fits', await wide(x.p), false); await shot(x.p, 'friend page narrow'); await x.close();
-  x = await page(b, '/' + CODE, { mac: true }); eq('a Mac: only the copied link', [await x.sees('#ownAppOpen'), await x.sees('#ownAppCopy'), await x.sees('#go')], [false, true, true]); await shot(x.p, 'friend page on a Mac'); await x.close();
-  for (const mac of [true, false]) {   // the page of an open table
-    const { ctx, page: p, close } = await b.open(fakeServer(), { web: WEB }); if (mac) await ctx.addInitScript(asMac);
-    await ctx.route(/\/t\/[A-Z0-9]+(\/info)?$/, r => /info$/.test(r.request().url()) ? r.fulfill({ json: { open: true, name: 'Hana', format: 'commander', people: 4, free: 2, power: 1 } }) : r.fulfill({ body: fs.readFileSync(path.join(WEB, 'app/seek.html')), contentType: 'text/html' }));
-    await p.goto(ORIGIN + '/t/ABCDEFGH23'); await sleep(400); eq('an open table' + (mac ? ' on a Mac: the link to copy' : ': the button'), [await p.locator('#ownAppOpen').isVisible(), await p.locator('#ownAppCopy').isVisible(), await p.locator('#go').isVisible(), await wide(p)], [!mac, mac, true, false]);
-    if (mac) { await p.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.copied = t; } } })); await p.click('#ownAppCopy'); await sleep(100); eq('copies the link the app takes under Join', [await p.evaluate(() => window.copied), await p.locator('#ownAppCopy').textContent()], [ORIGIN + '/t/ABCDEFGH23', 'Copied']); await shot(p, 'open table on a Mac'); }
+const WAY = p => p.evaluate(() => [...document.querySelectorAll('#way button')].map(b => (b.querySelector('b') || b).textContent)), said = p => p.locator('#way').innerText().then(t => t.replace(/\s+/g, ' ').trim()), kept = p => p.evaluate(() => localStorage.getItem('join.way'));
+const clip = p => p.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.copied = t; } } }));
+cases['the choice'] = async b => {
+  for (const [w, h] of [[1366, 768], [390, 844]]) {
+    const { p, joins, close, sees } = await page(b, '/' + CODE.toLowerCase(), { w, h });
+    eq('two ways, and nothing else to press', [await WAY(p), await sees('#go'), await sees('#tell label')], [['Open in Proliferate', 'Play in this browser'], false, false]);
+    const [x, y] = await p.evaluate(() => [...document.querySelectorAll('.ol-way-b')].map(e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), c: s.backgroundColor + s.borderColor }; }));
+    eq('of the same weight, ' + (w > 560 ? 'side by side' : 'one below the other'), [x.w === y.w, x.h === y.h, x.c === y.c, w > 560 ? x.y === y.y : x.x === y.x, await wide(p)], [true, true, true, true, false]); await shot(p, `link-choice-${w}`);
+    const at = p.url();
+    await p.click('[data-way="app"]');
+    eq('only the code goes to the app, and the browser is beside it at once', [await p.locator('#ownAppFrame').getAttribute('src'), await WAY(p)], ['proliferate://join/' + CODE, ['Play in this browser instead']]); await shot(p, `link-opening-${w}`);
+    await sleep(3300);
+    eq('nobody there: said plainly, with the browser and the link', [p.url(), /^Proliferate did not open/.test(await said(p)), await WAY(p), await kept(p), await wide(p)], [at, true, ['Play in this browser', 'Copy this link', 'Try again'], null, false]); await shot(p, `link-nothing-opened-${w}`);
+    await p.evaluate(() => document.querySelector('[data-way="app"]').click()); eq('again: the same frame', await p.locator('iframe').count(), 1);
+    eq('nothing joined by itself', joins, []);
+    await p.evaluate(() => document.querySelector('#way [data-way="browser"]').click()); eq('the browser: the name field, the cursor in it', [await sees('#go'), await p.evaluate(() => document.activeElement.id), await kept(p)], [true, 'name', 'browser']);
+    await p.fill('#name', 'Gus'); await p.evaluate(() => document.querySelector('#go').click()); await p.waitForSelector('#seats .ol-row');
+    eq('the app is not offered to somebody who sits here', [joins.length, await sees('#way')], [1, false]);
+    await p.evaluate(() => sessionStorage.clear()); await p.goto(ORIGIN + '/ABCDEF'); await sleep(300);
+    eq('the next link: straight to the name, with a small way back', [await sees('#go'), await WAY(p)], [true, ['Open in Proliferate instead']]); await shot(p, `link-browser-again-${w}`);
     await close();
   }
-  x = await page(b, '/K7QP4M%3Cb%3E'); eq('an address without a code: no button', [await x.sees('#ownAppOpen'), await x.sees('#ownAppCopy')], [false, false]); await x.close();
+};
+cases['the app came'] = async b => {
+  const { p, joins, close, sees } = await page(b, '/' + CODE);
+  await p.click('[data-way="app"]'); await p.evaluate(() => dispatchEvent(new Event('blur'))); await sleep(3300);
+  eq('go on there', [/^Go on in Proliferate/.test(await said(p)), await WAY(p), await kept(p), await sees('#go')], [true, ['Open it again', 'Play in this browser instead', 'Copy this link'], 'app', false]); await shot(p, 'link-opened');
+  await p.goto(ORIGIN + '/ABCDEF'); await sleep(300);
+  eq('the next link opens it at once, the browser beside it', [await p.locator('#ownAppFrame').getAttribute('src'), await WAY(p), joins], ['proliferate://join/ABCDEF', ['Play in this browser instead'], []]);
+  await p.evaluate(() => { document.hasFocus = () => true; }); await sleep(3300); eq('and when nothing opens: the choice again next time', await kept(p), '');
+  await close();
+};
+cases['where the link does not reach it'] = async b => {
+  for (const [what, at, mac] of [['a Mac', '/' + CODE, true], ['a home game', '/r/' + CODE, false]]) {
+    const { p, close, sees } = await page(b, at, { mac }); await clip(p);
+    eq(what + ': the same two ways', await WAY(p), ['Play in Proliferate', 'Play in this browser']); await shot(p, 'link-' + what.replace(/ /g, '-'));
+    await p.click('[data-way="app"]'); await sleep(100);
+    eq('its button copies the link and says where to paste it', [await p.evaluate(() => window.copied), /^Link copied\. In Proliferate, open Play with friends/.test(await said(p)), await p.locator('#ownAppFrame').count(), await WAY(p)], [ORIGIN + at, true, 0, ['Copy it again', 'Play in this browser instead']]); await shot(p, 'link-copied-' + what.replace(/ /g, '-'));
+    await p.reload(); await sleep(300); eq('nothing is copied without a click', await WAY(p), ['Play in Proliferate', 'Play in this browser']);
+    await p.click('[data-way="browser"]'); eq('or here', await sees('#go'), true); await close();
+  }
+  for (const phone of [true, false]) {   // the page of an open table
+    const { ctx, page: p, close } = await b.open(fakeServer(), { web: WEB, phone });
+    await ctx.route(/\/t\/[A-Z0-9]+(\/info)?$/, r => /info$/.test(r.request().url()) ? r.fulfill({ json: { open: true, name: 'Hana', format: 'commander', people: 4, free: 2, power: 1 } }) : r.fulfill({ body: fs.readFileSync(path.join(WEB, 'app/seek.html')), contentType: 'text/html' }));
+    await p.goto(ORIGIN + '/t/ABCDEFGH23'); await sleep(400);
+    eq('an open table' + (phone ? ', a phone: the browser at once' : ': the two ways'), [await WAY(p), await p.locator('#go').isVisible(), await wide(p)], [phone ? [] : ['Open in Proliferate', 'Play in this browser'], phone, false]); await shot(p, 'table-link' + (phone ? '-phone' : ''));
+    if (!phone) { await p.click('[data-way="app"]'); eq('its address', await p.locator('#ownAppFrame').getAttribute('src'), 'proliferate://table/ABCDEFGH23'); await p.evaluate(() => document.querySelector('#way [data-way="browser"]').click()); eq('ask here', await p.locator('#go').isVisible(), true); }
+    await close();
+  }
+  const x = await page(b, '/K7QP4M%3Cb%3E'); eq('an address without a code: no question', await WAY(x.p), []); await x.close();
 };
 
 /** The friend's page with a room we speak for: say(message) goes to the friend, heard = what the friend sent. */
 async function room(b, { w = 1280, h = 860, answers = true } = {}) {
   const { ctx, page: p, close } = await b.open(fakeServer(), { web: WEB }), r = { p, close, heard: [], ws: null };
+  await ctx.addInitScript(() => localStorage.setItem('join.way', 'browser'));   // (they chose the browser before: common/ownapp.js)
   await ctx.route(/:\d+(\/r)?\/[A-Za-z0-9]{6,}$/, x => x.fulfill({ body: fs.readFileSync(path.join(WEB, 'app/join.html')), contentType: 'text/html' }));
   r.say = m => r.ws.send(JSON.stringify(m));
   r.lobby = (me = {}, more = {}) => r.say({ type: 'lobby', room: CODE, host: 'Hana', you: 'g1', name: 'Gus', key: 'KEY', protocol: 1, app: '', chat: [], seats: [{ seat: 1, kind: 'host', name: 'Hana', ready: true }, { seat: 2, kind: 'friend', name: 'Gus', you: true, connected: true, ...me }], ...more });
@@ -101,6 +117,18 @@ cases['a refused deck is not played'] = async b => {
     r.say({ type: 'deckError', keeps: true, text: 'One deck at a time, please; try again in a few seconds.' }); await sleep(200); eq('too fast: the deck stays', await p.locator('#ready').isEnabled(), true);
     r.lobby({ deck: 'Random deck' }, { started: true }); await sleep(200);
     eq('a game without them: said on top', await p.evaluate(() => { const e = document.querySelector('#gameOn'); return [/^The game started without you/.test(e.textContent.trim()), e.getBoundingClientRect().bottom < innerHeight, e.getBoundingClientRect().top < document.querySelector('#ready').getBoundingClientRect().top]; }), [true, true, true]); await shot(p, 'missed-' + w); await r.close();
+  }
+};
+cases['left the table: the way back'] = async b => {
+  for (const [w, h] of [[1366, 768], [390, 844]]) {
+    const r = await room(b, { w, h }), { p } = r; await r.join(); const line = r.ws; r.lobby({ deck: 'Elves', ready: true }); await sleep(150);
+    r.say({ type: 'start', token: 'T1', seat: 2 }); await sleep(900); r.ws = line; r.lobby({ deck: 'Elves', ready: true, inGame: true }, { started: true }); await sleep(200);
+    eq('the table is up', await p.locator('#tableLayer').isVisible(), true);
+    await p.evaluate(() => document.querySelector('#tableLayer .tw-b-exit').click()); await sleep(500);
+    eq('away: one thing to press, nothing about decks', [await p.locator('#tableLayer').isVisible(), await p.locator('#lobby .btn.primary').evaluateAll(l => l.filter(e => e.checkVisibility()).map(e => e.textContent)), await p.locator('#randomDeck').isVisible(), await wide(p)], [false, ['Back to the game'], false, false]); await shot(p, `left-table-${w}`);
+    await p.locator('#gameOn button').click(); await sleep(900); eq('back at the table', await p.locator('#tableLayer').isVisible(), true);
+    await p.evaluate(() => document.querySelector('#tableLayer .tw-b-exit').click()); r.ws = line; r.lobby({ deck: 'Elves' }); await sleep(300);
+    eq('the game is over: the decks again', [await p.locator('#gameOn button').count(), await p.locator('#randomDeck').isVisible()], [0, true]); await r.close();
   }
 };
 cases['a wrong code never looks like a room'] = async b => {

@@ -585,6 +585,8 @@ run don't have the script patches, so those tests put the patched script in plac
   graveyard can be cast with it this turn (enough mana left, enough other cards to exile). Test: `LiveTests aiBreachWaits`.
 - `forge-ai/.../ComputerUtilCard.java` (`cantLoseBonus`; 0.3.6, fb-0258): removal takes what keeps its controller from losing (Platinum
   Angel) before creatures with better numbers, and before all else when that player is at 0 life or less. Test: `aiCantLoseFirst`.
+- `forge-game/.../Game.java` (`handsTogether`), `mulligan/MulliganService.java` (`Table`), `mulligan/AbstractMulligan.java`, `mulligan/LondonMulligan.java` (new copies; `shuffleHandAway`,
+  `newHand`, `putBack`: Forge's own steps, one by one): the bridge can ask several people for their opening hands at the same time (`OpeningHands`, friends' games only). Tests: `LiveTests handsTogether handsAnyOrder`.
 - `forge-game/.../GameRules.java` (0.3.6, new copy; `isFirstMulliganFree`), `mulligan/MulliganService.java` (`isFirstMulliganFree`; fb-0242):
   a two-player game can be played with a free first mulligan (Play setup). Off by default. Test: `mulliganFreeFirst`.
 - `forge-game/.../staticability/StaticAbilityContinuous.java` (0.3.6, new copy; `mayLookAtThis`): "each player may look at the cards they

@@ -201,6 +201,32 @@ cases['choosing a deck is enough'] = async b => {
   eq('the next time it goes in by itself', got.filter(m => m.type === 'deck').map(m => m.precon), ['Gold Rush']);
   await x.close();
 };
+cases['a deck from pictures, or a pasted list'] = async b => {
+  for (const [w, h] of [[1366, 768], [390, 844]]) {
+    const x = await app(b, { F: EMPTY() }), { p, got } = x, shot = n => process.env.SHOTS && p.screenshot({ path: path.join(process.env.SHOTS, `${n}-${w}.png`) }), decks = () => got.filter(m => m.type === 'deck');
+    let ask = true;
+    x.answers((ws, m) => {
+      if (m.type === 'hello') ws.send(JSON.stringify(x.lobby()));
+      if (m.type !== 'deck') return;
+      if (m.text && /Ask me/.test(m.text) && !m.commanders?.length) { ws.send(JSON.stringify({ type: 'deckError', text: 'no commander', commanders: ['Krenko, Mob Boss', 'Ask me'] })); return; }
+      const n = m.precon || m.name; ws.send(JSON.stringify({ type: 'deckOk', name: n, cards: 100 })); ws.send(JSON.stringify(x.lobby({ deck: n })));
+    });
+    await p.setViewportSize({ width: w, height: h });
+    await to(p, 'join'); await p.fill('#olJCode', ROOM); await shot('app-join'); await p.click('#olJoin'); await p.waitForSelector('#olGList .ol-row'); await sleep(500); await shot('app-deck'); got.length = 0;
+    await p.click('#olGPics'); await sleep(500);
+    eq('my decks as cards, the chosen one marked', [await p.locator('.dk-grid .dtile').count() > 0, await p.locator('.dk-grid .dtile.sel').count(), await p.locator('[data-k="mine"]').getAttribute('aria-pressed')], [true, 1, 'true']); await shot('app-deck-pictures');
+    await p.click('[data-k="pre"]'); await p.fill('.dk-dlg input', 'gold'); eq('the ready-made ones, with a search', await p.locator('.dk-grid .dtile-name').allInnerTexts(), ['Gold Rush']);
+    await p.locator('.dk-grid .dtile-main').click(); await sleep(500); eq('one click: sent, and the line above says it', [decks().map(m => m.precon), await p.locator('#olGDeck').inputValue(), await p.locator('.dk-dlg').count()], [['Gold Rush'], 'precon:Gold Rush', 0]); got.length = 0;
+    await p.click('#olGPaste'); await p.click('[data-use]'); eq('nothing pasted: said', await p.locator('.dk-dlg [data-say]').innerText(), 'Paste a deck list first.');
+    await p.fill('.dk-dlg textarea', 'https://moxfield.com/decks/abc'); await p.click('[data-use]'); eq('a link is no list', /^That is a link/.test(await p.locator('.dk-dlg [data-say]').innerText()), true);
+    await p.fill('.dk-dlg textarea', '1 Krenko, Mob Boss\n99 Ask me'); await shot('app-deck-paste'); await p.click('[data-use]'); await sleep(300);
+    eq('the box says what is played', await p.locator('#olGDeck option:checked').innerText(), 'The list you pasted');
+    eq('no commander named: asked', [decks().length, await p.locator('#olGDeckNote [data-cmd]').allInnerTexts(), await p.locator('#olGWhy').innerText()], [1, ['Krenko, Mob Boss', 'Ask me'], 'Which card is your commander?']);
+    await p.locator('#olGDeckNote [data-cmd]').first().click(); await sleep(300); eq('and sent with it', [decks()[1].commanders, decks()[1].text === decks()[0].text, await p.locator('#olGReady').isEnabled()], [['Krenko, Mob Boss'], true, true]);
+    eq('fits', await p.evaluate(() => document.scrollingElement.scrollWidth > innerWidth), false);
+    await x.close();
+  }
+};
 cases['a link while I host'] = async b => {
   const x = await app(b, { F: EMPTY() }), { p, did } = x; await act(p, 'openMine').click(); await p.waitForSelector('#olList .ol-row'); x.clear();
   await go(p, '#/home'); await go(p, '#/online?join=W3XZ9T'); await sleep(500);
@@ -294,6 +320,7 @@ cases['on the other pages'] = async b => {
 };
 cases['the browser page at an open table'] = async b => {
   const { ctx, page: p, close } = await b.open(fakeServer(), { web: WEB, phone: true }); let ws0;
+  await ctx.addInitScript(() => localStorage.setItem('join.way', 'browser'));   // (they chose the browser before: common/ownapp.js)
   await ctx.route(/\/r\/[A-Z0-9]{6}$/, r => r.fulfill({ body: fs.readFileSync(path.join(WEB, 'app/join.html')), contentType: 'text/html' }));
   await ctx.routeWebSocket(/\/r\/[A-Z0-9]{6}$/, ws => { ws0 = ws; ws.onMessage(t => { if (JSON.parse(t).type === 'hello') ws.send('{"type":"waiting","text":"The host is asked whether you may join."}'); }); });
   await p.goto(`${ORIGIN}/r/${ROOM}`); await p.fill('#name', 'Gus'); await p.click('#go'); await p.waitForSelector('#door:not([hidden])'); await sleep(200);
@@ -351,6 +378,7 @@ cases['another window is in front'] = async b => {
 };
 cases['the page of a link from Discord, another window in front'] = async b => {
   const { ctx, page: p, close } = await b.open(fakeServer(), { web: WEB }), LINK = 'K7QP4MXAW2TBK7QP', html = n => r => r.fulfill({ body: fs.readFileSync(path.join(WEB, 'app', n)), contentType: 'text/html' }); let line, said = [];
+  await ctx.addInitScript(() => localStorage.setItem('join.way', 'browser'));   // (they chose the browser before: common/ownapp.js)
   await ctx.route(/\/t\/[A-Z0-9]{16}$/, html('seek.html')); await ctx.route(/\/t\/[A-Z0-9]{16}\/info$/, r => r.fulfill({ json: { open: true, name: 'Hana', format: 'commander', people: 3, free: 2, power: 1 } })); await ctx.route(new RegExp(`/${ROOM}$`), html('join.html'));
   await ctx.routeWebSocket(/\/friends$/, ws => { line = ws; ws.onMessage(t => { if (t === 'P') return; const m = JSON.parse(t); said.push(m.t); if (m.t === 'hi') ws.send('{"t":"ready"}'); }); ws.send('{"t":"prove","n":"N"}'); });
   await ctx.routeWebSocket(new RegExp(`/g/${ROOM}$`), ws => ws.onMessage(t => { const m = JSON.parse(t); if (m.type !== 'hello') return; said.push('pass ' + m.pass); ws.send(JSON.stringify({ type: 'lobby', room: ROOM, format: 'commander', host: 'Hana', name: 'Gus', key: 'KEY', protocol: 1, app: '0.3.6', chat: [], seats: [{ seat: 1, kind: 'host', name: 'Hana' }, { seat: 2, kind: 'friend', name: 'Gus', you: true, deck: 'A deck' }] })); }));
@@ -365,6 +393,7 @@ cases['the page of a link from Discord, another window in front'] = async b => {
 };
 cases['the browser page, another window in front'] = async b => {
   const { ctx, page: p, close } = await b.open(fakeServer(), { web: WEB, phone: true }); let ws0;
+  await ctx.addInitScript(() => localStorage.setItem('join.way', 'browser'));   // (they chose the browser before: common/ownapp.js)
   await ctx.route(/\/r\/[A-Z0-9]{6}$/, r => r.fulfill({ body: fs.readFileSync(path.join(WEB, 'app/join.html')), contentType: 'text/html' }));
   await ctx.routeWebSocket(/\/r\/[A-Z0-9]{6}$/, ws => { ws0 = ws; ws.onMessage(t => { if (JSON.parse(t).type === 'hello') ws.send('{"type":"waiting","text":"The host is asked."}'); }); });
   const open = async () => { await p.goto(`${ORIGIN}/r/${ROOM}`); await watchAway(p); await p.evaluate(async () => { window.__sfxLog ||= []; document.querySelector('#tell').innerHTML = (await import('/app/common/awaynote.js')).tellChoice('Tell me when the host answers or starts the game'); }); await p.fill('#name', 'Gus'); await p.click('#go'); await p.waitForSelector('#door:not([hidden])'); await sleep(400); };

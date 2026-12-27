@@ -368,10 +368,17 @@ public class LiveTests {
         run("friendGoesSilent", only, FriendsLinkTests::friendGoesSilent);
         run("friendPack", only, FriendPackTests::friendPack);   // 0.3.6: packed messages over the relay (FriendPackTests.java)
         run("relayPacked", only, FriendPackTests::relayPacked);
+        run("handsTogether", only, OpeningHandsTests::handsTogether);   // everybody chooses their opening hand at the same time (OpeningHandsTests.java)
+        run("handsBoard", only, OpeningHandsTests::handsBoard);
+        run("handsLeave", only, OpeningHandsTests::handsLeave);
+        run("handsDuel", only, OpeningHandsTests::handsDuel);
+        run("handsAnyOrder", only, OpeningHandsTests::handsAnyOrder);
         run("slowFriend", only, FriendSeatTests::slowFriend);   // 0.3.6: a friend is slow or gone (FriendSeatTests.java)
         run("hostPassesFor", only, FriendSeatTests::hostPassesFor);
         run("aiTakesSeat", only, FriendSeatTests::aiTakesSeat);
         run("aiAnyMoment", only, FriendSeatTests::aiAnyMoment);
+        run("aiWhenILeave", only, FriendSeatTests::aiWhenILeave);
+        run("hostAway", only, FriendSeatTests::hostAway);
         run("roomAgain", only, FriendSeatTests::roomAgain);
         run("aiDecks", only, FriendSeatTests::aiDecks);
         run("lookStays", only, Reliability033Tests::lookStays);

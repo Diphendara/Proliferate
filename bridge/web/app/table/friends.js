@@ -10,6 +10,8 @@ const SPEAKER = '<svg class="tw-ic" viewBox="0 0 24 24" aria-hidden="true"><path
 
 const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
+const list = n => n.length < 2 ? n.join('') : n.slice(0, -1).join(', ') + ' and ' + n.at(-1);
+
 /**
  * What the line says now, and its buttons. m = the host PC's "waitingFor"; s = seconds waited (away: seconds left to come back);
  * host = this is the host's own table; keep = "keep waiting" was pressed, ask again at this second; paused = the game stands still on purpose.
@@ -20,8 +22,10 @@ export function waitLine(m, s, { host = false, keep = 0, paused = false } = {}) 
     const text = `Waiting for ${m.name} to reconnect (${clock(s)})…${m.ai ? ' After that the AI plays for them.' : ''}`;
     return { text, buttons: host ? [...(m.ai ? ['ai'] : []), 'device'] : [] };
   }
-  if (m.first && s < 30) return { text: `The game is starting. ${m.name} won the coin toss and picks who goes first…`, buttons: [] };
-  const text = s < 30 ? `Waiting for ${m.name}…` : `Waiting for ${m.name}… ${clock(s)}`;
+  if (m.first && s < 30) return { text: m.lost ? `The next game is starting. ${m.name} lost the last one and picks who goes first…` : `The game is starting. ${m.name} won the coin toss and picks who goes first…`, buttons: [] };
+  // opening hands: everybody chooses at the same time, and whoever is done reads who isn't
+  const who = !m.hand ? m.name : (m.choosing || []).length > 1 ? `${list(m.choosing)} to choose their hands` : `${m.name} to choose a hand`;
+  const text = s < 30 ? `Waiting for ${who}…` : `Waiting for ${who}… ${clock(s)}`;
   if (paused) return { text, buttons: [] };
   if (host && m.offer && s >= Math.max(m.offer, keep)) return { text: `${m.name} has not answered for ${clock(s)}. What now?`, buttons: ['keep', 'pass', 'ai'] };
   return { text, buttons: m.nudge ? ['nudge'] : [] };
@@ -39,7 +43,7 @@ const TIP = {
 export function createFriends(o) {
   const { root, ctx, el, toast, isRemote, send, signal } = o;
   const post = o.post || (async (url, body) => (await import('../common/api.js')).post(url, body));
-  let timer = 0, now = null, t0 = 0, keep = 0, nudgedAt = -1e9, mine = null, asked = false, title = '';
+  let timer = 0, now = null, t0 = 0, keep = 0, nudgedAt = -1e9, mine = null, asked = false, title = '', canLeave = false, leaving = null;
   const ais = new Map();   // seat -> name: who the AI plays for
   signal?.addEventListener('abort', () => { clearInterval(timer); if (title) document.title = title; });
 
@@ -129,10 +133,11 @@ export function createFriends(o) {
     if (!m.ai) { mine = null; asked = false; b?.remove(); if (!first) toast('You play again, from your next decision on.', '', 4000); o.redraw?.(); return; }
     mine = m;
     o.dropQuestion?.();
+    if (leaving) { leaving(); return; }   // (they are on their way out)
     if (!b) {
       b = root.appendChild(el('div', 'tw-aiseat'));
       b.setAttribute('role', 'status');
-      b.appendChild(el('span', '', m.why === 'host' ? 'Your host lets the AI play for you.' : 'You were away, so the AI plays for you.'));
+      b.appendChild(el('span', '', m.why === 'host' ? 'Your host lets the AI play for you.' : m.why === 'left' ? 'The AI plays for you, as you asked.' : 'You were away, so the AI plays for you.'));
       const k = b.appendChild(el('button', 'tw-btn', 'Take my seat back')); k.type = 'button'; k.onclick = takeBack;
     }
     o.redraw?.();
@@ -145,9 +150,46 @@ export function createFriends(o) {
     const k = root.querySelector('.tw-aiseat button'); if (k) { k.disabled = true; k.textContent = 'Coming back…'; }
     setTimeout(() => { asked = false; if (k && mine) { k.disabled = false; k.textContent = 'Take my seat back'; } }, 5000);   // (the line dropped at that moment)
   }
-  /** Who was only away has the seat again as soon as they look at the table. (The host's word stands until you press the button.) */
-  const goBack = () => { if (mine && mine.why === 'away' && !document.hidden) takeBack(); };
+  /** Who was only away, or left the seat to the AI, has it again as soon as they look at the table. (The host's word stands until you press the button.) */
+  const goBack = () => { if (mine && mine.why !== 'host' && !leaving && !document.hidden) takeBack(); };
   document.addEventListener('visibilitychange', goBack, { signal });
+
+  /** "Let the AI play for me": true once the game has said that it does. */
+  const aiPlays = () => new Promise(done => {
+    let t = 0;
+    const end = ok => { clearTimeout(t); if (!ok) leaving = null; done(ok); };
+    leaving = () => end(true);
+    t = setTimeout(() => end(false), 4000);
+    send({ type: 'aiPlay' });
+  });
+  const ago = isRemote ? 'Your seat waits 3 minutes. After that the AI plays until you are back.' : 'Your seat waits 3 minutes, then the AI plays until you\'re back. Keep Proliferate open on this computer: it runs the game for everyone.';
+  /** The leave button in a game with other people: how do you want to go? box = the table's small question window. */
+  function askLeave(box, { exit, refocus }) {
+    const row = (cls, name, text) => `<button type="button" class="tw-btn tw-leave-b ${cls}"><b>${name}</b><span>${text}</span></button>`;
+    box.innerHTML = `<div class="tw-ask-box tw-leave" role="dialog" aria-label="Leave the table"><h3>${icon('exit')} Leave the table?</h3>
+      ${row('tw-leave-ai', 'Let the AI play for me', isRemote ? 'It takes over right away, so nobody waits. Come back any time and play on yourself.'
+        : 'It takes over right away, so nobody waits. Proliferate has to stay open on this computer, or the game ends for everyone.')}
+      ${row('tw-leave-soon', "I'll be right back", ago)}
+      ${row('tw-leave-lose', 'Concede', 'You lose this game. The others can play on.')}
+      <div class="tw-ask-btns"><button type="button" class="tw-btn tw-ask-no">Keep playing <kbd>Esc</kbd></button></div></div>`;
+    box.hidden = false;
+    const close = () => { box.hidden = true; box.innerHTML = ''; refocus?.(); };
+    const on = (q, f) => { box.querySelector(q).onclick = f; };
+    box.onclick = e => { if (e.target === box) close(); };
+    on('.tw-ask-no', close);
+    on('.tw-leave-soon', () => { close(); exit(); });
+    on('.tw-leave-lose', () => { close(); ctx.askConcede(); });
+    on('.tw-leave-ai', async () => {
+      const all = [...box.querySelectorAll('button')], b = box.querySelector('.tw-leave-ai');
+      all.forEach(x => { x.disabled = true; });
+      b.querySelector('span').textContent = 'One moment…';
+      o.release?.();   // (the host's Pause would hold the AI too)
+      if (await aiPlays()) { close(); exit(); return; }
+      close();
+      toast('That did not get through: no connection right now. Try again in a moment.', 'bad');
+    });
+    setTimeout(() => box.querySelector('.tw-ask-no')?.focus(), 30);
+  }
 
   // ------------------------------------------------------------------ the friends at this table: a quick word, Mute, and (host) Remove
   let people = [], panel = null;
@@ -228,9 +270,11 @@ export function createFriends(o) {
       b.onclick = () => { b.disabled = true; b.textContent = 'Said'; say('Good game'); };
       box.appendChild(b);
     },
-    closePanel,
+    closePanel, askLeave,
+    /** Does the leave button ask how? (An older host's game doesn't know it; and nothing to ask when the AI has the seat already.) */
+    get asksToLeave() { return canLeave && !mine; },
     /** A new connection: who the AI plays for now, who is here. */
-    welcome(m) { sitting(m.people); ais.clear(); mine = null; asked = false; root.querySelector('.tw-aiseat')?.remove(); for (const a of m.seatAi || []) seatAi(a, true); },
+    welcome(m) { canLeave = !!m.aiPlay; sitting(m.people); ais.clear(); mine = null; asked = false; root.querySelector('.tw-aiseat')?.remove(); for (const a of m.seatAi || []) seatAi(a, true); },
     passed(m) { o.dropQuestion?.(); toast(m.text || 'Your host passed for you this once.', '', 5000); },
     playedByAi: name => [...ais.values()].includes(name),
     get away() { return !!mine; },

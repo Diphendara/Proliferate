@@ -2099,6 +2099,12 @@ public final class AppServer {
         public boolean aiPlays() { return !stopped && inner.aiPlays(); }   // 0.3.6
 
         @Override
+        public boolean friend() { return inner.friend(); }   // (missing in 0.3.6: LiveGame took every game with friends for one against the AI)
+
+        @Override
+        public void wake() { inner.wake(); }
+
+        @Override
         public JsonObject takeConcede() { return stopped ? left() : inner.takeConcede(); }   // 0.3.3 (J-2)
 
         @Override

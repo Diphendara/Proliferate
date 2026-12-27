@@ -640,7 +640,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
 
   // 0.3.3 (J-38): the first connection, and every one after it
   // (a friend's page never tries again by key: the host may still have a version that doesn't know it)
-  const joinKey = createJoinKey('play.joinKey.' + wsUrl), joinMsg = token => token ? { type: 'join', token, ...(isRemote ? { hb: 1, ...(packs ? { pack: 1 } : {}) } : {}) } : { type: 'join', key: joinKey.get() };
+  const joinKey = createJoinKey('play.joinKey.' + wsUrl), joinMsg = token => token ? { type: 'join', token, ...(isRemote ? { hb: 1, ...(packs ? { pack: 1 } : {}) } : { asks: 1 }) } : { type: 'join', key: joinKey.get() };
   const mayRejoin = () => joinedWithToken ? !!myToken() : !isRemote;
   let pageAt = Date.now(), openAt = 0, ghosts = [];
   // a friend's host opens the inner connection only when the join arrives, so the late join of a try we gave up counts as newer
@@ -751,7 +751,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   /** R10 online: "Waiting for Bob…" / "Waiting for Bob to reconnect (2:52)…" while another human decides. */
   let withFriends = false;   // 0.3.3: another person plays at this table (only then does the server say who it waits for)
   // 0.3.6: who the game waits for, reminders, the AI on a friend's seat (friends.js)
-  const friends = createFriends({ root, ctx, el, toast, isRemote, send, signal, chime: () => sfx.nudge(), redraw: () => { if (ctx.state) renderOpponents(ctx.state); },
+  const friends = createFriends({ root, ctx, el, toast, isRemote, send, signal, chime: () => sfx.nudge(), release: () => pace.release(), redraw: () => { if (ctx.state) renderOpponents(ctx.state); },
     dropQuestion() { if (!ctx.decision) return; ctx.decision = null; decide.reset(); dialogs.close(); arrows.stopAim(); decide.render(); } });
   function showWaiting(m) { friends.waiting(gameOver ? null : m); }
 
@@ -4990,6 +4990,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const armMs = root.classList.contains('tw-touch') ? 12000 : 3000;   // R31 (polish): 12 s on a phone (a slow second tap only re-armed it)   // R29 (m13): a finger gets time to read the toast
     if (exitArmed && Date.now() - exitArmed < 500 && !gameOver && ctx.state && !ctx.isOut()) return;   // 0.3.3 (split B #43): a double-click is not "click again"
     if (gameOver || !ctx.state || ctx.isOut() || Date.now() - exitArmed < armMs) { clearTimeout(exitTimer); b.classList.remove('tw-armed'); return exit(); }
+    if (friends.asksToLeave) { friends.askLeave($('.tw-ask'), { exit, refocus }); return; }
     exitArmed = Date.now();
     b.classList.add('tw-armed');
     clearTimeout(exitTimer);

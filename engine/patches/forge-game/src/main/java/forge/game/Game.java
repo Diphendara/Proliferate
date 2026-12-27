@@ -160,6 +160,7 @@ public class Game {
     public final GameAction action;
     private final Match match;
     private GameStage age = GameStage.BeforeMulligan;
+    public forge.game.mulligan.MulliganService.Table handsTogether = null; // Proliferate: who asks the people for their opening hands at the same time
     private GameOutcome outcome;
     private DrawOffer drawOffer;
 

@@ -1043,6 +1043,11 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-ask-box { width: min(420px, 92%); padding: 20px 22px 16px; border-radius: 16px; border: 1px solid var(--t-line); box-shadow: var(--t-shadow); background: linear-gradient(var(--t-panel), var(--t-panel)), var(--t-bg1); animation: tw-dlgin var(--t-med) var(--t-ease); }
 .tw-ask-box h3 { margin: 0 0 6px; font-size: 18px; display: flex; gap: 8px; align-items: center; }
 .tw-ask-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+/* the leave button in a game with other people (friends.js askLeave): three ways to go */
+.tw-leave h3 { margin-bottom: 12px; }
+.tw-leave .tw-leave-b { display: block; width: 100%; height: auto; padding: 10px 14px; margin-top: 8px; border-radius: 10px; text-align: left; white-space: normal; line-height: 1.35; }
+.tw-leave .tw-leave-b b { display: block; font-size: 14.5px; }
+.tw-leave .tw-leave-b span { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 400; color: var(--t-dim); }
 .tw-danger-btn { background: var(--t-bad); color: #fff; border-color: var(--t-bad); }
 
 /* you are out (QA #7) */

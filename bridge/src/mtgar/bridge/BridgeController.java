@@ -107,6 +107,7 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
     @Override
     public Player chooseStartingPlayer(boolean isFirstGame) {
         Player first = null;
+        decider.firstPick = isFirstGame ? "toss" : "lost";
         try {
             // 0.3.3 (F-16: Team battle asked "who starts?" with four names for two teams): the teams
             if (getGame().getRules().hasSharedTeamTurns() && getGame().getPlayers().size() > 2 && !player.getOpponents().isEmpty()) {
@@ -120,6 +121,8 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
             } else first = super.chooseStartingPlayer(isFirstGame);
         } catch (RuntimeException e) {
             if (!gone()) throw e;   // 0.3.3 (E-1): or the game is over already, with nobody else in it
+        } finally {
+            decider.firstPick = null;
         }
         if (first == null || first.hasLost() || !getGame().getPlayers().contains(first)) {
             List<Player> left = getGame().getPlayers();   // players still in the game
@@ -193,8 +196,10 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
     /** Same for London's "put N cards on the bottom" after a mulligan: a player who is out lets Forge pick. */
     @Override
     public CardCollectionView tuckCardsViaMulligan(CardCollectionView hand, int cardsToReturn) {
+        if (SeatAi.instead(this, decider)) return player.getController().tuckCardsViaMulligan(hand, cardsToReturn);   // (the AI took the seat: its choice, not the first cards)
         if (decider.hasConceded()) return firstCards(hand, cardsToReturn);
         CardCollectionView picked = super.tuckCardsViaMulligan(hand, cardsToReturn);
+        if (decider.standsIn() && decider.aiWanted() && SeatAi.instead(this, decider)) return player.getController().tuckCardsViaMulligan(hand, cardsToReturn);
         if (decider.hasConceded() && (picked == null || picked.size() != cardsToReturn)) {
             return firstCards(hand, cardsToReturn);
         }

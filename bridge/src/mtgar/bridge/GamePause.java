@@ -56,6 +56,7 @@ final class GamePause {
     private final List<Decider> seats = new ArrayList<>();
     private Decider host;
     private volatile boolean paused = false, stopped = false;
+    private volatile boolean aiAtPause = false;   // the AI had the host's seat already when the host paused
     private volatile Game game;
     private final OneStep step = new OneStep();
 
@@ -88,6 +89,7 @@ final class GamePause {
         Game g = game;
         if (pause && (stopped || (g != null && g.isGameOver()))) return false;
         if (paused == pause) return false;
+        aiAtPause = pause && from.aiWanted();
         paused = pause;
         step.clear();
         synchronized (lock) { lock.notifyAll(); }
@@ -191,6 +193,8 @@ final class GamePause {
         d.waitingSince = t0;   // the stall watchdog never counts a held game
         try {
             while (paused && step.todo() == 0 && !stopped && !g.isGameOver()) {
+                // the host paused and stayed away until the AI got the seat: nobody else can press Play, so the game goes on
+                if (!aiAtPause && host != null && host.aiWanted()) { request(host, false); break; }
                 synchronized (lock) {
                     if (paused && step.todo() == 0 && !stopped) {
                         try { lock.wait(500); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
