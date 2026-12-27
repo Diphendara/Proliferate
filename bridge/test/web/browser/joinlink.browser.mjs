@@ -166,7 +166,7 @@ cases['the app: odd codes'] = async b => {
   }
 };
 cases['the app: Settings'] = async b => {
-  const s = appServer(), { page: p, close } = await b.open(s, { web: WEB, hash: '#/settings' }), on = () => p.locator('#joinLinksOn').isChecked();
+  const s = appServer(), { page: p, close } = await b.open(s, { web: WEB, hash: '#/settings?show=data' }), on = () => p.locator('#joinLinksOn').isChecked();
   await p.waitForSelector('#joinLinksOn', { state: 'attached' }); await p.locator('#joinLinks').scrollIntoViewIfNeeded(); await shot(p, 'app settings');
   eq('on', await on(), true);
   await p.locator('#joinLinks .switch').click(); await sleep(300); eq('off', [await on(), s.asked], [false, [false]]);
@@ -174,7 +174,7 @@ cases['the app: Settings'] = async b => {
   s.turn = () => ({ ok: true, state: 'here' }); await p.locator('#joinLinks .switch').click(); await sleep(300); eq('Windows refused: it shows what is true', await on(), true);
   await close();
   for (const [state, sees, able] of [['copy', true, true], ['other', true, false], ['', false, false]]) {
-    const x = await b.open(appServer({ ok: true, state }), { web: WEB, hash: '#/settings' }); await sleep(300);
+    const x = await b.open(appServer({ ok: true, state }), { web: WEB, hash: '#/settings?show=data' }); await sleep(300);
     eq(`state "${state}"`, [await x.page.locator('#joinLinks').isVisible(), sees && await x.page.locator('#joinLinksOn').isEnabled()], [sees, able]); await x.close();
   }
 };

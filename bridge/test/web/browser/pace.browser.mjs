@@ -158,7 +158,7 @@ for (const [what, state, want, w] of [   // 0.3.6: the four speeds; Smart for wh
     eq('the server hears smart', (await p.evaluate(k => window.__sock.sent.slice(k), k)).map(m => m.smartStops?.oppPace).filter(Boolean), ['relaxed', 'smart']);
   }
   if (want === 'smart') {   // the table's Settings: the same four
-    await p.keyboard.press('s'); await sleep(400);
+    await p.keyboard.press('s'); await sleep(400); await p.locator('#tw-tab-playing').click(); await sleep(100);
     eq(`${what}: Settings`, await p.evaluate(() => { const s = document.querySelector('.tw-pace'); return [[...s.options].map(o => o.text).join(' '), s.selectedOptions[0].text]; }), ['Smart Slow Normal Fast', 'Smart']);
     if (w) { const k = await p.evaluate(() => window.__sock.sent.length); await p.locator('.tw-pace').selectOption('relaxed'); await sleep(200);
       eq('Settings set the watched game\'s speed', [(await p.evaluate(k => window.__sock.sent.slice(k), k)).at(-1)?.smartStops?.watch?.speed, (await now())[0]], ['slow', 'slow']); }

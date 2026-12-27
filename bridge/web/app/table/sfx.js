@@ -296,15 +296,13 @@ export function createSfx(ctx, signal) {
     else if (iWon(m, ctx.me)) play('victory', { duck: 6, pitch: 0 });
     else play('defeat', { duck: 6, pitch: 0 });
   }
-  /** The table's settings drawer: a "Sound" section above "Keys". */
+  /** The table's settings window: a "Sound" section at the end of Display & sound. */
   function settings(panel) {
     if (settingsCleanup) { settingsCleanup(); settingsCleanup = null; }
-    const body = panel.querySelector('.tw-drawer-body') || panel;
-    const keys = [...body.querySelectorAll('h4')].find(h => /keys/i.test(h.textContent));
     const h = document.createElement('h4');
     h.textContent = 'Sound';
     const host = document.createElement('div');
-    if (keys) { body.insertBefore(h, keys); body.insertBefore(host, keys); } else { body.append(h, host); }
+    (panel.querySelector('[data-tabp="display"]') || panel).append(h, host);
     settingsCleanup = mountAudioControls(host, { btnClass: 'tw-btn', selectClass: '' });
   }
 

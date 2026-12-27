@@ -88,8 +88,8 @@ const cases = {
     const usual = () => p.locator('#lifeSeg [data-life=""]').innerText();
     const a = await usual(); await p.locator('[data-format="constructed"]').click(); await sleep(400);
     eq('the usual life is a number, and follows the format', [a, await usual()], ['Usual: 40', 'Usual: 20']);
-    await go(p, '#/settings', 900); await p.setViewportSize({ width: 1366, height: 700 }); await sleep(300);
-    eq('Settings, 1366 wide: two columns', await p.evaluate(() => new Set([...document.querySelectorAll('.set-col > .panel')].map(x => Math.round(x.getBoundingClientRect().left))).size), 2);
+    await go(p, '#/settings?show=display', 900); await p.setViewportSize({ width: 1366, height: 700 }); await sleep(300);
+    eq('Settings, 1366 wide: two columns', await p.evaluate(() => new Set([...document.querySelectorAll('.set-group.on > .panel')].map(x => Math.round(x.getBoundingClientRect().left))).size), 2);
     await close();
   },
   /** Home: the last played deck first, then the newest; the ways to the Deck Builder and My Collection stand on the decks' own line. */
