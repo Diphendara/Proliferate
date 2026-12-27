@@ -35,6 +35,7 @@ import { createWatch } from './watch.js';   // R18 watch: "Watch the AI" (only w
 import { createLookback } from './lookback.js';   // 0.3.6: Back while a watched game is paused
 import { createPace } from './pace.js';   // R19 pause: Pause / Play + Slow / Normal / Fast in the top bar
 import { androidApp } from '../common/platform.js';   // R21 android: the phone app pauses a game when it goes to the background
+import { arrivals, offStackText } from './arriving.js';
 import { createCommanderFx } from './commander-fx.js';   // R19 commander: the commander entrance (the only special card display)
 import { createHoldUp } from './holdup.js';   // R26 mana: "Keep mana open for this card"
 import { createTouch } from './touch.js';   // R27 touch: tap lifts a card, a second tap / its button / a drag up plays it
@@ -1332,6 +1333,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     // 2026-12-18 (QA F12): life lines go under the turn the damage happened in (a batch's state can be the next turn's)
     lifeTurn = evs.reduce((t, u) => /Damage|Li(fe|ves)/.test(u.event || '') && u.turn ? u.turn : t, undefined);
     trackLosses();
+    commanderOff(s, evs);
     lifeTurn = undefined;
     // R9: caption. R15 table-visual: each update of a burst, the 2nd and later against "no change since the last state"
     // (as when each was drawn on its own: the same state twice)
@@ -1524,6 +1526,37 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const open = force != null ? force : !feedShown();
     if (open) openLog('me'); else if (feedShown()) closeLog();
   }
+  /**
+   * A commander that was on the stack and is not in play now: one line says why and where it went. Where it goes is often settled
+   * a moment later (its owner is asked first), so the line waits for the command zone, 1.2 s at most, or for your own answer.
+   */
+  let offs = [], offTimer = 0;
+  ctx.commanderTold = id => { offs = offs.filter(o => o.id !== id); };   // (decide.js: "send my commander home" has said it)
+  function commanderOff(s, evs) {
+    const prev = ctx.prevState;
+    if (!prev || gameOver || evs.some(u => u.event === 'Undo' || u.event === 'TakenBack')) { offs = []; return; }
+    const here = new Set((s.stack || []).filter(it => it.spell).map(it => it.source?.id));
+    for (const it of prev.stack || []) {
+      const c = it.source;
+      if (!it.spell || !c?.commander || c.faceDown || c.id == null || here.has(c.id) || offs.some(o => o.id === c.id)) continue;
+      offs.push({ id: c.id, name: c.name, at: performance.now() });
+    }
+    if (offs.length) sayOff();
+  }
+  function sayOff() {
+    clearTimeout(offTimer);
+    const s = ctx.state, asked = ctx.decision?.commanderMove;
+    offs = offs.filter(o => {
+      const p = (s?.players || []).find(q => (q.commanders || []).some(c => c.id === o.id || c.name === o.name)), cm = p?.commanders.find(c => c.id === o.id || c.name === o.name);
+      if (!p || p.eliminated || cm.zone === 'Battlefield' || cm.zone === 'Stack' && (s.stack || []).some(it => it.source?.id === o.id)) return false;
+      if (!/^(Command|Hand|Library)$/.test(cm.zone || '') && (asked || performance.now() - o.at < 1200)) return true;
+      const text = offStackText(o.name, cm, p.name === ctx.me ? 'your' : `${p.name}\u2019s`, ctx.me);
+      if (text) ctx.tell(text);
+      return false;
+    });
+    if (offs.length) offTimer = setTimeout(sayOff, 300);
+  }
+  signal.addEventListener('abort', () => clearTimeout(offTimer));
   function trackLosses() {
     const prev = ctx.prevState; if (!prev || !ctx.state) return;
     const before = prev.players.find(p => p.name === ctx.me)?.battlefield || [];
@@ -2545,7 +2578,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     return out;
   }
   function placeBattlefield(field, p, paying) {
-    const bf = p.battlefield || [];
+    const coming = arrivals(ctx.state).get(p.name) || [];   // a commander being cast: its place on the board is taken already (arriving.js)
+    const bf = coming.length ? [...p.battlefield || [], ...coming] : p.battlefield || [];
     const turn = !!ctx.state?.variant?.teams || ctx.state?.activePlayer === p.name;   // (teams attack together)
     const keyOf = c => pileKey(c, paying, p.name === ctx.me, turn);
     const spread = spreadKeys(bf, keyOf), isSpread = k => spread.has(k);
@@ -2596,6 +2630,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         const e = cards.get(item);
         setPile(e, keyOf(item), [item], paying);
         tuck(e, tucked.get(item.id));
+        const wait = coming.includes(item);
+        if (!!e._arriving !== wait) { e._arriving = wait; e.classList.toggle('tw-arriving', wait); if (wait) e.title = 'Being cast: it is on the stack and not in play yet'; else e.removeAttribute('title'); }
         return e;
       });
       replaceIfChanged(row, [...els, ...away[name] || []]);
@@ -2877,7 +2913,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   let oppShare = 0;
   function splitBoard(n) {
     const s = ctx.state; if (!s) return;
-    const unitsOf = p => (p?.battlefield || []).reduce((u, c) => u + (c.attachedTo != null && !isCreature(c) && !isLand(c) ? 0 : isCreature(c) || isType(c, 'Planeswalker') ? 1 : 0.35), 0);
+    const unitsOf = p => [...p?.battlefield || [], ...arrivals(s).get(p?.name) || []].reduce((u, c) => u + (c.attachedTo != null && !isCreature(c) && !isLand(c) ? 0 : isCreature(c) || isType(c, 'Planeswalker') ? 1 : 0.35), 0);
     const box = $('.tw-opps');
     const shownNames = new Set([...box.querySelectorAll(':scope > .tw-opp:not([hidden])')].map(x => x.dataset.name));
     const live = s.players.filter(p => p.name !== ctx.me && !p.eliminated && (!shownNames.size || shownNames.has(p.name)));
@@ -3676,7 +3712,10 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       }
       w._sid = it.id;
       if (n > 1 && !runs.has(key)) runs.set(key, w);
-      const cardE = it.spell && src.id != null ? cards.get(Object.assign({}, src)) : (w._copy && w._copyName === src.name ? w._copy : (w._copy = cards.copy(src), w._copyName = src.name, w._copy));
+      // a commander being cast lies on the board already, with its own element: the stack shows a copy, so nothing jumps when it resolves
+      const onBoard = it.spell && [...arrivals(s).values()].some(l => l.includes(src));
+      if (onBoard && w._copy && w._copyName === src.name) cards.update(w._copy, src);
+      const cardE = it.spell && src.id != null && !onBoard ? cards.get(Object.assign({}, src)) : (w._copy && w._copyName === src.name ? w._copy : (w._copy = cards.copy(src), w._copyName = src.name, w._copy));
       const sig = [it.text, it.grantedBy?.id, it.controller, i === 0, ctx.settings.stops.yieldTo.includes(src.name), ctx.isOut(), !!it.noTargetLeft, n > 1].join('|');
       if (w._sig !== sig || w.firstChild !== cardE) {
         w._sig = sig;

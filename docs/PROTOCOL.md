@@ -68,6 +68,9 @@ In Commander games each player also has `commanders`:
 the next cast from the command zone costs); commander cards carry `"commander":true`.
 0.3.3: `taxLife` beside `tax` when that tax is paid in life instead of mana (Liesa, Shroud of Dusk): the life the next cast costs, e.g.
 `"tax":4,"taxLife":4`; then no extra mana is due. Absent for every other commander and before the first cast.
+`offStack` = why that commander left the stack without entering the battlefield, until it is cast again:
+`{"what":"countered","by":"Counterspell","player":"Opponent"}`; `what` is `countered`, `exiled`, `returned` or `noTarget` (then without
+`by` and `player`). Only where the viewer may see the commander, and not after a cast that was taken back.
 **Visual data (for the Quest client's table):** every visible card also has `types` (`["Artifact","Creature"]`),
 `subtypes` (`["Elf","Druid"]`, `["Equipment"]`, `["Aura"]`), `supertypes` (only if any, e.g. `["Legendary"]`),
 `colors` (`["G"]`, `[]` = colorless), `token: true` for tokens, and the printing: `set`, `collectorNumber`, `art` (`melded: true` on a melded permanent: they are one half's).
