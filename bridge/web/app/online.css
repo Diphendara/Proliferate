@@ -217,7 +217,7 @@ html.online-off .nav-item[data-route="online"] .label::after { content: "Soon"; 
 html.phone .fr-stage { gap: 12px; } html.phone .fr-card, html.phone .fr-search { padding: 20px 18px; } html.phone .fr-card h2, html.phone .fr-search h2 { font-size: 21px; }
 html.phone .fr-card .fr-big, html.phone .fr-search > .row > .btn { flex: 1 1 100%; white-space: normal; }
 html.phone .fr-paste { margin-top: 12px; } html.phone .fr-paste form { flex-wrap: wrap; gap: 10px; padding: 0; } html.phone .fr-paste label { flex: 1 1 100%; }
-html.phone .fr-stage .ol-way-link, html.phone .fr-mate, html.phone .fr-post { min-height: 44px; } html.phone .fr-post { align-items: center; }
+html.phone .fr-stage .ol-way-link, html.phone .fr-post { min-height: 44px; } html.phone .fr-mate { min-height: 50px; } html.phone .fr-post { align-items: center; }
 .fr-fold { margin-top: 16px; }
 .fr-fold > summary { cursor: pointer; list-style: revert; color: var(--ink-dim); font-size: 14px; width: fit-content; padding: 4px 0; }
 .fr-fold > summary:hover, .fr-fold[open] > summary { color: var(--ink); }
