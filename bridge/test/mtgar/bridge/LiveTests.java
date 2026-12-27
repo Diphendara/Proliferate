@@ -199,6 +199,7 @@ public class LiveTests {
         if (!only.isEmpty()) run("squirrelMeasureAi", only, RepeatsTests::squirrelMeasureAi);
         if (!only.isEmpty()) run("swarmMeasure", only, RepeatsTests::swarmMeasure);   // fb-0162, fb-0203, fb-0206
         run("goblinWelder", only, CardReportTests::goblinWelder);   // fb-0195, fb-0205
+        for (String t : TheirChoiceTests.TESTS) run(t, only, () -> TheirChoiceTests.run(t));   // fb-0453
         run("laterTarget", only, CardReportTests::laterTarget);
         run("scuteSwarm", only, CardReportTests::scuteSwarm);   // fb-0207
         run("scuteSwarmMany", only, CardReportTests::scuteSwarmMany);   // fb-0207, hundreds of them
