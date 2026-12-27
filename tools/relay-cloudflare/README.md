@@ -127,6 +127,9 @@ wrangler asks for the value and does not show it. Whoever has this address can w
 feature off: `npx wrangler secret delete DISCORD_TABLES_WEBHOOK`. If the address got out: delete the webhook in Discord, make a new one, put the new address here. `TABLES_CHANNEL` in `wrangler.jsonc` is only the channel's
 name in the app's words. Without the secret the apps show nothing of all this.
 
+`TABLES_ROLE` in `wrangler.jsonc` is the number of the role that players give themselves on Discord when they want to hear of new tables ("Looking to play"; Discord, Developer Mode, right click on the role, Copy
+Role ID). Empty = nobody is pinged. Each table pings at most once, also when it looks again, and between two pings of all tables `PING_PAUSE_MIN` minutes go by; the messages in between come without a ping.
+
 What is stored: one row for each search (the host's public id, the end, the message's number, no name and no address), and for an hour salted numbers that stand for person and address, for the limits.
 Cost: about 25 row writes and 15 requests for a search (a look each minute); each person who opens the link costs 3 requests. A thousand searches a day stay far inside the free plan (100,000 of each).
 

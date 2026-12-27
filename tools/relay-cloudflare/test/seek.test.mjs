@@ -54,7 +54,7 @@ test('one message: seats follow, no code in it; time is up: it goes, and the lin
   const m = await seek(a, 10); assert.ok(m.left > 6000 && m.left <= 8000);
   assert.equal(d.messages.size, 1);
   const [text] = d.texts, l = link(text), post = d.log[0];
-  assert.match(text, /^### \\\*\\\*Hana\\\*\\\* \\\[x\\\]\\\(y\\\) is looking for 2 more players\n.*2 of 4 seats open/); assert.match(text, /No voice chat/);
+  assert.match(text, /^### \\\*\\\*Hana\\\*\\\* \\\[x\\\]\\\(y\\\) is looking for 2 more players\n.*2 of 4 seats open/); assert.doesNotMatch(text, /voice/);
   assert.deepEqual(post.body.allowed_mentions, { parse: [] }); assert.ok(post.url.endsWith('?wait=true'));
   assert.ok(!JSON.stringify(post.body).includes(a.room) && !JSON.stringify(post.body).includes(KEY));
   assert.deepEqual(await info(l), { open: true, name: '**Hana** [x](y)', format: 'commander', power: 2, people: 4, free: 2, talk: false });
@@ -66,6 +66,28 @@ test('one message: seats follow, no code in it; time is up: it goes, and the lin
   const over = await a.get('seek', 9000); assert.deepEqual([over.on, over.why], [false, 'time']);
   await until('gone', () => !d.messages.size); assert.deepEqual(await info(l), { open: false });
   assert.match(await (await fetch(l + '/talk')).text(), /not looking for players any more/);
+});
+
+test('the role: once for a table, a pause between two tables, never for a change; without a number nobody', async () => {
+  const ROLE = '123456789012345678', posts = () => d.log.filter(x => x.what === 'POST').map(x => [x.body.content, x.body.allowed_mentions]), quiet = [undefined, { parse: [] }], loud = [`<@&${ROLE}>`, { parse: [], roles: [ROLE] }];
+  await clean(); await mf.dispose(); await up({ TABLES_ROLE: ROLE, PING_PAUSE_MIN: '5' });   // (4 seconds here)
+  const a = await hosting(), b = await hosting('Bo'), t = Date.now(); await seek(a); assert.deepEqual(posts(), [loud]);
+  await a.t({ free: 1 }); await until('the change', () => d.log.some(x => x.what === 'PATCH')); assert.deepEqual(d.log.find(x => x.what === 'PATCH').body.allowed_mentions, loud[1], 'the role stays readable; Discord pings only for a new message');
+  await seek(b); assert.deepEqual(posts()[1], quiet, 'the pause');
+  for (const x of [a, b]) { x.say({ t: 'seek', on: false }); await x.get('seek'); }
+  await sleep(Math.max(350, t + 4100 - Date.now()));
+  await seek(a); assert.deepEqual(posts()[2], quiet, 'the same table again: no second ping'); await seek(b); assert.deepEqual(posts()[3], loud, 'this one had none yet');
+  for (const x of [a, b]) x.say({ t: 'seek', on: false });
+  for (const role of ['', 'everyone', '@here', '<@&1>']) { await clean(); await mf.dispose(); await up({ TABLES_ROLE: role }); const c = await hosting('Cy'); await seek(c); assert.deepEqual(posts(), [quiet]); c.say({ t: 'seek', on: false }); }
+  await clean(); await mf.dispose(); await up();
+});
+
+test('a table says its number to its host, and to the others which rules and how it was opened', async () => {
+  const a = await new App('Hana').on({}); await a.get('seek'); a.room = code(); a.host = await host(WS, a.room, a.ip);
+  a.say({ t: 'table', open: true, code: a.room, key: KEY, format: 'commander', power: 0, people: 4, free: 3, v: 1, auto: true }); const said = await a.get('table');
+  const b = await new App('Bo').on({}); await b.get('seek'); b.say({ t: 'find', on: true }); const row = (await b.get('tables')).list.find(x => x.name === 'Hana');
+  assert.deepEqual(row, { id: said.id, name: 'Hana', format: 'commander', power: 0, people: 4, free: 3, v: 1, auto: true });
+  a.say({ t: 'table', open: false });
 });
 
 test('two strangers with the link: one in, one not; only the yes brings the code; full: it goes', async () => {

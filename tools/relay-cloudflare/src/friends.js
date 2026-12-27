@@ -281,8 +281,8 @@ export class People {
     list.sort((a, b) => b.p.table.at - a.p.table.at);
     for (const q of list) { const at = home(q.ip), n = nth.get(at) || 0; nth.set(at, n + 1); turn.set(q, c.links.has(q) ? -1 : n); }
     return list.sort((a, b) => turn.get(a) - turn.get(b)).slice(0, SHOWN).map(q => {
-      const { id, format, power, people, free } = q.p.table;
-      return { id, name: q.p.name, format, power, people, free, ...(c.links.has(q) ? { friend: true } : {}) };
+      const { id, format, power, people, free, v, auto } = q.p.table;
+      return { id, name: q.p.name, format, power, people, free, ...(v ? { v } : {}), ...(auto ? { auto } : {}), ...(c.links.has(q) ? { friend: true } : {}) };
     });
   }
 
@@ -367,12 +367,13 @@ const DO = new Map(Object.entries({
     if (!people) return no('bad');
     if (!c.p.table) { let mine = 0; for (const q of this.by.values()) if (q.p.table && q.ip === c.ip) mine++; if (mine >= TABLES_PER_IP) return no('many'); }
     c.p.table = { id: was ? was.id : b64(crypto.getRandomValues(new Uint8Array(9))), at: was ? was.at : Date.now(), code: m.code, format: m.format === 'constructed' ? 'constructed' : 'commander',
-      power: whole(m.power, 1, 3), people, free: whole(m.free, 1, people - 1), hold: whole(m.hold, 1, 5) };   // (hold = seats promised to somebody who is on the way)
+      power: whole(m.power, 1, 3), people, free: whole(m.free, 1, people - 1), hold: whole(m.hold, 1, 5),
+      ...(whole(m.v, 1, 999) ? { v: m.v } : {}), ...(m.auto === true ? { auto: true } : {}), ...(was && was.pinged ? { pinged: true } : {}) };   // (v = the app's room protocol; auto = opened by "Find me a game")   // (hold = seats promised to somebody who is on the way)
     this.held.delete(c.p.id);
     if (c.p.knock || c.p.at) this.leaves(c);               // (one table for each person)
     this.save(c);
     this.changed();
-    this.say(c, { t: 'table', ok: true });
+    this.say(c, { t: 'table', ok: true, id: c.p.table.id });   // (its number: two who opened one in the same moment both know whose stays)
     if (held) for (const q of this.by.values()) if (q.p.knock === c.p.id) this.say(c, this.atDoor(q));   // (his new line knows nobody at his door)
   },
   find(c, m) {
