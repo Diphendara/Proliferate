@@ -91,7 +91,8 @@ export async function render(view, params = {}) {
     if (deckLoadFailed || v === READY || v.startsWith('precon:') || v.startsWith('file:') && mine.includes(v.slice(5))) return v;
     return mine.length ? 'file:' + mine.reduce((a, b) => (t[b] || 0) > (t[a] || 0) ? b : a) : READY;
   }
-  opts.deck = deckNow(opts.deck);
+  const freshDecks = () => { opts.deck = deckNow(opts.deck); if (opts.guestDeck) opts.guestDeck = deckNow(opts.guestDeck); };   // (a deck that is deleted by now: the newest one of mine, for a guest too)
+  freshDecks();
   /** "A ready-made deck" becomes one with a name, so a changed setting of the room doesn't deal another one. */
   const settled = (v, format) => { const l = deckList.precons || []; return v === READY && l.length && format !== 'constructed' ? 'precon:' + (n => n.name || n)(l[Math.floor(Math.random() * l.length)]) : v; };
   const deckRetryNote = () => deckLoadFailed
@@ -103,7 +104,7 @@ export async function render(view, params = {}) {
     try { deckList = await api.decks(); deckLoadFailed = false; } catch { deckLoadFailed = true; }
     if (!alive) return;
     const sel = body.querySelector('#olDeck, #olMyDeck, #olGDeck, #frDeck');
-    if (!deckLoadFailed) opts.deck = deckNow(opts.deck);
+    if (!deckLoadFailed) freshDecks();
     if (sel) sel.innerHTML = deckOptions(sel.id === 'olGDeck' ? opts.guestDeck || opts.deck : opts.deck);
     b.closest('p').outerHTML = deckRetryNote() || '<span></span>';
   });

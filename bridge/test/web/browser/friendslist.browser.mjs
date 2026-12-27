@@ -191,6 +191,11 @@ cases['the first page'] = async b => {
   await paste('https://relay.example/' + ROOM); await p.waitForSelector('#olGList .ol-row'); await sleep(400); eq('with a link: in, with the deck, only "I\'m ready" is left', [x.got.find(m => m.type === 'deck')?.name, await gold(), await p.locator('#olGWhy').textContent()], ['Goblins at home', ["I'm ready"], "Press I'm ready when you like this deck."]);
   await x.close();
 };
+cases['the last deck is deleted by now'] = async b => {
+  const x = await app(b, { F: EMPTY(), state: { 'app.online': '{"name":"Pia","deck":"file:Gone.txt","guestDeck":"file:Gone.txt"}' } }), { p, got } = x; x.answers((ws, m) => { if (m.type === 'hello') ws.send(JSON.stringify(x.lobby())); });
+  await to(p, 'join'); await p.fill('#olJCode', ROOM); await p.click('#olJoin'); await p.waitForSelector('#olGList .ol-row'); await sleep(700);
+  eq('an own deck goes in, no ready-made one', got.filter(m => m.type === 'deck').map(m => m.name || m.precon), ['Goblins at home']); await x.close();
+};
 cases['choosing a deck is enough'] = async b => {
   const x = await app(b, { F: EMPTY() }), { p, got } = x; x.answers((ws, m) => { if (m.type === 'hello') ws.send(JSON.stringify(x.lobby())); if (m.type === 'deck') { ws.send(JSON.stringify({ type: 'deckOk', name: 'Goblins at home', cards: 100 })); ws.send(JSON.stringify(x.lobby({ deck: 'Goblins at home' }))); } });
   await to(p, 'join'); await p.fill('#olJCode', ROOM); await p.click('#olJoin'); await p.waitForSelector('#olGList .ol-row');
