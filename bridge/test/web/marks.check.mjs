@@ -107,7 +107,7 @@ export default async ({ eq, page }) => {
   // the box under a commander (table/util.js): a tax paid in life (taxLife) says so; without it as before
   const { taxTag, taxNext } = await page('table/util.js');
   eq('tax box', [{ tax: 2 }, { tax: 2, taxLife: 4 }, { tax: 0, taxLife: 0 }, null].map(c => [taxTag(c), taxNext(c)]),
-    [['Tax +2', 'the next cast costs {2} more'], ['Tax 4 life', 'the next cast costs 4 life more'], ['Tax +0', 'none yet'], ['Tax +0', 'none yet']]);
+    [['Tax +2', 'the next cast costs 2 mana more'], ['Tax 4 life', 'the next cast costs 4 life more'], ['Tax +0', 'none yet'], ['Tax +0', 'none yet']]);
 
   // a big stack sent in short (A-143, table/util.js): the same as the full one, field by field
   const { unpackStack } = await page('table/util.js');

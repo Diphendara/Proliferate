@@ -44,9 +44,9 @@ export default async ({ eq, root }) => {
   const cut = (a, b) => { const i = src.indexOf(a); return src.slice(i, src.indexOf(b, i) + b.length); };
   const board = (bf, { open = [], phone = false, row = 'oth', turn = 'You' } = {}) => {
     const kids = {}, expanded = new Set(open), c2 = { ...ctx, me: 'You', phone: { active: phone }, state: { activePlayer: turn, players: [] } };
-    const place = new Function('isLand', 'isCreature', 'isType', 'combatRole', 'ctx', 'isWalker', 'expanded', 'splitKey', 'phasedCards', 'cards', 'setPile', 'tuck', 'replaceIfChanged',
+    const place = new Function('isLand', 'isCreature', 'isType', 'combatRole', 'ctx', 'isWalker', 'expanded', 'splitKey', 'phasedCards', 'cards', 'setPile', 'tuck', 'replaceIfChanged', 'arrivals',
       `${cut('  const isManaSource = c =>', '\n')}${cut('  function rowOf(c)', '\n  }\n')}${src.slice(from, to)}${cut('  const attOwner = new Map();', '\n')}${cut('  const attOwner = new Map();', '\n    }\n  }\n').replace('  const attOwner = new Map();', '')}\nreturn placeBattlefield;`)(
-      is('Land'), is('Creature'), (c, t) => is(t)(c), () => '', c2, () => false, expanded, () => '', () => ({}), { get: c => ({ c }) }, (e, k, m) => { e.n = m.length; }, () => {}, (row, els) => { kids[row] = els.map(e => e.c.name.replace(' Token', '') + (e.n > 1 ? ' x' + e.n : '') + (e.c.summoningSick ? ' sick' : '')); });
+      is('Land'), is('Creature'), (c, t) => is(t)(c), () => '', c2, () => false, expanded, () => '', () => ({}), { get: c => ({ c }) }, (e, k, m) => { e.n = m.length; }, () => {}, (row, els) => { kids[row] = els.map(e => e.c.name.replace(' Token', '') + (e.n > 1 ? ' x' + e.n : '') + (e.c.summoningSick ? ' sick' : '')); }, () => new Map());
     place({ querySelector: q => /data-row="(\w+)"/.exec(q)[1] }, { name: 'You', battlefield: bf }, false);
     return kids[row];
   };

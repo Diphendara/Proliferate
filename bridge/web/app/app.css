@@ -594,7 +594,7 @@ img.rv-pic { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .lc-group { margin-bottom: 22px; }
 .lc-group h4 { margin: 0 0 8px; }
 .lc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; }
-.lc-card { position: relative; aspect-ratio: 63 / 88; border-radius: 4.75% / 3.4%; background: rgba(255, 255, 255, .04); }
+.lc-card { position: relative; isolation: isolate; aspect-ratio: 63 / 88; border-radius: 4.75% / 3.4%; background: rgba(255, 255, 255, .04); }
 .lc-card .card-img { --w: 100%; width: 100%; height: 100%; border-radius: inherit; }
 .lc-pr { position: absolute; left: 6px; right: 6px; bottom: 6px; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 4px 6px; border: 1px solid var(--line-strong); border-radius: 9px; background: rgba(8, 12, 18, .9); color: var(--ink); font: 600 12px/1.15 var(--font); cursor: pointer; opacity: 0; transition: opacity var(--fast, .12s); }
 .lc-card:hover .lc-pr, .lc-pr:focus-visible, .lc-card:focus-within .lc-pr { opacity: 1; }
@@ -611,8 +611,13 @@ html:not(.touch) .lc-pr svg { display: none; }
 .lc.stacks .lc-group { margin: 0; }
 .lc.stacks .lc-cards { display: block; }
 .lc.stacks .lc-card + .lc-card { margin-top: -120%; }   /* a card is 140% as high as wide: 20% shows, its name */
-.lc.stacks .lc-card:hover, .lc.stacks .lc-card:focus-within { z-index: 2; }
-.lc-card .card-img:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; }
+/* the card pointed at stays in its place in the stack: lifted over the others it covered the next four, and they couldn't be picked */
+html.touch .lc.stacks .lc-card:hover, .lc.stacks .lc-card:has(> .lc-pr:focus-visible) { z-index: 2; }
+/* which one it is: a thin line around what is seen of that one card, the name strip in a stack */
+.lc-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.lc.stacks .lc-card:not(:last-child)::after { bottom: auto; aspect-ratio: 100 / 20; border-radius: 8px 8px 2px 2px; }
+.lc-card:hover::after, .lc-card:has(> .card-img:focus-visible)::after { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.lc-card .card-img:focus-visible { outline: none; box-shadow: none; }
 .lc.stacks .lc-n { top: 1.5%; }
 .lc.stacks .card-img .frame { inset: 0; padding-top: 5px; border-top: 1px solid var(--line-2, var(--line)); }   /* no picture (yet): the name fits the strip that shows */
 .lc.stacks .card-img .frame .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

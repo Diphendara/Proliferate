@@ -51,6 +51,9 @@
 .tw-table button { font: inherit; color: inherit; cursor: pointer; }
 .tw-table button:disabled { cursor: default; opacity: .45; }
 .tw-table :focus-visible { outline: 2px solid var(--t-target); outline-offset: 2px; }
+.tw-table .tw-clicked:focus-visible { outline: none; }   /* table.js: clicked, not reached with Tab */
+/* a group that cuts off what lies outside it: the ring goes inside the button, whole */
+.tw-table :is(.tw-viewsel, .tw-playgrp) button:focus-visible { outline-offset: -3px; border-radius: 7px; }
 .tw-ic { width: 1.15em; height: 1.15em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.2em; flex: none; }
 .tw-dim { color: var(--t-dim); }
 .tw-center { text-align: center; }
@@ -746,6 +749,17 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 
 .tw-viewer { position: absolute; inset: 0; z-index: 72; display: grid; place-items: center; background: rgba(0, 0, 0, .55); }
 .tw-viewer-box { position: relative; width: min(1100px, 92%); max-height: 86%; display: flex; flex-direction: column; border-radius: 16px; background: var(--t-panel); border: 1px solid var(--t-line); box-shadow: var(--t-shadow); }
+.tw-table:not(.tw-m) :is(.tw-viewer-box, .tw-dlg) .tw-card:hover { outline: 2px solid var(--t-accent); outline-offset: 2px; border-radius: 6px; }   /* which card the big picture shows */
+/* beside a list the preview is one column: the picture as big as ever, the words under it */
+.tw-preview.tw-prev-list { flex-direction: column; }
+.tw-preview.tw-prev-list .tw-prev-txt { width: auto; max-width: var(--prev-w); max-height: 38vh; }
+/* a window too narrow for a gap beside the list: the list stands at the left and leaves the room */
+@media (max-width: 1739px) {
+  .tw-table:not(.tw-m) .tw-viewer { justify-items: start; }
+  .tw-table:not(.tw-m) .tw-modal:has(.tw-tiles):not(:has(.tw-mull-sum, .tw-keepgrid)) { justify-content: flex-start; }
+  .tw-table:not(.tw-m) .tw-modal:has(.tw-tiles):not(:has(.tw-mull-sum, .tw-keepgrid)) .tw-dlg { width: min(1040px, 100% - clamp(232px, 19vw, 300px) - 46px); margin-left: 12px; }
+  .tw-table:not(.tw-m) .tw-viewer-box { width: min(1100px, 100% - clamp(232px, 19vw, 300px) - 46px); margin-left: 12px; }
+}
 .tw-viewer-box header { display: flex; align-items: baseline; gap: 12px; padding: 14px 56px 10px 18px; border-bottom: 1px solid var(--t-line); }
 .tw-viewer-box h3 { margin: 0; font-size: 17px; }
 .tw-grid { --cw: clamp(96px, 8.4vw, 140px); display: flex; flex-wrap: wrap; gap: 12px; padding: 16px; overflow-y: auto; justify-content: center; }
@@ -2295,6 +2309,8 @@ button.tw-stat:hover { border-color: var(--t-dim); }
   z-index: 40; box-shadow: 0 -12px 28px rgba(0, 0, 0, .5); }
 /* 2026-12-18 (QA: the "What just happened" chip covered the grown dock's heading): the notices column ends above it */
 .tw-table.tw-dock-grow:not(.tw-m) .tw-dock { bottom: var(--dock-lift, 0px); }
+/* the stack ends above it too: the dock lay over its lower half and the stack's edge shone through */
+.tw-table.tw-dock-grow:not(.tw-m) .tw-stack { margin-bottom: var(--dock-lift, 0px); }
 .tw-table:not(.tw-m) .tw-loop-offer .tw-loop-what { white-space: normal; overflow: visible; text-overflow: clip; }
 .tw-table:not(.tw-m) .tw-actions > .tw-optrow:has(.tw-loop-offer) { flex: none; overflow: visible; }
 .tw-actions, .tw-actions * { scrollbar-color: color-mix(in srgb, var(--t-ink) 28%, transparent) transparent; scrollbar-width: thin; }

@@ -247,6 +247,7 @@ public class LiveTests {
         if (!only.isEmpty()) run("returnLoopHold", only, ReturnLoopTests::returnLoopHold);   // a measurement: only when named
         run("kiloTakenBack", only, CommanderHomeTests::kiloTakenBack);
         run("kiloWhy", only, CommanderHomeTests::kiloWhy);
+        run("kiloOffStack", only, CommanderHomeTests::kiloOffStack);
         if (!only.isEmpty()) run("aiSlowProbe", only, PlayerReportTests::aiSlowProbe);   // fb-0170, a measurement: only when named
         run("decksOathbreaker", only, Decks033Tests::oathbreaker);
         run("decksUnusedSections", only, Decks033Tests::unusedSections);

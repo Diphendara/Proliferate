@@ -525,6 +525,7 @@ export function createDecider(ctx) {
       if (s.commanderHome && d.commanderMove && /^(Graveyard|Exile)$/.test(String(d.from || ''))) {
         const yes = d.options.find(o => /^(yes|ok|command)/i.test(o.label)) || d.options[0];
         ctx.metrics.autoAnswered++; choose(yes.id, false);
+        ctx.commanderTold?.(d.card?.id);
         ctx.tell(commanderHomeText(d.card?.name, d.why, (ctx.player(ctx.me)?.commanders || []).find(c => c.id === d.card?.id))); return true;   // fb-0193
       }
       // 0.3.3 (audit: "Always Yes" to Rhystic Study answered other cards with the same sentence): the key names the card

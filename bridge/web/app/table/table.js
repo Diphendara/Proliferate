@@ -36,6 +36,7 @@ import { createWatch } from './watch.js';   // R18 watch: "Watch the AI" (only w
 import { createLookback } from './lookback.js';   // 0.3.6: Back while a watched game is paused
 import { createPace } from './pace.js';   // R19 pause: Pause / Play + Slow / Normal / Fast in the top bar
 import { androidApp } from '../common/platform.js';   // R21 android: the phone app pauses a game when it goes to the background
+import { arrivals, offStackText } from './arriving.js';
 import { createCommanderFx } from './commander-fx.js';   // R19 commander: the commander entrance (the only special card display)
 import { createHoldUp } from './holdup.js';   // R26 mana: "Keep mana open for this card"
 import { createTouch } from './touch.js';   // R27 touch: tap lifts a card, a second tap / its button / a drag up plays it
@@ -1333,6 +1334,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     // 2026-12-18 (QA F12): life lines go under the turn the damage happened in (a batch's state can be the next turn's)
     lifeTurn = evs.reduce((t, u) => /Damage|Li(fe|ves)/.test(u.event || '') && u.turn ? u.turn : t, undefined);
     trackLosses();
+    commanderOff(s, evs);
     lifeTurn = undefined;
     // R9: caption. R15 table-visual: each update of a burst, the 2nd and later against "no change since the last state"
     // (as when each was drawn on its own: the same state twice)
@@ -1525,6 +1527,37 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const open = force != null ? force : !feedShown();
     if (open) openLog('me'); else if (feedShown()) closeLog();
   }
+  /**
+   * A commander that was on the stack and is not in play now: one line says why and where it went. Where it goes is often settled
+   * a moment later (its owner is asked first), so the line waits for the command zone, 1.2 s at most, or for your own answer.
+   */
+  let offs = [], offTimer = 0;
+  ctx.commanderTold = id => { offs = offs.filter(o => o.id !== id); };   // (decide.js: "send my commander home" has said it)
+  function commanderOff(s, evs) {
+    const prev = ctx.prevState;
+    if (!prev || gameOver || evs.some(u => u.event === 'Undo' || u.event === 'TakenBack')) { offs = []; return; }
+    const here = new Set((s.stack || []).filter(it => it.spell).map(it => it.source?.id));
+    for (const it of prev.stack || []) {
+      const c = it.source;
+      if (!it.spell || !c?.commander || c.faceDown || c.id == null || here.has(c.id) || offs.some(o => o.id === c.id)) continue;
+      offs.push({ id: c.id, name: c.name, at: performance.now() });
+    }
+    if (offs.length) sayOff();
+  }
+  function sayOff() {
+    clearTimeout(offTimer);
+    const s = ctx.state, asked = ctx.decision?.commanderMove;
+    offs = offs.filter(o => {
+      const p = (s?.players || []).find(q => (q.commanders || []).some(c => c.id === o.id || c.name === o.name)), cm = p?.commanders.find(c => c.id === o.id || c.name === o.name);
+      if (!p || p.eliminated || cm.zone === 'Battlefield' || cm.zone === 'Stack' && (s.stack || []).some(it => it.source?.id === o.id)) return false;
+      if (!/^(Command|Hand|Library)$/.test(cm.zone || '') && (asked || performance.now() - o.at < 1200)) return true;
+      const text = offStackText(o.name, cm, p.name === ctx.me ? 'your' : `${p.name}\u2019s`, ctx.me);
+      if (text) ctx.tell(text);
+      return false;
+    });
+    if (offs.length) offTimer = setTimeout(sayOff, 300);
+  }
+  signal.addEventListener('abort', () => clearTimeout(offTimer));
   function trackLosses() {
     const prev = ctx.prevState; if (!prev || !ctx.state) return;
     const before = prev.players.find(p => p.name === ctx.me)?.battlefield || [];
@@ -2240,7 +2273,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         thr.classList.toggle('tw-hot', th.power >= Math.max(10, myLife / 2));
         t.title = p.eliminated ? `${p.name}: out (${reason})` : `${p.name}: ${p.life} life, ${p.handSize ?? 0} cards in hand. Click to pin this board`;
       }
-      setMarks(t.querySelector('.tw-otab-marks'), p.eliminated ? '' : marksHtml(p));   // R10: monarch, initiative, ring, speed...
+      setMarks(t.querySelector('.tw-otab-marks'), p.eliminated ? '' : marksHtml(p, true));   // R10: monarch, initiative, ring, speed...
       // the commander's thumbnail (hover to read it)
       const cm = cms[0];
       const cc = cm ? (ctx.findCard(cm.id) || { id: cm.id, name: cm.name }) : null;
@@ -2547,7 +2580,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     return out;
   }
   function placeBattlefield(field, p, paying) {
-    const bf = p.battlefield || [];
+    const coming = arrivals(ctx.state).get(p.name) || [];   // a commander being cast: its place on the board is taken already (arriving.js)
+    const bf = coming.length ? [...p.battlefield || [], ...coming] : p.battlefield || [];
     const turn = !!ctx.state?.variant?.teams || ctx.state?.activePlayer === p.name;   // (teams attack together)
     const keyOf = c => pileKey(c, paying, p.name === ctx.me, turn);
     const spread = spreadKeys(bf, keyOf), isSpread = k => spread.has(k);
@@ -2598,6 +2632,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         const e = cards.get(item);
         setPile(e, keyOf(item), [item], paying);
         tuck(e, tucked.get(item.id));
+        const wait = coming.includes(item);
+        if (!!e._arriving !== wait) { e._arriving = wait; e.classList.toggle('tw-arriving', wait); if (wait) e.title = 'Being cast: it is on the stack and not in play yet'; else e.removeAttribute('title'); }
         return e;
       });
       replaceIfChanged(row, [...els, ...away[name] || []]);
@@ -2879,7 +2915,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   let oppShare = 0;
   function splitBoard(n) {
     const s = ctx.state; if (!s) return;
-    const unitsOf = p => (p?.battlefield || []).reduce((u, c) => u + (c.attachedTo != null && !isCreature(c) && !isLand(c) ? 0 : isCreature(c) || isType(c, 'Planeswalker') ? 1 : 0.35), 0);
+    const unitsOf = p => [...p?.battlefield || [], ...arrivals(s).get(p?.name) || []].reduce((u, c) => u + (c.attachedTo != null && !isCreature(c) && !isLand(c) ? 0 : isCreature(c) || isType(c, 'Planeswalker') ? 1 : 0.35), 0);
     const box = $('.tw-opps');
     const shownNames = new Set([...box.querySelectorAll(':scope > .tw-opp:not([hidden])')].map(x => x.dataset.name));
     const live = s.players.filter(p => p.name !== ctx.me && !p.eliminated && (!shownNames.size || shownNames.has(p.name)));
@@ -3678,7 +3714,10 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       }
       w._sid = it.id;
       if (n > 1 && !runs.has(key)) runs.set(key, w);
-      const cardE = it.spell && src.id != null ? cards.get(Object.assign({}, src)) : (w._copy && w._copyName === src.name ? w._copy : (w._copy = cards.copy(src), w._copyName = src.name, w._copy));
+      // a commander being cast lies on the board already, with its own element: the stack shows a copy, so nothing jumps when it resolves
+      const onBoard = it.spell && [...arrivals(s).values()].some(l => l.includes(src));
+      if (onBoard && w._copy && w._copyName === src.name) cards.update(w._copy, src);
+      const cardE = it.spell && src.id != null && !onBoard ? cards.get(Object.assign({}, src)) : (w._copy && w._copyName === src.name ? w._copy : (w._copy = cards.copy(src), w._copyName = src.name, w._copy));
       const sig = [it.text, it.grantedBy?.id, it.controller, i === 0, ctx.settings.stops.yieldTo.includes(src.name), ctx.isOut(), !!it.noTargetLeft, n > 1].join('|');
       if (w._sig !== sig || w.firstChild !== cardE) {
         w._sig = sig;
@@ -3766,12 +3805,15 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   const statTip = el('div', 'tw-stat-tip');
   statTip.setAttribute('role', 'tooltip');
   root.append(statTip);
-  let tipFor = null;
+  let tipFor = null, byKey = false;
   const hideTip = () => { tipFor = null; statTip.classList.remove('tw-on'); };
   root.addEventListener('pointerover', e => {
     const s = e.target.closest?.('[data-tip]');
     if (s === tipFor) return;
     if (!s || e.pointerType === 'touch') { hideTip(); return; }
+    showTip(s);
+  }, { signal });
+  const showTip = s => {
     tipFor = s;
     statTip.textContent = s.dataset.tip;
     statTip.classList.add('tw-on');
@@ -3781,7 +3823,11 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const below = r.bottom + 8 + h <= innerHeight - 6, above = r.top - h - 8 >= 6;
     const y = (r.top < innerHeight / 2 ? (below || !above) : !above) ? r.bottom + 8 : r.top - h - 8;
     statTip.style.left = x + 'px'; statTip.style.top = y + 'px';
-  }, { signal });
+  };
+  // the status marks (marks.js) also by keyboard, and by a finger, which has no hover; the next tap anywhere takes it away
+  root.addEventListener('focusin', e => { byKey = e.target.matches('.tw-mark[data-tip]:focus-visible') && !e.target.classList.contains('tw-clicked'); if (byKey) showTip(e.target); }, { signal });
+  root.addEventListener('focusout', e => { if (byKey && e.target === tipFor) hideTip(); }, { signal });   // (after a tap the table takes the focus back at once)
+  root.addEventListener('click', e => { const s = e.target.closest?.('.tw-mark[data-tip], span.tw-stat[data-tip]'); if (s && (e.pointerType === 'touch' || root.classList.contains('tw-m')) && !s.closest('.tw-otab')) showTip(s); }, { signal });
   root.addEventListener('pointerdown', hideTip, { signal });
   root.addEventListener('pointerleave', hideTip, { signal });
   // R14 final: the wheel scrolls a huge hand sideways (tw-hand-scroll, see layoutHand)
@@ -4983,7 +5029,12 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
 
   let spaceTimer = 0, spacePinned = false, spaceDown = false;
   let clicked = null;   // 0.3.3 (hunt): the button last pressed with the mouse or a finger (until Tab)
-  root.addEventListener('pointerdown', e => { clicked = e.target.closest?.('button, a[href]') || null; }, { capture: true, signal });
+  // a clicked button keeps the browser's focus, and any key after it (Space for "pass", even Shift) drew the ring around it: the red
+  // bar beside Pause. The ring is for the keyboard: a clicked one shows none until Tab is used
+  let ringless = null;
+  const noRing = b => { if (ringless === b) return; ringless?.classList.remove('tw-clicked'); ringless = b; b?.classList.add('tw-clicked'); };
+  root.addEventListener('pointerdown', e => { clicked = e.target.closest?.('button, a[href]') || null; noRing(e.target.closest?.('.tw-mark') || clicked); }, { capture: true, signal });
+  addEventListener('keydown', e => { if (e.key === 'Tab') noRing(null); }, { capture: true, signal });
   // R2-6: only real text fields keep the keys; checkboxes, buttons and selects in drawers do not
   const typing = e => isTextInput(e.target);
   root.addEventListener('click', e => { if (!isTextInput(e.target) && !e.target.closest('select')) setTimeout(refocus, 0); }, { signal });
@@ -5141,14 +5192,16 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       for (const k of kids) {
         const ks = getComputedStyle(k);
         // (margins left out: the button row's auto top margin is the free space itself)
-        h += Math.max(k.getBoundingClientRect().height, k.scrollHeight + parseFloat(ks.borderTopWidth) + parseFloat(ks.borderBottomWidth));
+        // the watch box's words fill the dock: measured as they lie, a dock grown once never came down again and lay over the stack
+        h += k._need ?? Math.max(k.getBoundingClientRect().height, k.scrollHeight + parseFloat(ks.borderTopWidth) + parseFloat(ks.borderBottomWidth));
       }
       const sh = stage.clientHeight, small = innerHeight <= 760;
       // (not while the table is not laid out yet: before its stylesheet applies the stage is thousands of px tall, and a
       // row grown to 45% of that put the aim arrow's start far below the screen)
       if (!sh || sh > innerHeight + 2) { if (grown) { root.classList.remove('tw-dock-grow'); root.style.removeProperty('--dock-row'); } return; }
-      const base = Math.min(Math.max(sh * (small ? 0.24 : 0.25), small ? 136 : 150), small ? 190 : 230);
-      const want = Math.min(Math.ceil(h), Math.round(sh * 0.45));
+      const row = $('.tw-bottom').clientHeight;
+      const base = ctx.watching ? row : Math.min(Math.max(sh * (small ? 0.24 : 0.25), small ? 136 : 150), small ? 190 : 230);
+      const want = ctx.watching ? Math.min(Math.max(Math.ceil(h), 208), Math.max(row, Math.round(sh * 0.4))) : Math.min(Math.ceil(h), Math.round(sh * 0.45));   // (watching: one height for nearly every play, so nothing moves)
       if (want > base + 1) {
         const v = want + 'px';
         if (root.style.getPropertyValue('--dock-row') !== v) root.style.setProperty('--dock-row', v);
