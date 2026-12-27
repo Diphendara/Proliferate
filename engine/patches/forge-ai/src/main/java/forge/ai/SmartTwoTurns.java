@@ -70,7 +70,8 @@ public final class SmartTwoTurns {
     /** Rests while the strong AI is on (its games aren't all played yet); -Dproliferate.twoturns.strong=true for the tests. */
     static boolean on(final Player ai) {
         return SmartAi.on(ai, SmartAi.TWO_TURNS) && (Boolean.getBoolean("proliferate.twoturns.strong")
-                || !(ai.getController() instanceof PlayerControllerAi pc) || !pc.getAi().flatMonteCarloActive());
+                || !ai.getGame().isSimulationCopy() && !ai.getGame().getAIFlatMonteCarlo()   // its look-ahead copies don't carry the setting
+                && (!(ai.getController() instanceof PlayerControllerAi pc) || !pc.getAi().flatMonteCarloActive()));
     }
 
     boolean active() {
