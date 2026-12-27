@@ -113,20 +113,24 @@ public final class AiPuzzles {
             g.subscribeToEvents(this);
         }
 
+        /** A rival did something in the first turn (used its Disk): from then on it is another position. */
+        private boolean changed;
+
         /** 1 = its first turn, 2 = until its next one, 3 = its next turn. */
         private int part() {
             int t = game.getPhaseHandler().getTurn();
             Player p = game.getPhaseHandler().getPlayerTurn();
-            return t <= 1 ? 1 : p != null && p.getName().equals(me) ? 3 : 2;
+            return t <= 1 ? changed ? 0 : 1 : p != null && p.getName().equals(me) ? 3 : 2;
         }
 
         private synchronized void add(String what) { acts.add(part() + " " + what + " @" + game.getPhaseHandler().getPhase()); }
 
         @Subscribe @AllowConcurrentEvents
         public void cast(GameEventSpellAbilityCast e) {
-            if (!e.si().getActivatingPlayer().getName().equals(me) || game.getStack().isEmpty()) return;
+            if (game.getStack().isEmpty()) return;
             SpellAbility top = game.getStack().peekAbility();
             if (top == null || top.isTrigger() || top.isCopied()) return;
+            if (!e.si().getActivatingPlayer().getName().equals(me)) { if (part() == 1 && String.valueOf(top.getApi()).endsWith("All")) changed = true; return; }
             String target = e.targetDescription() == null || e.targetDescription().isEmpty() ? "" : " -> " + e.targetDescription();
             add((top.isSpell() ? "cast " : top.isEquip() ? "equip " : "use ") + top.getHostCard().getName() + target);
         }

@@ -15,6 +15,7 @@ import com.google.gson.JsonParser;
 
 import forge.ai.ComputerUtilCard;
 import forge.ai.SmartAi;
+import forge.ai.SmartTwoTurns;
 import forge.deck.Deck;
 import forge.game.Game;
 import forge.game.GameEntityView;
@@ -125,6 +126,7 @@ public class AiDuel {
         o.addProperty("decks", String.join(" | ", decks));
         Watch w = watch = new Watch();
         long t0 = System.nanoTime();
+        long looked = SmartTwoTurns.looked, held = SmartTwoTurns.held, planned = SmartTwoTurns.nanos;
         try {
             List<LiveGame.Seat> s = new ArrayList<>();
             for (int i = 0; i < 4; i++) {
@@ -148,6 +150,9 @@ public class AiDuel {
         }
         o.addProperty("ms", (System.nanoTime() - t0) / 1_000_000);
         o.add("seats", w.json());
+        o.addProperty("looked", SmartTwoTurns.looked - looked);   // the two-turn plan: plays it looked at, plays that waited, its time
+        o.addProperty("held", SmartTwoTurns.held - held);
+        o.addProperty("planMs", (SmartTwoTurns.nanos - planned) / 1_000_000);
         watch = null;
         newSeats = Set.of();
         System.out.println(t + g + " winner " + o.get("winner") + " turns " + o.get("turns") + " " + o.get("ms") + " ms" + (o.has("error") ? " " + o.get("error") : ""));

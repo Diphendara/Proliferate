@@ -4,6 +4,7 @@
 # right: what must be true, joined with " & ". Own turn: "cast X", "!cast X", "land X", "attack X", "X < Y" (X was played, Y not before it), "win";
 #        until its next turn: "cyc X", "!cyc X", "cyc X -> target", "!cyc X -> target". then: the same for its next own turn (told apart, never scored).
 # Board: Forge's own format, "Name*4" = four of them. Not given: life 40, rivals' hands of four cards (never looked at), a library of 10 lands and 14 spells.
+# What it does after a rival has done something in its turn (used the Disk) isn't judged: that is another position.
 # Good players would disagree = not in here. No position needs hidden information.
 
 [A1 protect plan] Swiftfoot Boots now, commander and equip next turn
@@ -169,7 +170,7 @@ p1battlefield=Swamp*5;Grizzly Bears
 
 [C1 commander plan] A rival can destroy everything with Nevinyrral's Disk
 why: the Disk is untapped and its owner has nothing to lose; draw cards now and cast Talrand after it is gone
-right: cast Concentrate & !cast Talrand
+right: !cast Talrand
 p0battlefield=Island*5
 p0hand=Concentrate
 p0command=Talrand, Sky Summoner|IsCommander

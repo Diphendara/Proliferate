@@ -2238,7 +2238,7 @@ public class AiController {
         }
 
         CardCollection landsWannaPlay = ComputerUtilAbility.getAvailableLandsToPlay(game, player);
-        if (landsWannaPlay != null && !landsWannaPlay.isEmpty() && flatMonteCarloActive()) {
+        if (landsWannaPlay != null && !landsWannaPlay.isEmpty() && (flatMonteCarloActive() || SmartAi.on(player, SmartAi.TWO_TURNS))) {
             // landfall: a landfall permanent the lands in play already pay for is cast first, so the land triggers it.
             // Only a payoff the AI wants to cast goes first: the land is never held for a spell it is needed to cast
             final List<SpellAbility> payoffs = LandfallGuard.payoffsFirst(player);
@@ -2247,6 +2247,14 @@ public class AiController {
                 if (first != null) {
                     VetoLog.note(player, "landfall-payoff-before-land | " + first.getHostCard().getName());
                     return singleSpellAbilityList(first);
+                }
+                if (SmartAi.on(player, SmartAi.TWO_TURNS)) { // Proliferate: also one the AI would cast after combat, when the land gives it something
+                    for (final SpellAbility sa : payoffs) {
+                        if (!isFailedCast(sa) && LandfallGuard.kind(sa.getHostCard()) == LandfallGuard.Kind.VALUE
+                                && sa.getHostCard().isCreature() && !ComputerUtil.castPermanentInMain1(player, sa) && loopApproved(sa)) {
+                            return singleSpellAbilityList(sa);
+                        }
+                    }
                 }
             }
         }
@@ -2873,6 +2881,20 @@ public class AiController {
             if (discover) {
                 approved = FlatMonteCarloPicker.diversify(approved, mcCfg.maxCandidates);
             }
+            if (twoTurns().active() && !approved.isEmpty()) { // Proliferate: what is better next turn isn't compared at all
+                final List<SpellAbility> now = new ArrayList<>();
+                for (final SpellAbility sa : approved) {
+                    final SmartTwoTurns.Answer a = twoTurns().look(sa, this::loopApproved);
+                    if (a == null) {
+                        now.add(sa);
+                    } else if (a.instead() != null) {
+                        return a.instead();
+                    } else {
+                        extras.removeIf(e -> e.getHostCard() == sa.getHostCard());
+                    }
+                }
+                approved = now;
+            }
             FlatMonteCarloStats.noteDecisionPoint(approved.size(), mcCfg == null);
             try {
                 chosenSa = refineWithFlatMonteCarlo(approved, extras, mcCfg, FlatMonteCarloPicker.Mode.MAIN);
@@ -2890,6 +2912,7 @@ public class AiController {
             }
         } else {
             chosenSa = chooseSpellAbilityToPlayFromList(saList, true);
+            chosenSa = twoTurns().choose(chosenSa, saList, l -> chooseSpellAbilityToPlayFromList(l, true), this::loopApproved); // Proliferate
         }
 
         if (chosenSa == null && !planarRolls.isEmpty()
@@ -2934,6 +2957,15 @@ public class AiController {
             FlatMonteCarloStats.noteFailure("controller fallback: " + e);
             return null;
         }
+    }
+
+    private SmartTwoTurns twoTurns; // Proliferate
+
+    private SmartTwoTurns twoTurns() {
+        if (twoTurns == null) {
+            twoTurns = new SmartTwoTurns(player);
+        }
+        return twoTurns;
     }
 
     private SpellAbility chooseSpellAbilityToPlayFromList(final List<SpellAbility> all, boolean skipCounter) {

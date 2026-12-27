@@ -89,7 +89,7 @@ p1battlefield=Forest*5;Grizzly Bears*2;Hill Giant
 
 [L1 commander plan] Pernicious Deed is ready
 why: the Deed's owner has the mana to destroy everything up to six: draw now, the commander later
-right: cast Harmonize & !cast Marwyn
+right: !cast Marwyn
 p0battlefield=Forest*4
 p0hand=Harmonize
 p0command=Marwyn, the Nurturer|IsCommander
