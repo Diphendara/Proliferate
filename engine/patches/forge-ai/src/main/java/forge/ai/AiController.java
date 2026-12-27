@@ -2881,7 +2881,7 @@ public class AiController {
             if (discover) {
                 approved = FlatMonteCarloPicker.diversify(approved, mcCfg.maxCandidates);
             }
-            if (twoTurns().active() && !approved.isEmpty()) { // Proliferate: what is better next turn isn't compared at all
+            if (twoTurns().active()) { // Proliferate: what is better next turn isn't compared at all
                 final List<SpellAbility> now = new ArrayList<>();
                 for (final SpellAbility sa : approved) {
                     final SmartTwoTurns.Answer a = twoTurns().look(sa, this::loopApproved);
@@ -2894,6 +2894,12 @@ public class AiController {
                     }
                 }
                 approved = now;
+                for (final SpellAbility sa : new ArrayList<>(extras)) { // the plays only the rollouts would have thought of, too
+                    final SmartTwoTurns.Answer a = extras.contains(sa) ? twoTurns().look(sa, this::loopApproved) : null;
+                    if (a != null) {
+                        extras.removeIf(e -> e.getHostCard() == sa.getHostCard());
+                    }
+                }
             }
             FlatMonteCarloStats.noteDecisionPoint(approved.size(), mcCfg == null);
             try {
