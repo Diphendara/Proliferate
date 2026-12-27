@@ -748,8 +748,10 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
         if (miracle != null) return forge.gamemodes.match.input.InputConfirm.confirm(this, wrapper, miracle);
         try {
             grantCount = grants.next(getGame(), wrapper);   // fb-0380: Grothama's question for Feather, once for each Grothama
+            anyCard = KeptAnswer.anyCard(wrapper);
             return super.confirmTrigger(wrapper);
         } finally {
+            anyCard = false;
             grantCount = null;
         }
     }
@@ -757,6 +759,9 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
     private int[] grantCount;
     /** fb-0380: the open "you may" question of an ability another card grants: which one of how many equal ones, or null. */
     int[] grantCount() { return grantCount; }
+    private boolean anyCard;
+    /** fb-0442: the open "you may" question is the same whichever card set it off (KeptAnswer). */
+    boolean anyCard() { return anyCard; }
 
     /** 0.3.3 (row CA-13): the last ability confirmTrigger let through to its own offer: declining that offer is the whole answer. */
     private SpellAbility offered;

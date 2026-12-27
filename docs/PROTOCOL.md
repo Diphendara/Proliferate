@@ -284,6 +284,8 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
   stack. Example: Land Tax's trigger asks
   `{"kind":"confirm","prompt":"Use triggered ability? ...","source":{"id":38,"name":"Land Tax",...}}`. Absent when Forge
   gives no card (e.g. coin toss, trigger ordering). Old clients ignore it.
+- **`anyCard` (fb-0442):** `true` on a "you may" question of a triggered ability when its answer is the same whichever card set it
+  off (Suture Priest: "you may gain 1 life"). A kept answer then holds without the prompt's last line ("Triggered by: ...").
 - **`abilityText` / `abilityTrigger` (R16 prompt, 2026-12-11):** a decision that carries `source` may also carry
   `"abilityText"`: what that spell / ability does, in its own words with the card's name, e.g. a Balefire Liege trigger's
   target question: `"abilityText":"Balefire Liege deals 3 damage to target player or planeswalker."` (Forge's `prompt`
