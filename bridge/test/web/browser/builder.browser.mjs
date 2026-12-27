@@ -450,6 +450,12 @@ cases.prices = async () => {   // somebody who never had a price list: asked onc
 
 cases.small = async () => {   // 0.3.6 leftovers: the picture beside the list, a deck without Game Changers, the shopping list on a phone
   const WHERE = process.env.SHOTS;
+  for (const [w, h] of [[1920, 950], [1366, 700]]) {   // "Help me choose": going along the commanders, the picture never lies on the others
+    const t = await open({ w, h }), { p } = t; await t.home(); await p.waitForTimeout(600);
+    for (const i of [0, 1, 4]) { await p.mouse.move(w - 30, 20); await p.hover(`.dbk #grid .ct:not(.ghostt) >> nth=${i}`); await p.waitForSelector('#dbprev:not([hidden])'); await p.waitForTimeout(250);
+      is(`${w}: commander ${i}: none is covered`, await p.evaluate(() => { const q = document.getElementById('dbprev').getBoundingClientRect(); return [...document.querySelectorAll('.dbk #grid .ct')].filter(e => { const b = e.getBoundingClientRect(); return b.width && b.right > q.left + 1 && b.left < q.right - 1 && b.bottom > q.top && b.top < q.bottom; }).length; }), 0); }
+    await t.end();
+  }
   for (const [w, h] of [[1920, 950], [1366, 700]]) {
     const t = await open({ w, h, cards: true }), { p } = t;
     await p.route('**/api/collection', r => r.fulfill({ json: { ok: true, owned: 500, names: 400 } }));

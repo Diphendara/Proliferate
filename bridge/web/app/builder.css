@@ -122,6 +122,11 @@
 .dbk .ct b { font-size: 13.5px; line-height: 1.25; margin-top: 4px; min-height: 2.5em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .dbk .ct .l2 { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 18px; }
 .dbk .ct .n { font-size: 13px; color: #7fd6a8; white-space: nowrap; }
+/* "about 100 of 100" lay on the colors and ran into the next commander: a narrow picture leaves out the "about" (its tooltip says it) */
+.dbk .ct .l2:has(.n) { container-type: inline-size; }
+.dbk .ct .n i { font-style: normal; }
+@container (max-width: 128px) { .dbk .ct .n i { display: none; } }
+@container (max-width: 180px) { .dbk .ct .l2 .pips:has(.pip:nth-child(3)) + .n i { display: none; } }
 .dbk .ct .wy { font-size: 13px; line-height: 1.3; color: var(--ink-dim); min-height: 2.6em; display: -webkit-box; -webkit-line-clamp: var(--wl, 2); -webkit-box-orient: vertical; overflow: hidden; }
 .dbk .pager { margin-top: auto; padding-top: 10px; display: flex; align-items: center; justify-content: center; gap: 14px; font-size: 13.5px; color: var(--ink-dim); min-height: 42px; }
 .dbk .empty { grid-column: 1 / -1; padding: 60px 20px; text-align: center; }
