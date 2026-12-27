@@ -582,7 +582,7 @@ html[data-text-size] .dbk .side.one:not(.sw) .big { width: 240px; margin: 0 auto
   .dbk .top .skn.warn { order: 9; flex: 1 1 100%; max-width: none; text-align: left; -webkit-line-clamp: 1; }
   .dbk .hd { flex-wrap: wrap; }
   .dbk .say { order: 9; flex: 1 1 100%; }
-  .dbk .say.soft, .dbk .say:empty { display: none; }
+  .dbk .say.soft, .dbk .say.done, .dbk .say:empty { display: none; }   /* (saved: the button and the notice say it; a line more pushed the whole page down) */
   .dbk .acts { margin-left: auto; }
 }
 

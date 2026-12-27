@@ -450,6 +450,10 @@ cases.prices = async () => {   // somebody who never had a price list: asked onc
 
 cases.small = async () => {   // 0.3.6 leftovers: the picture beside the list, a deck without Game Changers, the shopping list on a phone
   const WHERE = process.env.SHOTS;
+  { const t = await open({ w: 1366, h: 700 }), { p } = t; await t.home(); await t.pick('Krenko, Mob Boss'); await t.build();   // "Show me a hand": seven cards in one row, the buttons under them
+    await p.locator('.dbk [data-a=hand]').first().click(); await p.waitForSelector('#dbdlg .h7 span'); await p.waitForTimeout(500);
+    is('an opening hand: seven readable cards, buttons under them', await p.evaluate(() => { const c = [...document.querySelectorAll('#dbdlg .h7 > span')].map(e => e.getBoundingClientRect()), b = [...document.querySelectorAll('#dbdlg .m-foot button')].map(e => e.getBoundingClientRect()); return [c.length, c.every(r => r.width > 90 && r.top === c[0].top), b.every(r => r.height < 60 && r.top >= c[0].bottom)]; }), [7, true, true]);
+    await t.end(); }
   for (const [w, h] of [[1920, 950], [1366, 700]]) {   // "Help me choose": going along the commanders, the picture never lies on the others
     const t = await open({ w, h }), { p } = t; await t.home(); await p.waitForTimeout(600);
     for (const i of [0, 1, 4]) { await p.mouse.move(w - 30, 20); await p.hover(`.dbk #grid .ct:not(.ghostt) >> nth=${i}`); await p.waitForSelector('#dbprev:not([hidden])'); await p.waitForTimeout(250);

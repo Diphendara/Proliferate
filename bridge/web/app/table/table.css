@@ -256,7 +256,7 @@
 .tw-table .tw-countb { color: var(--t-accent-ink); font-weight: 800; }
 .tw-table .tw-look-ok { color: var(--t-accent-ink); }
 /* on a small card the count moves to the left, clear of power and toughness (it hid the first of the two) */
-.tw-table:not(.tw-m) .tw-row > .tw-card:has(> .tw-ov .tw-st-pt) > .tw-countb { left: clamp(16%, calc(100% - 3.55em), 50%); }
+.tw-table:not(.tw-m) .tw-row > .tw-card:has(> .tw-ov .tw-st-pt) > .tw-countb { left: auto; translate: none; right: min(max(calc(50% - 1.15em), 2.75em), calc(100% - 2em)); }
 .tw-table .tw-countb:hover { background: var(--t-ink); color: var(--t-bg0); }
 .tw-table .tw-countb.tw-countb-open { background: var(--t-panel); color: var(--t-ink); border-color: var(--t-line); }
 /* R18 attack (owner): while you declare attackers / blockers, a stack of identical tokens shows how many of it you chose: a
@@ -325,7 +325,7 @@
 .tw-table:not(.tw-m) .tw-row.tw-squeezed > .tw-card > .tw-countb { pointer-events: auto; }
 /* fb-0303 (a pile of attacking Tribbles looked like one): cards that overlap hide the middle of the one before, and its ×N with it.
    There the number is small and starts at the left edge, the strip that stays in sight. */
-.tw-table:not(.tw-m) .tw-row.tw-squeezed > .tw-card:not(:last-child) > .tw-countb { left: -2px; translate: none; min-width: 0; padding: 0 .2em; border-width: 1px; line-height: calc(1.65em - 2px); font-size: clamp(10.5px, calc(var(--cw, 80px) * .16), 14px); letter-spacing: -.02em; }
+.tw-table:not(.tw-m) .tw-row.tw-squeezed > .tw-card:not(:last-child) > .tw-countb { left: -2px; right: auto; translate: none; min-width: 0; padding: 0 .2em; border-width: 1px; line-height: calc(1.65em - 2px); font-size: clamp(10.5px, calc(var(--cw, 80px) * .16), 14px); letter-spacing: -.02em; }
 .tw-countb i { font-style: normal; }
 .tw-table:not(.tw-m) .tw-row.tw-squeezed.tw-slim > .tw-card:not(:last-child) > .tw-countb { font-size: 10.5px; padding: 0 1px; border-width: 0; line-height: 1.65em; letter-spacing: -.07em; }
 .tw-table:not(.tw-m) .tw-row.tw-squeezed.tw-slim > .tw-card:not(:last-child) > .tw-countb i { display: none; }

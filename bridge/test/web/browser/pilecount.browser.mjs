@@ -35,9 +35,9 @@ for (const [width, height] of [[1366, 768], [1920, 1080], [1100, 700]]) for (con
       for (let i = 1; i < 8; i++) for (let j = 1; j < 4; j++) { n++; const t = document.elementFromPoint(R.left + R.width * i / 8, R.top + R.height * j / 4); if (t && c.contains(t)) seen++; }
       if (seen < n * .85) hidden.push(`${c.textContent}: ${Math.round(seen / n * 100)} %`);
     }
-    // dark figures on the gold (they were white), and power is not under the number
+    // dark figures on the gold (they were white), and power is not under the number where the card has room for both
     const first = piles[0] && piles[0].querySelector(':scope > .tw-countb'), over = [];
-    for (const e of piles) { const c = e.querySelector(':scope > .tw-countb'), s = e.querySelector(':scope > .tw-ov .tw-st-pt'); if (!c || !s || !s.offsetWidth || e.closest('.tw-row')?.classList.contains('tw-squeezed')) continue; const a = c.getBoundingClientRect(), b = s.getBoundingClientRect(); if (a.right > b.left + 3 && a.left < b.right && a.bottom > b.top + 2 && a.top < b.bottom) over.push(`${c.textContent} on ${s.textContent}`); }
+    for (const e of piles) { const c = e.querySelector(':scope > .tw-countb'), s = e.querySelector(':scope > .tw-ov .tw-st-pt'); if (!c || !s || !s.offsetWidth || e.closest('.tw-row')?.classList.contains('tw-squeezed')) continue; const a = c.getBoundingClientRect(), b = s.getBoundingClientRect(); if (a.width + b.width <= e.offsetWidth + 2 && a.right > b.left + 3 && a.left < b.right && a.bottom > b.top + 2 && a.top < b.bottom) over.push(`${c.textContent} on ${s.textContent}`); }
     return [piles.length > 3, hidden, first && getComputedStyle(first).color.match(/\d+/g).slice(0, 3).every(x => x < 90), over];
   });
   if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `pile-${width}-${view}-${kinds}${tapped ? '-tapped' : ''}.png`) });
