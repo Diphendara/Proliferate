@@ -70,7 +70,7 @@ the next cast from the command zone costs); commander cards carry `"commander":t
 `"tax":4,"taxLife":4`; then no extra mana is due. Absent for every other commander and before the first cast.
 **Visual data (for the Quest client's table):** every visible card also has `types` (`["Artifact","Creature"]`),
 `subtypes` (`["Elf","Druid"]`, `["Equipment"]`, `["Aura"]`), `supertypes` (only if any, e.g. `["Legendary"]`),
-`colors` (`["G"]`, `[]` = colorless), `token: true` for tokens, and the printing: `set`, `collectorNumber`, `art` (`melded: true` on a melded permanent: they are one half's).
+`colors` (`["G"]`, `[]` = colorless), `token: true` for tokens, and the printing: `set`, `collectorNumber`, `art` (`melded: true` on a melded permanent: they are one half's; a mutated creature has its top card's, and so has a token that copies it).
 A creature card you can see that is not in play has `pt` (`"1/4"`, its power and toughness where it is now; fb-0160).
 **Tokens (Round 8):** a token made from a token script has NO card printing: instead of `set`/`collectorNumber`/`art`
 it carries `tokenSet` and `tokenNumber` (where Forge files the token art, e.g. Lorehold Command's Spirit = `STX` / `6`;
