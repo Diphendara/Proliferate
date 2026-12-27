@@ -50,46 +50,6 @@ final class JoinJourneyTests {
         } finally { OnlineHost.SAME_NAME_MS = same; OnlineHost.GIVE_UP_SEAT_MS = gone; }
     }
 
-    /** The host's program fell over in a home-network game and was started again: whoever still tries that room reads that it is gone, and a new room gets the port. */
-    static void roomGoneAfterCrash() throws Exception {
-        java.nio.file.Path mark = java.nio.file.Files.createTempDirectory("late").resolve("home-room-open.txt");
-        try (var p = new FriendsLinkTests.Party(1, 0, false)) {
-            p.on.markOpenRooms(mark);
-            String room = "{'name':'Hana','format':'commander','deck':{'random':true},'seats':[{'kind':'friend'}],'lan':true,'online':false}";
-            p.on.host(OnlineTests.obj(room));
-            check(java.nio.file.Files.exists(mark), "an open room is noted");
-            check(ask(p.lan, p.code).startsWith("200 "), "the room is there: " + ask(p.lan, p.code));
-            p.on.stopHosting("The host closed the room.");
-            check(!java.nio.file.Files.exists(mark), "closed in the usual way: nothing is noted");
-            p.on.markOpenRooms(mark);
-            check(ask(p.lan, p.code).startsWith("nobody"), "and at the next start no port is opened: " + ask(p.lan, p.code));
-            java.nio.file.Files.writeString(mark, "x");   // (as a crash leaves it)
-            p.on.markOpenRooms(mark);
-            String a = ask(p.lan, p.code);
-            check(a.startsWith("404 * ") && a.contains("No room here"), "started again after a crash: the friend's page hears that the room is gone: " + a);
-            check(!java.nio.file.Files.exists(mark), "said at one start only");
-            JsonObject h = p.on.host(OnlineTests.obj(room));
-            check(h.has("code") && h.getAsJsonObject("lan").get("listening").getAsBoolean(), "a new room gets the port: " + h.get("lan"));
-            check(ask(p.lan, str(h, "code")).startsWith("200 ") && ask(p.lan, p.code).startsWith("404 * "), "the new code works, the old one is gone");
-            long ms = OnlineHost.LATE_MS;
-            try {
-                p.on.stopHosting("x"); OnlineHost.LATE_MS = 1000; java.nio.file.Files.writeString(mark, "x"); p.on.markOpenRooms(mark);
-                check(ask(p.lan, p.code).startsWith("404 "), "answers");
-                OnlineTests.waitFor(() -> ask(p.lan, p.code).startsWith("nobody"), 15000, "the port closes by itself");
-            } finally { OnlineHost.LATE_MS = ms; }
-        }
-    }
-
-    /** What the page asks (common/lobby.js roomOver): "status allowed-origin body". */
-    private static String ask(int port, String code) {
-        try {
-            var c = (java.net.HttpURLConnection) java.net.URI.create("http://127.0.0.1:" + port + "/r/" + code).toURL().openConnection();
-            c.setConnectTimeout(3000); c.setReadTimeout(3000);
-            int s = c.getResponseCode();
-            try (var in = s < 400 ? c.getInputStream() : c.getErrorStream()) { String t = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8); return s + " " + c.getHeaderField("Access-Control-Allow-Origin") + " " + t.substring(0, Math.min(300, t.length())).replace('\n', ' '); }
-        } catch (java.io.IOException e) { return "nobody: " + e; }
-    }
-
     /** The one who found it full is told to ask the host; the host reads who, and can add a seat without closing the room. */
     static void roomForOneMore() throws Exception {
         try (var p = new FriendsLinkTests.Party(1, 0, false)) {

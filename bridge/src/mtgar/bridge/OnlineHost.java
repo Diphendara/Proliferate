@@ -806,7 +806,6 @@ final class OnlineHost {
             r.listener = null;
         }
         r.lan = wantLan;
-        mark(r.listener != null);
         updateDiscovery(r);   // R22 p2p: answer "Games on your Wi-Fi" while the room is open for the home network
         setInternet(r, wantNet);
         // relay
@@ -999,7 +998,6 @@ final class OnlineHost {
         stopInternet(r);   // R16 upnp: the router stops forwarding the friends' port
         updateDiscovery(r);   // R22 p2p: (room is null now) no more answers to "Games on your Wi-Fi"
         if (r.listener != null) r.listener.stop();
-        mark(false);
         if (r.relay != null) r.relay.close();
         r.closeOldRelays();
         // a running game with these friends ends too (their seats would only wait and then concede)
@@ -2475,45 +2473,7 @@ final class OnlineHost {
         }
     }
 
-    // ------------------------------------------------------------------ 0.3.8: the program fell over with a room open
-
-    /** Kept while a home-network room is open; still there at the next start = that room ended without a word to the friends. Null = not kept (tests). */
-    private volatile Path openMark;
-    static long LATE_MS = 10 * 60_000;
-    private LanListener late;
-
-    /**
-     * At the start of the program. After a crash or a power cut in a home-network game the friends' pages keep trying, and nobody answered: they
-     * could not know that the game is gone. For ten minutes, or until the next room, the friends' port says so (GateHandler: no such room).
-     */
-    synchronized void markOpenRooms(Path file) {
-        openMark = file;
-        if (!Files.isRegularFile(file)) return;
-        mark(false);
-        if (room != null) return;
-        LanListener l = new LanListener(null);
-        try { l.start(); } catch (Exception e) { return; }   // (the port is in use: then somebody else answers there)
-        late = l;
-        later(LATE_MS, "late-answers", () -> { synchronized (this) { if (late == l) endLate(); } });
-    }
-
-    private void mark(boolean open) {
-        Path f = openMark;
-        if (f == null) return;
-        try {
-            if (open) Files.writeString(f, "A room for the home network is open. This file goes when it closes.\n");
-            else Files.deleteIfExists(f);
-        } catch (IOException e) { /* then the friends read what they read before */ }
-    }
-
-    private void endLate() {
-        LanListener l = late;
-        late = null;
-        if (l != null) { if (l.server != null) l.server.close().syncUninterruptibly(); l.stop(); }
-    }
-
     final class LanListener {
-        /** Null = no room: every code gets "No room here". */
         final Room r;
         EventLoopGroup boss, workers;
         io.netty.channel.Channel server;
@@ -2521,7 +2481,6 @@ final class OnlineHost {
         LanListener(Room r) { this.r = r; }
 
         void start() throws Exception {
-            if (r != null) endLate();   // (it has the port)
             boss = new NioEventLoopGroup(1);
             workers = new NioEventLoopGroup(2);
             try {
@@ -2604,7 +2563,7 @@ final class OnlineHost {
             String path = req.uri().replaceAll("[?#].*", "");
             boolean upgrade = "websocket".equalsIgnoreCase(req.headers().get("Upgrade"));
             String code = path.matches("/r/[A-Za-z0-9]{4,12}/?") ? path.replaceAll("^/r/|/$", "") : null;
-            boolean codeOk = code != null && r != null && room == r && r.knows(code);
+            boolean codeOk = code != null && room == r && r.knows(code);
             if (upgrade) {
                 if (!allowAttempt(ipOf(ctx)) || socketsPerIp.getOrDefault(ipOf(ctx), 0) >= MAX_SOCKETS_PER_IP) {   // R15 live-friends: the strict limit is for sockets only
                     req.release();
@@ -2672,7 +2631,6 @@ final class OnlineHost {
         resp.headers().set("Cache-Control", cache ? "max-age=3600" : "no-store");
         resp.headers().set("X-Content-Type-Options", "nosniff");
         resp.headers().set("Referrer-Policy", "no-referrer");
-        if (status == HttpResponseStatus.NOT_FOUND) resp.headers().set("Access-Control-Allow-Origin", "*");   // 0.3.8: a friend's app may read that the room is gone (lobby.js roomOver)
         // R15 live-friends: say that the connection closes after this answer; without it a client could reuse the
         // closing connection for its next request (seen: an online test request that never got an answer)
         resp.headers().set("Connection", "close");
