@@ -310,6 +310,36 @@ export function createDialogs(ctx) {
     // (the window's header tile and name line already say which card)
     return `<div class="tw-dlg-what" title="${esc(d.abilityTrigger || t)}">${richText(capFirst(t))}</div>`;
   }
+  /**
+   * Six cards to choose from stood 5 + 1: on a desktop the window grows as far as its cards need (six in a row at the most, table.css
+   * --tiles-w) and more cards than one row holds are shared out evenly, 7 = 4 + 3. A shorter row is filled up with margins, so nothing jumps up into it.
+   */
+  function evenRows() {
+    const dlg = modal.querySelector('.tw-dlg'); if (!dlg) return;
+    const rows = [...dlg.querySelectorAll('.tw-dlg-body > :is(.tw-tiles:not(.tw-offer, .tw-keepgrid), .tw-olist-cards)')].map(row => ({ row, tiles: [...row.children].filter(t => t.offsetWidth) }));
+    dlg.style.removeProperty('--tiles-w');
+    for (const { row } of rows) for (const t of row.children) if (t._even) { t._even = false; t.style.marginLeft = t.style.marginRight = ''; }
+    if (root.classList.contains('tw-m') || dlg.querySelector('.tw-mull-sum, .tw-keepgrid')) return;
+    for (const r of rows) {
+      const wide = r.tiles.map(t => t.offsetWidth), cs = getComputedStyle(r.row);
+      r.w = Math.max(0, ...wide) + .5; r.gap = parseFloat(cs.columnGap) || 0; r.pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+      r.ok = r.tiles.length > 2 && Math.min(...wide) > r.w - 3;   // (tiles of different widths wrap as they always did)
+    }
+    const need = Math.max(0, ...rows.filter(r => r.ok).map(r => dlg.offsetWidth - r.row.clientWidth + r.pad + Math.min(6, r.tiles.length) * (r.w + r.gap) - r.gap + 4));
+    if (need) dlg.style.setProperty('--tiles-w', Math.ceil(need) + 'px');
+    for (const r of rows) {
+      if (!r.ok) continue;
+      const room = r.row.clientWidth - r.pad, n = r.tiles.length, cols = Math.floor((room + r.gap) / (r.w + r.gap)), lines = Math.ceil(n / Math.max(1, cols));
+      if (lines < 2 || cols < 2) continue;
+      for (let i = 0, k = 0; k < lines; k++) {
+        const m = Math.floor(n / lines) + (k < n % lines ? 1 : 0), side = Math.floor((room - m * (r.w + r.gap) + r.gap) / 2) - 1;
+        if (m < cols && side > 0) for (const [t, p] of [[r.tiles[i], 'marginLeft'], [r.tiles[i + m - 1], 'marginRight']]) { t._even = true; t.style[p] = side + 'px'; }
+        i += m;
+      }
+    }
+  }
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (!modal.hidden) evenRows(); }).observe(modal);   // (a plain Node check has none)
+  for (const ev of ['input', 'click', 'change']) modal.addEventListener(ev, e => { if (e.target.closest?.('.tw-dlg-body :is(input, select, button)')) requestAnimationFrame(evenRows); });   // the finder hides cards
   /** 0.3.6 (owner: "I couldn't read the card it came from"): the card a question is about, big enough to read where that makes nothing scroll. */
   function roomySource(dlg) {
     const tile = dlg?.querySelector('.tw-src-tile'), body = dlg?.querySelector('.tw-dlg-body');
@@ -332,7 +362,7 @@ export function createDialogs(ctx) {
       <footer><div class="tw-dlg-left"></div><span class="tw-keyhint"></span><div class="tw-dlg-right"></div></footer></div>
       <button class="tw-restore" hidden>${icon('eye')} Back to the question: ${esc(capFirst(title))}</button>`;
     if (src) { const t = el('div', 'tw-src-tile'); t.append(ctx.cards.copy(src)); modal.querySelector('.tw-dlg-prompt').prepend(t); }
-    if (src) requestAnimationFrame(() => roomySource(modal.querySelector('.tw-dlg')));
+    requestAnimationFrame(() => { evenRows(); if (src) roomySource(modal.querySelector('.tw-dlg')); });
     modal.querySelector('.tw-min').onclick = () => setMin(true);
     modal.querySelector('.tw-restore').onclick = () => setMin(false);
     modal.hidden = false;

@@ -130,6 +130,8 @@
 .col-ghead .val { margin-left: auto; color: var(--ink); font-variant-numeric: tabular-nums; }
 .col-ghead .ico { flex: none; transition: transform var(--fast); }
 .col-ghead[aria-expanded="true"] .ico { transform: rotate(90deg); }
+/* what is shown, the order and the groups go on a second line together, never "Groups" alone; the search line has room for its hint */
+@container collist (min-width: 521px) and (max-width: 939.98px) { html:not(.phone) .col-bar > .search { flex: 1 1 calc(100% - 290px); } }
 @container collist (min-width: 940px) {
   .col-bar { flex-wrap: nowrap; }
   .col-row { grid-template-columns: 44px minmax(0, 1.1fr) 84px minmax(0, 1fr) 34px 78px minmax(0, 1fr); gap: 16px; }
