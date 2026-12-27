@@ -90,7 +90,7 @@ final class Friends {
     private JsonArray tables = new JsonArray();
     private JsonObject myKnock;                                           // {table, state: waiting|in|no|full|gone|slow, code?, pass?}
     private JsonObject table;                                             // our open table as the relay should have it; null = none
-    private String tableSays = "";
+    private String tableSays = "", tableId = "";                          // (its number on the list, as the others see it)
     /** "Look for players on Discord" (the relay's seek.js). Null = this relay has no such channel: nothing of it is shown. */
     private JsonObject seekOffer;
     private JsonObject seek = new JsonObject();                           // {on, until, up, why, again}: as the relay said it last
@@ -98,7 +98,7 @@ final class Friends {
     private JsonObject link;                                              // the table of a link from Discord: {table, known, open, name, ...}
     private String note = "";
     private long noteAt, knockAt;
-    private boolean playing, looking;
+    private boolean playing, looking, looked;                             // (looked: the relay has said which tables there are)
     private boolean keyBusy, listBusy;                                    // the file is there, but something else (a virus scanner, a backup) holds it right now
     private final List<String> left = new ArrayList<>();                  // for whenLeft
 
@@ -345,7 +345,7 @@ final class Friends {
                 case "block" -> no = block(who, c, str(b, "name"));
                 case "unblock" -> { if (blocked.remove(c) != null) { save(); sendLists(); } }
                 case "answer" -> { if (invites.remove(who) != null) { JsonObject m = msg("answer"); m.addProperty("to", who); m.addProperty("ok", bool(b, "ok")); send(m); } }
-                case "look" -> { looking = bool(b, "on"); JsonObject m = msg("find"); m.addProperty("on", looking); send(m); if (!looking) tables = new JsonArray(); }
+                case "look" -> { looking = bool(b, "on"); looked = false; JsonObject m = msg("find"); m.addProperty("on", looking); send(m); if (!looking) tables = new JsonArray(); }
                 case "knock" -> no = knock(str(b, "table"));
                 case "peek" -> { String t = str(b, "table"); link = null; if (t.matches(LINK)) { link = new JsonObject(); link.addProperty("table", t); send("peek", "table", t); } }
                 case "unknock" -> { if (myKnock != null && java.util.List.of("waiting", "in").contains(str(myKnock, "state"))) send(msg("unknock")); myKnock = null; if (link != null) send("peek", "table", str(link, "table")); }
@@ -472,11 +472,13 @@ final class Friends {
         o.add("blocked", people(b));
         o.add("invites", invitesJson());
         o.add("tables", tables);
+        if (looked) o.addProperty("looked", true);
         o.add("knocks", people(knocks.values()));
         if (myKnock != null) o.add("knock", myKnock);
         if (link != null) o.add("link", link);
         if (seekOffer != null) o.add("seek", seekJson());
         if (!tableSays.isEmpty()) o.addProperty("tableSays", tableSays);
+        if (!tableId.isEmpty()) o.addProperty("tableId", tableId);
         if (!note.isEmpty() && System.currentTimeMillis() - noteAt < 60_000) o.addProperty("note", note);
         return o;
     }
@@ -524,7 +526,7 @@ final class Friends {
         if (t == null ? table == null : t.equals(table)) return;
         boolean gone = t == null;
         table = t;
-        if (gone) { knocks.clear(); tableSays = ""; seek = new JsonObject(); seekWish = null; }                      // (the relay tells them that the table is gone: nobody said no)
+        if (gone) { knocks.clear(); tableSays = tableId = ""; seek = new JsonObject(); seekWish = null; }                      // (the relay tells them that the table is gone: nobody said no)
         sendTable();
         if (!gone) tick();
     }
@@ -720,8 +722,8 @@ final class Friends {
     /** Without the line nobody is known to be there. */
     private void away() {
         ws = null;
-        ready = false;
-        tableSays = "";
+        ready = looked = false;
+        tableSays = tableId = "";
         tables = new JsonArray();
         invites.clear();
         knocks.clear();
@@ -818,6 +820,7 @@ final class Friends {
             case "uninvite" -> invites.remove(from);
             case "table" -> {
                 tableSays = bool(m, "ok") ? "listed" : tableNo(str(m, "why"));
+                tableId = table != null && bool(m, "ok") ? str(m, "id") : "";
                 if (seekWish != null && tableSays.equals("listed")) { send(seekWish); seekWish = null; seek.addProperty("on", true); seek.addProperty("until", System.currentTimeMillis()); }
                 else if (seekWish != null && !tableSays.isEmpty()) { seekWish = null; seek.addProperty("why", "table"); }
             }
@@ -829,7 +832,7 @@ final class Friends {
                 m.addProperty("known", true);
                 link = m;
             }
-            case "tables" -> tables = looking && m.get("list").isJsonArray() ? m.getAsJsonArray("list") : new JsonArray();
+            case "tables" -> { tables = looking && m.get("list").isJsonArray() ? m.getAsJsonArray("list") : new JsonArray(); looked = looking; }
             case "knock" -> {
                 if (table == null || !c.matches(CODE) || !from.matches(ID)) return;
                 if (knocks.size() < AT_THE_DOOR || knocks.containsKey(from)) { Person p = new Person(from, c, called); p.web = bool(m, "web"); knocks.put(from, p); return; }

@@ -310,6 +310,7 @@ final class OnlineHost {
         boolean houseRules = false;
         /** "Anyone can join": the table is on the relay's open list, with this strength (0 = any, 1 = precon level, 2 = upgraded, 3 = strong). */
         boolean open, hostOwnDeck;
+        boolean auto;                          // opened by "Find me a game" (common/findgame.js)
         /** The host looks for players on Discord and said that this table talks there: then it has its voice room, also among strangers. */
         boolean voice;
         int power;
@@ -622,6 +623,8 @@ final class OnlineHost {
                 t.addProperty("power", r.power);
                 t.addProperty("people", r.friendSlots() + 1);
                 t.addProperty("free", seatsFree(r));
+                t.addProperty("v", PROTOCOL);
+                if (r.auto) t.addProperty("auto", true);
                 if (!r.passes.isEmpty()) t.addProperty("hold", r.passes.size());   // (promised: somebody is on the way)
             }
             friends.table(t);
@@ -665,7 +668,7 @@ final class OnlineHost {
      * or {"offered":"<friend's id>"}: the deck that friend offered),
      * "lan":true,"online":true,"relay":"wss://...","strict":false,"strongAi":false,
      * "open":true (anyone may ask to join: the table is on the open list), "power":0..3, "seek":{"on":true,"minutes":5|10|20,"talk":true} (and
-     * look for players on Discord as soon as it is on the list); without these two a room stays as it is}
+     * look for players on Discord as soon as it is on the list); without these two a room stays as it is; "auto":true ("Find me a game" opened it)}
      * Starts hosting (or, before the game started, changes the room: same code, friends keep their seats).
      */
     synchronized JsonObject host(JsonObject req) {
@@ -779,6 +782,7 @@ final class OnlineHost {
             }
         }
         r.open = open;
+        r.auto = open && bool(req, "auto", r.auto);
         if (!open) emptyDoor(r, "The host changed the table. Press Join again.", false);
         if (req.has("power") && req.get("power").isJsonPrimitive()) try { r.power = Math.max(0, Math.min(3, (int) Double.parseDouble(str(req, "power")))); } catch (NumberFormatException e) { /* stays */ }
         r.hostOwnDeck = req.has("deck") && req.get("deck").isJsonObject() && !req.getAsJsonObject("deck").has("precon") && !req.getAsJsonObject("deck").has("random");

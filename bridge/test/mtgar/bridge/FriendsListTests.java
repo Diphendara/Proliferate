@@ -266,11 +266,13 @@ public class FriendsListTests {
             for (App a : new App[] {hana, ben, cat, dan}) a.open();
             for (App a : new App[] {ben, cat, dan}) { a.does("look", "{'on':true}"); check(a.view().getAsJsonArray("tables").isEmpty(), "nobody plays yet"); }
             check(!FriendSeatTests.ok(hana.on.host(OnlineTests.obj("{'name':'Hana','deck':{'random':true},'open':true,'online':true,'lan':false,'seats':[{'kind':'friend'},{'kind':'friend'},{'kind':'friend'},{'kind':'friend'}]}"))), "four people at most");
-            JsonObject room = hana.host("'open':true,'power':2,'seats':[{'kind':'friend'},{'kind':'friend'}]");
+            JsonObject room = hana.host("'open':true,'auto':true,'power':2,'seats':[{'kind':'friend'},{'kind':'friend'}]");
             String code = str(room, "code");
             JsonObject t = ben.gets("tables", "Hana");
             check(t.get("people").getAsInt() == 3 && t.get("free").getAsInt() == 2 && t.get("power").getAsInt() == 2 && "commander".equals(str(t, "format")), "the table on the list: " + t);
             check(!ben.view().toString().contains(code), "its code is not");
+            check("true".equals(str(ben.view(), "looked")) && !hana.view().has("looked"), "who looks knows when the list has come: 'Find me a game' waits for it");
+            check(str(t, "id").equals(str(hana.view(), "tableId")) && t.get("v").getAsInt() == OnlineHost.PROTOCOL && "true".equals(str(t, "auto")), "the host knows the number of his table; its rules and how it was opened: " + t + str(hana.view(), "tableId"));
             check(!hana.on.hostView().has("talk"), "no voice room with strangers");
             // Ben knocks and is let in; he gets no code before
             ben.does("knock", "{'table':'" + str(t, "id") + "'}");
