@@ -60,12 +60,12 @@ for (const who of ['You', 'Player 2']) for (const speed of [undefined, 2, 0]) {
 }
 // countered: it leaves the board, and one line says why, by whom and where it is
 for (const [who, zone, off, want] of [
-  ['You', 'Command', { what: 'countered', by: 'Counterspell', player: 'Player 3' }, 'Firesong and Sunspeaker was countered by Counterspell (Player 3). Back to the command zone. The next cast costs {2} more.'],
+  ['You', 'Command', { what: 'countered', by: 'Counterspell', player: 'Player 3' }, 'Firesong and Sunspeaker was countered by Counterspell (Player 3). Back to the command zone. The next cast costs 2 mana more.'],
   ['Player 2', 'Command', { what: 'countered', by: 'Counterspell', player: 'You' }, 'Giada, Font of Hope was countered by Counterspell (you). Back to the command zone.'],
   ['Player 2', 'Exile', { what: 'exiled', by: 'Mindbreak Trap', player: 'Player 4' }, 'Giada, Font of Hope was exiled by Mindbreak Trap (Player 4). It is in exile now.'],
   ['Player 2', 'Hand', { what: 'returned', by: 'Remand', player: 'You' }, 'Giada, Font of Hope was sent back by Remand (you). Back to Player 2\u2019s hand.'],
   ['You', 'Graveyard', { what: 'noTarget' }, 'Firesong and Sunspeaker had no target left. It is in your graveyard now.'],
-  ['You', 'Command', null, 'Firesong and Sunspeaker did not come into play. Back to the command zone. The next cast costs {2} more.'],
+  ['You', 'Command', null, 'Firesong and Sunspeaker did not come into play. Back to the command zone. The next cast costs 2 mana more.'],
 ]) {
   const id = cmdOf(who).id, t = await table(), s1 = cast(base, who);
   await t.emit(up(s1, 'SpellAbilityCast', { player: who, card: id, spell: true }), 1700);
