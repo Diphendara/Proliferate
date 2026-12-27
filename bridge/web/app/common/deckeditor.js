@@ -40,7 +40,7 @@ export function makeDeckEditor(root, opts = {}) {
     <div class="problems"></div>`;
   const ta = root.querySelector('textarea');
   const view = opts.view || '';
-  const line = document.createElement('div');   // "Change printing" for the card on the line the cursor is in (common/printings.js)
+  const line = document.createElement('div');   // "Change art" for the card on the line the cursor is in (common/printings.js)
   line.className = 'ed-line';
   let atLine = null;
   if (!view) ta.before(line);
@@ -138,17 +138,17 @@ export function makeDeckEditor(root, opts = {}) {
     statusEl.innerHTML = s;
   }
 
-  const change = l => import('./printings.js').then(m => m.changePrinting(ed, { name: l.name, set: l.set, number: l.number, finish: l.finish }, opts.saved)).catch(e => toast(e.message, 'bad'));
+  const change = l => import('./printings.js').then(m => m.changePrinting(ed, l && { name: l.name, set: l.set, number: l.number, finish: l.finish }, opts.saved)).catch(e => toast(e.message, 'bad'));
   ed.changePrinting = change;
   function drawLine() {
     if (view) return;
     const n = ta.value.slice(0, ta.selectionStart).split('\n').length;
     atLine = ed.fresh() ? ed.result.lines.find(l => l.line === n && l.ok && l.set) || null : null;
-    const html = atLine ? `<button type="button" class="btn sm">${glyph('cards', 'sm')} Change printing</button><span class="small"><b>${esc(atLine.name)}</b> <span class="dim">${esc(`${atLine.set} ${atLine.number}${foilName(atLine) ? ' · ' + foilName(atLine) : ''}`)}</span></span>`
-      : opts.saved && ed.fresh() && ed.result.lines.some(l => l.set) ? '<span class="small dim">Click a card in the list to change its printing.</span>' : '';
+    const html = atLine ? `<button type="button" class="btn sm">${glyph('art', 'sm')} Change art</button><span class="small"><b>${esc(atLine.name)}</b> <span class="dim">${esc(`${atLine.set} ${atLine.number}${foilName(atLine) ? ' · ' + foilName(atLine) : ''}`)}</span></span>`
+      : opts.saved && ed.fresh() && ed.result.lines.some(l => l.set) ? `<button type="button" class="btn sm">${glyph('art', 'sm')} Choose art</button><span class="small dim">Card by card, or click a card in the list.</span>` : '';
     if (line.innerHTML !== html) line.innerHTML = html;
   }
-  line.addEventListener('click', e => { if (atLine && e.target.closest('button')) change(atLine); });
+  line.addEventListener('click', e => { if (e.target.closest('button')) change(atLine); });
   for (const e of ['click', 'keyup', 'focus']) ta.addEventListener(e, () => drawLine());
 
   function render() {
@@ -591,7 +591,7 @@ function touchRows(root, ed, ta) {
       total += p.count;
       html += `<div class="m-ed-row${bad ? ' bad' : ''}" data-i="${i}">
         <span class="m-ed-n">${p.count}</span>
-        <span class="m-ed-name">${bad ? `${icon('warn', 'sm')} ${esc(name)}` : `<span class="card-name" data-card="${esc(name)}"${chk && chk.set ? ` data-set="${esc(chk.set)}" data-number="${esc(chk.number)}" data-art="${esc(chk.art)}"` : ''}>${esc(name)}</span>${chk && chk.set ? `<button type="button" class="m-ed-pr" data-act="print" aria-label="Change printing of ${esc(name)}">${glyph('cards', 'sm')} ${esc(chk.set)} ${esc(chk.number)}</button>` : ''}`}</span>
+        <span class="m-ed-name">${bad ? `${icon('warn', 'sm')} ${esc(name)}` : `<span class="card-name" data-card="${esc(name)}"${chk && chk.set ? ` data-set="${esc(chk.set)}" data-number="${esc(chk.number)}" data-art="${esc(chk.art)}"` : ''}>${esc(name)}</span>${chk && chk.set ? `<button type="button" class="m-ed-pr" data-act="print" aria-label="Change art of ${esc(name)}">${glyph('art', 'sm')} ${esc(chk.set)} ${esc(chk.number)}</button>` : ''}`}</span>
         <button type="button" class="m-ed-b" data-act="dec" aria-label="One less ${esc(name)}" ${p.count <= 1 ? 'disabled' : ''}>−</button>
         <button type="button" class="m-ed-b" data-act="inc" aria-label="One more ${esc(name)}">+</button>
         <button type="button" class="m-ed-b rm" data-act="rm" aria-label="Remove ${esc(name)}">${icon('trash', 'sm')}</button></div>`;
