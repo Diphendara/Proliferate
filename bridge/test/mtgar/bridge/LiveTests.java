@@ -577,6 +577,7 @@ public class LiveTests {
         for (String[] t : BackSoonTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> BackSoonTests.run(t[0]));   // issue 39
         for (String[] t : NightBugTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> NightBugTests.run(t[0]));
         for (String t : OwnLibraryTests.TESTS) run(t, only, () -> OwnLibraryTests.run(t));   // fb-0459
+        for (String t : AttackFlashTests.TESTS) run(t, only, () -> AttackFlashTests.run(t));   // fb-0466, fb-0461
         for (String[] t : BigBoardTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> BigBoardTests.run(t[0]));
         for (String[] t : HuntStopsTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> HuntStopsTests.run(t[0]));
         for (String[] t : LethalDoubtTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> LethalDoubtTests.run(t[0]));
