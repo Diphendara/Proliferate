@@ -179,7 +179,7 @@ html.online-off .nav-item[data-route="online"] .label::after { content: "Soon"; 
 .btn.fr-fit { flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 14px; white-space: normal; text-align: left; line-height: 1.3; } .fr-fit span { font-size: 12.5px; font-weight: 400; color: var(--ink-dim); }
 .fr-search > :is(.fr-said, .fr-swap) { margin-top: 18px; max-width: 900px; } .fr-search > .fr-with { margin-top: 16px; } .fr-search > .ol-tell { margin-top: 14px; }
 .fr-said .ol-who { font-size: 17px; white-space: normal; } .fr-swap .field { margin-top: 12px; max-width: 420px; }
-.fr-bl { margin-top: 6px; } .fr-talk { margin-top: 6px; color: var(--ink); } .fr-write { gap: 8px; } .fr-write .btn { white-space: normal; text-align: left; }
+.fr-bl { margin-right: 6px; } .fr-talk { margin-top: 6px; color: var(--ink); } .fr-write { gap: 8px; } .fr-write .btn { white-space: normal; text-align: left; }
 .fr-stage > .panel { margin: 0; }
 .fr-card { display: flex; flex-direction: column; padding: 28px 32px; }
 .fr-card h2, .fr-search h2 { margin: 0 0 6px; font-size: 26px; }
@@ -250,6 +250,17 @@ html.phone .fr-stage .ol-way-link, html.phone .fr-post { min-height: 44px; } htm
 .ol-phone-note:has(+ [hidden]) { display: none; }
 select.ol-pick, select.ol-style { text-overflow: ellipsis; }
 @media (max-height: 760px) and (min-width: 1101px) { .ol-find > span { display: none; } .ol-room > .fr-fold { margin-top: 8px; } .ol-room .ol-step { margin-bottom: 10px; } .ol-room .divider { margin-block: 10px; } }
+/* an open table: who asks stands above the seats, and until then one line in the same place and height */
+.ol-players > .panel-title { justify-content: flex-start; } .ol-players #olCount { margin-left: auto; }
+.ol-still { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 10px 14px; border: 1px dashed color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 12px; line-height: 1.4; } .ol-still b { color: var(--ink); }
+.ol-says.ol-two { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; line-height: 1.35; }
+.ol-row.fr-ask > .ol-main > .small { white-space: normal; overflow: visible; }
+html:not(.phone) .ol-players .fr-ask > .ol-main { flex: 1 1 calc(100% - 40px); } html:not(.phone) .ol-players .fr-ask > .ol-acts { flex: 1 1 100%; padding-left: 22px; } html:not(.phone) .ol-players .fr-ask .fr-bl { margin-right: auto; }
+html:not(.phone) #olDoor > :is(.ol-still, .fr-ask) { min-height: 100px; }
+@media (max-width: 700px) { .fr-ask > .ol-acts { flex: 1 1 100%; flex-wrap: wrap; margin: 0; } .fr-ask .fr-bl { flex: 1 1 100%; } }
+.ol-p:has(.ol-warn) > .ol-kind { margin-left: auto; }
+.ol-table { animation: ol-in .25s ease-out; } @keyframes ol-in { from { opacity: 0; } } @media (prefers-reduced-motion: reduce) { .ol-table { animation: none; } }
+@media (max-height: 760px) and (min-width: 1101px) { .ol-players .ol-p { padding-block: 5px; min-height: 52px; } .ol-players .ol-list { gap: 5px; } .ol-players .fr-news { margin-bottom: 8px; } .ol-players .ol-more { margin-top: 8px; } .ol-players .ol-startrow { margin-top: 10px; } .ol-players .ol-tell { margin-top: 10px; } }
 .ol-choice { display: flex; gap: 8px; flex-wrap: wrap; }
 .ol-again { flex: 1 1 100%; display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; padding-top: 6px; }
 .ol-players .ol-more { margin-top: 10px; }

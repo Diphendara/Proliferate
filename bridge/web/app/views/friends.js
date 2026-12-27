@@ -8,7 +8,7 @@ import { bracketFull, bracketPlain } from '../common/bracket.js';
 import { above, aboveWords, answers, fitting, limit, other, says, sayings, sortTables, tableWord } from '../common/findgame.js';
 
 /** Any, 1 ... 5: what a table is for. attr = the buttons' data attribute. */
-export const bracketSeg = (now, attr) => `<div class="seg fr-seg fr-br" role="group" aria-label="What do you want to play?">${[0, 1, 2, 3, 4, 5].map(n => `<button type="button" ${attr}="${n}" aria-pressed="${n === now}" title="${n ? bracketFull(n) : 'Any deck is fine'}">${n || 'Any'}</button>`).join('')}</div>`;
+export const bracketSeg = (now, attr) => `<div class="seg fr-seg fr-br" role="group" aria-label="What bracket do you want to play?">${[0, 1, 2, 3, 4, 5].map(n => `<button type="button" ${attr}="${n}" aria-pressed="${n === now}" title="${n ? bracketFull(n) : 'Any deck is fine'}">${n || 'Any'}</button>`).join('')}</div>`;
 /** The plain word under it. */
 export const bracketSays = n => n ? bracketPlain(n).replace(/^./, c => c.toUpperCase()) : 'Any deck is fine';
 /** "K7QP-4MXA-W2TB" */
@@ -160,7 +160,7 @@ export function createFriends(o) {
         <div class="row">${btn('openMine', 'Make a link', '', 'primary fr-big')}</div>
         ${on.length ? `<div class="fr-on"><span class="small dim">Online now</span>${on.slice(0, 3).map(p => inviting.has(p.id) ? `<span class="small dim"><span class="spinner"></span> ${esc(p.name)}</span>` : p.invited === 'sent' ? `<span class="small dim">${esc(p.name)} is invited</span>` : btn('invite', `Invite ${esc(p.name)}`, id(p))).join('')}</div>` : ''}</section>
       <section class="panel fr-card fr-host" aria-labelledby="h-frh"><h2 id="h-frh">Host a game</h2>
-        ${f === 'commander' ? `<p>What do you want to play?</p>${bracketSeg(b, 'data-fbr')}<p class="fr-says" role="status">${bracketSays(b)}${b && mine > b ? `<span class="fr-over">Your own deck looks like a ${mine}.</span>` : ''}</p>` : '<p>Constructed, 60-card decks.</p>'}
+        ${f === 'commander' ? `<p>What bracket do you want to play?</p>${bracketSeg(b, 'data-fbr')}<p class="fr-says" role="status">${bracketSays(b)}${b && mine > b ? `<span class="fr-over">Your own deck looks like a ${mine}.</span>` : ''}</p>` : '<p>Constructed, 60-card decks.</p>'}
         <div class="fr-size"><span>Players</span>${seg('data-fpeople', [2, 3, 4].map(n => [n, n]), findPeople(), 'How many players')}</div>
         <div class="row">${btn('hostIt', 'Host a game', '', 'primary fr-big')}</div>
         ${s ? `<label class="ol-check fr-post"><input type="checkbox" data-findpost ${opts.findPost === false ? '' : 'checked'}><span>Also post it on Discord, with my name</span></label>` : ''}
@@ -272,8 +272,8 @@ export function createFriends(o) {
       const what = v.free < 1 ? 'asks to join, but every seat is taken' : p.changed ? 'has another deck now:' : `asks to join${p.web ? ' from a web browser' : ''}${d.commander?.length ? ' with' : ''}`;
       const chip = v.format === 'constructed' ? '' : b ? `<span class="chip ${over ? 'ol-warn' : ''}" title="An estimate by the cards in the deck">${over ? icon('warn', 'sm') + ' ' : ''}Looks like Bracket ${b}${over ? ', above your table' : ''}</span>` : max ? '<span class="chip" title="It shows at the table, as soon as they have picked a deck">Bracket unknown</span>' : '';
       const talk = text ? `<div class="fr-talk">You: ${esc(text)}${p.answer ? `<br><b>${esc(p.name)}: ${esc(answers(p.answer))}</b>` : ''}</div>` : '';
-      return row('fr-hot fr-ask', 'new', esc(p.name), `${what}${d.commander?.length ? ` <b>${d.commander.map(esc).join(' and ')}</b>` : ''}${chip ? `<div class="fr-bl">${chip}</div>` : ''}${talk}`,
-        btn('letIn', `${icon('check', 'sm')} Let in`, `${id(p)} ${v.free < 1 ? 'disabled title="Every seat is taken"' : ''}`, over ? 'sm' : 'sm primary') + (may ? btn('write', 'Message', `${id(p)} aria-expanded="${writing === p.id}"`) : '') + btn('letNo', 'No', id(p)) + (p.code ? btn('block', 'Block', id(p), 'sm ghost') : ''),
+      return row('fr-hot fr-ask', 'new', esc(p.name), `${what}${d.commander?.length ? ` <b>${d.commander.map(esc).join(' and ')}</b>` : ''}${talk}`,
+        (chip ? `<span class="fr-bl">${chip}</span>` : '') + btn('letIn', `${icon('check', 'sm')} Let in`, `${id(p)} ${v.free < 1 ? 'disabled title="Every seat is taken"' : ''}`, over ? 'sm' : 'sm primary') + (may ? btn('write', 'Message', `${id(p)} aria-expanded="${writing === p.id}"`) : '') + btn('letNo', 'No', id(p)) + (p.code ? btn('block', 'Block', id(p), 'sm ghost') : ''),
         may && writing === p.id ? `<div class="fr-under fr-write">${sayings(max, b).map(n => btn('say', esc(says(n, max, b)), `data-id="${esc(p.id)}" data-n="${n}"`)).join('')}</div>` : '');
     }).join('');
   }

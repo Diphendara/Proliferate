@@ -318,10 +318,10 @@ export async function render(view, params = {}) {
     const live = !v.started, me = s.kind === 'host', open = s.kind === 'open', ai = s.kind === 'ai', name = s.name || '', more = v.seats.length > 2;
     const lost = s.kind === 'friend' && s.away >= 4 && live, left = !ai && live && (s.left || lost ? s.left || name : ''), back = live && ai && (v.door || []).find(d => d.seat === s.sid);
     const face = open && !left ? `<span class="avatar ol-free">${icon('users', 'sm')}</span>` : `<span class="avatar" style="background:${COLORS[(s.seat - 1) % 6]}">${esc([...(left || name || '?')][0].toUpperCase())}</span>`;
-    const says = left ? (lost ? 'Closed the page or lost the connection. The seat waits.' : 'The seat is free.') : open ? (draft ? 'You get a link for them' : v.open ? 'Free: whoever asks can have it' : 'Send them the link')
-      : ai ? '' : s.deck ? `${preconTitle(s.deck)}${s.commander ? ` (${s.commander})` : ''}${s.offers ? ` · offers ${s.offers} for an AI` : ''}` : s.kind === 'friend' ? 'Choosing a deck…' : '';
+    const says = left ? (lost ? 'Closed the page or lost the connection. The seat waits.' : 'The seat is free.') : open ? (draft ? 'You get a link for them' : v.open ? 'Open: people can still ask to join' : 'Send them the link')
+      : ai ? '' : s.deck ? `${s.commander ? `${s.commander}${s.deck === 'Own deck' ? '' : ` · ${preconTitle(s.deck)}`}` : preconTitle(s.deck)}${s.offers ? ` · offers ${s.offers} for an AI` : ''}` : s.kind === 'friend' ? 'Choosing a deck…' : '';
     const title = left ? (lost ? `${left} is gone` : s.how === 'removed' ? `You removed ${left}` : `${left} left`) : open ? 'Open seat' : name;
-    const who = `<div class="ol-main"><div class="ol-who">${esc(title)}${me ? ' <span class="dim small">· you</span>' : ai ? ' <span class="dim small">· AI</span>' : ''}</div>${says && !(me && live) ? `<div class="dim small ol-says">${esc(says)}</div>` : ''}</div>`;
+    const who = `<div class="ol-main"><div class="ol-who">${esc(title)}${me ? ' <span class="dim small">· you</span>' : ai ? ' <span class="dim small">· AI</span>' : ''}</div>${says && !(me && live) ? `<div class="dim small ol-says${s.kind === 'friend' ? ' ol-two' : ''}"${s.kind === 'friend' ? ` title="${esc(says)}"` : ''}>${esc(says)}</div>` : ''}</div>`;
     const sw = !live || me || left ? '' : `<div class="seg ol-kind" role="group" aria-label="Seat ${s.seat}"><button type="button" data-do="friend" aria-pressed="${!ai}">Friend</button><button type="button" data-do="ai" aria-pressed="${ai}">AI</button></div>`;
     const x = !live || me || left || s.kind === 'friend' ? '' : `<button type="button" class="btn sm ghost ol-x" data-do="remove" aria-label="Remove seat ${s.seat}" title="Take this seat away" ${more ? '' : 'disabled'}>${icon('close', 'sm')}</button>`;
     const deck = me && live ? `<select class="ol-pick" id="${draft ? 'olDeck' : 'olMyDeck'}" aria-label="Your deck">${deckOptions(opts.deck || '')}</select>`
@@ -378,7 +378,7 @@ export async function render(view, params = {}) {
           <label class="field">Your name<input type="text" id="olName" maxlength="24" value="${esc(opts.name || '')}" placeholder="Host"></label>
           <div class="row" style="margin-top:14px"><span class="small dim">Who can join</span><div class="seg" role="group" aria-label="Who can join"><button type="button" data-open="0">Friends only</button><button type="button" data-open="1" ${relayOn ? '' : 'disabled'}>Anyone</button></div></div>
           <div class="ol-anyone" id="olAnyone" hidden><p class="small">Your table is on the list of open tables. Whoever looks for a game finds it. You say yes or no to each player. There are only the ready phrases, no free chat.</p>
-            <div class="row" id="olBracket"><span class="small dim">What do you want to play?</span>${bracketSeg(0, 'data-hbr')}<span class="small dim" id="olBrSays"></span></div><div class="fr-seek" id="olSeekSet" hidden></div></div>
+            <div class="row" id="olBracket"><span class="small dim">What bracket do you want to play?</span>${bracketSeg(0, 'data-hbr')}<span class="small dim" id="olBrSays"></span></div><div class="fr-seek" id="olSeekSet" hidden></div></div>
           <div class="row" style="margin-top:16px"><button type="button" class="btn primary" id="olOpen"></button><span class="small dim">You can change every seat later too.</span></div>
           <div id="olHostErr" style="margin-top:12px"></div>
           <details class="fr-fold" id="olSetMore"><summary>More options</summary>
@@ -499,7 +499,7 @@ export async function render(view, params = {}) {
     body.innerHTML = `
       <div class="ol-grid ol-table">
         <section class="panel ol-players" aria-labelledby="h-olseats">
-          <div class="panel-title"><h2 id="h-olseats">Players</h2><span class="dim small" id="olCount" role="status"></span></div>
+          <div class="panel-title"><h2 id="h-olseats">Players</h2><span class="chip" id="olFmt"></span><span class="dim small" id="olCount" role="status"></span></div>
           <div class="ol-list fr-news" id="olDoor" aria-live="polite" hidden></div>
           <div class="ol-list" id="olList"></div>
           <div class="row ol-more" id="olMore" hidden><button type="button" class="btn sm" id="olMoreBtn"></button><span class="small" id="olAway2" role="status"></span></div>
@@ -513,7 +513,7 @@ export async function render(view, params = {}) {
           <div id="olTell">${tellChoice('Tell me when someone joins')}</div>
         </section>
         <section class="panel ol-room" aria-labelledby="h-olroom">
-          <div class="panel-title"><h2 id="h-olroom">Invite</h2><span class="chip" id="olFmt"></span></div>
+          <div class="panel-title"><h2 id="h-olroom">Invite</h2></div>
           <p class="ol-step" id="olStep" role="status"></p>
           <div id="olLink"></div>
           <div id="olAdd"></div>
@@ -566,13 +566,19 @@ export async function render(view, params = {}) {
     paintDoor = () => {
       const d = body.querySelector('#olDoor'), i = body.querySelector('#olInvite');
       if (!d || !last) return;
-      const a = F.door(last), b = last.online && last.online.enabled ? F.invites(last) : '';
+      const a = F.door(last) || stillOpen(last), b = last.online && last.online.enabled ? F.invites(last) : '';
       if (a !== doorHtml) { doorHtml = a; d.innerHTML = a; d.hidden = !a; }
       if (b !== inviteHtml) { inviteHtml = b; i.innerHTML = b; }
       paintStep(last);
       const p = JSON.stringify([F.view?.friends.map(x => x.code), F.view?.wants.map(x => x.code)]);   // ("Add friend" beside the people at the table)
       if (p !== knownBy) { const was = knownBy; knownBy = p; if (was) paint(last); }
     };
+    /** An open table with a free seat says that it goes on, in the place (and the height) of whoever asks next: then nothing moves. */
+    function stillOpen(v) {
+      if (!v.open || v.started || v.free < 1) return '';
+      const says = (F.view && F.view.tableSays) || '', listed = says === 'listed', seated = v.seats.some(s => s.kind === 'friend');
+      return `<div class="ol-still"><b>${listed ? `Your table is ${seated ? 'still ' : ''}open. ${v.free} seat${v.free === 1 ? '' : 's'} left.` : esc(says || 'Your table goes on the open list…')}</b>${listed || !says ? `<span class="dim small">Whoever asks shows up here${v.format === 'constructed' ? '' : ' with their deck and bracket'}.</span>` : ''}</div>`;
+    }
     /** The one line that says what comes next, and which button is the gold one: 'copy', 'start' or none. */
     function stepOf(v) {
       const asks = [...((F.view && F.view.knocks) || []), ...(v.door || []).filter(d => !d.seat)], back = (v.door || []).filter(d => d.seat), left = v.seats.filter(s => s.left && s.kind === 'open'), off = v.seats.filter(isAway), here = v.seats.filter(s => s.kind === 'friend'), free = v.seats.filter(s => s.kind === 'open').length;
@@ -591,7 +597,7 @@ export async function render(view, params = {}) {
       if (late.length) return [`${is(late, 'has', 'have')} a deck. Waiting for "I'm ready".`];
       if (here.length) return [free ? `${is(here, 'is', 'are')} ready. Start, or wait for one more.` : 'Everybody is ready. Start the game.', 'start'];
       const says = (F.view && F.view.tableSays) || '';
-      if (v.open) return [says === 'listed' ? 'Your table is on the open list. Whoever wants to play asks you here.' : says || 'Your table goes on the open list…'];
+      if (v.open) return [says && says !== 'listed' ? says : 'Waiting for the first player.'];
       const asked = ((F.view && F.view.friends) || []).filter(p => p.invited === 'sent'), st = v.online && v.online.enabled ? v.online.status : 'off';
       if (asked.length && st === 'ready') return [`${is(asked, 'is', 'are')} invited. They join by themselves.`];
       if (st === 'ready') return [`${copied === v.code ? 'Link copied. Send it' : 'Copy this link and send it'} to your friend${free > 1 ? 's' : ''}.`, 'copy'];
@@ -709,7 +715,7 @@ export async function render(view, params = {}) {
       if (ad.dataset.html !== add) { ad.dataset.html = add; ad.innerHTML = add; }
       paintWho(v); paintDoor(); paintSeek();
       body.querySelector('#olCode').textContent = v.code;
-      body.querySelector('#olFmt').textContent = v.format === 'constructed' ? 'Constructed' : 'Commander';
+      body.querySelector('#olFmt').textContent = v.format === 'constructed' ? 'Constructed' : `Commander${v.open ? ` · ${v.bracket ? `Bracket ${v.bracket}` : 'any bracket'}` : ''}`;
       { // 2026-12-17 house rules: the host's switch, live (re-sends the room with the same settings)
         const hl = body.querySelector('#olHouseLive');
         hostHouse = !!v.houseRules;

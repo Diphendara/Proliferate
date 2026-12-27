@@ -191,7 +191,7 @@ or closes the room, or the host's app or room has been away for half a minute. A
 
 Nothing hosts or asks by itself. `common/findgame.js` has the rules and the ready sentences (no page in it), `views/friends.js` draws it.
 
-- **Host a game**: one row *What do you want to play?*, Any or Bracket 1 to 5 with its plain word; it starts at the bracket of the chosen deck. Players 2 to 4. The table is on the open list at once, and on
+- **Host a game**: one row *What bracket do you want to play?*, Any or Bracket 1 to 5 with its plain word; it starts at the bracket of the chosen deck. Players 2 to 4. The table is on the open list at once, and on
   Discord too while the tick box is on (`findPost` in `app.online`; only where the relay offers it, for 10 minutes). Constructed is under *Change* and has no bracket. The page waits there until somebody
   sits down; a reloaded page goes on (`sessionStorage online.waiting`).
 - **Join a game**: up to four open tables, those that fit my deck first (`sortTables`), the rest under *All open tables*. The list is asked for while the page is open.
@@ -202,6 +202,8 @@ Nothing hosts or asks by itself. `common/findgame.js` has the rules and the read
 - **Ready sentences**: only a number travels, the relay takes no others: a host three at most to one person, the other side one answer to each. While they wait they can pick another deck; the host's row follows at once.
 - **At the table** the host's app works out the bracket itself from the deck that really came, also for browser guests ("Bracket unknown" until then). Stronger than the table: the same words in that seat's row, with
   what they had said. Nobody is put out by the app.
+- **The table goes on** after somebody was let in: above the seats stands "Your table is still open. 2 seats left.", and whoever asks next stands in that very place (same height, nothing moves), with the same row as on
+  the first page (`doorHtml`). The head says format and bracket. Both are gone when the table is full, started, or for friends only (`stillOpen` in `views/online.js`).
 - **Older apps and relays**: a table also says `power` (Bracket 1 and 2 = 1, 3 and 4 = 2, 5 = 3), and a table without `bracket` is read as "Casual decks" (up to 2), "Strong decks" (4), "No limits". A relay without
   these parts drops them: the host then reads "Bracket unknown" and has no Message button (`words` is missing).
 
