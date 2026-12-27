@@ -252,6 +252,8 @@
 .tw-countb { position: absolute; z-index: 4; left: 50%; bottom: -11px; translate: -50% 0; min-width: 2.3em; padding: 0 .5em; height: 1.65em; border-radius: .85em;
   border: 2px solid var(--t-bg0); background: var(--t-accent); color: var(--t-accent-ink); font-size: clamp(12.5px, calc(var(--cw, 80px) * .19), 16px); font-weight: 900;
   line-height: calc(1.65em - 4px); letter-spacing: .02em; font-variant-numeric: tabular-nums; box-shadow: 0 2px 7px rgba(0, 0, 0, .65); white-space: nowrap; }
+/* fb-0468: "×7" was white on yellow: ".tw-table button { color: inherit }" is the stronger rule, so a button on yellow says its dark ink again */
+.tw-table .tw-countb, .tw-table .tw-look-ok { color: var(--t-accent-ink); }
 .tw-countb:hover { background: var(--t-ink); color: var(--t-bg0); }
 .tw-countb.tw-countb-open { background: var(--t-panel); color: var(--t-ink); border-color: var(--t-line); }
 /* R18 attack (owner): while you declare attackers / blockers, a stack of identical tokens shows how many of it you chose: a
