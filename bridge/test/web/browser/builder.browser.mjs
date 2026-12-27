@@ -234,9 +234,10 @@ cases.shop = async () => {   // the shopping list in the words of the stores; th
   await p.click('#dbdlg [data-a=shopall][data-v="0"]'); is('nothing ticked: no store', await p.$eval('#dbdlg [data-v=tcg]', b => b.disabled));
   await p.click('#dbdlg [data-shop] >> nth=0'); const [d] = await Promise.all([p.waitForEvent('download'), p.click('#dbdlg [data-a=saveshop]')]); is('a file', /shopping list\.txt$/.test(d.suggestedFilename()));
   await p.keyboard.press('Escape');
-  await p.click('#cols a.ln >> nth=0'); await p.waitForTimeout(300);
-  is('a line opens its card', /^https:\/\/www\.tcgplayer\.com\/product\/\d+$/.test(t.stores[2]?.url || ''));
-  await p.waitForTimeout(800); await p.dblclick('#cols a.ln >> nth=1'); await p.waitForTimeout(300); is('a double click opens it once', t.stores.length, 4);
+  const on = await p.$eval('#cols a.ln >> nth=1', e => e.dataset.row); await p.dblclick('#cols a.ln >> nth=1'); await p.waitForSelector('.pr-c');
+  is('a click on a card opens its art, once, and no shop', [await p.locator('.pr-dlg').count(), await p.textContent('.pr-dlg h2 span'), t.stores.length], [1, on, 2]);
+  await p.click('.pr-done'); await p.waitForSelector('.pr-dlg', { state: 'detached' }); await p.click('#cols .sw >> nth=1'); await p.click('#side .at a.lnk'); await p.waitForTimeout(300);
+  is('the shop is one click away in the panel', /^https:\/\/www\.tcgplayer\.com\/product\/\d+$/.test(t.stores[2]?.url || ''));
   is('no errors', t.errs, []); await t.end();
 };
 cases.save = async () => {   // saved, read again: the same 100 cards, and the picture that was chosen

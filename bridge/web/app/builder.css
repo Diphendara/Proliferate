@@ -319,7 +319,7 @@
 .dbk .gh b { overflow: hidden; text-overflow: ellipsis; font-size: 14.5px; color: var(--gold); font-weight: 650; }
 .dbk .gh .ct2 { flex: none; white-space: nowrap; font-size: 14px; color: var(--ink); font-weight: 650; }
 .dbk .gh i { font-style: normal; font-size: 13px; color: var(--ink-dim); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-/* a line = the link to the card on TCGplayer + the small keep-or-swap button */
+/* a line = a click changes the art of the card + the small keep-or-swap button */
 
 .dbk .r { display: grid; grid-template-columns: minmax(0, 1fr) 27px; align-items: center; height: var(--rh, 27px); border-top: 1px solid rgba(150, 168, 210, .07); min-width: 0; }
 .dbk .r.nb { grid-template-columns: minmax(0, 1fr); }
