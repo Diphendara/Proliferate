@@ -1328,15 +1328,17 @@ export function createDialogs(ctx) {
     const title = d.unless ? `Pay ${cost || 'the cost'} for ${who}'s ${what}?` : `Pay ${cost || 'the cost'}${src && src.name ? ` for ${src.name}` : ''}?`;
     // 0.3.3 (staples audit #8: Pact of Negation said "It is optional." right above "If you don't pay: You lose the game")
     const loses = /lose the game/i.test(ifNot || '');
+    const about = d.card && d.card.name && d.card.name !== '(hidden)' && d.card.id !== src?.id ? d.card : null;   // fb-0490: the card that set it off
     const prompt = d.unless ? `${who}'s ${what} asks you to pay ${cost || 'a cost'}. You choose: pay, or let its effect happen.`
       : loses ? `Pay ${cost || 'the cost'}, or you lose the game.` : `You may pay ${cost || 'a cost'}. It is optional.`;
-    return { cost, src, who, what, text, textLines, ifNot, ifPay, title, prompt };
+    return { cost, src, about, who, what, text, textLines, ifNot, ifPay, title, prompt };
   }
   function payAsk(d, f, a) {
     const auto = d.options.find(o => !o.card && /^auto/i.test(o.label));   // 0.3.3: never a card named Auto...
     const no = d.options.find(o => o.button === 'cancel');
     if (a.src) { const row = el('div', 'tw-tiles tw-tiles-big tw-offer'); const t = el('div', 'tw-tile'); t.append(ctx.cards.copy(a.src)); row.append(t); f.body.append(row); }
-    const lines = [];
+    if (a.about) f.body.querySelector('.tw-tiles')?.append((() => { const t = el('div', 'tw-tile'); t.append(ctx.cards.copy(a.about)); return t; })());
+    const lines = a.about ? [`<b>About:</b> ${esc(a.about.name)}`] : [];
     lines.push(`<b>You pay:</b> ${a.cost ? manaPips(a.cost) : 'the cost'}${(d.plannedTaps || []).length && d.canPay !== false && !autoCosts(d) ? ` <span class="tw-dim">(auto-pay taps ${esc(d.plannedTaps.map(x => x.name).join(', '))})</span>` : ''}`);
     if (a.ifPay) lines.push(`<b>If you pay:</b> ${esc(capFirst(a.ifPay))}`);
     lines.push(`<b>If you don't pay:</b> ${esc(capFirst(a.ifNot))}`);
