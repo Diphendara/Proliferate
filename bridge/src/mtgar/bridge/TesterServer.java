@@ -69,6 +69,7 @@ public final class TesterServer {
         } else if (t.app != null && Boolean.parseBoolean(opt.getOrDefault("quiet", "false"))) {
             t.app.prefs = null;   // a --quiet test server never touches the real settings mirror (unless --prefs is given)
         }
+        if (t.app != null && t.app.prefs != null) t.app.openRoomMark(t.app.prefs.file.resolveSibling("home-room-open.txt"));   // 0.3.8
         if (t.app != null && opt.containsKey("records")) {   // R10 value pack: where win-loss records go (ValuePack)
             t.app.value.setRecords(new File(opt.get("records")).toPath());
         } else if (t.app != null && Boolean.parseBoolean(opt.getOrDefault("quiet", "false"))) {

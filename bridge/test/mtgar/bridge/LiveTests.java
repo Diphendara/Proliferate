@@ -345,6 +345,7 @@ public class LiveTests {
         run("friendOverLimit", only, FriendLimitTests::friendOverLimit);   // 0.3.3: an answer over the host's message limit
         run("friendConcedesOverLimit", only, FriendLimitTests::friendConcedesOverLimit);
         run("emptySeats", only, JoinJourneyTests::emptySeats);   // 0.3.6: the ways into a friend's room, played through (JoinJourneyTests.java)
+        run("roomGoneAfterCrash", only, JoinJourneyTests::roomGoneAfterCrash);   // 0.3.8
         run("roomForOneMore", only, JoinJourneyTests::roomForOneMore);
         run("lastSeatGoneIsTold", only, JoinJourneyTests::lastSeatGoneIsTold);
         run("seatRules", only, OnlineSeatTests::seatRules);   // 0.3.6: the seats of the open room (OnlineSeatTests.java)

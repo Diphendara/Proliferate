@@ -1551,10 +1551,20 @@ public final class AppServer {
         // never in a build without online play (the route above answers "disabled"; this guards any other caller)
         if (!Release.onlineEnabled()) throw new IllegalStateException("online play is off in this build");
         if (online == null) online = new OnlineHost(this, onlinePort > 0 ? onlinePort : wsPort + 1, onlineBind, onlineRelay);
+        Path mark = roomMark;
+        if (mark != null) { roomMark = null; online.markOpenRooms(mark); }
         return online;
     }
 
     int wsPort() { return wsPort; }
+
+    /** 0.3.8: where it is noted that a home-network room is open. After a crash with one the friends' pages get an answer (OnlineHost.markOpenRooms). */
+    private volatile Path roomMark;
+    void openRoomMark(Path file) {
+        if (!Release.onlineEnabled()) return;
+        roomMark = file;
+        if (Files.isRegularFile(file)) online();
+    }
 
     private Boolean hasFriends;   // was the friends list used before? (one look at the disk)
 
