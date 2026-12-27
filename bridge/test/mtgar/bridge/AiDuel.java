@@ -133,7 +133,8 @@ public class AiDuel {
                 Deck d = forge.deck.io.DeckSerializer.fromFile(DECKS.isEmpty() ? LiveGame.precon(decks.get(i)) : new java.io.File(DECKS, decks.get(i) + ".dck"));
                 s.add(LiveGame.Seat.ai(NAMES[i], d));
             }
-            JsonObject r = LiveGame.play(null, s, 50_000L + t, null, GameType.Commander, maxRounds * 4, maxSeconds, Shortcuts.Options.OFF, setup());
+            JsonObject r = LiveGame.play(null, s, 50_000L + t, null, GameType.Commander, maxRounds * 4, maxSeconds,
+                    Boolean.getBoolean("duel.strong") ? new Shortcuts.Options(false, false, 0, true) : Shortcuts.Options.OFF, setup());
             o.add("winner", r.get("winner"));
             o.add("turns", r.get("turns"));
             if (r.has("timedOut")) o.addProperty("timedOut", true);
@@ -167,7 +168,9 @@ public class AiDuel {
         private String turnOf;
         // attacks (declared), creatures sent, attacks at a player, ... at the player with the strongest board, ... at the weakest,
         // damage dealt to players in combat, damage taken in combat, own creatures lost in combat turns, turns, ms of own turns
-        static final String[] WHAT = { "attacks", "sent", "atPlayer", "atStrongest", "atWeakest", "dealt", "taken", "blocks", "turns", "turnMs", "split" };
+        static final String[] WHAT = { "attacks", "sent", "atPlayer", "atStrongest", "atWeakest", "dealt", "taken", "blocks", "turns", "turnMs", "split",
+                // at the end of the own turn: commander at home though all its mana together would pay for it, though the mana LEFT would; seven cards or more, cards in hand, mana left
+                "cmdHome", "cmdIdle", "hand7", "hand", "manaLeft" };
 
         synchronized void see(Game g) {
             if (game != null || g == null) return;
@@ -186,7 +189,10 @@ public class AiDuel {
 
         @Subscribe public void turn(GameEventTurnBegan e) {
             long now = System.nanoTime();
-            if (turnOf != null) n.get(turnOf)[9] += (now - turnStart) / 1000;
+            if (turnOf != null) {
+                n.get(turnOf)[9] += (now - turnStart) / 1000;
+                for (Player p : game.getRegisteredPlayers()) if (p.getName().equals(turnOf) && p.isInGame()) left(p, n.get(turnOf));
+            }
             Player p = of(e.turnOwner());
             turnOf = p == null ? null : p.getName();
             turnStart = now;
@@ -231,6 +237,23 @@ public class AiDuel {
             if (t != null) n.get(t.getName())[6] += e.amount();
             Card s = e.source() == null ? null : game.findByView(e.source());
             if (s != null && s.getController() != null && n.containsKey(s.getController().getName())) n.get(s.getController().getName())[5] += e.amount();
+        }
+
+        /** What a turn left undone: the AI that waits too long shows here. */
+        static void left(Player p, long[] c) {
+            int all = 0, free = 0, hand = p.getCardsIn(ZoneType.Hand).size();
+            for (Card x : p.getCardsIn(ZoneType.Battlefield)) if (!x.getManaAbilities().isEmpty()) { all++; if (!x.isTapped()) free++; }
+            boolean home = false, idle = false;
+            for (Card x : p.getCardsIn(ZoneType.Command)) if (x.isCommander()) {
+                int cost = x.getCMC() + 2 * p.getCommanderCast(x);
+                home |= cost <= all;
+                idle |= cost <= free;
+            }
+            if (home) c[11]++;
+            if (idle) c[12]++;
+            if (hand >= 7) c[13]++;
+            c[14] += hand;
+            c[15] += free;
         }
 
         static int board(Player p) {

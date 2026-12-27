@@ -2870,6 +2870,8 @@ public class AiController {
         lastFlatMcResult = null;
         if (reactiveMode != null) {
             chosenSa = chooseReactively(reactiveMode, saList, heuristicCounter, cards, top);
+        } else if ((chosenSa = twoTurns().win(this::loopApproved)) != null) { // Proliferate: a spell that wins with this turn's attack
+            return chosenSa;
         } else if (usesFlatMonteCarlo(mustRespond)) {
             // Same heuristics as always, but keep the first few plays they approve of and let rollouts compare them.
             final FlatMonteCarloPicker.Config mcCfg = flatMonteCarloConfig();
@@ -2885,7 +2887,7 @@ public class AiController {
                 final List<SpellAbility> now = new ArrayList<>();
                 for (final SpellAbility sa : approved) {
                     final SmartTwoTurns.Answer a = twoTurns().look(sa, this::loopApproved);
-                    if (a == null) {
+                    if (a == null || a.first() != null && approved.stream().noneMatch(x -> a.first().contains(x.getHostCard()))) {
                         now.add(sa);
                     } else if (a.instead() != null) {
                         return a.instead();

@@ -17,6 +17,7 @@ import forge.game.card.Card;
 import forge.game.card.CardCollection;
 import forge.game.card.CardLists;
 import forge.game.card.CardPredicates;
+import forge.game.combat.CombatUtil;
 import forge.game.keyword.Keyword;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
@@ -95,6 +96,12 @@ public final class SmartTwoTurns {
             if (a.instead != null) {
                 return a.instead;
             }
+            if (a.first != null) {
+                final List<SpellAbility> these = new ArrayList<>(all);
+                these.removeIf(sa -> !a.first.contains(sa.getHostCard()));
+                final SpellAbility pair = again.apply(these);
+                return pair != null ? pair : pick; // the AI sees no use for them now: its own choice stands
+            }
             final Card c = pick.getHostCard();
             all.removeIf(sa -> sa.getHostCard() == c);
             pick = again.apply(all);
@@ -108,12 +115,12 @@ public final class SmartTwoTurns {
         try {
             looked++;
             final Answer a = look0(pick, legal);
-            if (a != null && a.instead == null) {
+            if (a != null && a.instead == null && a.first == null) {
                 held++;
                 waited.computeIfAbsent(pick.getHostCard().getId(), k -> new HashSet<>()).add(ai.getGame().getPhaseHandler().getTurn());
             }
             if (DEBUG && a != null) {
-                System.err.println("[twoturns] " + ai + " " + pick.getHostCard() + (a.instead == null ? " waits: " : " after " + a.instead.getHostCard() + ": ") + a.why);
+                System.err.println("[twoturns] " + ai + " " + pick.getHostCard() + (a.first != null ? " after " + a.first + ": " : a.instead == null ? " waits: " : " after " + a.instead.getHostCard() + ": ") + a.why);
             }
             return a;
         } catch (final AITimeoutTracker.Expired e) {
@@ -129,7 +136,11 @@ public final class SmartTwoTurns {
     }
 
     /** null = play it. Else it waits, or something else goes first. */
-    record Answer(SpellAbility instead, String why) { }
+    record Answer(SpellAbility instead, String why, Set<Card> first) {
+        Answer(final SpellAbility instead, final String why) {
+            this(instead, why, null);
+        }
+    }
 
     private Answer look0(final SpellAbility pick, final Predicate<SpellAbility> legal) {
         final Card host = pick.getHostCard();
@@ -179,7 +190,150 @@ public final class SmartTwoTurns {
                 }
             }
         }
-        return main ? drawFirst(items, now, thisTurn, legal) : null;
+        final Answer pair = main ? copyFirst(items, now, table, thisTurn) : null;
+        return pair != null ? pair : main ? drawFirst(items, now, thisTurn, legal) : null;
+    }
+
+    /**
+     * A spell that makes this turn's attack kill a rival: "can't be blocked", a pump, double strike (fb-0441: Pym Particles stayed in
+     * the hand for turns with three life left on the other side). The target is set. Null: none, or the attack kills without it.
+     */
+    SpellAbility win(final Predicate<SpellAbility> legal) {
+        if (!active() || !ai.getGame().getPhaseHandler().is(PhaseType.MAIN1, ai)) {
+            return null;
+        }
+        final long t0 = System.nanoTime();
+        try {
+            for (final Card c : ai.getCardsIn(ZoneType.Hand)) {
+                if (c.isPermanent()) {
+                    continue;
+                }
+                for (final SpellAbility sa : ComputerUtilAbility.getSpellAbilities(new CardCollection(c), ai)) {
+                    if (!sa.isSpell() || sa.getApi() != ApiType.Pump || !sa.usesTargeting() || sa.costHasManaX()) {
+                        continue;
+                    }
+                    final Card on = winsWith(sa);
+                    if (on == null) {
+                        continue;
+                    }
+                    sa.resetTargets();
+                    if (sa.canTarget(on)) {
+                        sa.getTargets().add(on);
+                        if (legal.test(sa)) {
+                            if (DEBUG) {
+                                System.err.println("[twoturns] " + ai + " " + c + " on " + on + " wins now");
+                            }
+                            return sa;
+                        }
+                    }
+                    sa.resetTargets();
+                }
+            }
+        } catch (final AITimeoutTracker.Expired e) {
+            throw e;
+        } catch (final RuntimeException e) {
+            if (DEBUG) {
+                e.printStackTrace();
+            }
+        } finally {
+            nanos += System.nanoTime() - t0;
+        }
+        return null;
+    }
+
+    private Card winsWith(final SpellAbility sa) {
+        boolean past = false, twice = false, trample = false;
+        for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
+            if (part != sa && part.usesTargeting()) {
+                return null;
+            }
+            final String kw = part.getApi() == ApiType.Pump ? part.getParamOrDefault("KW", "") : "";
+            past |= kw.contains("Unblockable");
+            twice |= kw.contains("Double Strike");
+            trample |= kw.contains("Trample") && !part.hasParam("ConditionPresent");
+            for (final String name : part.getApi() == ApiType.Effect ? part.getParamOrDefault("StaticAbilities", "").split(",") : new String[0]) {
+                final String s = part.getSVar(name.trim());
+                past |= s.contains("CantBlockBy") && s.contains("ValidAttacker$ Card.IsRemembered") && !s.contains("ValidBlocker$");
+            }
+        }
+        final int plus = number(sa.getParam("NumAtt"));
+        if (!past && (sa.getHostCard().isInstant() || !twice && plus == 0)) { // an instant pump comes after the blocks: the AI does that by itself
+            return null;
+        }
+        for (final Player r : ai.getOpponents()) {
+            final List<Card> attackers = CardLists.filter(ai.getCreaturesInPlay(), c -> CombatUtil.canAttack(c, r));
+            attackers.sort((a, b) -> b.getNetCombatDamage() - a.getNetCombatDamage());
+            int blockers = 0, wall = 0;
+            for (final Card b : r.getCreaturesInPlay()) {
+                if (!b.isTapped()) {
+                    blockers++;
+                    wall += Math.max(0, b.getNetToughness());
+                }
+            }
+            if (through(attackers, null, blockers) >= r.getLife()) {
+                continue; // it needs no spell for that
+            }
+            for (final Card c : attackers) {
+                int hit = (Math.max(0, c.getNetCombatDamage()) + plus) * (twice || c.hasDoubleStrike() ? 2 : 1);
+                if (!past && blockers > 0) {
+                    hit = trample || c.hasKeyword(Keyword.TRAMPLE) ? Math.max(0, hit - wall) : 0;
+                }
+                if (hit + through(attackers, c, blockers) >= r.getLife() && sa.canTarget(c)) {
+                    return c;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Damage of the others when each blocker stops one of them, the biggest first. */
+    private static int through(final List<Card> attackers, final Card without, final int blockers) {
+        int sum = 0, k = 0;
+        for (final Card c : attackers) {
+            if (c != without && k++ >= blockers) {
+                sum += Math.max(0, c.getNetCombatDamage()) * (c.hasDoubleStrike() ? 2 : 1);
+            }
+        }
+        return sum;
+    }
+
+    /** Enough mana for a spell and its copy: they go before a creature that would take the mana (one just drawn, say). */
+    private Answer copyFirst(final List<Item> items, final Item now, final Table table, final List<LandPlanner.Src> sources) {
+        if (!now.creature || now.card.hasKeyword(Keyword.FLASH) || ComputerUtil.aiLifeInDanger(ai, true, 0) || winsNow(now)) {
+            return null;
+        }
+        final int turn = ai.getGame().getPhaseHandler().getTurn();
+        final boolean engine = table.copyEngine && ai.getSpellsCastThisTurn() == 0;
+        Item spell = null, copier = null;
+        for (final Item p : items) {
+            if (!p.payoff || !(p.draws || waited.getOrDefault(p.card.getId(), Set.of()).stream().anyMatch(t -> t < turn))) {
+                continue;
+            }
+            if (engine && fits(sources, p) && !fits(sources, p, now) && (spell == null || p.worth > spell.worth)) {
+                spell = p;
+                copier = null;
+            }
+            for (final Item c : items) {
+                if (c.copies && !engine && fits(sources, p, c) && !fits(sources, p, c, now) && (spell == null || p.worth > spell.worth)) {
+                    spell = p;
+                    copier = c;
+                }
+            }
+        }
+        if (spell == null || 1.95 * spell.worth <= now.worth) {
+            return null;
+        }
+        return new Answer(null, "the spell and its copy come first", copier == null ? Set.of(spell.card) : Set.of(spell.card, copier.card));
+    }
+
+    private static boolean fits(final List<LandPlanner.Src> sources, final Item... items) {
+        final List<byte[]> coloured = new ArrayList<>();
+        int generic = 0;
+        for (final Item i : items) {
+            coloured.add(i.coloured);
+            generic += i.generic;
+        }
+        return LandPlanner.canPay(coloured, generic, sources);
     }
 
     /** Whether there is any reason to think about it at all: without one the AI's own choice stands. */

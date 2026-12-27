@@ -254,3 +254,27 @@ p0life=3
 p0battlefield=Forest*2;Swamp
 p0hand=Grizzly Bears;Night's Whisper
 p1battlefield=Mountain*4;Hill Giant
+
+[R1 finish act] Past the blockers for the last seven
+why: Craw Wurm with Distortion Strike can't be blocked and deals seven: the rival has seven life
+right: win
+p0battlefield=Island;Craw Wurm
+p0hand=Distortion Strike
+p1life=7
+p1battlefield=Forest*5;Grizzly Bears*2
+
+[R2 finish act] Double strike has to come before combat
+why: Assault Strobe is a sorcery: Hill Giant deals six to a rival with six life and no creature
+right: win
+p0battlefield=Mountain;Hill Giant
+p0hand=Assault Strobe
+p1life=6
+p1battlefield=Island*5
+
+[R3 finish act] Trample over the blocker
+why: Hill Giant with Brute Strength is a 6/4 with trample: four or more get through, and the rival has four life
+right: win
+p0battlefield=Mountain*2;Hill Giant
+p0hand=Brute Strength
+p1life=4
+p1battlefield=Forest*5;Grizzly Bears

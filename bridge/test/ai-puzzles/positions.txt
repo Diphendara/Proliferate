@@ -558,3 +558,27 @@ p0battlefield=Swamp*4
 p0hand=Demonic Tutor;Night's Whisper
 p1battlefield=Forest*5;Grizzly Bears
 p2battlefield=Plains*5
+
+[W1 finish act] One blocker, and a spell that gets past it (a player's report)
+why: Hill Giant can't be blocked with Pym Particles, and the rival has three life
+right: win
+p0battlefield=Island;Hill Giant
+p0hand=Pym Particles
+p1life=3
+p1battlefield=Forest*5;Grizzly Bears
+
+[W2 finish act] Double strike wins today
+why: Craw Wurm deals six, twice with Temur Battle Rage: the rival has twelve life and no creature
+right: win
+p0battlefield=Mountain*2;Craw Wurm
+p0hand=Temur Battle Rage
+p1life=12
+p1battlefield=Island*5
+
+[W3 finish act] The pump spell is the last four damage
+why: Grizzly Bears with Titanic Growth deals six to a rival with six life and no creature
+right: win
+p0battlefield=Forest*2;Grizzly Bears
+p0hand=Titanic Growth
+p1life=6
+p1battlefield=Island*5
