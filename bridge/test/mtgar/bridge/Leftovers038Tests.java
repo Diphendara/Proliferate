@@ -21,11 +21,12 @@ import com.google.gson.JsonObject;
  *   topCardSeen        fb-0359, fb-0218: Mystic Forge and Sigarda show your top card also when it can't be cast (and never to the others)
  *   geordiBlocked      fb-0376: Geordi La Forge attacks you at a table of four: you may block him unless his controller has a Spacecraft
  *   commanderBounced   fb-0471: your commander is bounced: you are asked, and only casts from the command zone make it dearer
+ *   aiLeavesCashedIn   fb-0460: the AI's removal takes your vehicle, not the Commander's Sphere you would sacrifice in response
  */
 final class Leftovers038Tests {
     private Leftovers038Tests() {}
 
-    static final String[][] TESTS = { { "massHitSaid", "always" }, { "topCardSeen", "always" }, { "geordiBlocked", "always" }, { "commanderBounced", "always" } };
+    static final String[][] TESTS = { { "massHitSaid", "always" }, { "topCardSeen", "always" }, { "geordiBlocked", "always" }, { "commanderBounced", "always" }, { "aiLeavesCashedIn", "always" } };
 
     static void run(String name) throws Exception {
         List<String> bad = new ArrayList<>();
@@ -34,6 +35,7 @@ final class Leftovers038Tests {
             case "topCardSeen" -> topCard(bad);
             case "geordiBlocked" -> geordi(bad);
             case "commanderBounced" -> bounced(bad);
+            case "aiLeavesCashedIn" -> cashedIn(bad);
             default -> throw new IllegalArgumentException("no such test " + name);
         }
         LiveTests.check(bad.isEmpty(), String.join(" | ", bad));
@@ -169,6 +171,22 @@ final class Leftovers038Tests {
             String want = home ? "[Command cast 0 tax 0, Command cast 1 tax 2, Battlefield cast 2 tax 4 paid 8]" : "[Command cast 0 tax 0, Hand cast 1 tax 2, Battlefield cast 1 tax 2 paid 6]";
             System.out.println("  " + spell + ", " + (home ? "command zone" : "hand") + ": asked " + asks[0] + " " + taxes);
             if (asks[0] != 1 || !taxes.toString().equals(want)) bad.add(spell + ", " + (home ? "command zone" : "hand") + ": asked " + asks[0] + " times, " + taxes + ", not " + want);
+        }
+    }
+
+    private static void cashedIn(List<String> bad) throws Exception {
+        String ship = "Smuggler's Copter", sphere = "Commander's Sphere";
+        String[][] rows = {   // the AI's spell, yours, what it takes ("": nothing said, only shown)
+            { "Return to Dust", sphere + ";" + ship, ship }, { "Return to Dust", "Hedron Archive;Wastes;Wastes;" + ship, ship },
+            { "Return to Dust", "Hedron Archive|Tapped;" + ship, "Hedron Archive" },   // it can't be sacrificed now: the dearer one, as before
+            { "Return to Dust", sphere, sphere },   // the only target: as before
+            { "Disenchant", sphere + ";" + ship, "" } };
+        for (String[] w : rows) {
+            AiChoiceTests.Seat a = AiChoiceTests.board(2, 4, d -> is(d, "attack") ? pick(d) : null, "p1hand=" + w[0], "p1battlefield=" + many("Plains", 6) + ";Hill Giant", "p0battlefield=" + w[1]);
+            List<String> c = a.cast("Opponent", w[0]);
+            String first = c.isEmpty() ? "nothing" : c.get(0);
+            System.out.println("  " + w[0] + " against " + w[1] + ": " + first);
+            if (!w[2].isEmpty() && !first.matches(".*-> \\[?" + java.util.regex.Pattern.quote(w[2]) + ".*")) bad.add(w[0] + " against " + w[1] + ": " + first + ", not " + w[2]);
         }
     }
 }

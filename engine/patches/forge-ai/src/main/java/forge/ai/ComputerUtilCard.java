@@ -728,6 +728,35 @@ public class ComputerUtilCard {
         return most;
     }
 
+    /** What removing a card is worth whose controller just cashes it in: less than anything else that isn't a land or a token. */
+    private static final int CASHED_IN_VALUE = 40;
+
+    /**
+     * fb-0460: Commander's Sphere, a Mind Stone or a Clue: its controller can answer the removal by sacrificing it for its card
+     * or life, now. Only the choice between targets looks at this. A card that does more than that (a sweeper, a lock) stays.
+     */
+    private static boolean cashesItselfIn(final Card c) {
+        if (c.isPlaneswalker() || !c.getTriggers().isEmpty() || !c.getStaticAbilities().isEmpty()) {
+            return false;
+        }
+        boolean cashes = false;
+        for (final SpellAbility sa : c.getNonManaAbilities()) {
+            if (sa.isSpell()) {
+                continue; // casting the card itself
+            }
+            if (sa.getApi() != ApiType.Draw && sa.getApi() != ApiType.GainLife) {
+                return false;
+            }
+            final Cost cost = sa.getPayCosts();
+            if (cost == null || !cost.hasSpecificCostType(CostSacrifice.class) || !cost.getCostParts().stream().anyMatch(p -> p instanceof CostSacrifice && p.payCostFromSource())) {
+                return false;
+            }
+            cashes |= !(cost.hasTapCost() && c.isTapped())
+                    && ComputerUtilMana.getAvailableManaEstimate(c.getController()) >= (cost.hasManaCost() ? cost.getTotalMana().getCMC() : 0);
+        }
+        return cashes;
+    }
+
     private static int evaluateRemovalTargetPriority(final Player ai, final Card c, final Map<Player, Integer> boards) {
         int value;
         if (c.isCreature()) {
@@ -742,6 +771,9 @@ public class ComputerUtilCard {
             final int locked = creaturesLockedFromAttacking(ai, c);
             if (locked > 0) {
                 value += Math.min(ATTACK_LOCK_CAP, ATTACK_LOCK_BASE + ATTACK_LOCK_PER_CREATURE * locked);
+            }
+            if (cashesItselfIn(c)) {
+                value = Math.min(value, CASHED_IN_VALUE);
             }
         }
 
