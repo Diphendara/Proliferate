@@ -89,7 +89,7 @@
 }
 .tw-opp-cmd::before, .tw-me-cmd::before {
   content: "Commander"; position: absolute; top: 2px; left: 0; right: 0; text-align: center; pointer-events: none;
-  font: 650 9px/1 var(--t-font); letter-spacing: .12em; text-transform: uppercase; color: color-mix(in srgb, #e2c38a 62%, var(--t-dim));
+  font: 650 9px/1 var(--t-font); letter-spacing: clamp(0px, calc((var(--cw, 72px) - 54px) * .07), .12em); text-transform: uppercase; white-space: nowrap; color: color-mix(in srgb, #e2c38a 62%, var(--t-dim));   /* (closer letters over a small card: the word ran out of its box) */
 }
 .tw-opp-cmd.tw-cmd-two::before, .tw-me-cmd.tw-cmd-two::before { content: "Commanders"; }
 .tw-opp-cmd.tw-cmd-zone::before, .tw-me-cmd.tw-cmd-zone::before { content: "Command zone"; }   /* R15 live-practice: an emblem is there too */

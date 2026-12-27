@@ -252,8 +252,13 @@
 .tw-countb { position: absolute; z-index: 4; left: 50%; bottom: -11px; translate: -50% 0; min-width: 2.3em; padding: 0 .5em; height: 1.65em; border-radius: .85em;
   border: 2px solid var(--t-bg0); background: var(--t-accent); color: var(--t-accent-ink); font-size: clamp(12.5px, calc(var(--cw, 80px) * .19), 16px); font-weight: 900;
   line-height: calc(1.65em - 4px); letter-spacing: .02em; font-variant-numeric: tabular-nums; box-shadow: 0 2px 7px rgba(0, 0, 0, .65); white-space: nowrap; }
-.tw-countb:hover { background: var(--t-ink); color: var(--t-bg0); }
-.tw-countb.tw-countb-open { background: var(--t-panel); color: var(--t-ink); border-color: var(--t-line); }
+/* (.tw-table button { color: inherit } was the stronger rule: the figures stood white on gold, hard to read) */
+.tw-table .tw-countb { color: var(--t-accent-ink); font-weight: 800; }
+.tw-table .tw-look-ok { color: var(--t-accent-ink); }
+/* on a small card the count moves to the left, clear of power and toughness (it hid the first of the two) */
+.tw-table:not(.tw-m) .tw-row > .tw-card:has(> .tw-ov .tw-st-pt) > .tw-countb { left: min(50%, calc(100% - 3.55em)); }
+.tw-table .tw-countb:hover { background: var(--t-ink); color: var(--t-bg0); }
+.tw-table .tw-countb.tw-countb-open { background: var(--t-panel); color: var(--t-ink); border-color: var(--t-line); }
 /* R18 attack (owner): while you declare attackers / blockers, a stack of identical tokens shows how many of it you chose: a
    red (attack) / blue (block) oval sitting right above the yellow ×N, with a small − that takes one back. Sized from the
    same scale as the ×N pill (--cbf), so it never reaches the art or the Goaded / counter chips in the middle of the card. */
@@ -973,7 +978,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
    every button as tall as Rematch (the row stretches them), labels centred on one baseline */
 .tw-over-btns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; align-items: stretch; }
 .tw-over-btns > button { min-width: 0; white-space: normal; line-height: 1.2; }   /* 2026-12-18 (QA F9): a long label wraps, never cut */
-.tw-over-btns .tw-btn { height: auto; padding: 0 14px; border-radius: 10px; font-size: 14px; }
+.tw-over-btns .tw-btn { height: auto; padding: 0 8px; border-radius: 10px; font-size: 14px; }
 @media (max-width: 520px) { .tw-over-btns { grid-auto-flow: row; grid-auto-rows: 1fr; } }
 
 /* ------------------------------------------------------------------ small screens and reduced motion */
@@ -981,6 +986,10 @@ button.tw-stat:hover { border-color: var(--t-dim); }
   .tw-stage { grid-template-rows: 42px minmax(130px, var(--opp-h, 30%)) 1fr clamp(136px, 24%, 190px); }   /* R6 QA: the board split (--opp-h) works on 720p screens too */
   .tw-life-big { font-size: 26px; }
   .tw-primary-btn { height: 40px; }
+  /* with status marks (poison, the monarch ...) your box has a row more: floating mana below was cut off */
+  .tw-table:not(.tw-m) .tw-me-main:has(.tw-me-marks:not([hidden])) { gap: 2px; }
+  .tw-table:not(.tw-m) .tw-me-main:has(.tw-me-marks:not([hidden])) .tw-me-av { width: 30px; height: 30px; font-size: 12px; }
+  .tw-table:not(.tw-m) .tw-me-main:has(.tw-me-marks:not([hidden])) .tw-life-big { font-size: 22px; padding: 2px 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .tw-table *, .tw-table *::before, .tw-table *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 80ms !important; }
@@ -1137,7 +1146,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
      "CombatAttack"): each step keeps to its own box, the current one first */
   .tw-rail li { overflow: hidden; }
   .tw-rail li.tw-now { flex-shrink: 0; }
-  .tw-top:has(.tw-b-friends:not([hidden])) .tw-rail li:not(.tw-now) .tw-rail-l::before { content: attr(data-tiny); }   /* 0.3.6: one button more beside friends */
+  .tw-top:is(:has(.tw-b-friends:not([hidden])), :has(.tw-daynight:not([hidden]))) .tw-rail li:not(.tw-now) .tw-rail-l::before { content: attr(data-tiny); }   /* 0.3.6: one button more beside friends */
 }
 @media (max-width: 1320px) { .tw-rail li { padding: 4px 2px 3px; } .tw-rail li:not(.tw-now) .tw-rail-l::before { content: attr(data-tiny); } }   /* 0.3.6: 1280 px: "Damage", "End cmb" were cut */
 @media (max-width: 1180px) {   /* R6 QA: 1024 px wide: step names were drawn over each other */
@@ -1547,6 +1556,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-undo:disabled { opacity: .4; }
 .tw-undo.tw-on { border-color: color-mix(in srgb, var(--t-accent) 55%, var(--t-line)); color: var(--t-accent); }
 .tw-actions > .tw-prompt { padding-right: 78px; }
+@media (min-height: 821px) { .tw-table:not(.tw-m) .tw-actions > .tw-undo { top: 13px; right: 14px; } }
 @media (max-height: 820px) {
   .tw-actions > .tw-undo { top: 4px; right: 4px; height: 24px; padding: 0 6px; }
   .tw-actions > .tw-undo .tw-undo-l { display: none; }
