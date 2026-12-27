@@ -2997,6 +2997,25 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     r.classList.remove('tw-tight', 'tw-slim'); r.classList.toggle('tw-squeezed', fit.ov > 0);
     return true;
   }
+  /**
+   * Six players, "All": each box is tall and narrow, and the lands and the other permanents shared one line: cards of 16 px beside empty
+   * room above and below. When one of the two is that crowded each gets a line of its own over the whole width, in the height the creatures
+   * leave. The creatures' own size stays. Gives back how far the creatures may reach under the commander's box (0: not at all).
+   */
+  function twoBacks(f, j, d, on) {
+    const [oth, land] = [j[2], j[3]], front = j[0][0], base = Math.min(oth[0]._cw, land[0]._cw);
+    const overlap = ([r, total, count, avail]) => count > 1 ? (total + 4 * (count - 1) - avail) / (count - 1) / r._cw : 0;
+    const line = front._cw * CH + 8, two = parseFloat(front.style.height) || line, high = j[1][2] ? Math.max(line, two) : two;   // (two lines of creatures may be higher or lower than one; a planeswalker keeps its size)
+    const c = Math.min(base, Math.floor((d.H - 8 - high - 2 * 8 - 4) / 2 / CH / 2) * 2);
+    const go = on && c >= 24 && Math.max(overlap(oth), overlap(land)) > (f._stk ? 0.3 : 0.82);   // (an untapped or lost card doesn't switch it back at once)
+    if (f._stk !== go) { f._stk = go; f.classList.toggle('tw-stk', go); }
+    for (const x of [oth, land]) {
+      const r = x[0], w = go ? c : 0;
+      if (go) { x[1] *= c / r._cw; x[3] = d.W - 12; }
+      if (r._stk || w) { r.style.setProperty('--cw', (w || r._cw) + 'px'); r._cwK = ''; r._stk = w; }
+    }
+    return go && d.cmdW && d.H - 4 - high > d.cmdH ? d.cmdW : 0;
+  }
   /** A phone: what the two boards on the screen hold and how much height is theirs together (phonefield.js); null = not laid out yet. */
   function phoneBoards() {
     const opps = $('.tw-opps'), mid = $('.tw-mid'), myF = $('.tw-myfield'), oppF = root.querySelector('.tw-opp:not(.tw-out):not([hidden]) .tw-oppfield');
@@ -3108,7 +3127,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       root.style.setProperty('--toast-left', toastLeft);
     }
     const slim = (r, strip) => { const on = !small && strip < 26; if (r.classList.contains('tw-slim') !== on) r.classList.toggle('tw-slim', on); };   // fb-0303: little of each card in sight
-    for (const [r, total, count, avail] of jobs) {
+    const place = ([r, total, count, avail], one = false) => {
+      const full = r._stk || r._cw;   // (twoBacks)
       const gap = small || !r.closest('.tw-oppfield') ? 6 : 4;   // table.css: an opponent's row 4 px
       // 2026-12-18 (QA: crowded opponents' rows spilled past their panel, over the next player's commander box): on a
       // desktop an opponent's row that does not fit even at the most overlap (82%, below) is "tight": every card shows
@@ -3116,9 +3136,9 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       // still too wide, its cards get smaller, in a row that keeps its height (nothing else moves). The row always
       // stays inside the panel. Your own board never shrinks (R33 layout); rows that fit are unchanged.
       if (!small && count > 1 && r._cw && r.closest('.tw-oppfield')) {
-        const base = r._cw, g = 4;   // .tw-oppfield .tw-row gap
-        if (r.dataset.row === 'cre' && twoLines(r, total, count, avail, dims.get(r.closest('.tw-oppfield')))) continue;
-        const tight = total * (1 - 0.82 * (count - 1) / count) + g * (count - 1) > avail + 0.5;
+        const base = full, g = 4;   // .tw-oppfield .tw-row gap
+        if (!one && r.dataset.row === 'cre' && twoLines(r, total, count, avail, dims.get(r.closest('.tw-oppfield')))) return;
+        const tight = total * (1 - 0.82 * (count - 1) / count) + g * (count - 1) > avail + 0.5 || !!r._stk && total + g * (count - 1) - avail > 0.3 * base * (count - 1);   // (tapped lands: the same strip of each)
         let key = '';
         if (tight) {
           const lastT = r.lastElementChild?.classList.contains('tw-tapped') ? CH - 1 : 0;
@@ -3134,16 +3154,26 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         } else if (r._cwK) { r.style.setProperty('--cw', base + 'px'); r.style.height = ''; }
         if (r.classList.contains('tw-tight') !== tight) r.classList.toggle('tw-tight', tight);
         r._cwK = key;
-        if (tight) { if (!r.classList.contains('tw-squeezed')) r.classList.add('tw-squeezed'); continue; }
+        if (tight) { if (!r.classList.contains('tw-squeezed')) r.classList.add('tw-squeezed'); return; }
       }
       const over = count > 1 ? (total + gap * (count - 1) - avail) / (count - 1) : 0;
       // R31 (3): on the phone at least 44 px of each card shows; what still does not fit scrolls the row sideways
       const vmax = pmin && r._cw ? Math.max(0, r._cw - pmin) : Infinity;
-      const v = (over > 0 ? Math.min(over + (small ? gap : 0.1), Math.max(total / count * 0.82, small || !r._cw ? 0 : r._cw + gap - 12), vmax) : 0)   /* (0.3.6: + gap overlapped each card 6 px too much and left the row short; 60 different creatures of yours ran off both edges: 12 px of each is the least) */.toFixed(1) + 'px';
+      const v = (over > 0 ? Math.min(over + (small ? gap : 0.1), Math.max(total / count * 0.82, small || !r._cw ? 0 : full + gap - 12), vmax) : 0)   /* (0.3.6: + gap overlapped each card 6 px too much and left the row short; 60 different creatures of yours ran off both edges: 12 px of each is the least) */.toFixed(1) + 'px';
       if (pmin) r.classList.toggle('tw-p2-rscroll', over > 0 && over + gap > vmax);
       if (r._ov !== v) { r._ov = v; r.style.setProperty('--ov', v); }   // R14 table perf: write only what changed
       r.classList.toggle('tw-squeezed', over > 0);
-      slim(r, over > 0 && r._cw ? r._cw + gap - parseFloat(v) : Infinity);
+      slim(r, over > 0 && r._cw ? full + gap - parseFloat(v) : Infinity);
+    };
+    const six = !small && n === 5;
+    for (const j of [jobs.slice(0, 4), ...oppJobs]) {
+      const f = j[0]?.[0].closest('.tw-oppfield');
+      if (!f) { j.forEach(place); continue; }
+      place(j[0]); place(j[1]);
+      const up = twoBacks(f, j, dims.get(f), six);
+      place(j[2]); place(j[3]);
+      // creatures in one crowded line reach under the commander's box too, when they stand clear below it
+      if (up && !j[0][0].classList.contains('tw-two') && j[0][0].classList.contains('tw-squeezed')) { place([...j[0].slice(0, 3), j[0][3] + up], true); j[0][0].parentElement.style.marginRight = -up + 'px'; }
     }
     fitBadges(jobs, small);
     // R23 table2: on a phone, a board whose cards are hard to read offers its overview (the magnifier chip, table.css)

@@ -362,6 +362,9 @@
 .tw-r-oth { grid-column: 1; justify-content: flex-end; }
 .tw-r-land { grid-column: 2; justify-content: center; }
 .tw-field.tw-nooth .tw-r-oth, .tw-field.tw-noland .tw-r-land { display: none; }
+/* six players in "All", a crowded board: lands and the other permanents each get a line of their own (table.js twoBacks) */
+.tw-table:not(.tw-m) .tw-oppfield.tw-stk > .tw-band-back { grid-template-columns: minmax(0, 1fr) !important; row-gap: 4px; }
+.tw-table:not(.tw-m) .tw-oppfield.tw-stk > .tw-band-back > .tw-row { grid-column: 1; justify-content: center; margin-right: 0 !important; }
 .tw-field.tw-noback .tw-band-back { display: none; }
 .tw-myfield { --cw: clamp(58px, 5.6vw, 104px); padding: 2px 0; border-radius: var(--t-radius); }
 .tw-myfield .tw-r-oth { --cw: clamp(48px, 4.5vw, 86px); }
@@ -763,11 +766,13 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 /* beside a list the preview is one column: the picture as big as ever, the words under it */
 .tw-preview.tw-prev-list { flex-direction: column; }
 .tw-preview.tw-prev-list .tw-prev-txt { width: auto; max-width: var(--prev-w); max-height: 38vh; }
+/* as wide as its cards need, six in a row (dialogs.js evenRows); the big picture keeps its place beside it */
+@media (min-width: 1740px) { .tw-table:not(.tw-m) .tw-modal:has(.tw-tiles, .tw-olist-cards):not(:has(.tw-mull-sum, .tw-keepgrid)) .tw-dlg { width: max(1040px, min(var(--tiles-w, 0px), 100% - 700px)); } }
 /* a window too narrow for a gap beside the list: the list stands at the left and leaves the room */
 @media (max-width: 1739px) {
   .tw-table:not(.tw-m) .tw-viewer { justify-items: start; }
   .tw-table:not(.tw-m) .tw-modal:has(.tw-tiles):not(:has(.tw-mull-sum, .tw-keepgrid)) { justify-content: flex-start; }
-  .tw-table:not(.tw-m) .tw-modal:has(.tw-tiles):not(:has(.tw-mull-sum, .tw-keepgrid)) .tw-dlg { width: min(1040px, 100% - clamp(232px, 19vw, 300px) - 46px); margin-left: 12px; }
+  .tw-table:not(.tw-m) .tw-modal:has(.tw-tiles):not(:has(.tw-mull-sum, .tw-keepgrid)) .tw-dlg { width: min(max(1040px, var(--tiles-w, 0px)), 100% - clamp(232px, 19vw, 300px) - 46px); margin-left: 12px; }
   .tw-table:not(.tw-m) .tw-viewer-box { width: min(1100px, 100% - clamp(232px, 19vw, 300px) - 46px); margin-left: 12px; }
 }
 .tw-viewer-box header { display: flex; align-items: baseline; gap: 12px; padding: 14px 56px 10px 18px; border-bottom: 1px solid var(--t-line); }
@@ -842,6 +847,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-olist-2col .tw-othumb { --cw: 44px; }   /* many items (a big trigger pile): denser rows */
 .tw-olist-2col .tw-oitem { padding-top: 6px; padding-bottom: 6px; }
 .tw-othumb .tw-card.tw-tapped, .tw-olist-cards .tw-card.tw-tapped { width: var(--cw); }   /* upright: the list shows the card, not its state */
+.tw-table:not(.tw-m) .tw-olist-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }   /* in the middle, like every other choice of cards */
 .tw-othumb .tw-card.tw-tapped > .tw-face, .tw-olist-cards .tw-card.tw-tapped > .tw-face { rotate: none; }
 .tw-otext { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 13.5px; line-height: 1.35; color: var(--t-ink); }
 .tw-otext b { font-size: 14px; }
