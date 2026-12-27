@@ -577,6 +577,7 @@ public class LiveTests {
         for (String[] t : MassTriggerTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> MassTriggerTests.run(t[0]));   // 0.3.6: big piles of the same trigger
         for (String[] t : SmallRulesTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> SmallRulesTests.run(t[0]));   // 0.3.6: small open player reports
         for (String[] t : BackSoonTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> BackSoonTests.run(t[0]));   // issue 39
+        for (String[] t : Leftovers038Tests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> Leftovers038Tests.run(t[0]));   // 0.3.8: reports without an answer
         for (String[] t : NightBugTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> NightBugTests.run(t[0]));
         for (String t : OwnLibraryTests.TESTS) run(t, only, () -> OwnLibraryTests.run(t));   // fb-0459
         for (String t : AttackFlashTests.TESTS) run(t, only, () -> AttackFlashTests.run(t));   // fb-0466, fb-0461

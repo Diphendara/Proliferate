@@ -356,6 +356,7 @@ public final class SmartStops {
                                        boolean couldPay, String answerTop, Held held) {
         this.held = held;
         chancesUsed(game, player);
+        noteHit(game, player);
         Verdict v = decideNow(game, player, hasActions, worthResponding, otherZone, idle, couldPay, answerTop);
         // 0.3.3 (combos audit #6: an AI's Vito + Exquisite Blood loop stopped you at every trigger): count the stops for the same
         // opponent trigger in a row in this step (repeatedStop: the table then offers Resolve all with one item on the stack)
@@ -656,10 +657,11 @@ public final class SmartStops {
             if (myTurn) {
                 if (stopOnEveryOpponentSpell && !ally && top.isSpell()) return Verdict.stop(caster.getName() + " put " + topName(top) + " on the stack");
                 noteIfTargeted(top, player);
+                if (hitTop) return Verdict.pass(STOP_OFF);
                 return Verdict.pass((ally ? "Your ally's " : "An opponent's ") + (top.isSpell() ? "spell" : "trigger") + " on your turn that doesn't involve you");
             }
             if (stopOnEveryOpponentSpell && !ally) return Verdict.stop(caster.getName() + " put " + topName(top) + " on the stack");
-            return Verdict.pass("Doesn't involve you");
+            return Verdict.pass(hitTop ? STOP_OFF : "Doesn't involve you");
         }
 
         // Empty stack
@@ -724,7 +726,24 @@ public final class SmartStops {
         }
         if (theirStops.contains(phase)) return Verdict.stop(stepName(phase) + " (" + ph.getPlayerTurn().getName() + "'s turn)");
         if (otherZone != null) return Verdict.stop(otherZone);
-        return Verdict.pass("Nothing that involves you");
+        return Verdict.pass(hitTurn == ph.getTurn() ? NOTHING_MORE : "Nothing that involves you");
+    }
+
+    // fb-0472: right below "Essence Pulse resolves, Skrelv dies" the log said "Auto-passed: Nothing that involves you". That line was about
+    // the empty stack afterwards, but it read as if the spell had not concerned you: in a turn in which something hit you it isn't said
+    static final String NOTHING_MORE = "Nothing more to respond to", STOP_OFF = "Your stop for this is switched off";
+    private SpellAbility hitLooked = null;   // the opponent's stack item looked at last
+    private boolean hitTop = false;          // it targets you or yours, or is an effect that reaches your side
+    private int hitTurn = -1;                // the last turn with one that does
+
+    private void noteHit(Game game, Player player) {
+        SpellAbility top = game.getStack().isEmpty() ? null : game.getStack().peekAbility();
+        if (top == null || top.getActivatingPlayer() == player) { hitLooked = null; hitTop = false; return; }
+        if (top != hitLooked) {
+            hitLooked = top;
+            hitTop = targetsMine(top, player) != null || massReason(top, player) != null;
+        }
+        if (hitTop) hitTurn = game.getPhaseHandler().getTurn();
     }
 
     /** What interrupts "End turn": only being targeted or attacked (what the setting promises). */
