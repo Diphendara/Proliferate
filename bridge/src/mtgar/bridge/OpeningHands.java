@@ -121,7 +121,7 @@ final class OpeningHands implements MulliganService.Table {
         turn.lock();
         try {
             hold(null);
-            for (Hand h : List.copyOf(open)) { h.seat.hands = this; h.first = tape != null; ask(h); }
+            for (Hand h : List.copyOf(open)) { h.seat.hands = this; h.first = tape != null; ask(h); if (!asked()) return true; }   // (one after the other: who is asked first must not hang on which thread was quicker)
             for (AbstractMulligan m : others) {   // the AI players: nobody waits for them, and they wait for nobody
                 while (!m.hasKept()) {
                     if (!m.canMulligan() || m.getPlayer().hasLost() || m.getPlayer().getController().mulliganKeepHand(first, m.cardsToBottomIfKept())) m.keep();
@@ -131,10 +131,7 @@ final class OpeningHands implements MulliganService.Table {
             // Everybody is asked before the first answer counts. Who the AI plays for has answered by then without being asked: that comes first,
             // seat by seat, until they have kept. (Later such an answer would wait for "one", held by a person's answer that waits for this thread.)
             while (tape != null) {
-                while (open.stream().anyMatch(h -> h.first)) {
-                    turn.unlock();
-                    try { Thread.sleep(2); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return true; } finally { turn.lock(); }
-                }
+                if (!asked()) return true;
                 Next next = answers.stream().min(java.util.Comparator.comparingInt(x -> x.of().seat.seatNumber())).orElse(null);
                 if (next == null) break;
                 answers.remove(next);
@@ -162,6 +159,15 @@ final class OpeningHands implements MulliganService.Table {
         } finally {
             if (tape != null) tape.loose = false;
             turn.unlock();
+        }
+        return true;
+    }
+
+    /** Holding the lock: until every question that is on its way is out, or answered by the AI. False = the game is ended from outside. */
+    private boolean asked() {
+        while (open.stream().anyMatch(h -> h.first)) {
+            turn.unlock();
+            try { Thread.sleep(1); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return false; } finally { turn.lock(); }
         }
         return true;
     }
