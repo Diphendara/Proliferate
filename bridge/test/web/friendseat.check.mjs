@@ -2,7 +2,7 @@
 import fs from 'node:fs'; import path from 'node:path';
 export default async function ({ eq, page, root }) {
   // the notice "your host's PC doesn't answer" once took the class of the "What just happened" box, and removed that box: every later question threw
-  const src = fs.readFileSync(path.join(root, 'bridge/web/app/table/table.js'), 'utf8'), away = src.slice(src.indexOf('function showAway('), src.indexOf('let failedTries'));
+  const src = fs.readFileSync(path.join(root, 'bridge/web/app/table/table.js'), 'utf8').replaceAll('\r\n', '\n'), away = src.slice(src.indexOf('function showAway('), src.indexOf('let failedTries'));
   const own = away.match(/querySelector\('\.([\w-]+)'\)/)?.[1];
   eq('the notice has its own class', [own, src.split(own).length - 1], ['tw-hostaway', 2]);
   eq('the host\'s app was closed or fell over: the page doesn\'t only promise to keep trying', /hostGone \? "[^"]*If Proliferate was closed there, this game is over: ask your host for a new link/.test(src), true);

@@ -36,7 +36,7 @@ import forge.util.FileSection;
 final class HostSwitch {
     /** Off = no game is written down and none is played along. Also off: a relay that doesn't say ":w" (HOST_SWITCH=off there). */
     static boolean on() { return !"off".equals(System.getProperty("proliferate.hostSwitch", DEFAULT)); }
-    static final String DEFAULT = "off";
+    static final String DEFAULT = "on";
     static final int HEIRS = 2, VERSION = 1;
     /** Without a word from the host for so long, a friend's app may ask the relay for the room (the relay counts too). */
     static long GONE_MS = Long.getLong("proliferate.hostSwitch.gone", 180_000);
