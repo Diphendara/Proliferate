@@ -91,7 +91,8 @@ public final class ProliferateMain {
             launch();
         } catch (Throwable e) {
             e.printStackTrace();
-            fail("Proliferate could not start: " + (e.getMessage() == null ? e.toString() : e.getMessage()), lastLog);
+            String plain = installRoot == null ? null : StartTrouble.fromError(e, installRoot, serverJava(installRoot), StartTrouble.copy());   // 0.3.8
+            fail(plain != null ? plain : "Proliferate could not start: " + (e.getMessage() == null ? e.toString() : e.getMessage()), lastLog);
             System.exit(1);
         }
     }
@@ -112,12 +113,21 @@ public final class ProliferateMain {
 
     /** The server's log of this start (for the error message); null until it is known. */
     private static volatile Path lastLog;
+    /** This install's folder; null until it is known. */
+    private static volatile Path installRoot;
+
+    /** The Java program that runs the server. */
+    static Path serverJava(Path root) {
+        Path java = root.resolve("runtime").resolve("bin").resolve(isWindows() ? "java.exe" : "java");
+        return Files.exists(java) ? java : Path.of(System.getProperty("java.home"), "bin", isWindows() ? "java.exe" : "java");
+    }
 
     static void launch() throws Exception {
         Path jar = Path.of(ProliferateMain.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         Path appDir = jar.getParent();
         Path root = appDir.getParent();
         Path home = root.resolve("home");
+        installRoot = root;
         int port = PORT, wsPort = WS_PORT;
         String url = "http://127.0.0.1:" + port + "/app/";
         // 0.3.3: the icon clicked while an update is about to swap (or swaps) the program's folders: this launcher runs from
@@ -199,8 +209,12 @@ public final class ProliferateMain {
             throw new IOException(cannotWrite(docs, e), e);   // 0.3.3: the message was only the folder's name
         }
 
-        Path java = root.resolve("runtime").resolve("bin").resolve(isWindows() ? "java.exe" : "java");
-        if (!Files.exists(java)) java = Path.of(System.getProperty("java.home"), "bin", isWindows() ? "java.exe" : "java");
+        Path java = serverJava(root);
+        String gone = StartTrouble.missing(root, java, StartTrouble.copy());   // 0.3.8: said at once, in plain words
+        if (gone != null) {
+            fail(gone, null);
+            System.exit(1);
+        }
         String cp = appDir.resolve("bridge.jar") + File.pathSeparator + appDir.resolve("forge.jar");
         // R14 release: the heap follows the PC (40% of the memory, 1.5 to 2.5 GB; PROLIFERATE_HEAP_MB overrides) instead
         // of a fixed 4 GB that a 4 GB laptop cannot back; an out-of-memory error ends the server (and says so) instead of
@@ -272,7 +286,8 @@ public final class ProliferateMain {
         if (!up) {
             boolean alive = server.isAlive();
             if (alive) server.destroy();
-            fail(isWindows() && loopbackInLog(log) ? loopbackHelp(null) : alive ? "Proliferate's server did not answer after " + START_WAIT_MS / 60000 + " minutes, so it was stopped."
+            String plain = alive ? null : StartTrouble.fromLog(tail(log, 400), server.exitValue(), root, java, StartTrouble.copy());   // 0.3.8
+            fail(isWindows() && loopbackInLog(log) ? loopbackHelp(null) : plain != null ? plain : alive ? "Proliferate's server did not answer after " + START_WAIT_MS / 60000 + " minutes, so it was stopped."
                     : "Proliferate's server stopped while starting (exit code " + server.exitValue() + ").", log);
             System.exit(1);
         }
@@ -1413,6 +1428,11 @@ public final class ProliferateMain {
                 java.awt.Desktop.getDesktop().browse(URI.create(url));
             } catch (Exception e) {
                 System.err.println("Open " + url + " in your browser.");
+                if (isWindows()) {   // 0.3.8: nothing showed at all; beside the app, which goes on
+                    Thread t = new Thread(() -> fail(StartTrouble.noBrowser(url), null), "no-browser");
+                    t.setDaemon(true);
+                    t.start();
+                }
             }
             return null;
         }
