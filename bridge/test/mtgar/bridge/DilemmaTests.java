@@ -300,9 +300,14 @@ final class DilemmaTests {
             if (c[3].equals("0") || asked == 0) System.out.println("       told: " + s.log);
             System.out.println("       -> " + at + ", Mountains " + s.where.get("Mountain") + ", asked " + asked + ", dilemmas " + s.f(1));
             if (!c[2].equals("?") && !at.contains(c[2])) bad.add(c[0] + ": " + c[2] + ", got " + at);
+            if (c[0].equals("Counterspell") && s.log.stream().noneMatch(l -> l.contains("can't be cast right now"))) bad.add("Counterspell: not a word about why nothing happened");
             if (!c[3].equals("?") && asked != Integer.parseInt(c[3])) bad.add(c[0] + ": asked " + asked + " times");
             if (!"their Exile".equals(s.where.get("Mountain"))) bad.add(c[0] + ": the lands on the way are exiled, got " + s.where.get("Mountain"));
         }
+        // Drannith Magistrate: not from exile. There is a target, so the reason must not be a missing one
+        Seen no = game(1, "1:Cast " + guard, "Hide;Runeclaw Bear;Yes", "p0hand=" + guard, "p0battlefield=Runeclaw Bear;" + CARETAKER + ";" + MANA, "p1hand=", "p1library=Mountain;Lightning Bolt;" + many("Island", 10), "p1battlefield=Drannith Magistrate");
+        show("Drannith Magistrate", no);
+        if (!"their Exile".equals(no.where.get("Lightning Bolt")) || no.log.stream().anyMatch(l -> l.contains("nothing it can target"))) bad.add("Drannith Magistrate: " + no.where.get("Lightning Bolt") + " " + no.log);
         // an empty library, a library of lands, and the choice between opponents
         Seen none = game(1, "1:Cast " + guard, "Hide;Runeclaw Bear", "p0hand=" + guard, "p0battlefield=Runeclaw Bear;" + CARETAKER + ";" + MANA, "p1hand=", "p1library=Mountain;Mountain", "p1battlefield=Island");
         show("only lands: " + none.where.get("Mountain"), none);
