@@ -698,12 +698,14 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (packs) readPacked(my, { onText: take, onClose: my.onclose, onBad: drop });
   }
   /** 0.3.6: a friend's table while the way to the host is down: what happened, as far as this page can know, and that nothing is lost. */
-  let hostGone = false, awayTimer = 0, blip = false;
+  let hostGone = false, awayTimer = 0, blip = false, calm = false;   // calm: the notice says that a friend's app goes on: nothing to do here
+  ctx.waitsForHeir = () => calm;
   signal.addEventListener('abort', () => clearTimeout(awayTimer));
   function showAway(on) {
     clearTimeout(awayTimer);
     let w = root.querySelector('.tw-hostaway');
-    if (!on) { if (w) w.remove(); hostGone = false; return; }
+    const quiet = v => { if (v !== calm) { calm = v; decide.render(); } };   // the panel says the same as the notice (decide.js)
+    if (!on) { if (w) w.remove(); hostGone = false; quiet(false); return; }
     const words = late => {
       if (signal.aborted || ended || gameOver) return;
       w = w || root.appendChild(el('div', 'tw-conceding tw-hostaway'));
@@ -712,6 +714,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         : friends.goesOnLine() ? friends.goesOnLine(late, hostGone)
         : hostGone ? "Your host's PC doesn't answer. If it only sleeps, the game goes on when it wakes up; this page keeps trying. If Proliferate was closed there, this game is over: ask your host for a new link."
         : "The connection to your host is down. Your seat is kept; this page keeps trying. If it takes long, ask your host whether their PC is on.";
+      quiet(!late && navigator.onLine !== false && !!friends.goesOnLine());
       if (!late && friends.goesOnLine()) awayTimer = setTimeout(() => words(true), 240000);   // (0.3.8: a friend's app has had its three minutes and more)
     };
     awayTimer = setTimeout(words, 4000);   // (a short blip needs no words)

@@ -254,6 +254,31 @@ for (const app of [false, true]) cases[app ? 'app: the game is gone' : 'the game
   await close();
 };
 
+/** 0.3.8 host switching: the host is silent and a friend's app can go on: the panel says the same as the notice, without a button; with nobody to go on, or when it took too long, the way to ask again is there. */
+for (const phone of [false, true]) cases[phone ? 'phone: waiting for a friend\'s app' : 'waiting for a friend\'s app'] = async b => {
+  const names = JSON.parse(fs.readFileSync(path.join(root, 'bridge/web/app/table/fixtures/bigboard.json'), 'utf8')), first = [].concat(names)[0].state, me = first.players[0].name, other = first.players[1].name;
+  const state = JSON.parse(JSON.stringify(first).replaceAll(`"${me}"`, '"Gus"').replaceAll(`"${other}"`, '"Hana"')); Object.assign(state, { stack: [], phase: 'MAIN1', activePlayer: 'Hana', priorityPlayer: 'Hana' });
+  for (const [what, talk] of [['ready', { heirs: ['Ben'] }], ['catching up', { heirs: [], coming: ['Ben'] }], ['nobody', { heirs: [] }]]) {
+    const at = `${phone ? 'phone' : 'PC'}, ${what}: `, { p, host, ctx, close } = await joinPage(b, phone ? { phone, w: 390, h: 844 } : { w: 1366, h: 768 }); await ctx.route(/\/r\/[A-Z0-9]{6}$/, r => r.abort());
+    await p.evaluate(() => { const st = window.setTimeout.bind(window), now = Date.now.bind(Date); window.__plus = 0; window.setTimeout = (f, ms, ...a) => st(f, ms === 240000 ? 9000 : ms, ...a); Date.now = () => now() + window.__plus; });   // (four minutes in nine seconds)
+    await join(p); await p.waitForSelector('#seats .ol-row'); host.started = true; host.lobby(); host.say({ type: 'start', seat: 2, name: 'Gus', token: 'T1' }); await p.waitForSelector('.tw-table'); await sleep(1200);
+    await p.mouse.move(1, 1); const say = m => host.sockets.at(-1).send(JSON.stringify(m)); say({ type: 'welcome', name: 'Gus', seat: 2, token: 'T1', people: [{ name: 'Hana', seat: 1 }, { name: 'Ben', seat: 3 }], talk: { free: true, said: [], ...talk } }); say({ type: 'update', event: 'TurnBegan', turn: 3, log: [], state }); await sleep(900);
+    host.open = false; for (const x of host.sockets) await x.close({ code: 1011 }).catch(() => {}); await p.evaluate(() => { window.__plus = 30000; });
+    const look = () => p.evaluate(() => ({ panel: document.querySelector('.tw-prompt').innerText.replace(/\s+/g, ' ').trim(), again: [...document.querySelectorAll('.tw-actions button')].some(x => x.offsetParent && /Reconnect/.test(x.textContent)), notice: (document.querySelector('.tw-hostaway')?.textContent || '').replace(/.*(Ben's Proliferate|keeps trying).*/, '$1') }));
+    await p.waitForSelector('.tw-hostaway', { timeout: 15000 }); await sleep(2500); const now = await look(); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `heir ${phone ? 'phone' : 'pc'} ${what}.png`) });
+    if (what === 'nobody') eq(at + 'the old words and the button', [/Still waiting/.test(now.panel), now.again, now.notice], [true, true, 'keeps trying']);
+    else {
+      eq(at + 'one calm line, no button', [/Still waiting|ask the server/.test(now.panel), now.again, now.notice, phone || now.panel], [false, false, "Ben's Proliferate", phone || 'Waiting for the host. Nothing to do here.']);
+      if (what === 'ready') { await sleep(9500); const late = await look(); eq(at + 'nobody went on in time: the way to ask again', [/Still waiting/.test(late.panel), late.again], [true, true]); }
+      else { // the host is there again: the panel says what the game does
+        const n = host.got.filter(m => m.type === 'join').length; host.open = true; for (let i = 0; i < 40 && host.got.filter(m => m.type === 'join').length === n; i++) await sleep(500);
+        say({ type: 'welcome', name: 'Gus', seat: 2, token: 'T1', rejoined: true, talk: { free: true, said: [], ...talk } }); say({ type: 'update', event: 'TurnBegan', turn: 3, log: [], state }); await sleep(900); const then = await look(); eq(at + 'the host is back', [then.panel, then.again, then.notice], ['Hana is thinking…', false, '']);
+      }
+    }
+    await close();
+  }
+};
+
 /** The host's side: which deck each AI plays, before and in the room, also one a friend offers; and the volume with friends. */
 for (const phone of [false, true]) cases[phone ? 'phone: AI decks' : 'AI decks'] = async b => {
   const s = fakeServer({ decks: { 'Goblins at home.txt': 'Commander\n1 Krenko, Mob Boss\n\nDeck\n99 Mountain' } }), orig = s.answer, sent = [], at = phone ? 'phone: ' : '';
