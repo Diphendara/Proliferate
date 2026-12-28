@@ -80,11 +80,11 @@ cases.empty = async (b, eq) => {
   await close();
 };
 cases.fits = async (b, eq) => {   // no second scroll bar: the rows scroll inside the panel, which ends in the window
-  const s = server(); s.decks['Krenko.txt'] = 'Commander\n1 Krenko, Mob Boss\nDeck\n' + Array.from({ length: 99 }, (_, i) => `1 A card with quite a long name, number ${i}`).join('\n');
+  const s = server(); s.decks['Krenko.txt'] = 'Commander\n1 Krenko, Mob Boss\nDeck\n' + Array.from({ length: 99 }, (_, i) => `1 Quest for the Goblin Lord`).join('\n');
   const { page: p, close } = await open(b, s);
   for (const [w, h] of [[1920, 1080], [1366, 768]]) {
     await p.setViewportSize({ width: w, height: h }); await sleep(400);
-    eq(`${w} x ${h}`, await p.evaluate(() => { const l = document.querySelector('.lab .left').getBoundingClientRect(), r = document.querySelector('.m-ed-rows'), b = r.getBoundingClientRect(); return [l.bottom <= innerHeight, b.bottom <= l.bottom, r.scrollHeight > r.clientHeight, r.scrollWidth <= r.clientWidth, b.height > 230]; }), [true, true, true, true, true]);
+    eq(`${w} x ${h}`, await p.evaluate(() => { const l = document.querySelector('.lab .left').getBoundingClientRect(), r = document.querySelector('.m-ed-rows'), b = r.getBoundingClientRect(); return [l.bottom <= innerHeight, b.bottom <= l.bottom, r.scrollHeight > r.clientHeight, r.scrollWidth <= r.clientWidth, b.height > 230, [...document.querySelectorAll('.m-ed-row .card-name')].slice(1, 9).filter(x => x.scrollWidth > x.clientWidth).length]; }), [true, true, true, true, true, 0]);
   }
   await close();
 };

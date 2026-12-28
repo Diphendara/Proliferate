@@ -600,7 +600,7 @@ function touchRows(root, ed, ta) {
       total += p.count;
       html += `<div class="m-ed-row${bad ? ' bad' : ''}" data-i="${i}">
         <span class="m-ed-n">${p.count}</span>
-        <span class="m-ed-name">${bad ? `${icon('warn', 'sm')} ${esc(name)}` : `<span class="card-name" data-card="${esc(name)}"${chk && chk.set ? ` data-set="${esc(chk.set)}" data-number="${esc(chk.number)}" data-art="${esc(chk.art)}"` : ''}>${esc(name)}</span>${chk && chk.set ? `<button type="button" class="m-ed-pr" data-act="print" aria-label="Change art of ${esc(name)}">${glyph('art', 'sm')} ${esc(chk.set)} ${esc(chk.number)}</button>` : ''}`}</span>
+        <span class="m-ed-name">${bad ? `${icon('warn', 'sm')} ${esc(name)}` : `<span class="card-name" data-card="${esc(name)}"${chk && chk.set ? ` data-set="${esc(chk.set)}" data-number="${esc(chk.number)}" data-art="${esc(chk.art)}"` : ''}>${esc(name)}</span>${chk && chk.set ? `<button type="button" class="m-ed-pr" data-act="print" title="Change art (${esc(chk.set)} ${esc(chk.number)})" aria-label="Change art of ${esc(name)}">${glyph('art', 'sm')} ${esc(chk.set)} ${esc(chk.number)}</button>` : ''}`}</span>
         <button type="button" class="m-ed-b" data-act="dec" aria-label="One less ${esc(name)}" ${p.count <= 1 ? 'disabled' : ''}>−</button>
         <button type="button" class="m-ed-b" data-act="inc" aria-label="One more ${esc(name)}">+</button>
         <button type="button" class="m-ed-b rm" data-act="rm" aria-label="Remove ${esc(name)}">${icon('trash', 'sm')}</button></div>`;
