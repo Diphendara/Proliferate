@@ -195,7 +195,7 @@ export function createFriends(o) {
     if (!name || name === runs) return false;
     runs = name;
     if (first) return false;   // (a page that was opened just now: nothing changed for it)
-    toast(name === ctx.me ? 'The game runs in your Proliferate now, so keep it open. Everybody keeps their seat.' : `The game goes on in ${name}'s Proliferate. Everybody keeps their seat.`, '', 7000);
+    toast(name === ctx.me ? 'The game runs in your Proliferate now, so keep it open. The last step may be asked again.' : `The game goes on in ${name}'s Proliferate. Everybody keeps their seat. The last step may be asked again.`, '', 7000);
     return true;
   }
   /** The leave button in a game with other people: how do you want to go? box = the table's small question window. */
