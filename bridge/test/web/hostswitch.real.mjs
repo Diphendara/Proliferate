@@ -73,6 +73,7 @@ async function appFriend(c, code) { const g = await c.newPage(); await g.goto(`h
 /** The table: Hana hosts, Ben in his app (or a browser), Cara on a phone, one AI. */
 async function table({ ben = true } = {}) {
   const hc = await ctx('Hana', {}, { 'app.online': JSON.stringify({ name: 'Hana', deck: 'file:Mutant Menace.txt', people: 3 }) }), h = await hc.newPage();
+  await post(HP, '/api/online/heir', { back: true });   // (what an earlier case left)
   await h.goto(`http://127.0.0.1:${HP}/app/#/online`); await h.waitForSelector('[data-act="openMine"]', { timeout: 20000 }); await sleep(1500); await shut(h);
   await h.locator('[data-act="openMine"]').first().click(); const L = await until(async () => { const x = await get(HP, '/api/online/lobby'); return x.hosting && x.online?.status === 'ready' && x; }); if (!L) throw new Error('no table');
   const seats = L.seats.filter(s => s.kind !== 'host').length; for (let i = L.seats.length; i < 3; i++) await post(HP, '/api/online/seat', { add: true, kind: 'friend' });

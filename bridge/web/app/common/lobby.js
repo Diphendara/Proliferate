@@ -137,6 +137,8 @@ export function connectLobby(url, { room, name, key = '', app = '', back = '', p
         whyNoRoom(url, room).then(t => { if (!left) call('onGone', t, 'unreachable'); });
         return;
       }
+      // 0.3.8: the first host waits for a friend's app to go on. After its three minutes and some more nobody will
+      if (!opened && !offline() && Date.now() - began > 270000 && ranHere()) { closed = true; call('onGone', 'Your last game with friends is over. Nobody could go on with it.', 'closed'); return; }
       schedule();
     };
     if (packs) readPacked(my, { onText: take, onClose: my.onclose, onBad: () => { my.close(); my.onclose?.({ code: 1006 }); my.onclose = null; } });
@@ -149,7 +151,7 @@ export function connectLobby(url, { room, name, key = '', app = '', back = '', p
     const delay = Math.min(10000, 1000 * 2 ** retry);
     retry = Math.min(retry + 1, 5);
     const quiet = !((opened || lobbyKey) && retry > 2) ? ''
-      : !opened && ranHere() ? "Nobody runs your game yet. A friend's Proliferate needs about 3 minutes to go on with it. If nobody at your table has the app, the game is over. "   // (0.3.8: the first host, back early)
+      : !opened && ranHere() ? "A friend's Proliferate needs about 3 minutes to go on with your game. You are back in your seat as soon as it does. "   // (0.3.8: the first host, back early)
       : goesOn ? "Your host's PC doesn't answer. Your seat is kept. If a friend here can run the game, it goes on there within about 3 minutes. "
       : "Your host's PC doesn't answer. If it only sleeps, your seat is kept. If Proliferate was closed there, ask your host for a new link. ";
     call('onStatus', 'reconnecting', `${offline() ? `You are offline. Check your Wi-Fi. ${opened ? 'Your seat is kept. ' : ''}` : quiet}Reconnecting in ${Math.round(delay / 1000)} s…`);

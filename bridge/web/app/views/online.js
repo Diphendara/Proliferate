@@ -1122,6 +1122,12 @@ export async function render(view, params = {}) {
   function guestLobbyView() {
     if (!gState) { joinSetup(); return; }
     bars();
+    if (!gState.lobby && savedSeats(gState.url).find(s => s.ran)) {   // 0.3.8: a game that ran here goes on elsewhere: no deck to choose, only to wait
+      body.innerHTML = `<section class="panel" aria-labelledby="h-olw"><div class="panel-title"><h2 id="h-olw">Back to your game</h2></div><p class="row dim"><span class="spinner"></span> <span id="olWaits" role="status">Connecting…</span></p>
+        <div class="row" style="margin-top:14px"><button type="button" class="btn" id="olWLeave">Not now</button></div></section>`;
+      body.querySelector('#olWLeave').onclick = () => { leaveRoom(); renderTab(); };
+      paintGuest(); return;
+    }
     body.innerHTML = `
       <div class="ol-grid">
         <section class="panel" aria-labelledby="h-olgd">
@@ -1197,6 +1203,7 @@ export async function render(view, params = {}) {
   }
 
   function paintGuest() {
+    const w = alive && gState && body.querySelector('#olWaits'); if (w) w.textContent = gState.status === 'reconnecting' && gState.statusText || 'Connecting…';
     if (!alive || !gState || tab !== 'join' || !body.querySelector('#olGList')) return;
     const L = gState.lobby;
     let step = gState.status === 'waiting' ? 'The host is asked whether you may join.' : 'Connecting…';
