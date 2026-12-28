@@ -31,6 +31,7 @@
 .ol-code-wrap { text-align: center; padding: 14px 0 18px; }
 .ol-code-label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--ink-dim); }
 .ol-code { font: 700 44px/1.1 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: 0.16em; color: var(--accent); user-select: all; }
+#h-olg { flex: none; }   /* (beside a long "your host's PC doesn't answer") */
 .ol-code.sm { font-size: 18px; letter-spacing: 0.12em; vertical-align: 1px; }
 .ol-where { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
 .ol-where-h { display: flex; align-items: center; gap: 8px; font-weight: 650; margin-bottom: 8px; }

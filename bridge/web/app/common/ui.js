@@ -95,6 +95,10 @@ export function toast(text, kind = '', ms = 4200, action = null) {
   box.appendChild(t);
   announce(action ? `${text} (${action.label} button in the notice)` : text);
   timer = setTimeout(close, ms);
+  if (action && document.hidden) {   // nobody sees it: its time begins when they are back (a friend's invite was gone after 15 seconds)
+    const seen = () => { if (document.hidden) return; document.removeEventListener('visibilitychange', seen); clearTimeout(timer); timer = setTimeout(close, ms); };
+    clearTimeout(timer); document.addEventListener('visibilitychange', seen);
+  }
   if (action) {   // a toast with a button waits while the pointer or the keyboard is on it
     const hold = () => clearTimeout(timer);
     const resume = () => { clearTimeout(timer); timer = setTimeout(close, 5000); };

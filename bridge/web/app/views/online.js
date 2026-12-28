@@ -12,6 +12,7 @@ import { returnCode } from '../common/backcode.js';
 import { qrSvg } from '../common/qr.js';            // R21 connect: the invite as a QR code (made here, no outside service)
 import { androidApp } from '../common/platform.js';   // R21 connect: "this phone" wording when the phone app hosts
 import { roomNews, whileAway } from '../common/joinnotes.js';
+import { taker } from '../common/friendnews.js';
 import { awayNote, plainName, tellChoice } from '../common/awaynote.js';
 import { createFriends, bracketSeg, bracketSays } from './friends.js';   // 0.3.6: Friends, Host a game, Join a game
 import { tableWord } from '../common/findgame.js';
@@ -172,6 +173,7 @@ export async function render(view, params = {}) {
       try { await post('/api/online/stop', {}); } catch (e) { toast(e.message, 'bad'); return false; }
       info.hosting = false;
     }
+    if (lobby && gState?.status === 'reconnecting' && !gState.lobby?.started) { leaveRoom(); return true; }   // (that host is gone: nothing to ask about)
     if (lobby) {
       if (!(await confirmDialog('Leave this table?', `You have to leave this table to ${what}.`, 'Leave and go', 'danger'))) return false;
       leaveRoom();
@@ -192,6 +194,8 @@ export async function render(view, params = {}) {
     up.toggleAttribute('data-back-here', sub);   // (shell.js goBack: also Esc, the mouse's back button and Android's)
     if (sub && !was) { const w = document.createElement('div'); w.className = 'head-back ol-head-back'; w.innerHTML = '<button type="button" class="btn sm ghost back-btn" title="Back to Play with friends"><span aria-hidden="true">←</span> Back</button>'; w.firstChild.onclick = () => up.click(); const t = head.firstElementChild; head.prepend(w); w.append(t); }
     else if (!sub && was?.closest('.ol-head-back')) was.parentNode.replaceWith(was.nextElementSibling);
+    const nav = document.querySelector('.nav-item[data-route="online"]');
+    if (nav) nav.onclick = sub ? () => { if (alive && /^#\/?online$/.test(location.hash)) up.click(); } : null;   // (Friends list, then "Play with friends" in the menu: the address stays the same, so nothing happened)
     news();
     $('#olSettings').hidden = !!relay() && (room || !['host', 'join'].includes(tab));
   }
@@ -1213,6 +1217,7 @@ export async function render(view, params = {}) {
       ready.disabled = !me.deck || !!me.inGame;
       const others = L.seats.filter(s => s.kind === 'friend' && !s.you && !s.ready).length;
       step = me.inGame || L.started ? 'The game is on.' : gState.sending ? `${L.host} gets your deck…` : gState.deckErr ? gState.maybe?.length ? 'Which card is your commander?' : 'This deck does not work here. Pick another one.' : !me.deck ? 'Pick your deck.' : !me.ready ? "Press I'm ready when you like this deck." : others ? 'You are ready. Waiting for the others.' : `You are ready. ${L.host} starts the game.`;
+      if (gState.status === 'reconnecting') step = `Connecting to ${L.host} again…`;
       if (L.started) notePlayed(L.seats);
       const add = L.started ? '' : newPeople(L.seats), ad = body.querySelector('#olGAdd');
       if (ad.dataset.html !== add) { ad.dataset.html = add; ad.innerHTML = add; }
@@ -1262,6 +1267,8 @@ export async function render(view, params = {}) {
     if (tab === 'friends') F.peek(seekLink);
   }
   // an invite taken on another page (common/friendnews.js)
+  const take = who => F.call('seen').then(() => { const i = F.view?.invites.find(x => x.id === who); if (i && alive) F.accept(i); else if (alive) toast('That invite is over.'); });
+  taker.take = take;
   if (params?.invite) F.call('seen').then(() => { const i = F.view?.invites.find(x => x.id === params.invite); history.replaceState(history.state, '', '#/online'); if (i && alive) F.accept(i); else if (alive) toast('That invite is over.'); });
   // a reload while in a friend's room: back into it (and to the table, if the game is on)
   if (!lobby && saved && saved.url && !info.hosting) startGuest(saved.url, saved.code, saved.name || opts.name || 'Friend', saved.key || '');
@@ -1278,6 +1285,7 @@ export async function render(view, params = {}) {
 
   return () => {
     alive = false;
+    if (taker.take === take) taker.take = null;
     stopWait();
     awayEnd();
     clearInterval(poll);
