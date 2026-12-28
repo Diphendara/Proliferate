@@ -326,9 +326,10 @@ public final class SwitchTry {
         OUT.println("Hana is back at the table (as a friend), reads: runs " + me.runs + ", heirs " + me.heirs);
         hana2.ask("heir", heir(me));
         int from = turnNow;
+        hold = Math.max(t2, from + 1);   // (test players are quick: without a stop the game is over before the copy has read it)
         if (!until(Math.max(90_000L, (t2 - from + 4) * 30_000L), () -> turnNow >= t2 || finished(all))) end("FAILED: stands still at turn " + turnNow + " after the first switch " + where(all));
         if (finished(all)) end("OK (over before the second switch)");
-        if (!until(120_000, () -> { JsonObject s = hana2.ask("copy", null); return s.has("behind") && s.get("behind").getAsInt() < 5 && s.get("entries").getAsInt() > 10 || s.has("bad"); })) OUT.println("Hana's copy is not there yet");
+        if (!until(120_000, () -> { JsonObject s = hana2.ask("copy", null); return s.has("behind") && s.get("behind").getAsInt() < 5 && s.get("entries").getAsInt() > 10 || s.has("bad"); })) end("FAILED: Hana's copy doesn't get there: " + hana2.ask("copy", null) + where(all));
         OUT.println("turn " + turnNow + "; Hana's copy: " + hana2.ask("copy", null) + "; the table reads: " + all.get(all.size() - 1).heirs);
         change(all, me, b, ben, hana2, how, "Hana");
         finish(all, t3);
