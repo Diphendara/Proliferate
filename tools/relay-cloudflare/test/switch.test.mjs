@@ -2,6 +2,9 @@
 // Run: npm test. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { KEY, host, open, sleep } from './client.mjs';
 import { apps } from './app.mjs';
@@ -151,6 +154,20 @@ test('a new version or a move of the object: before the switch, after "V", after
   const w2 = await first('MOVB23', '10.1.6.4', K(1)); assert.ok(w2);
 });
 
+test('switched off while games run: the host hears it on its open line or when it comes back, the game goes on, nobody takes a room over', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'relay-off-')), port = 27906, [, W3] = at(port), up = s => start({ port, header: 'X-Forwarded-For', probe: true, state: dir, more: { HOST_SWITCH: s } });
+  let m = up('on'); await ready(m, port);
+  const [h, k] = await knock('HFFFA23:' + KEY + ':w:b', '10.1.11.1', W3); assert.equal(k, 'KFFFA23:w1:b'); await tickets(h, 1);
+  await m.dispose(); m = up(''); await ready(m, port);      // (as an update that does not wait: every line breaks once)
+  const [h2, k2] = await knock('HFFFA23:' + KEY + ':w:b', '10.1.11.1', W3); assert.equal(k2, 'KFFFA23:b');
+  const g = await open(W3, '/g/FFFA23', '10.1.11.2'); assert.equal(await h2.next(), 'O1');
+  h2.send('W' + hash(T(1))); assert.equal(await h2.next(), 'KFFFA23:b', 'who asks all the same hears it again, and keeps its line');
+  g.send('x'); assert.equal(await h2.next(), 'M1:x'); h2.send('M1:y'); assert.equal(await g.next(), 'y');
+  assert.equal((await knock('HFFFA23:' + K(1) + ':x' + T(1) + ':b', '10.1.11.2', W3))[1], 'Eheir');
+  h2.send('V'); assert.equal(await g.closed(), 1001, 'it leaves: the room is over, as ever');
+  await m.dispose(); rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+});
+
 test('back to the first host, and on again', async () => {
   const h = await first('BACK23', '10.1.7.1'); await tickets(h, 1); h.send('V'); await h.closed();
   const [n] = await heir('BACK23', 1, '10.1.7.2'); await tickets(n, 7); await lose(n); await age('BACK23', WAIT);
@@ -236,7 +253,7 @@ test('switched off: ":w" is never answered, no heir gets in, two minutes as ever
   const [h, k] = await knock('HOFFA23:' + KEY + ':w:b', '10.1.14.1', WS2); assert.equal(k, 'KOFFA23:b'); await lose(h);
   assert.equal((await knock('HOFFA23:' + K(1) + ':x' + T(1) + ':b', '10.1.14.2', WS2))[1], 'Eheir');
   assert.equal((await knock('HOFFA23:' + KEY + ':b', '10.1.14.1', WS2))[1], 'KOFFA23:b', 'the same room with and without');
-  const [w] = await knock('HOFFB23:' + KEY + ':w', '10.1.14.1', WS2); w.send('W' + hash(T(1))); assert.equal(await w.closed(), 1002, 'an unknown word, as on an old relay');
+  const [w, kw] = await knock('HOFFB23:' + KEY + ':w', '10.1.14.1', WS2); w.send('W' + hash(T(1))); assert.equal(await w.next(), 'KOFFB23', 'it hears once more that nobody can'); assert.equal(kw, 'KOFFB23');
   assert.equal((await row('room:OFFB23', HTTP2)).heirs, undefined);
 });
 

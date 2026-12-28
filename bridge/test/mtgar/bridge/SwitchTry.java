@@ -361,7 +361,7 @@ public final class SwitchTry {
             end((me.runs.isEmpty() && b.runs.isEmpty() ? "OK" : "FAILED: it moved") + ": goes on at Hana's to turn " + turnNow + where(all));
         }
         if (Boolean.getBoolean("try.watch")) {
-            for (int i = 0; i < 12 && !finished(all); i++) { Thread.sleep(5000); OUT.println("turn " + turnNow + "; Ben's copy: " + ben.ask("copy", null) + "; the table reads: " + b.heirs); }
+            for (int i = 0; i < Integer.getInteger("try.looks", 12) && !finished(all); i++) { Thread.sleep(5000); OUT.println(java.time.LocalTime.now().toString().substring(0, 8) + " turn " + turnNow + (me.here ? "" : ", Hana away") + (b.here ? "" : ", Ben away") + (all.get(all.size() - 1).here ? "" : ", " + all.get(all.size() - 1).name + " away") + "; Ben's copy: " + ben.ask("copy", null) + "; the table reads: " + b.heirs); }
             { JsonObject x9 = hana.ask("board", null); end("OK: watched to turn " + turnNow + "; answers waited " + x9.get("heldMs") + " ms in all, " + x9.get("entries") + " entries, the relay was asked " + x9.get("asked") + " times, " + x9.get("packets") + " packets to the copies; her page read: " + me.notice); }
         }
         change(all, b, me, hana, ben, how, ann == null || !Boolean.getBoolean("try.either") ? "Ben" : "Ben or Ann");

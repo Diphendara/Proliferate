@@ -1416,6 +1416,8 @@ final class OnlineHost {
     /** Only for a room that could be handed over. */
     static boolean goesOn(Room r) { return HostSwitch.on() && r.relay != null && r.relay.hands && !r.open && !r.strongAi && !strangers(r); }
 
+    /** The relay is there and says that it hands no room over. (Not while the link is only down.) */
+    boolean handsOff(Room r) { RelayLink l = r.relay; return l == null || l.registered && !l.hands; }
     boolean relaySays(Room r, String word) { RelayLink l = r.relay; return l != null && l.say(word); }
 
     void tellAll(Room r, JsonObject m) {
@@ -3231,10 +3233,11 @@ final class OnlineHost {
         }
 
         /** ":b" asks whether this relay takes binary messages; an older one takes it for a part of the key. */
-        private void register() { send("H" + code + ":" + r.key + (ticket != null ? ":x" + ticket : HostSwitch.on() ? ":w" : "") + ":b"); }
+        private void register() { send("H" + code + ":" + r.key + (ticket != null ? ":x" + ticket : HostSwitch.on() && !plain ? ":w" : "") + ":b"); }
+        private volatile boolean plain;   // this room is known here by its key alone (the relay went back to one from before host switching)
 
         /** 0.3.8 host switching: hands = this relay gives the room to a friend's app when the host is gone. ticket = this is such an app, asking for it. */
-        volatile boolean hands;
+        volatile boolean hands, registered;
         volatile String ticket;
         java.util.function.IntConsumer refusedFor;   // (seconds to wait, 0 = no)
         Runnable taken;
@@ -3295,12 +3298,13 @@ final class OnlineHost {
             switch (k) {
                 case 'K' -> {
                     hands = rest.matches(".*:w\\d+(:b)?");
+                    registered = true;
                     if (ticket != null) {
                         if (!hands) { no(0); return; }
                         ticket = null;
                         taken.run();
                     }
-                    if (HostSwitch.on()) { r.relayKey = hands ? r.key : r.key + ":w"; r.sender.again(); }
+                    if (HostSwitch.on()) { r.relayKey = hands || plain ? r.key : r.key + ":w"; r.sender.again(); }
                     binary = rest.endsWith(":b"); say("ready", null); backoff = 1; linkDown(false); System.err.println("Online: room " + code + " is open on the relay"); }
                 case 'E' -> {
                     if (ticket != null) { System.err.println("[copy] the relay says no: " + rest); int s = 0; if (rest.startsWith("wait:")) try { s = Integer.parseInt(rest.substring(5).replaceAll("\\D.*", "")); } catch (NumberFormatException e) { s = 30; } no(s); return; }
@@ -3315,6 +3319,7 @@ final class OnlineHost {
                             }
                         }
                     }
+                    if (rest.startsWith("taken") && registered) plain = !plain;   // (such a relay takes ":w" for a part of the key: the next try says it the other way)
                     // R15 live-friends: the relay's traffic budget (M5) and other refusals in plain words
                     if (rest.startsWith("limit") || rest.startsWith("toomany")) refused = true;
                     say("error", rest.startsWith("limit") ? "The online relay's traffic limit for this room was reached, so online play stopped. Friends on your home network can still join; for online play, open a new room later."

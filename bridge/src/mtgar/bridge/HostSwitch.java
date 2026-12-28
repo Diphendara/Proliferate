@@ -311,6 +311,13 @@ final class HostSwitch {
             GameTape t = tape;
             JsonObject g = game;
             boolean may = t != null && t.broken() == null && people != null;
+            if (host.handsOff(room)) {   // the relay doesn't do it any more (switched off there): the game goes on as ever, nobody plays along
+                for (Heir h : heirs) if (h.begun) { tellOver(h); h.begun = false; h.sent = h.read = h.has = 0; h.horizon = -1; h.roster = ""; }
+                if (!said.isEmpty()) { said = ""; safe = List.of(); host.keepReturn(room, false); }
+                order = List.of();
+                tellTable(false, List.of(), List.of(), t != null);
+                return;
+            }
             List<Heir> good = new ArrayList<>(), known = new ArrayList<>();   // near enough to take over at once; and all who may ask the relay
             if (may) for (Heir h : active()) {
                 if (!h.begun) {

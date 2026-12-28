@@ -77,6 +77,7 @@ export class Relay extends DurableObject {
       this.rooms.set(code, { ...r, code, host: null, hostIp: '', guests: new Map(), minute: now, msgs: 0, stored: r.bytes });
     }
     for (const ws of this.ctx.getWebSockets()) this.adopt(ws);
+    if (!this.switching) for (const r of this.rooms.values()) if (r.host?.hands) this.notNow(r.host, r);
     this.people.relink();
     let cut = 0;
     for (const r of this.rooms.values()) if (!r.host && !r.gone) { cut++; r.seen = now; this.hostLeft(r); }
@@ -98,6 +99,7 @@ export class Relay extends DurableObject {
     if (r && a.kind === 'host' && (a.turn || 1) !== (r.turn || 1)) { try { ws.close(1000, 'moved'); } catch { /* closed */ } return null; }   // (somebody took the room over: never two hosts)
     if (r) {
       c.room = r;
+      if (c.kind === 'host') Object.assign(c, { packs: !!a.packs, hands: !!a.hands });
       if (c.kind === 'host') Object.assign(r, { host: c, hostIp: a.ip, gone: 0, next: a.next, bytes: a.bytes, seen: a.roomSeen, ...(a.n ? { n: a.n } : {}), ...(a.heirs ? { heirs: a.heirs, unsaved: true } : {}) });
       else r.guests.set(c.id, c);
     }
@@ -112,7 +114,7 @@ export class Relay extends DurableObject {
     const a = { kind: c.kind, ip: c.ip, at: c.at, seen: c.seen, used: this.usage.get(c.ip) };
     if (c.kind === 'friend') Object.assign(a, this.people.pack(c));
     const r = c.room;
-    if (r) { a.room = r.code; a.id = c.id; if (c.kind === 'host') Object.assign(a, { next: r.next, bytes: r.bytes, roomSeen: r.seen, ...(r.n ? { n: r.n } : {}), ...(r.turn > 1 ? { turn: r.turn } : {}), ...(r.unsaved ? { heirs: r.heirs } : {}) }); else if (c.web) a.web = true; }
+    if (r) { a.room = r.code; a.id = c.id; if (c.kind === 'host') Object.assign(a, { ...(c.packs ? { packs: true } : {}), ...(c.hands ? { hands: true } : {}), next: r.next, bytes: r.bytes, roomSeen: r.seen, ...(r.n ? { n: r.n } : {}), ...(r.turn > 1 ? { turn: r.turn } : {}), ...(r.unsaved ? { heirs: r.heirs } : {}) }); else if (c.web) a.web = true; }
     try { c.ws.serializeAttachment(a); } catch { /* closed */ }
   }
 
@@ -317,8 +319,8 @@ export class Relay extends DurableObject {
       return this.send(r.guests.get(Number(new TextDecoder().decode(b.subarray(1, i)))), b.subarray(i + 1));
     }
     const k = t[0], colon = t.indexOf(':');
-    if (k === 'W' && this.switching) return this.heirs(r, t);
-    if (k === 'V' && t === 'V' && this.switching) return this.leaves(c, r);
+    if (k === 'W') return this.switching ? this.heirs(r, t) : this.notNow(c, r);
+    if (k === 'V' && t === 'V') return this.switching ? this.leaves(c, r) : this.closeRoom(r, 'closed by its host');
     const g = colon > 1 ? r.guests.get(Number(t.slice(1, colon))) : null;
     if (k === 'M' && colon > 1) {
       if (g) this.send(g, t.slice(colon + 1));
@@ -376,6 +378,8 @@ export class Relay extends DurableObject {
     const before = r.host;
     Object.assign(r, { host: c, hostIp: c.ip, gone: 0, seen: now, left: false, since: 0 });
     c.room = r;
+    c.packs = packs;
+    c.hands = asks && this.switching;
     if (before) this.end(before, 4000, 'replaced');
     clearTimeout(r.hold);
     this.store(r);
@@ -386,6 +390,9 @@ export class Relay extends DurableObject {
   }
 
   // ------------------------------------------------------------------ host switching: the host is gone, a friend's app goes on with the game
+
+  /** Switched off while this host's link stayed open: it hears that nobody can take its room over (any more), and its game goes on. */
+  notNow(c, r) { r.heirs = []; c.hands = false; this.send(c, 'K' + r.code + (c.packs ? ':b' : '')); }
 
   /** "W<hash>,<hash>": who may take this room over. Written down at once, a host that keeps changing it at the next look. */
   heirs(r, t) {
