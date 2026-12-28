@@ -256,7 +256,11 @@ public final class SwitchTry {
         App ann = Boolean.getBoolean("try.ann") ? new App("ann", port + 20, relay, out) : null;   // a second heir
         if (ann != null) ann.ready();
         JsonObject h = obj("{'name':'Hana','format':'commander','lan':false,'online':true,'houseRules':true}");
-        h.add("deck", deck(r, precons));
+        // her own deck, as the app saves one: a plain list with its commander
+        Path own = out.resolve("hana").resolve("my-decks").resolve("Own.txt");
+        String list = System.getProperty("app.own", "");
+        if (!list.isEmpty()) { Files.copy(Path.of(list), own, java.nio.file.StandardCopyOption.REPLACE_EXISTING); JsonObject f = new JsonObject(); f.addProperty("file", "Own.txt"); h.add("deck", f); }
+        else h.add("deck", deck(r, precons));
         JsonArray seats = new JsonArray();
         for (int i = 1; i < people; i++) seats.add(obj("{'kind':'friend'}"));
         for (int i = 0; i < ais; i++) { JsonObject s = obj("{'kind':'ai'}"); s.add("deck", deck(r, precons)); seats.add(s); }

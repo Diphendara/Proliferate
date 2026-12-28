@@ -3121,7 +3121,7 @@ final class OnlineHost {
         }
 
         private void retry() {
-            if (closed || refused || room != r) { if (ticket != null) no(20); return; }
+            if (closed || refused || room != r) { if (ticket != null) no(5); return; }
             boolean quick = blip;   // (once: the relay keeps the friends' links for a few seconds, so they notice next to nothing)
             blip = false;
             int wait = quick ? 0 : backoff;
