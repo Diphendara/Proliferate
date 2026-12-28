@@ -1442,6 +1442,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     root.classList.toggle('tw-out-me', out);
     $('.tw-b-concede').disabled = out || gameOver || !ctx.state || !!concedeLater;
     $('.tw-outbar').hidden = true;
+    // 0.3.8: a friend keeps the same ticket for every game in a room: in the game now = what was saved is from an earlier one
+    if (!ctx.isOut() && !gameOver && ctx.state) try { sessionStorage.removeItem(outKey()); } catch { /* ignore */ }
     if (!out || outShown) return;
     outShown = true;
     noteOutTurn(ctx.state?.turn);
