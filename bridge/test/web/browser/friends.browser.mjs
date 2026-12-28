@@ -53,6 +53,13 @@ const join = async p => { await p.fill('#name', 'Gus'); await p.click('#go'); };
 const err = p => p.waitForFunction(() => document.querySelector('#err').textContent.trim() && document.querySelector('#lobby').hidden && document.querySelector('#err').textContent.trim(), null, { timeout: 15000 }).then(x => x.jsonValue(), () => '');
 
 const cases = {};
+/* 0.3.8: a browser that keeps nothing for a site (all cookies blocked, some apps' own browsers): the page's script ended at its first look, and Join did nothing */
+cases['a browser that keeps nothing'] = async b => {
+  const { p, host, ctx, open, close } = await joinPage(b); await ctx.addInitScript(() => { for (const k of ['localStorage', 'sessionStorage']) Object.defineProperty(window, k, { get() { throw new DOMException('Access is denied for this document.', 'SecurityError'); } }); });
+  await open(); const way = p.locator('#ownApp button, .ownapp button, [data-way="browser"]').filter({ hasText: /browser/i }).first(); if (await way.isVisible().catch(() => false)) await way.click();
+  await join(p); eq('Join gets in', await p.waitForSelector('#seats .ol-row', { timeout: 6000 }).then(() => true, () => false), true);
+  eq('the host heard the name', host.got.filter(m => m.type === 'hello').map(m => m.name), ['Gus']); await close();
+};
 /* 0.3.8: "Go back as Gus" into a room that was closed meanwhile said "The room doesn't answer yet. Trying again…" for ten minutes and nothing else */
 cases['back to a room that is gone'] = async b => {
   const { p, host, open, close } = await joinPage(b); await join(p); await p.waitForSelector('#seats .ol-row'); await p.evaluate(() => sessionStorage.clear()); host.open = false; await open(); await p.locator('[data-back]').click();

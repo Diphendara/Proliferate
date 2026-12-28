@@ -64,6 +64,9 @@ import { phoneNote } from '/app/common/phonenote.js';
 import { ownApp } from '/app/common/ownapp.js';
 import { awayNote, plainName, tellChoice } from '/app/common/awaynote.js';
 const $ = s => document.querySelector(s);
+// 0.3.8: a browser that keeps nothing for a site (all cookies blocked) throws at the first look: then it is only kept while this page is open
+const keeps = get => { try { const s = get(); s.getItem('x'); return s; } catch { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); }, removeItem: k => { m.delete(k); } }; } };
+const localStorage = keeps(() => window.localStorage), sessionStorage = keeps(() => window.sessionStorage);
 phoneNote($('#nameRow'));
 $('#tell').innerHTML = tellChoice('Tell me when the host answers or starts the game');
 let asked = false;   // the host is being asked about us: the answer is said when another window is in front
