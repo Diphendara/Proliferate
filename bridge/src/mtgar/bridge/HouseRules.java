@@ -164,6 +164,15 @@ final class HouseRules {
                 + String.join(", ", banned) + ". Turn on House rules > Allow banned cards to play them by agreement.";
     }
 
+    /** fb-0489 (Deadly Rollick, "that card isn't banned": the game was set to Brawl): any format but Commander is named. */
+    static String refusal(String whose, List<String> banned, String format) {
+        List<String> f = formatsOf(format);
+        if (f.isEmpty() || f.contains("Commander")) return refusal(whose, banned);
+        String name = f.get(f.size() - 1);
+        return (whose == null || whose.isBlank() ? "This deck" : whose) + " contains " + banned.size() + " card" + (banned.size() == 1 ? "" : "s") + " banned in " + name + ": "
+                + String.join(", ", banned) + ". This game is set to " + name + ": pick another format, or turn on House rules > Allow banned cards to play them by agreement.";
+    }
+
     /** The same for a friend in somebody's room: only the host has the switch. */
     static String guestRefusal(List<String> banned) {
         boolean one = banned.size() == 1;

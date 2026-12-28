@@ -264,6 +264,14 @@ const keepRooms = all => { try { localStorage.setItem(ROOMS, JSON.stringify(all)
 export function saveRoom(url, { code, name, key }) { keepRooms({ ...rooms(), [url + '#' + name]: { url, code, name, key, at: Date.now() } }); }
 /** The seats in this room, or in the newest one (no url): [{url, code, name, key}]. */
 export function savedSeats(url) { const all = Object.values(rooms()); return all.filter(r => r.url === (url || all[0].url)); }
+/**
+ * 0.3.8: the host has no new seat for us (the game is running, the link is an old one), but this browser has a seat there under this very name:
+ * the key to go back with, else ''. Who opens the link again and presses Join, not "Go back as Gus", means that seat.
+ */
+export function seatInstead(url, name, why) {
+  const n = String(name || '').trim().toLowerCase();
+  return ['back', 'refused'].includes(why) && n && n !== 'friend' && savedSeats(url).find(s => s.name.toLowerCase() === n)?.key || '';
+}
 /** One seat (its key), or all of a room. */
 export function forgetRoom(url, key) { keepRooms(Object.fromEntries(Object.entries(rooms()).filter(([, r]) => r.url !== url || key && r.key !== key))); }
 /** Is the seat gone for good (not only open in another window, or the room out of reach)? Then the browser forgets it. */

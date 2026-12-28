@@ -59,7 +59,7 @@
 <div class="table-layer" id="tableLayer" hidden style="position:fixed;inset:0"></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <script type="module">
-import { connectLobby, rememberSeat, QUICK_CHAT, seatLine, saveRoom, savedSeats, forgetRoom, seatGone, muted, muteButton, talk } from '/app/common/lobby.js';
+import { connectLobby, rememberSeat, QUICK_CHAT, seatLine, saveRoom, savedSeats, seatInstead, forgetRoom, seatGone, muted, muteButton, talk } from '/app/common/lobby.js';
 import { phoneNote } from '/app/common/phonenote.js';
 import { ownApp } from '/app/common/ownapp.js';
 import { awayNote, plainName, tellChoice } from '/app/common/awaynote.js';
@@ -182,6 +182,8 @@ function go(name, key, back = '') {
     onChat: m => { if (muted.has(m.from)) return; if (room) (room.chat ||= []).push(m); if ($('#chat').querySelector('.dim')) $('#chat').textContent = ''; const d = document.createElement('div'); d.innerHTML = `<b>${esc(m.from)}</b> ${esc(m.text)}`; $('#chat').append(d); },
     onNotice: t => { if (!/^The game started without you/.test(t)) note('#err', '', t); },   // (that one stands on top: paint)
     onGone: (t, why) => {   // R15 live-friends: can try again
+      const own = key || back ? '' : seatInstead(url, name, why);
+      if (own) { go(name, own); return; }
       if (asked) { asked = false; awayNote('', 'answer', 'No seat at this table', "The host said no or didn't answer."); }
       if (seatGone(why)) { sessionStorage.removeItem('join.key.' + code); forgetRoom(url, (lobby && lobby.key) || 'none'); }
       // (the words of the app, and of the host's, say "update Proliferate": here is none, only this page)

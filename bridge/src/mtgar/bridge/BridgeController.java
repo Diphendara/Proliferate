@@ -587,7 +587,12 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
         for (int i = 0; ; i++) {
             int asked = decider.decisionsAsked;
             if (super.playSaFromPlayEffect(tgtSA)) return true;
-            if (once || i >= FREE_CAST_AGAIN || decider.decisionsAsked == asked || decider.hasConceded() || game.isGameOver()) return false;
+            if (decider.decisionsAsked == asked && !once && !decider.hasConceded() && !game.isGameOver()) {
+                // The Caretaker finds a Counterspell: "Yes" did nothing, without a word
+                decider.note("notice", host.getName() + " can't be cast right now" + (tgtSA.usesTargeting() && !tgtSA.getTargetRestrictions().hasCandidates(tgtSA) ? ": there is nothing it can target" : "") + ".");
+                return false;
+            }
+            if (once || i >= FREE_CAST_AGAIN || decider.hasConceded() || game.isGameOver()) return false;
             Card now = game.getCardState(host, null);
             // known no. 6 (Mizzix's Mastery, Isochron Scepter): the copy of a card is in no zone's list, only the taken-back cast knows it
             if (now == null && host.isToken() && host.getCopiedPermanent() != null) now = tgtSA.getHostCard();
@@ -2424,6 +2429,7 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
                         continue;
                     if (!(s.usesTargeting() && s.getTargetRestrictions() != null && s.getTargetRestrictions().getZone().contains(ZoneType.Stack)
                             && (s.canTargetSpellAbility(top) || targetsWithItself(sa, s, top)))) continue;
+                    if (s.getApi() == forge.game.ability.ApiType.Counter && s.getParamOrDefault("ConditionPresent", "").contains("ManaSpent EQ0") && top.getTotalManaSpent() > 0) continue;   // fb-0487: Nix does nothing to a spell that was paid for
                     // 0.3.3 (hunt batch 1 #9: Deflecting Swat / Spellskite asked about every spell and trigger): a redirect
                     // answers only an item with chosen targets, and Spellskite only one that could target Spellskite
                     if (s.getApi() == forge.game.ability.ApiType.ChangeTargets && !redirectable(top, s.hasParam("DefinedMagnet") ? sa.getHostCard() : null)) continue;

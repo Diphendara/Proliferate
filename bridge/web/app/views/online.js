@@ -7,7 +7,7 @@ import { preconOptions, preconTitle } from '../common/precons.js';
 import { chooseDeck, pasteDeck } from '../common/deckchoose.js';
 import { audioWithFriends } from '../common/audio.js';
 import { mountGame, unmountGame, gameMounted, gameState, lastWs } from '../common/game.js';
-import { QUICK_CHAT, guestTarget, cleanRelay, connectLobby, rememberSeat, seatLine, styleWord, saveRoom, savedSeats, forgetRoom, seatGone, muted, muteButton, talk } from '../common/lobby.js';
+import { QUICK_CHAT, guestTarget, cleanRelay, connectLobby, rememberSeat, seatLine, styleWord, saveRoom, savedSeats, seatInstead, forgetRoom, seatGone, muted, muteButton, talk } from '../common/lobby.js';
 import { returnCode } from '../common/backcode.js';
 import { qrSvg } from '../common/qr.js';            // R21 connect: the invite as a QR code (made here, no outside service)
 import { androidApp } from '../common/platform.js';   // R21 connect: "this phone" wording when the phone app hosts
@@ -245,6 +245,8 @@ export async function render(view, params = {}) {
     async closeTable() { try { await post('/api/online/stop', {}); info.hosting = false; } catch (e) { toast(e.message, 'bad'); } if (alive) { bars(); F.poll(); } },
     startNow() { show('host'); body.querySelector('#olStart').click(); },
     lastPlayed: () => [...played.values()].at(-1),
+    /** The seats this app has in a friend's room (the newest one), from before it was closed. */
+    seats: savedSeats, goBack(s) { if (s) { tab = 'join'; startGuest(s.url, s.code, s.name, s.key); renderTab(); } }, forgetSeats() { const s = savedSeats(); if (s.length) forgetRoom(s[0].url); },
     /** The few choices of the first page -> a room. Seats nobody takes get an AI at the start. */
     async openTable({ open, bracket = 0, people, format, deck, quiet, seek }) {
       deck = settled(deck, format, bracket);
@@ -1088,6 +1090,8 @@ export async function render(view, params = {}) {
       onGone: (text, why) => {
         if (door) { door = false; awayNote('', 'answer', 'No seat at this table', "The host said no or didn't answer."); }
         lobby = null;
+        const own = key || back ? '' : seatInstead(url, name, why);
+        if (own && alive) { startGuest(url, code, name, own); return; }
         try { sessionStorage.removeItem(SESSION); } catch { /* ignore */ }
         if (seatGone(why)) forgetRoom(url, gState?.lobby?.key || key || 'none');
         if (F.view?.knock) F.call('unknock');

@@ -3401,6 +3401,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       }
       hand.classList.toggle('tw-p2-hrows', port && rows > 1);
       if (port && rows === 1 && n > 5) {
+        const hadH = root.style.getPropertyValue('--p2-hand-h');
         root.style.removeProperty('--p2-hand-h');
         // a phone with crowded boards: the hand gives up height until the tiles of both boards are a good size, down to cards 72 px wide
         const b = phoneBoards();
@@ -3408,7 +3409,14 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
           const h0 = hand.clientHeight, H = b.T + h0;
           let h = h0;
           while (h > 72 * CH + (m.padY || 0) + 4) { const q = bestShare({ ...b, T: H - h }); if (!q.short && q.w >= 54) break; h -= 6; }
-          if (h < h0) { root.style.setProperty('--p2-hand-h', Math.round(h) + 'px'); m = { ...m, ch: h }; requestAnimationFrame(() => fitRows()); }
+          if (h < h0) {
+            const hv = Math.round(h) + 'px';
+            root.style.setProperty('--p2-hand-h', hv); m = { ...m, ch: h };
+            // the boards are fitted anew only when the height is a new one: every fit comes through here again, and a full hand kept the
+            // phone laying out its table without end (swipes stood still, Details opened by itself)
+            if (hv !== hadH && hv !== hand._hBefore) requestAnimationFrame(() => fitRows());
+            if (hv !== hadH) hand._hBefore = hadH;
+          }
         }
       }
       if (port && (rows > 1 || n <= 5)) {

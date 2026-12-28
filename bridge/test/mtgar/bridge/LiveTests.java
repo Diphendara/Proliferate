@@ -577,10 +577,12 @@ public class LiveTests {
         for (String[] t : MassTriggerTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> MassTriggerTests.run(t[0]));   // 0.3.6: big piles of the same trigger
         for (String[] t : SmallRulesTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> SmallRulesTests.run(t[0]));   // 0.3.6: small open player reports
         for (String[] t : BackSoonTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> BackSoonTests.run(t[0]));   // issue 39
+        for (String[] t : Leftovers038Tests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> Leftovers038Tests.run(t[0]));   // 0.3.8: reports without an answer
         for (String[] t : NightBugTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> NightBugTests.run(t[0]));
         for (String t : OwnLibraryTests.TESTS) run(t, only, () -> OwnLibraryTests.run(t));   // fb-0459
         for (String t : AttackFlashTests.TESTS) run(t, only, () -> AttackFlashTests.run(t));   // fb-0466, fb-0461
         for (String t : AttackDropTests.TESTS) run(t, only, () -> AttackDropTests.run(t));   // fb-0479
+        for (String t : ReportsDec27Tests.TESTS) run(t, only, () -> ReportsDec27Tests.run(t));   // the reports of Dec 27, 2026
         for (String[] t : BigBoardTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> BigBoardTests.run(t[0]));
         for (String[] t : HuntStopsTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> HuntStopsTests.run(t[0]));
         for (String[] t : LethalDoubtTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> LethalDoubtTests.run(t[0]));
@@ -594,6 +596,8 @@ public class LiveTests {
         run("aiPaysWardFirst", only, AiReports036Tests::paysWardFirst);   // fb-0351
         run("mulliganFreeFirst", only, FreeMulliganTests::freeFirst);   // fb-0242
         for (String[] t : AiChoiceTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> AiChoiceTests.run(t[0]));
+        for (String t : List.of("dilemmaCards", "dilemmaTurns", "dilemmaFreeCast")) run(t, only, () -> DilemmaTests.run(t));   // the owner, Dec 26: The Caretaker
+        for (String t : List.of("exiledTop", "rareStarTrek", "rarePopular", "rareMore")) run(t, only, () -> RareCommanderTests.run(t));   // rare commander mechanics
         for (String t : List.of("punchDrawsOnce", "freeWithCommander", "keptOwnTurn", "modesOnAFullTable", "leftTheGraveyard", "sylvanLibrary", "targetAndSacrifice", "xIsZero", "meldedLooks")) run(t, only, () -> Reports037Tests.run(t));   // fb-0418 to 0421, 0423 to 0426, 0428
         for (String t : MutateLooksTests.TESTS) run(t, only, () -> MutateLooksTests.run(t));   // fb-0438
         if (!only.isEmpty()) run("landfallPile", only, () -> Reports037Tests.run("landfallPile"));   // fb-0421

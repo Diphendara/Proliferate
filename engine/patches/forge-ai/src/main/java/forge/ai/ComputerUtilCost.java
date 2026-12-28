@@ -23,6 +23,7 @@ import forge.game.card.*;
 import forge.game.combat.Combat;
 import forge.game.cost.*;
 import forge.game.keyword.Keyword;
+import forge.game.mana.ManaCostBeingPaid;
 import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.spellability.Spell;
@@ -747,6 +748,46 @@ public class ComputerUtilCost {
         return true;
     }
 
+    /** What it costs on top to keep this spell from being countered ("counter it unless that player pays {1}": Nether Void, Chancellor of the Annex). */
+    private static int spellTax(final SpellAbility sa, final Player payer) {
+        int tax = 0;
+        final boolean cannotBeCountered = !sa.isCounterableBy(null);
+        if (sa instanceof Spell) {
+            for (Card c : payer.getGame().getCardsIn(ZoneType.Battlefield)) {
+                final String snem = c.getSVar("AI_SpellsNeedExtraMana");
+                if (!StringUtils.isBlank(snem)) {
+                    if (cannotBeCountered && c.getName().equals("Nether Void")) {
+                        continue;
+                    }
+                    String[] parts = TextUtil.split(snem, ' ');
+                    boolean meetsRestriction = parts.length == 1 || payer.isValid(parts[1], c.getController(), c, sa);
+                    if(!meetsRestriction)
+                        continue;
+
+                    if (StringUtils.isNumeric(parts[0])) {
+                        tax += Integer.parseInt(parts[0]);
+                    } else {
+                        System.out.println("wrong SpellsNeedExtraMana SVar format on " + c);
+                    }
+                }
+            }
+            for (Card c : payer.getCardsIn(ZoneType.Command)) {
+                if (cannotBeCountered) {
+                    continue;
+                }
+                final String snem = c.getSVar("SpellsNeedExtraManaEffect");
+                if (!StringUtils.isBlank(snem)) {
+                    if (StringUtils.isNumeric(snem)) {
+                        tax += Integer.parseInt(snem);
+                    } else {
+                        System.out.println("wrong SpellsNeedExtraManaEffect SVar format on " + c);
+                    }
+                }
+            }
+        }
+        return tax;
+    }
+
     public static boolean canPayCost(final SpellAbility sa, final Player payer, final boolean effect) {
         return canPayCost(sa.getPayCosts(), sa, payer, effect);
     }
@@ -759,40 +800,7 @@ public class ComputerUtilCost {
         int extraManaNeeded = 0;
         if (!effect) {
             boolean cannotBeCountered = !sa.isCounterableBy(null);
-
-            if (sa instanceof Spell) {
-                for (Card c : payer.getGame().getCardsIn(ZoneType.Battlefield)) {
-                    final String snem = c.getSVar("AI_SpellsNeedExtraMana");
-                    if (!StringUtils.isBlank(snem)) {
-                        if (cannotBeCountered && c.getName().equals("Nether Void")) {
-                            continue;
-                        }
-                        String[] parts = TextUtil.split(snem, ' ');
-                        boolean meetsRestriction = parts.length == 1 || payer.isValid(parts[1], c.getController(), c, sa);
-                        if(!meetsRestriction)
-                            continue;
-
-                        if (StringUtils.isNumeric(parts[0])) {
-                            extraManaNeeded += Integer.parseInt(parts[0]);
-                        } else {
-                            System.out.println("wrong SpellsNeedExtraMana SVar format on " + c);
-                        }
-                    }
-                }
-                for (Card c : payer.getCardsIn(ZoneType.Command)) {
-                    if (cannotBeCountered) {
-                        continue;
-                    }
-                    final String snem = c.getSVar("SpellsNeedExtraManaEffect");
-                    if (!StringUtils.isBlank(snem)) {
-                        if (StringUtils.isNumeric(snem)) {
-                            extraManaNeeded += Integer.parseInt(snem);
-                        } else {
-                            System.out.println("wrong SpellsNeedExtraManaEffect SVar format on " + c);
-                        }
-                    }
-                }
-            }
+            extraManaNeeded += spellTax(sa, payer);
 
             // Try not to lose Planeswalker if not threatened
             if (sa.isPwAbility()) {
@@ -957,6 +965,16 @@ public class ComputerUtilCost {
 
         if (root.costHasManaX()) {
             val = ComputerUtilMana.determineLeftoverMana(root, ai, effect);
+            // Proliferate (fb-0486): X never takes the mana that keeps the spell from being countered
+            final int tax = effect || val == 0 ? 0 : spellTax(root, ai);
+            while (tax > 0 && val > 0) {
+                final ManaCostBeingPaid withTax = ComputerUtilMana.calculateManaCost(abCost, root, ai, true, val, false);
+                withTax.increaseGenericMana(tax);
+                if (ComputerUtilMana.canPayManaCost(withTax, root, ai, false)) {
+                    break;
+                }
+                val--;
+            }
             // TODO find a way to consider lower value due to Ward
             if (sa.hasParam("AIXMax")) {
                 root.setXManaCostPaid(val);

@@ -33,6 +33,9 @@ Copied over a fresh Forge checkout (the commit in `engine/FORGE_COMMIT`) before 
   the AI played alone): Slobad's indestructible only for an own artifact in danger (`aiSlobad`), a small token given up for a card (`aiTokenForCard`), Soul-Guide
   Lantern kept until it answers something (`aiLantern`), the game can be copied after the monarchy changed hands (`aiCopyAfterMonarch`). The attack that kills a
   rival for sure and mana kept for spells are in `AiAttackController.java`, `AiController.java` and `FlatMonteCarloPicker.java` (`aiFinish`, `aiUpkeepMana`).
+- `forge-ai/.../ComputerUtilCost.java` (fb-0486): X leaves the mana for a "counter it unless that player pays {1}" (Chancellor of the Annex, Nether Void); what that
+  costs is now one method, `spellTax`. `ability/SacrificeWorth.java` (new here, fb-0491): the AI gives up a permanent that would otherwise deal it deadly damage
+  (Enchanter's Bane). Plain Java. Tests: `LiveTests r27Tax r27Bane`.
 
 Card, token and edition files here are never replaced by a card update (0.3.3, `OurCards.java`): `setup` lists them in
 `forge-run/res/proliferate-cards.json`. When it overwrites such a file it adds the old version's hash to
@@ -643,3 +646,6 @@ run don't have the script patches, so those tests put the patched script in plac
   order on every PC and at every start. Nothing else changes.
 - `forge-core/.../util/GameClock.java` with `AITimeoutTracker`, `AiAttackController`, `AiController`, `RepeatedTriggers`, `StormSolver` (0.3.8): the AI's
   "is my time up?" goes through one place, so the copy of a friends' game on another player's PC gets the host's answers. No tape = as before.
+- `forge-game/.../ability/effects/CharmEffect.java`, `forge-game/.../GameActionUtil.java`, `forge-ai/.../ComputerUtil.java` (`takeBackDilemma`, The Caretaker):
+  an entwined spell counts as a dilemma (CR 702.42a), and a modal spell or ability that is taken back before it is cast no longer does (CR 733.1).
+  Test: `LiveTests dilemmaCards dilemmaTurns`. Plain Java.

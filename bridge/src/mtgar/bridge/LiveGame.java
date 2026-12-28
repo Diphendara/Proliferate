@@ -258,10 +258,11 @@ public class LiveGame {
         SandboxSupport.attach(game);   // R10 goldfish: a practice game (a dummy seat) counts damage etc.; before the seats' updates
         if (setup.houseRules()) HouseRules.attach(game);   // 2026-12-17: "Allow banned cards": log line, state.houseRules (table chip)
         if (setup.spreadAttacks() && seats.size() > 2) forge.ai.SmartAi.turnOn(game, forge.ai.SmartAi.TARGET);   // 0.3.4 (fb-0119, fb-0186): "AI attacks: Spread around", this game only
-        for (Decider d : deciders.values()) game.subscribeToEvents(d);   // pushes "update" messages
         List<Decider> inOrder = new ArrayList<>(deciders.values());
         inOrder.sort(Decider.BY_SEAT);
         if (friends && inOrder.size() > 1) game.handsTogether = new OpeningHands(game, inOrder);   // everybody chooses their opening hand at the same time
+        if (!inOrder.isEmpty()) game.subscribeToEvents(new TopExiled(game, inOrder));   // fb-0439: before the seats' updates, so the line comes with them
+        for (Decider d : deciders.values()) game.subscribeToEvents(d);   // pushes "update" messages
         LoopStop[] way = { null };
         if (tape != null) tape.onLive = () -> { for (Decider d : inOrder) d.live(); };
         game.getPhaseHandler().beforePriority = () -> {
