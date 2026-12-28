@@ -638,3 +638,8 @@ run don't have the script patches, so those tests put the patched script in plac
 - `forge-ai/.../AiAttackController.java` (new method `attackToDropFromHand`, called last from `AiController.declareAttackers`, fb-0479): a creature whose own
   attack puts a creature card from the hand onto the battlefield (Kaalia of the Vast, Preeminent Captain) attacks a player who can't block and kill it, or any
   player when the card is better than it, too expensive for the mana left and survives that player's blockers. Test: `LiveTests aiKaalia`. Plain Java.
+- `engine/FixedOrder.java` + `forge-core/.../util/FixedOrder.java` (0.3.8, host switching): after the patches are copied, the hash maps and sets of
+  forge-game and forge-ai are rewritten to the ones that keep the order things were put in (about 620 places). Equal things are then taken in the same
+  order on every PC and at every start. Nothing else changes.
+- `forge-core/.../util/GameClock.java` with `AITimeoutTracker`, `AiAttackController`, `AiController`, `RepeatedTriggers`, `StormSolver` (0.3.8): the AI's
+  "is my time up?" goes through one place, so the copy of a friends' game on another player's PC gets the host's answers. No tape = as before.
