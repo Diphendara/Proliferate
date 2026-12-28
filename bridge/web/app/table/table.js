@@ -13,7 +13,7 @@ import { chatting, questionKey } from './util.js';   // 0.3.3 (J-32)
 import { createFriends } from './friends.js';   // 0.3.6
 import { canUnpack, harmless, readPacked } from '../common/packed.js';   // 0.3.6
 import { createPulse } from '../common/pulse.js';   // 0.3.6
-import { hostIsBack, roomOver } from '../common/lobby.js';   // 0.3.6
+import { hostIsBack, roomOver, saveRoom } from '../common/lobby.js';   // 0.3.6
 import { createOpenWatch, createJoinKey, longWait } from './openwatch.js';   // 0.3.3 (J-38)
 import { layField, countField, bestShare } from './phonefield.js';   // phone: the boards as square tiles
 import { createRowGuide } from './rowguide.js';   // 0.3.3 (J-36)
@@ -704,14 +704,17 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     clearTimeout(awayTimer);
     let w = root.querySelector('.tw-hostaway');
     if (!on) { if (w) w.remove(); hostGone = false; return; }
-    awayTimer = setTimeout(() => {   // (a short blip needs no words)
+    const words = late => {
       if (signal.aborted || ended || gameOver) return;
       w = w || root.appendChild(el('div', 'tw-conceding tw-hostaway'));
       w.setAttribute('role', 'status');
       w.textContent = navigator.onLine === false ? 'You are offline. Check your Wi-Fi. Your seat is kept; this page goes back by itself.'
+        : friends.goesOnLine() ? friends.goesOnLine(late, hostGone)
         : hostGone ? "Your host's PC doesn't answer. If it only sleeps, the game goes on when it wakes up; this page keeps trying. If Proliferate was closed there, this game is over: ask your host for a new link."
         : "The connection to your host is down. Your seat is kept; this page keeps trying. If it takes long, ask your host whether their PC is on.";
-    }, 4000);
+      if (!late && friends.goesOnLine()) awayTimer = setTimeout(() => words(true), 240000);   // (0.3.8: a friend's app has had its three minutes and more)
+    };
+    awayTimer = setTimeout(words, 4000);   // (a short blip needs no words)
   }
   let failedTries = 0, everWelcomed = false, firstTries = 0;
   function scheduleReconnect() {
@@ -861,9 +864,12 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   }
   /** R2-12: {"type":"ended"} from the server, or a stopped game found after reconnect attempts. */
   /** 0.3.8 host switching (the host's own table): the game went on at a friend's while this PC was away. The seat is kept there; Play with friends goes back to it. */
-  async function movedAway(m) {
-    try { const { saveRoom } = await import('../common/lobby.js'); saveRoom(String(m.url), { code: String(m.code), name: String(m.name), key: String(m.key) }); } catch { return; }
-    showEnded({ text: 'Your PC was away, so the game went on in a friend\'s Proliferate. Your seat is kept: open Play with friends to go back to it.', toFriends: true });
+  let wentOn = false;   // (a name of its own: the messages' switch has a "moved")
+  function movedAway(m) {
+    wentOn = true;
+    const room = { url: String(m.url), code: String(m.code), name: String(m.name), key: String(m.key) };
+    saveRoom(room.url, { ...room, ran: true });
+    showEnded({ text: "This computer was offline or asleep, so the game went on in a friend's Proliferate. Your seat is kept there.", moved: room });
   }
   function showEnded(m = {}) {
     if (gameOver) { serverGone(m.text || m.reason || 'The game was ended on the server.'); return; }   // R15 live-friends: the server sends "reason" (e.g. "The host closed the room.")
@@ -888,11 +894,16 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       over.querySelector('p').textContent = /\bask\b/i.test(why) ? why : `${why} If you want to play on, ask your host to open a new room and send you its link.`;
     }
     over.querySelector('.tw-over-exit').onclick = () => exit();
+    if (m.moved) {   // 0.3.8 host switching: straight back to the seat, now as a friend
+      over.querySelector('h2').textContent = 'The game went on';
+      const b = over.querySelector('.tw-over-new'); b.textContent = 'Go back to the game';
+      b.onclick = () => { try { sessionStorage.setItem('online.guest', JSON.stringify(m.moved)); } catch { /* the page there offers it */ } exit(); setTimeout(() => { location.hash = '#/online'; }, 50); };
+    }
     if (isRemote && m.toFriends && location.hash.startsWith('#/')) {   // 0.3.8: in the app: straight to where the new link goes (a browser goes back to the room's page)
       over.querySelector('.tw-over-exit').textContent = 'Play with friends';
       over.querySelector('.tw-over-exit').onclick = () => { exit(); setTimeout(() => { location.hash = '#/online?tab=join'; }, 50); };
     }
-    if (!isRemote) over.querySelector('.tw-over-new').onclick = () => { exit(); setTimeout(() => { if (location.hash.startsWith('#/home') || !location.hash) location.hash = '#/play'; }, 50); };
+    if (!isRemote && !m.moved) over.querySelector('.tw-over-new').onclick = () => { exit(); setTimeout(() => { if (location.hash.startsWith('#/home') || !location.hash) location.hash = '#/play'; }, 50); };
     over.querySelector('.tw-over-board').onclick = () => {
       const peek = over.classList.toggle('tw-peek');
       over.querySelector('.tw-over-board').innerHTML = peek ? `${icon('eye')} Show message` : `${icon('eye')} View board`;
@@ -1043,7 +1054,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         send({ type: 'settings', smartStops: { packStack: true, packCards: true } });   // 0.3.3 (A-143): this page reads a short stack; asked again at every join (and with every answer, decide.js)
         if (!ctx.state) $('.tw-turn-who').textContent = 'Shuffling…';
         pace.onWelcome(m);   // R19 pause: paused right now? (before the state, which may be older)
-        friends.welcome(m);   // 0.3.6: the AI may play this seat
+        const moved = friends.welcome(m);   // 0.3.6: the AI may play this seat; 0.3.8: true = the game runs in somebody else's app now
+        if (moved) otherHost();
         if ((m.people || []).some(x => x.name !== m.name)) withFriends = true;   // ("waitingFor" comes seconds late: friends who answer fast never made it known, and "Back to the room" was missing)
         seatToken = m.token;
         if (concedeLater && concedeLater.token !== m.token) dropConcede(true);
@@ -1054,7 +1066,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         if (m.state) { restoreLog(m.state); applyState(m.state); if ((m.state.turn || 0) > 0) completeLog().then(overOnArrival); }
         // R2-25: plain start-of-game copy
         showAway(false);
-        if (blip && !outage) blip = false; else toast(m.rejoined || outage ? 'Reconnected' : `Shuffling… you're seat ${m.seat || 1}`);
+        if (moved || blip && !outage) blip = false; else toast(m.rejoined || outage ? 'Reconnected' : `Shuffling… you're seat ${m.seat || 1}`);
         if ((m.rejoined || outage) && !ctx.decision) setTimeout(quietResend, 1200);
         outage = false;
         if (ctx.state) renderTop(ctx.state);
@@ -1119,7 +1131,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       }
       case 'gameOver': if (resultAgain(m)) break; if (sandbox.gameOver(m, newGameReset)) break; showGameOver(m); watch.gameOver(m, $('.tw-over')); addWatchSaveLog(); break;   // R18 watch: its own results   // R10 goldfish: Reset = next game
       case 'sandbox': sandbox.onReply(m); break;         // R10 goldfish: a practice tool's answer
-      case 'ended': showEnded(m); break;                 // R2-12: the server stopped the game
+      case 'ended': if (!wentOn) showEnded(m); break;                 // R2-12: the server stopped the game
       case 'nudge': friends.nudged(m); break;            // 0.3.6: the others wait for you
       case 'wantsBack': friends.wantsBack(m); break;     // 0.3.8: ... from another device
       case 'seatAi': friends.seatAi(m); break;           // ... the AI plays a friend's seat, or not any more
@@ -1166,6 +1178,28 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   }
 
   /** A new game at the same table (Rematch): forget every per-game thing (QA #3, #8). */
+  /** 0.3.8 host switching: the same game, but every card has a new number: the board is drawn anew (nothing "left the battlefield"), the open question is asked again. */
+  function otherHost() {
+    ctx.decision = null; incoming = null;
+    decide.reset(); dialogs.close(); arrows.stopAim(); inspect.hide(); inspect.closePin(); inspect.closeZone();
+    ctx.hideCasting();
+    for (const e of cards.cardEls.values()) e.remove();
+    for (const e of phasedEls.values()) e.remove(); phasedEls.clear();
+    cards.cardEls.clear(); stackEls.clear(); stackRuns.clear(); expanded.clear(); aimSplit = null;
+    pileMembers = new Map(); pileRep = new Map();
+    root.querySelectorAll('.tw-opp').forEach(x => x.remove());
+    $('.tw-me').innerHTML = '';
+    root.querySelectorAll('.tw-myfield .tw-row').forEach(r => r.replaceChildren());
+    $('.tw-hand').replaceChildren(); $('.tw-stack-list').replaceChildren(); $('.tw-pz-cards').replaceChildren(); pzTurn = null;
+    look.reset();
+    ctx.state = null; ctx.prevState = null; ctx.lastSource = null; ctx.lastSourceCard = null; lastSeq = 0;
+    awayBase = null; veiled.clear(); hits.length = 0; diedIds.clear(); $('.tw-away').hidden = true;
+    showWaiting(null);   // (who the old host waited for)
+    revealQueue.length = 0; nextReveal();
+    lookQueue.length = 0; nextLook();
+    capStack.clear(); midCap.clear(); capLeft = [];
+    for (const t of [...$('.tw-toasts').children]) if (t.classList.contains('bad')) t.remove();   // ("Connection lost" is over)
+  }
   function newGameReset() {
     pageAt = Date.now();   // 0.3.3 (J-38): "longer than usual" counts from here
     gameOver = false; waitingNewGame = false; resultPending = false; ctx.gameIsOver = false; idleSaid = 0;
