@@ -324,6 +324,7 @@ final class OnlineHost {
         /** This room was another host's: everybody is a friend here, also whoever sits at this PC. overAt = since when its game is over. */
         boolean moved;
         volatile long overAt;
+        volatile boolean movedOn;   // the relay says a friend's app has it now
         /** What the relay knows this room by (one from before 0.3.8 takes ":w" for a part of the key). */
         volatile String relayKey = key;
         /** Who was let in from the open list and is on the way: the number they show -> who they are. */
@@ -1401,6 +1402,10 @@ final class OnlineHost {
         x.addProperty("own", g.ownDeck);
         return x;
     }
+
+    /** The relay can't be reached, or has given this room away. */
+    boolean lineDown(Room r) { RelayLink l = r.relay; return r.movedOn || l != null && l.down; }
+    void tellHost(JsonObject m) { app.tellHost(m); }
 
     boolean runs(String code) { Room r = room; return r != null && r.code.equalsIgnoreCase(code); }
 
@@ -3266,7 +3271,7 @@ final class OnlineHost {
                     binary = rest.endsWith(":b"); say("ready", null); backoff = 1; linkDown(false); System.err.println("Online: room " + code + " is open on the relay"); }
                 case 'E' -> {
                     if (ticket != null) { System.err.println("[copy] the relay says no: " + rest); int s = 0; if (rest.startsWith("wait:")) try { s = Integer.parseInt(rest.substring(5).replaceAll("\\D.*", "")); } catch (NumberFormatException e) { s = 30; } no(s); return; }
-                    if (rest.startsWith("moved")) { refused = true; linkDown(false); later(0, "room-moved", () -> movedAway(r)); return; }
+                    if (rest.startsWith("moved")) { r.movedOn = true; refused = true; linkDown(false); later(0, "room-moved", () -> movedAway(r)); return; }
                     if (rest.startsWith("taken")) {
                         synchronized (OnlineHost.this) {
                             if (r.relay == this && r.guests.values().stream().noneMatch(g -> g.code.equalsIgnoreCase(code))) {   // nobody has the code yet: take another one

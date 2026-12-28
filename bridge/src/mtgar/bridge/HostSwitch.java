@@ -237,12 +237,13 @@ final class HostSwitch {
             game = what;
             tape = t;
             t.onEntry = this::ring;
+            t.hold = this::holds;
             start();
             return t;
         }
 
         /** This app has taken the game over: it goes on writing the same tape. */
-        synchronized void goOn(GameTape t, JsonObject what) { game = what; tape = t; t.onEntry = this::ring; start(); }
+        synchronized void goOn(GameTape t, JsonObject what) { game = what; tape = t; t.onEntry = this::ring; t.hold = this::holds; start(); }
 
         synchronized void end() {
             if (tape != null) tape.close();
@@ -273,6 +274,22 @@ final class HostSwitch {
                 } catch (InterruptedException e) { return; }
                 try { step(tape == null ? null : host.roster(room)); } catch (RuntimeException e) { System.err.println("[copy] sending failed: " + e); }
             }
+        }
+
+        /** Who may take over, as the relay knows it. */
+        private volatile List<String> safe = List.of();
+        private volatile boolean toldWait;
+
+        /** This PC's line is down and one of them is on the other side: what is played here now would be thrown away. */
+        private boolean holds() {
+            if (safe.isEmpty() || !host.lineDown(room)) { toldWait = false; return false; }
+            synchronized (this) { if (!active().isEmpty()) return false; }   // (on the home network: still here)
+            if (!toldWait) {   // once each time: the table says all the while that the line is down, and what comes after 3 minutes
+                toldWait = true;
+                System.err.println("[copy] this PC's line is down: the answer waits");
+                host.tellHost(OnlineHost.simple("notice", "Your internet dropped. Your answer waits until it is back."));
+            }
+            return true;
         }
 
         private final Object bell = new Object();
@@ -338,7 +355,7 @@ final class HostSwitch {
         private void tellRelay(List<Heir> good) {
             String w = "W" + good.stream().map(h -> sha(h.ticket)).collect(Collectors.joining(","));
             if (w.equals(said) || said.isEmpty() && good.isEmpty()) return;
-            if (host.relaySays(room, w)) { said = w; host.keepReturn(room, !good.isEmpty()); }
+            if (host.relaySays(room, w)) { said = w; safe = good.stream().map(h -> h.guest.name).collect(Collectors.toList()); host.keepReturn(room, !good.isEmpty()); }
         }
 
         /** The relay's link is new: it may not know the list any more. */

@@ -49,6 +49,8 @@ final class GameTape implements GameClock.Tape {
     final byte[] secret;
     /** Called for each new entry (any thread, quickly). */
     volatile Runnable onEntry = () -> {};
+    /** Do answers wait for now? (HostSwitch.Sender) */
+    volatile java.util.function.BooleanSupplier hold = () -> false;
     /** The copy went live: every seat is told (LiveGame). */
     volatile Runnable onLive = () -> {};
     volatile Game game;
@@ -455,7 +457,13 @@ final class GameTape implements GameClock.Tape {
             e.addProperty("s", number);
             if (g != null) e.addProperty("f", print(g));
             onEntry.run();   // (the copies may come up to here while the person thinks)
-            return got(e, turned(inner.receive(), -seqPlus), n);
+            return got(e, held(turned(inner.receive(), -seqPlus)), n);
+        }
+
+        /** The host's line is down and a friend's app may go on with the game: an answer counts when the line is back, else it would be for nothing. */
+        private JsonObject held(JsonObject m) {
+            try { while (!closed && hold.getAsBoolean()) Thread.sleep(200); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            return m;
         }
 
         private JsonObject got(JsonObject e, JsonObject m, long n) {
@@ -478,7 +486,7 @@ final class GameTape implements GameClock.Tape {
         // ... while everybody chooses their opening hand at the same time: the person's answer is waited for outside the lock (OpeningHands)
 
         /** The host's: just waits for the person. */
-        JsonObject waitFor() { return turned(inner.receive(), -seqPlus); }
+        JsonObject waitFor() { return held(turned(inner.receive(), -seqPlus)); }
 
         /** The host's, with the lock: this answer counts now. */
         JsonObject handAnswer(JsonObject m) {
