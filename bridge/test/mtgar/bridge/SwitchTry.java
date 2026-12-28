@@ -1,0 +1,366 @@
+// Copyright (C) 2026 Smiles. GPL-3.0-or-later (see bridge/LICENSE).
+package mtgar.bridge;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.PrintStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+/**
+ * Host switching with real apps in their own programs and a real relay on this computer (docs/MULTIPLAYER.md "Host switching"). Run in a folder with res.
+ *   table RELAY SEED PEOPLE AIS OUT halt|quit TURN1 TURN2 TURN3    Hana hosts; at TURN1 her program ends (halt = the PC is off, quit = Proliferate is closed);
+ *         Ben's takes over; she comes back; at TURN2 Ben's program ends and hers takes over; played on to TURN3 (0 = that part is left out)
+ *   app WSPORT RELAY DECKS                                 one app, told what to do on its standard input
+ */
+public final class SwitchTry {
+    static final PrintStream OUT = System.out;
+    static JsonObject obj(String s) { return JsonParser.parseString(s.replace('\'', '"')).getAsJsonObject(); }
+    static String str(JsonObject o, String k) { return ScriptPolicy.str(o, k) == null ? "" : ScriptPolicy.str(o, k); }
+
+    // ------------------------------------------------------------------ one app
+
+    static void app(String[] a) throws Exception {
+        PrintStream say = System.out;
+        System.setOut(System.err);
+        LiveGame.initForge();
+        AppServer app = new AppServer(new java.io.File(a[3]), Path.of(a[4]), Integer.parseInt(a[1]));
+        app.prefs = null;
+        app.value.setRecords(Path.of(a[3]).resolve("rec.json"));
+        app.configureOnline(Integer.parseInt(a[1]) + 1, "127.0.0.1", a[2]);
+        OnlineHost on = app.online();
+        java.util.TreeMap<Long, String> boards = new java.util.TreeMap<>();   // everything the rules know, at each question and turn: tick -> board
+        GameTape.PRINTED = (x, b) -> { synchronized (boards) { int i = b.indexOf(' '); boards.put(Long.parseLong(b.substring(0, i)), b.substring(i + 1)); } };
+        long t = System.nanoTime();
+        String build = HostSwitch.build();
+        System.err.println("build id " + build + " in " + (System.nanoTime() - t) / 1_000_000 + " ms");
+        say.println("@@{\"ready\":true}");
+        BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
+        for (String l; (l = in.readLine()) != null; ) {
+            String what = l.split(" ", 2)[0];
+            JsonObject b = l.contains(" ") ? JsonParser.parseString(l.split(" ", 2)[1]).getAsJsonObject() : new JsonObject();
+            JsonObject r;
+            try {
+                r = switch (what) {
+                    case "host" -> on.host(b);
+                    case "start" -> on.start(b);
+                    case "lobby" -> on.hostView();
+                    case "info" -> on.info();
+                    case "heir" -> app.heir(b);
+                    case "status" -> app.status();
+                    case "memory" -> { System.gc(); System.gc(); Runtime x = Runtime.getRuntime(); JsonObject o = new JsonObject(); o.addProperty("mb", (x.totalMemory() - x.freeMemory()) >> 20); yield o; }
+                    case "board" -> { synchronized (boards) { var x = b.has("from") ? boards.ceilingEntry(b.get("from").getAsLong()) : boards.lastEntry(); JsonObject o = new JsonObject(); if (x != null) { o.addProperty("tick", x.getKey()); o.addProperty("board", x.getValue()); } yield o; } }
+                    case "copy" -> app.copyState();
+                    case "halt" -> { Runtime.getRuntime().halt(9); yield null; }
+                    case "quit" -> { app.closeRoom("The host closed Proliferate."); app.stop("The app was closed."); Runtime.getRuntime().halt(0); yield null; }
+                    default -> obj("{'error':'?'}");
+                };
+            } catch (Throwable e) {
+                e.printStackTrace();
+                r = new JsonObject();
+                r.addProperty("error", e.toString());
+            }
+            say.println("@@" + r);
+        }
+        Runtime.getRuntime().halt(0);
+    }
+
+    static final class App {
+        final Process p;
+        final int ws;
+        final LinkedBlockingQueue<JsonObject> got = new LinkedBlockingQueue<>();
+        App(String name, int ws, String relay, Path out) throws Exception {
+            this.ws = ws;
+            Path decks = Files.createDirectories(out.resolve(name).resolve("my-decks"));
+            List<String> c = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Xmx" + System.getProperty("app.xmx", "1300m")));
+            for (String k : List.of("proliferate.hostSwitch", "proliferate.hostSwitch.gone", "proliferate.hostSwitch.freeMb", "proliferate.hostSwitch.heapMb")) if (System.getProperty(k) != null) c.add("-D" + k + "=" + System.getProperty(k));
+            c.addAll(List.of("-Djava.awt.headless=true", "-Dproliferate.online=on", "-Dio.netty.tryReflectionSetAccessible=true", "-Dfile.encoding=UTF-8", "-Dproliferate.data=" + out.resolve(name).resolve("data"), "-cp", System.getProperty("java.class.path"),
+                    "mtgar.bridge.SwitchTry", "app", String.valueOf(ws), relay, decks.toString(), System.getProperty("app.web")));
+            ProcessBuilder b = new ProcessBuilder(c);
+            b.redirectError(ProcessBuilder.Redirect.appendTo(out.resolve(name + ".log").toFile()));
+            p = b.start();
+            Thread t = new Thread(() -> {
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+                    for (String l; (l = r.readLine()) != null; ) if (l.startsWith("@@")) got.add(JsonParser.parseString(l.substring(2)).getAsJsonObject());
+                } catch (Exception e) { /* gone */ }
+            });
+            t.setDaemon(true);
+            t.start();
+        }
+        synchronized JsonObject ask(String what, JsonObject b) throws Exception {
+            got.clear();
+            p.outputWriter().write(what + (b == null ? "" : " " + b) + "\n");
+            p.outputWriter().flush();
+            if (what.equals("halt")) { p.waitFor(20, TimeUnit.SECONDS); return null; }
+            if (what.equals("quit")) { p.waitFor(20, TimeUnit.SECONDS); return null; }
+            JsonObject r = got.poll(60, TimeUnit.SECONDS);
+            return r == null ? obj("{'error':'no answer'}") : r;
+        }
+        void ready() throws Exception { if (got.poll(120, TimeUnit.SECONDS) == null) throw new IllegalStateException("the app didn't start"); }
+    }
+
+    // ------------------------------------------------------------------ one person's page
+
+    static volatile boolean over;
+    static volatile int turnNow, hold = Integer.MAX_VALUE;   // from this turn on nobody answers
+
+    static final class Page {
+        final String name;
+        final FriendsSoak.Mind mind;
+        final Random r;
+        volatile String url, key = "", ticket = "";
+        volatile int seat1;   // the host's own table: this port, no lobby
+        volatile JsonObject state, over;
+        volatile String runs = "", heirs = "-", ended = "";
+        volatile long at;     // the last board or question
+        volatile int answers, joins, errors;
+        volatile boolean stop, here;
+        private volatile Thread table;
+        final String ask = java.util.UUID.randomUUID().toString();
+
+        Page(String name, long seed) { this.name = name; mind = new FriendsSoak.Mind(seed); r = new Random(seed); }
+
+        void lobby() {
+            Thread t = new Thread(() -> {
+                while (!stop && !SwitchTry.over) try {
+                    OnlineTests.Ws w = OnlineTests.Ws.tryOpen(url);
+                    if (w == null) { Thread.sleep(700); continue; }
+                    w.send(obj("{'type':'hello','room':'" + url.substring(url.length() - 6) + "','name':'" + name + "','v':1,'app':'" + Release.current() + "'" + (key.isEmpty() ? ",'ask':'" + ask + "'" : ",'key':'" + key + "'") + "}"));
+                    while (w.closeCode < 0 && !stop) {
+                        String s = w.next(500);
+                        if (s == null) continue;
+                        JsonObject m = JsonParser.parseString(s).getAsJsonObject();
+                        switch (str(m, "type")) {
+                            case "lobby" -> { key = str(m, "key"); last = m; }
+                            case "start" -> { ticket = str(m, "token"); table(); }
+                            case "refused", "closed", "error" -> { ended = "lobby: " + s; }
+                            default -> { }
+                        }
+                    }
+                    lobbyWs = null;
+                } catch (InterruptedException e) { return; } catch (RuntimeException e) { OUT.println(name + " lobby: " + e); }
+            }, name + "-lobby");
+            t.setDaemon(true);
+            t.start();
+        }
+        volatile JsonObject last;
+        volatile OnlineTests.Ws lobbyWs;
+
+        void send(JsonObject o) {   // (a line of its own is not needed: the lobby reads what comes on any of theirs)
+            OnlineTests.Ws w = OnlineTests.Ws.open(url);
+            w.send(obj("{'type':'hello','room':'" + url.substring(url.length() - 6) + "','name':'" + name + "','v':1,'app':'" + Release.current() + "','key':'" + key + "'}"));
+            w.send(o);
+        }
+
+        synchronized void table() {
+            if (table != null) return;
+            table = new Thread(() -> {
+                while (!stop && !SwitchTry.over) try {
+                    OnlineTests.Ws w = OnlineTests.Ws.tryOpen(seat1 > 0 ? "ws://127.0.0.1:" + seat1 + "/" : url);
+                    if (w == null) { here = false; Thread.sleep(700); continue; }
+                    w.send(seat1 > 0 ? obj("{'type':'join','seat':1}") : obj("{'type':'join','token':'" + ticket + "'}"));
+                    play(w);
+                    here = false;
+                    Thread.sleep(300);
+                } catch (InterruptedException e) { return; } catch (RuntimeException e) { OUT.println(name + " table: " + e); }
+            }, name + "-table");
+            table.setDaemon(true);
+            table.start();
+        }
+
+        private void play(OnlineTests.Ws w) throws InterruptedException {
+            JsonObject lastQ = null;
+            boolean told = false;
+            while (w.closeCode < 0 && !stop && !SwitchTry.over) {
+                String s = w.next(500);
+                if (s == null) continue;
+                JsonObject m = JsonParser.parseString(s).getAsJsonObject();
+                String type = str(m, "type");
+                if (type.equals("hb")) { w.send(s); continue; }
+                if (m.has("state") && m.get("state").isJsonObject()) {
+                    state = m.getAsJsonObject("state");
+                    at = System.currentTimeMillis();
+                    if (!name.equals(str(state, "you"))) OUT.println("WRONG: " + name + " got the board of " + str(state, "you"));
+                    if (state.has("turn")) turnNow = Math.max(turnNow, state.get("turn").getAsInt());
+                }
+                switch (type) {
+                    case "welcome" -> { here = true; joins++; if (m.has("talk")) { JsonObject t = m.getAsJsonObject("talk"); runs = str(t, "runs"); if (t.has("heirs")) heirs = t.get("heirs").toString(); } }
+                    case "heirs" -> heirs = m.get("names").toString();
+                    case "gameOver" -> { over = m; }
+                    case "ended", "moved" -> { ended = s; if (type.equals("moved")) { url = str(m, "url"); key = str(m, "key"); seat1 = 0; } }
+                    case "decision" -> { lastQ = m; errors = 0; at = System.currentTimeMillis(); answer(w, m, told); told = true; }
+                    case "error" -> { if (lastQ != null && m.has("seq") && m.get("seq").equals(lastQ.get("seq")) && ++errors < 40) answer(w, lastQ, true); }
+                    default -> { }
+                }
+            }
+        }
+
+        private void answer(OnlineTests.Ws w, JsonObject q, boolean told) throws InterruptedException {
+            while (turnNow >= hold && !stop && !SwitchTry.over && w.closeCode < 0) Thread.sleep(50);
+            if (r.nextInt(40) == 0) Thread.sleep(r.nextInt(1500));
+            JsonObject a;
+            try { a = mind.decide(q); } catch (RuntimeException e) { a = ScriptPolicy.choose(q, List.of(0)); }
+            if (a == null || a.has("concede")) a = ScriptPolicy.choose(q, List.of(0));
+            if (errors > 4) { List<Integer> l = new ArrayList<>(); for (int i = 0; i < (q.has("min") ? q.get("min").getAsInt() : 1); i++) l.add(i); a = ScriptPolicy.choose(q, l); }
+            if (!told) a.add("smartStops", obj("{'enabled':true,'myStops':['MAIN1','MAIN2'],'theirStops':[],'stopWhenTargeted':true,'stopWhenAttacked':true,'aiPaceMs':0,'animSpeed':0}"));
+            try { w.send(a); answers++; } catch (RuntimeException e) { /* asked again */ }
+        }
+    }
+
+    // ------------------------------------------------------------------ the table
+
+    static JsonObject deck(Random r, List<String> precons) { JsonObject o = new JsonObject(); o.addProperty("precon", precons.get(r.nextInt(precons.size()))); return o; }
+
+    /** Without whoever is gone: the AI plays on for them at once. */
+    static String others(String board, String gone) { StringBuilder b = new StringBuilder(); for (String x : board.split(" \\| ")) if (!x.startsWith(gone + " ")) b.append(x).append('|'); return b.toString(); }
+
+    static String board(JsonObject s) {
+        if (s == null) return "?";
+        StringBuilder b = new StringBuilder("turn " + s.get("turn"));
+        for (JsonElement e : s.getAsJsonArray("players")) { JsonObject p = e.getAsJsonObject(); b.append(" | ").append(str(p, "name")).append(' ').append(p.get("life")).append(" h").append(p.get("handSize")).append(" l").append(p.get("librarySize")).append(" b").append(p.has("battlefield") ? p.getAsJsonArray("battlefield").size() : 0); }
+        return b.toString();
+    }
+
+    static boolean until(long ms, java.util.concurrent.Callable<Boolean> c) throws Exception {
+        long end = System.currentTimeMillis() + ms;
+        while (System.currentTimeMillis() < end) { if (c.call()) return true; Thread.sleep(200); }
+        return false;
+    }
+
+    static void end(String how) { over = true; OUT.println(how); Runtime.getRuntime().halt(how.startsWith("OK") ? 0 : 1); }
+
+    static void table(String[] a) throws Exception {
+        String relay = a[1];
+        long seed = Long.parseLong(a[2]);
+        int people = Integer.parseInt(a[3]), ais = Integer.parseInt(a[4]), t1 = Integer.parseInt(a[7]), t2 = Integer.parseInt(a[8]), t3 = Integer.parseInt(a[9]);
+        Path out = Files.createDirectories(Path.of(a[5]));
+        String how = a[6];
+        Random r = new Random(seed);
+        List<String> precons = new ArrayList<>();
+        for (String n : Files.readAllLines(Path.of(System.getProperty("app.precons")))) if (!n.isBlank()) precons.add(n.trim());
+        int port = Integer.getInteger("app.port", 7950);
+        App hana = new App("hana", port, relay, out);
+        hana.ready();
+        App ben = new App("ben", port + 10, relay, out);
+        ben.ready();
+        JsonObject h = obj("{'name':'Hana','format':'commander','lan':false,'online':true,'houseRules':true}");
+        h.add("deck", deck(r, precons));
+        JsonArray seats = new JsonArray();
+        for (int i = 1; i < people; i++) seats.add(obj("{'kind':'friend'}"));
+        for (int i = 0; i < ais; i++) { JsonObject s = obj("{'kind':'ai'}"); s.add("deck", deck(r, precons)); seats.add(s); }
+        h.add("seats", seats);
+        JsonObject o = hana.ask("host", h);
+        if (!o.has("code")) end("FAILED: no room: " + o);
+        String code = str(o, "code");
+        if (!until(20_000, () -> "ready".equals(str(hana.ask("lobby", null).getAsJsonObject("online"), "status")))) end("FAILED: the relay is not there");
+        List<Page> all = new ArrayList<>();
+        Page me = new Page("Hana", seed * 100);
+        all.add(me);
+        for (int i = 1; i < people; i++) {
+            Page p = new Page(FriendsSoak.FRIENDS[i == 1 ? 1 : i == 2 ? 0 : i], seed * 100 + i);
+            p.url = relay + "/g/" + code;
+            p.lobby();
+            all.add(p);
+            if (!until(10_000, () -> !p.key.isEmpty())) end("FAILED: " + p.name + " got no seat");
+            JsonObject d = obj("{'type':'deck'}");
+            d.add("precon", deck(r, precons).get("precon"));
+            p.send(d);
+            JsonObject ready = obj("{'type':'ready','ready':true}");
+            until(15_000, () -> { JsonObject l = hana.ask("lobby", null); for (JsonElement e : l.getAsJsonArray("seats")) if (p.name.equals(str(e.getAsJsonObject(), "name")) && e.getAsJsonObject().has("deck")) return true; return false; });
+            p.send(ready);
+        }
+        Page b = all.get(1);
+        OUT.println("lobby says copies: " + (b.last == null ? null : b.last.get("copies")));
+        until(4_000, () -> false);
+        o = hana.ask("start", obj("{'force':true}"));
+        if (!o.has("ws")) end("FAILED: no start: " + o);
+        me.seat1 = port;
+        me.table();
+        ben.ask("heir", heir(b));
+        OUT.println("seed " + seed + ": " + people + " people, " + ais + " AIs, room " + code + ": started");
+        long began = System.currentTimeMillis();
+        if (!until(t1 * 30_000L, () -> turnNow >= t1 || finished(all))) end("FAILED: stands still at turn " + turnNow + " " + where(all));
+        if (finished(all)) end("OK (over before the switch)");
+        JsonObject c = ben.ask("copy", null);
+        OUT.println("turn " + turnNow + " after " + (System.currentTimeMillis() - began) / 1000 + " s; Ben's copy: " + c + "; the table reads: " + all.get(all.size() - 1).heirs + "; memory: hana " + hana.ask("memory", null).get("mb") + " MB, ben " + ben.ask("memory", null).get("mb") + " MB");
+        change(all, b, me, hana, ben, how, "Ben");
+        if (t2 <= 0) { finish(all, t3); }
+
+        // Hana starts Proliferate again: her page finds the way back
+        App hana2 = new App("hana", port, relay, out);
+        hana2.ready();
+        JsonObject back = hana2.ask("info", null).has("back") ? hana2.ask("info", null).getAsJsonObject("back") : null;
+        if (back == null) end("FAILED: Hana's app knows no way back");
+        me.seat1 = 0;
+        me.url = str(back, "url");
+        me.key = str(back, "key");
+        me.stop = false;
+        me.table = null;
+        me.lobby();
+        if (!until(60_000, () -> me.here && me.state != null)) end("FAILED: Hana doesn't get back to the table: " + me.ended);
+        OUT.println("Hana is back at the table (as a friend), reads: runs " + me.runs + ", heirs " + me.heirs);
+        hana2.ask("heir", heir(me));
+        int from = turnNow;
+        if (!until(Math.max(90_000L, (t2 - from + 4) * 30_000L), () -> turnNow >= t2 || finished(all))) end("FAILED: stands still at turn " + turnNow + " after the first switch " + where(all));
+        if (finished(all)) end("OK (over before the second switch)");
+        if (!until(120_000, () -> { JsonObject s = hana2.ask("copy", null); return s.has("behind") && s.get("behind").getAsInt() < 5 && s.get("entries").getAsInt() > 10 || s.has("bad"); })) OUT.println("Hana's copy is not there yet");
+        OUT.println("turn " + turnNow + "; Hana's copy: " + hana2.ask("copy", null) + "; the table reads: " + all.get(all.size() - 1).heirs);
+        change(all, me, b, ben, hana2, how, "Hana");
+        finish(all, t3);
+    }
+
+    static JsonObject heir(Page p) { JsonObject o = new JsonObject(); o.addProperty("url", p.url); o.addProperty("key", p.key); return o; }
+    static boolean finished(List<Page> all) { for (Page p : all) if (p.over != null) return true; return false; }
+    static String where(List<Page> all) { StringBuilder b = new StringBuilder(); for (Page p : all) b.append("\n  ").append(p.name).append(p.here ? " here" : " away").append(", ").append(p.answers).append(" answers, ").append(p.ended).append(' ').append(board(p.state)); return b.toString(); }
+
+    static void finish(List<Page> all, int turn) throws Exception {
+        int from = turnNow;
+        if (!until(Math.max(90_000L, (turn - from + 4) * 30_000L), () -> turnNow >= turn || finished(all))) end("FAILED: stands still at turn " + turnNow + " after the switch " + where(all));
+        int answers = 0;
+        for (Page p : all) answers += p.answers;
+        end("OK: played on to turn " + turnNow + (finished(all) ? " (won)" : "") + ", " + answers + " answers " + where(all));
+    }
+
+    /** gone's program ends; heir's page and everybody else's must be at the same game again. */
+    static void change(List<Page> all, Page heir, Page gone, App app, App next, String how, String name) throws Exception {
+        // everybody stops at the next turn, so that the boards before and after can be compared
+        hold = turnNow + 1;
+        until(60_000, () -> turnNow >= hold);
+        Thread.sleep(2500);
+        Page other = all.get(all.size() - 1);
+        String before = board(other.state);
+        JsonObject whole = app.ask("board", null);   // the open question's board: every zone of every player, the dice too
+        for (Page p : all) { p.state = null; p.here = p == gone ? false : p.here; }
+        gone.stop = true;
+        long t = System.currentTimeMillis();
+        app.ask(how, null);
+        OUT.println(gone.name + "'s program is gone (" + how + ") at: " + before);
+        if (!until(90_000, () -> { for (Page p : all) if (p != gone && (p.state == null || !p.here)) return false; return true; })) { OUT.println("copy: " + next.ask("copy", null)); end("FAILED: not everybody is back" + where(all)); }
+        String after = board(other.state);
+        OUT.println(name + "'s Proliferate runs the game " + (System.currentTimeMillis() - t) / 1000.0 + " s later, everybody is there: " + after);
+        if (!others(before, gone.name).equals(others(after, gone.name))) end("FAILED: another board: " + before + "\n   now " + after);
+        JsonObject asked = new JsonObject();
+        asked.add("from", whole.get("tick"));
+        JsonObject now = next.ask("board", asked);
+        boolean same = now.has("board") && now.get("board").equals(whole.get("board"));
+        OUT.println("whole board at the open question (tick " + whole.get("tick") + ", there " + now.get("tick") + "), hidden zones and dice too: " + (same ? "SAME" : "DIFFERENT"));
+        if (!same) { OUT.println(str(whole, "board") + "\n-----\n" + str(now, "board")); end("FAILED: not the same game"); }
+        if (!name.equals(other.runs)) OUT.println("WRONG: the page reads that " + other.runs + " runs the game");
+        hold = Integer.MAX_VALUE;
+    }
+
+    public static void main(String[] a) throws Exception {
+        if (a[0].equals("app")) app(a); else table(a);
+        Runtime.getRuntime().halt(0);
+    }
+}

@@ -145,6 +145,20 @@ public class WebSocketServer {
         return null;
     }
 
+    /** 0.3.8 host switching: this PC runs the game from now on: nobody is here yet, everybody has their whole time to come. */
+    void takenOver(java.util.function.IntPredicate aiPlays) {
+        for (Seat s : seats.values()) synchronized (s) {
+            s.incoming.clear();
+            s.pendingDecision = null;
+            s.lastState = s.lastOver = null;
+            s.disconnectedAt = System.currentTimeMillis();
+            s.incoming.add(DISCONNECTED);
+            s.ai = aiPlays.test(s.number);
+            if (s.ai) s.aiWhy = "away";
+            s.joined.countDown();
+        }
+    }
+
     public boolean aiPlays(String token) { Seat s = friend(token); return s != null && s.ai; }
 
     /** 0.3.6: the host lets the AI play this friend's seat (or not any more). Null = done, else why not. */

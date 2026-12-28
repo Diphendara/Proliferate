@@ -43,7 +43,7 @@ final class HostSwitch {
     /** The next heir waits that much longer. */
     static long NEXT_MS = 15_000;
     /** A copy needs memory: this much heap at most allowed and this much free on the PC. */
-    static final long HEAP = 2_000L << 20, FREE = Long.getLong("proliferate.hostSwitch.freeMb", 2_000) << 20;
+    static final long HEAP = Long.getLong("proliferate.hostSwitch.heapMb", 2_000) << 20, FREE = Long.getLong("proliferate.hostSwitch.freeMb", 2_000) << 20;
 
     private HostSwitch() {}
 
@@ -359,12 +359,14 @@ final class HostSwitch {
             this.base = base;
             this.code = code;
             this.key = key;
-            url = base + "/r/" + code;
+            url = base + "/g/" + code;
             newKey = app.online().randomId(18);
             Thread t = new Thread(this::run, "copy");
             t.setDaemon(true);
             t.start();
         }
+
+        boolean serves(String base, String code, String key) { return !closed && this.base.equals(base) && this.code.equalsIgnoreCase(code) && this.key.equals(key); }
 
         /** For the tests and the log: how the copy is doing. */
         JsonObject state() {
