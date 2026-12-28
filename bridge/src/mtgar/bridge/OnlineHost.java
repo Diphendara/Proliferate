@@ -2779,7 +2779,10 @@ final class OnlineHost {
                 if (g != null && t.startsWith("{\"type\":\"welcome\"")) {   // the page keeps the token in it: its own ticket, not the game's
                     JsonObject m = JsonParser.parseString(t).getAsJsonObject();
                     m.addProperty("token", g.ticket);
-                    t = m.toString();
+                    s.conn.send(m.toString());
+                    JsonObject h = s.r.sender.heirs();   // 0.3.8: the news about it may have passed this welcome on the way
+                    if (h != null) s.sendJson(h);
+                    return;
                 }
                 s.conn.send(t);
             }
