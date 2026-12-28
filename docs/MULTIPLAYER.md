@@ -648,10 +648,11 @@ relay -> old host "Emoved"                      its key is a former one (asked w
 | leaving the table | whoever runs the game | `table/friends.js` `askLeave`; closing the window: `common/leaveguard.js` |
 | the host is silent | the others: how long it takes and in whose app it goes on; without an heir the old words | `table.js` `showAway`, `friends.js` `goesOnLine` |
 | it goes on elsewhere | one short message. The board is drawn anew and the question asked again, because every card has a new number | `table.js` `otherHost` |
-| the first host is there again | the PC was only asleep: "Go back to the game" on the table; Proliferate was closed: a message at the start, and "Go back as Hana" | `table.js` `movedAway`; `lobby.js` `takeBack` |
+| the first host is there again | nobody has to click: the page goes to the seat by itself, says once why, and waits on "Back to your game" while nobody runs it yet (4.5 minutes at most) | `table.js` `movedAway`; `lobby.js` `takeBack`, `returnTo`, `returned`; `views/online.js` `guestLobbyView` |
+| a game that moved is over | whose app runs it has Rematch, the others read "Waiting for Ben"; the line closed: one of them hosts a new table | `table.js` `movedOver` |
 | the new host starts a game of their own | is asked first: it would end the friends' game | `common/game.js` `confirmReplaceGame` |
 
-With real apps and pages: `node bridge/test/web/hostswitch.real.mjs round sleep nobody` (its first lines say what it needs).
+With real apps and pages: `node bridge/test/web/hostswitch.real.mjs round sleep nobody early second` (its first lines say what it needs).
 
 ## Running the relay
 

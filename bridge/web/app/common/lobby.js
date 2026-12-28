@@ -207,7 +207,7 @@ export function safeLine(names, { host = '', me = '' } = {}) {
 /** A game that ran here goes on elsewhere: Play with friends goes back to the seat there by itself, as after a reload. why = 'away' (this PC was silent) or 'closed' (Proliferate was). */
 export function returnTo(room, why) {
   saveRoom(room.url, { ...room, ran: true });
-  try { sessionStorage.setItem('online.guest', JSON.stringify(room)); sessionStorage.setItem('online.returns', why); } catch { /* the page there offers the seat */ }
+  try { sessionStorage.setItem('online.guest', JSON.stringify(room)); if (!sessionStorage.getItem('online.returns')) sessionStorage.setItem('online.returns', why); } catch { /* the page there offers the seat */ }
 }
 /** What to say when the seat is there again (once); '' = an ordinary return. */
 export function returned() {
