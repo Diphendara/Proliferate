@@ -147,7 +147,6 @@ export const savePics = v => write('stackwise.aiPics', v);
 
 export const sessionCount = () => read('stackwise.sessions', 0);
 export const bannerDismissed = () => read('stackwise.bannerDismissed', false);
-export const dismissBanner = () => write('stackwise.bannerDismissed', true);
 export const resetBanner = () => { write('stackwise.bannerDismissed', false); };
 
 // ------------------------------------------------------------------ recent decks + deck lab draft

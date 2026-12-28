@@ -29,8 +29,9 @@ import { picNamed, picHtml } from '../common/rivalpics.js';   // fb-0153
 import { parseGameLog, mergeGameLog, claimWatch } from './gamelog.js';   // 0.3.3
 import { createRecap } from './recap.js';   // R10: life chart + damage recap at game over
 import { createSandbox } from './sandbox.js';   // R10 goldfish: Practice tools + summary (only when state.practice)
+import { trouble } from '../common/supportnudge.js';   // no support line for a week after a game that broke
 import { rateNote } from '../common/ratenote.js';   // once ever, in the Microsoft Store copy
-import { supportNote, bindSupportNote } from './supportnote.js';   // R10: occasional support line after a win
+import { supportNote, bindSupportNote } from './supportnote.js';   // a few times ever, after a win
 import { createVariants } from './variants.js';   // R10 formats: planes, planar die, schemes, teams (variants.js)
 import { createTips } from './tips.js';   // R15 newcomer: the "?" help drawer and the first-game beginner tips
 import { createWatch } from './watch.js';   // R18 watch: "Watch the AI" (only when the state carries "watch")
@@ -681,6 +682,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       }
       // R22 gamestart: 4002 = the server cannot send this game to the table (it would fail again on every reconnect)
       if (ev?.code === 4002) {
+        if (!ended && !isRemote) trouble();
         if (!ended) showEnded({ reason: ev.reason || 'The game server could not send the game to this screen.' });
         return;
       }
@@ -752,9 +754,10 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       if (signal.aborted || ended) return;
       if (gameOver) { if (st && (st.session === false || st.session == null && st.running === false && st.status !== 'over')) serverGone('The game server closed this game.'); return; }
       // R22 gamestart: a game that failed says why (status "failed" + "error"), never just "The game was stopped."
+      if (st && st.running === false && (st.error || st.errorText)) trouble();
       if (st && st.running === false) showEnded({ text: wonLine(st.lastResult, ctx.me)
         || st.errorText || (st.error ? `This game stopped because of an error (${st.error}). Please start a new game.` : 'The game was stopped.') });
-    } catch { /* the app server is down too: keep trying */ }
+    } catch { if (!gameOver) trouble(); /* the app server is down too: keep trying */ }
   }
   /** R10 online: "Waiting for Bob…" / "Waiting for Bob to reconnect (2:52)…" while another human decides. */
   let withFriends = false;   // 0.3.3: another person plays at this table (only then does the server say who it waits for)
@@ -4932,7 +4935,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const quit = !!m.draw && (m.eliminated || []).some(e => e.player === ctx.me && e.how === 'conceded');
     const gaveUp = (m.eliminated || []).find(e => e.player === ctx.me && e.how === 'conceded');
     const led = ((m.state || ctx.state)?.players?.find(p => p.name === ctx.me)?.commanders || []).slice(0, 2);   // 0.3.6: your deck stands on top, its record comes a moment later (numbersLine)
-    const support = supportNote(m, ctx.me);   // (it counts the game: before the rating line)
+    const support = supportNote(m, ctx.me, { quiet: isRemote || withFriends });   // (it counts the game: before the rating line)
     over.innerHTML = `<div class="tw-over-box ${won ? 'tw-won' : m.draw ? '' : 'tw-lost'}">
       <div class="tw-over-icon">${icon(won ? 'crown' : m.draw ? 'shield' : 'sword')}</div>
       <h2>${quit ? 'You conceded' : m.stuck ? 'The game was stopped' : m.draw ? (m.turnCapReached ? 'Turn limit reached' : 'Draw') : won ? 'Victory' : `${esc(m.winner)} ${(m.winners || []).length > 1 ? 'win' : 'wins'}`}</h2>
@@ -4944,10 +4947,10 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         <div title="Questions the game asked you"><b>${decisions}</b><span>Decisions</span></div>
       </div>
       ${seatStats.length > 1 ? `<p class="tw-dim tw-over-seats">Turns taken: ${seatStats.map(([n, v]) => `<b>${esc(n === ctx.me ? 'You' : n)}</b> ${v.turns}`).join(' · ')}</p>` : ''}
+      ${support || rateNote(m, { guest: isRemote || !ctx.me })}
       ${sandbox.overHtml(m)}
       ${recap.html(m.state || ctx.state, ctx.me)}
       <details class="tw-over-more"><summary>More numbers</summary>${[[mt.clicks, root.classList.contains('tw-touch') || device.touch ? 'tap' : 'click'], [autoPassed, 'moment', ' passed for you'], [mt.autoAnswered, 'small question', ' answered for you']].map(([n, w, t = '']) => `<span><b>${n}</b> ${w}${n === 1 ? '' : 's'}${t}</span>`).join('')}</details>
-      ${support || rateNote(m, { guest: isRemote || !ctx.me })}
       ${(m.eliminated || []).length ? `<h4 class="tw-over-elim-h">Out of the game, in order</h4><ul class="tw-over-elim">${m.eliminated.map(e => `<li><b>${esc(e.player === ctx.me ? 'You' : e.player)}</b> — ${esc(outHow(e, ctx.me))}${e.turn ? `, turn ${e.turn}` : ''}</li>`).join('')}</ul>` : ''}
       <p class="tw-dim tw-over-note"></p>
       <div class="tw-over-btns"><button class="tw-btn tw-over-board">${icon('eye')} View board</button><button class="tw-btn tw-over-exit">${icon('exit')} Exit</button>${canSaveLog ? `<button class="tw-btn tw-over-log" title="Save the whole game as a text file (to read later or give to an AI)">${icon('download')} Save log</button>` : ''}<button class="tw-primary-btn tw-ready tw-over-again">${againText()}</button></div>
@@ -4955,7 +4958,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     over.hidden = false;
     led.forEach((c, i) => import('./images.js').then(x => x.imageUrl(c)).then(url => { const p = over.querySelectorAll('.tw-over-pic')[i]; if (p && url) { p.onload = () => { p.hidden = false; }; p.src = url; } }).catch(() => { /* no picture */ }));
     if (!isRemote && !m.practiceGame && !m.houseRules) numbersLine(over.querySelector('.tw-over-num'));
-    bindSupportNote(over);   // R10: the occasional support line after a win (supportnote.js)
+    bindSupportNote(over);
     over.querySelector('.tw-over-again').onclick = () => { send({ type: 'newGame' }); over.querySelector('.tw-over-note').textContent = ''; over.querySelector('.tw-over-again').textContent = 'Starting…'; over.querySelector('.tw-over-again').disabled = true; };
     showWaiting(null);
     if (isRemote) {   // R10 online: only the host starts the next game (it starts for everyone)
@@ -4978,7 +4981,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (device.phone) {   // a phone: who won, your deck, the three numbers and what comes next; everything else behind "Details"
       const box = over.firstElementChild, more = el('details', 'tw-over-det'); more.append(el('summary', '', 'Details'));
       const last = box.querySelector('.tw-over-stats'), log = box.querySelector('.tw-over-log');
-      for (const e of [...box.children].slice([...box.children].indexOf(last) + 1)) if (!e.matches('.tw-over-btns, .tw-over-note, .tw-support, [class*=support]')) more.append(e);
+      for (const e of [...box.children].slice([...box.children].indexOf(last) + 1)) if (!e.matches('.tw-over-btns, .tw-over-note, .support-note')) more.append(e);
       if (log) more.append(log);
       last.after(more); more.querySelector('.tw-over-more')?.setAttribute('open', '');
       box.scrollTop = 0; setTimeout(() => { box.scrollTop = 0; }, 60);
