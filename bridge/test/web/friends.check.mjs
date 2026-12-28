@@ -32,6 +32,13 @@ export default async ({ eq, page }) => {
     eq('... until you look at the table: your seat, asked for once', sent, ['takeBack']);
     f.seatAi({ seat: 2, name: 'Gus', ai: false, why: 'back' });
     eq('you play again', [bar.gone, toasts, f.away], [true, ['You play again, from your next decision on.'], false]);
+    { const mk = remote => { let b = null; const kids = (b, q) => q === 'span' ? b.kids[0] : null, r2 = { querySelector: s => s === '.tw-wantsback' && b && !b.gone ? b : null, appendChild: k => (b = Object.assign(k, { querySelector: q => kids(k, q) })) };
+        const h = createFriends({ root: r2, ctx: { me: remote ? 'Gus' : 'Hana' }, el: node, toast() {}, isRemote: remote, send() {}, chime() {} }); h.wantsBack({ name: 'Gus', seat: 2 }); return [b, h]; };
+      const [b, h] = mk(false); eq('0.3.8: somebody away asks from another device: the host reads it, with a button for the code', b?.kids.map(k => k.textContent), ['Gus wants the seat back, from another device or browser.', 'Get their code', 'Not now']);
+      h.wantsBack({ name: 'Gus', seat: 2 }); eq('asked again: the same box', b.gone, undefined);
+      h.seatAi({ seat: 2, name: 'Gus', ai: false, why: 'back' }); eq('... until they are back', b.gone, true);
+      { let n = 0, last = null; const r3 = { querySelector: () => last && !last.gone ? last : null, appendChild: k => (n++, last = Object.assign(k, { querySelector: () => k.kids[0] })) }, x = createFriends({ root: r3, ctx: { me: 'Hana' }, el: node, toast() {}, isRemote: false, send() {}, chime() {} }), ask = since => x.wantsBack({ name: 'Gus', seat: 2, since });
+        ask(1); last.kids[2].onclick(); ask(1); eq('"Not now" counts for this absence', n, 1); ask(2); eq('... the next one is asked about', n, 2); } eq('a friend\'s table says nothing', mk(true)[0], null); }
     f.seatAi({ seat: 2, name: 'Gus', ai: true, why: 'host' });
     eq('the host let the AI play: your open question goes, and only your click brings the seat back', [sent.length, dropped, bar.kids[0].textContent], [1, 2, 'Your host lets the AI play for you.']);
     bar.kids[1].onclick(); eq('... with a click', sent.length, 2);

@@ -121,7 +121,7 @@ cases.sleep = async () => {
 };
 cases.nobody = async () => {
   const A = await app('hana', HP, LINE); b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--disable-gpu'] }); const { h, g, k } = await table({ ben: false }); await play([h, g, k], 3); say('heirs', lastHeirs(k)); for (const p of [h, k]) { say('     box', p.who, await people(p)); await shot(p, 'n-box-' + p.who); await people(p); }
-  A.kill('SIGKILL'); await gone(A); await follow([g, k], 30000, 'n'); say('Cara reads', await see(k)); is('nobody promises anything', !/goes on in/.test((await see(k)).away || ''));
+  A.kill('SIGKILL'); await gone(A); await follow([g, k], 30000, 'n'); say('Cara reads', await see(k)); is('nobody promises anything', !/goes on in/.test((await see(k)).away || '')); await h.context().pages()[0].close(); await app('hana', HP, LINE); const n = await h.context().newPage(); await n.goto(`http://127.0.0.1:${HP}/app/#/online`); await n.locator('[data-act="goBack"]').first().click({ timeout: 20000 }).catch(() => say('no way back offered')); await sleep(14000); say('Hana goes back while nobody runs it, reads', (await see(n)).page, await n.locator('.ol-status, #olGStatus, [role=status]').allInnerTexts().catch(() => '')); await shot(n, 'n-hana-early');
 };
 
 const names = process.argv.slice(2).filter(n => cases[n]);

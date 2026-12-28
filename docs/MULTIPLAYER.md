@@ -64,10 +64,12 @@ Where things are:
 
 - **Same browser** (tab closed, Wi-Fi gone, page reloaded): the browser keeps the lobby key and the seat's ticket. A
   dropped connection and a reload go back by themselves; a closed tab shows "Go back as Gus" (one click, because a second
-  friend may be using the same browser; then both names are there). `common/lobby.js` `saveRoom`, 12 hours.
+  friend may be using the same browser; then both names are there). 0.3.8: Join with the same name does it too when there is no new seat (`seatInstead`), and the
+  app's first page has the way back. `common/lobby.js` `saveRoom`, 12 hours.
 - **Another device or browser:** the host presses **Other device** at the seat (Play with friends), or **Other device?**
   in "Waiting for Gus to reconnect" at the table, and reads out the 6-letter **return code**. The friend joins the room
-  there and types it. It works once, for 10 minutes; ten wrong ones make every return code of the room void. The old
+  there and types it. 0.3.8: when somebody who is away opens the link on another device, the host's table says so (`{"type":"wantsBack","name","seat"}`) with a
+  button for the code. It works once, for 10 minutes; ten wrong ones make every return code of the room void. The old
   device is out from then on: key and ticket are new.
 - **A line that dies without a goodbye** (Wi-Fi gone, a phone asleep; 0.3.6): the host asks every connection each 5 seconds
   (`{"type":"hb"}`) and gives it up after 18 seconds of silence (`FriendPulse`; in the lobby every 20 and 72 seconds). Any

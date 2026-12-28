@@ -770,7 +770,10 @@ public class WebSocketServer {
             betweenGames = true;
             incoming.clear();
             if (forfeited) incoming.add(FORFEIT);
-            else if (connection == null) incoming.add(DISCONNECTED);
+            else if (connection == null) {
+                incoming.add(DISCONNECTED);
+                away(this);   // 0.3.8: who left while the result was on the screen: nobody had been told, and the others read "Waiting..." without a name
+            }
         }
 
         /** A light message for whoever sits here now. */

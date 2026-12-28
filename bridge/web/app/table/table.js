@@ -864,9 +864,9 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   }
   /** R2-12: {"type":"ended"} from the server, or a stopped game found after reconnect attempts. */
   /** 0.3.8 host switching (the host's own table): the game went on at a friend's while this PC was away. The seat is kept there; Play with friends goes back to it. */
-  let moved = false;
+  let wentOn = false;   // (a name of its own: the messages' switch has a "moved")
   function movedAway(m) {
-    moved = true;
+    wentOn = true;
     const room = { url: String(m.url), code: String(m.code), name: String(m.name), key: String(m.key) };
     saveRoom(room.url, { ...room, ran: true });
     showEnded({ text: "This computer was offline or asleep, so the game went on in a friend's Proliferate. Your seat is kept there.", moved: room });
@@ -1131,8 +1131,9 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       }
       case 'gameOver': if (resultAgain(m)) break; if (sandbox.gameOver(m, newGameReset)) break; showGameOver(m); watch.gameOver(m, $('.tw-over')); addWatchSaveLog(); break;   // R18 watch: its own results   // R10 goldfish: Reset = next game
       case 'sandbox': sandbox.onReply(m); break;         // R10 goldfish: a practice tool's answer
-      case 'ended': if (!moved) showEnded(m); break;                 // R2-12: the server stopped the game
+      case 'ended': if (!wentOn) showEnded(m); break;                 // R2-12: the server stopped the game
       case 'nudge': friends.nudged(m); break;            // 0.3.6: the others wait for you
+      case 'wantsBack': friends.wantsBack(m); break;     // 0.3.8: ... from another device
       case 'seatAi': friends.seatAi(m); break;           // ... the AI plays a friend's seat, or not any more
       case 'passedFor': friends.passed(m); break;        // ... the host passed for you, this once
       case 'waitingFor': withFriends = true; showWaiting(m); break;          // R10 online: another human is deciding (or reconnecting)
@@ -1482,6 +1483,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     root.classList.toggle('tw-out-me', out);
     $('.tw-b-concede').disabled = out || gameOver || !ctx.state || !!concedeLater;
     $('.tw-outbar').hidden = true;
+    // 0.3.8: a friend keeps the same ticket for every game in a room: in the game now = what was saved is from an earlier one
+    if (!ctx.isOut() && !gameOver && ctx.state) try { sessionStorage.removeItem(outKey()); } catch { /* ignore */ }
     if (!out || outShown) return;
     outShown = true;
     noteOutTurn(ctx.state?.turn);

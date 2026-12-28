@@ -2914,6 +2914,8 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
         if (fb != null) return fb;
         String last = lastUseBeforeOwnTrigger(game, playable);
         if (last != null) return last;
+        String again = useBeforeItUntaps(game, playable);
+        if (again != null) return again;
         String win = emptiesBeforeOwnWin(game, playable);
         if (win != null) return win;
         String round = sacrificeBeforeOwnReturn(game, playable);
@@ -3197,6 +3199,25 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
             // fb-0340: nothing but its mana can be used (Urza's Saga, one Forest and Grizzly Bears): it lasts for the rest of this main phase
             if (game.getPhaseHandler().isPlayerTurn(player) && game.getPhaseHandler().getPhase().isMain() && manaStillOfUse(host, playable))
                 return "Last chance to tap " + host.getName() + " for mana: its " + topName(top) + " is about to remove it";
+        } catch (RuntimeException e) {
+            // no stop
+        }
+        return null;
+    }
+
+    /**
+     * fb-0443 (Ragost: "not given priority at end of each player's turn"): its own untap at the end step is on the stack while it is still
+     * untapped, so a use of its {T} ability is lost unless you use it now. Once it is tapped, or has untapped, this no longer asks.
+     */
+    private String useBeforeItUntaps(Game game, List<Playable> playable) {
+        try {
+            if (game.getStack().isEmpty() || !decider.stops.beforeMyTurn()) return null;
+            SpellAbility top = game.getStack().peekAbility();
+            Card host = top == null || !top.isTrigger() || top.getActivatingPlayer() != player ? null : top.getHostCard();
+            if (host == null || !host.isInPlay() || host.isTapped() || host.getController() != player || !SmartStops.untapsItself(top.getTrigger())) return null;
+            for (Playable p : playable)
+                if (p.affordable() && p.sa().getHostCard() == host && SmartStops.tapsForMore(p.sa()))
+                    return host.getName() + " is about to untap: use it now and you can use it again";
         } catch (RuntimeException e) {
             // no stop
         }

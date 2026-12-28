@@ -142,12 +142,17 @@ export function connectLobby(url, { room, name, key = '', app = '', back = '', p
     if (packs) readPacked(my, { onText: take, onClose: my.onclose, onBad: () => { my.close(); my.onclose?.({ code: 1006 }); my.onclose = null; } });
   }
   let goesOn = false;   // 0.3.8: a running game that a friend's app may go on with
+  const ranHere = () => { try { return !!savedSeats(url).find(s => s.key === lobbyKey)?.ran; } catch { return false; } };
   function schedule() {
     if (closed) return;
     clearTimeout(timer);
     const delay = Math.min(10000, 1000 * 2 ** retry);
     retry = Math.min(retry + 1, 5);
-    call('onStatus', 'reconnecting', `${offline() ? `You are offline. Check your Wi-Fi. ${opened ? 'Your seat is kept. ' : ''}` : opened && retry > 2 ? goesOn ? "Your host's PC doesn't answer. Your seat is kept. If a friend here can run the game, it goes on there within about 3 minutes. " : "Your host's PC doesn't answer. If it only sleeps, your seat is kept. If Proliferate was closed there, ask your host for a new link. " : ''}Reconnecting in ${Math.round(delay / 1000)} s…`);
+    const quiet = !((opened || lobbyKey) && retry > 2) ? ''
+      : !opened && ranHere() ? "Nobody runs your game yet. A friend's Proliferate needs about 3 minutes to go on with it. If nobody at your table has the app, the game is over. "   // (0.3.8: the first host, back early)
+      : goesOn ? "Your host's PC doesn't answer. Your seat is kept. If a friend here can run the game, it goes on there within about 3 minutes. "
+      : "Your host's PC doesn't answer. If it only sleeps, your seat is kept. If Proliferate was closed there, ask your host for a new link. ";
+    call('onStatus', 'reconnecting', `${offline() ? `You are offline. Check your Wi-Fi. ${opened ? 'Your seat is kept. ' : ''}` : quiet}Reconnecting in ${Math.round(delay / 1000)} s…`);
     timer = setTimeout(open, delay);
     if (opened && retry > 1) roomOver(url).then(t => { if (!t || closed || ws && ws.readyState === 1) return; closed = true; clearTimeout(timer); call('onGone', t + NEXT.closed, 'closed'); });
   }

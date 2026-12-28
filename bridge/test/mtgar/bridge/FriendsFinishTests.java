@@ -134,6 +134,34 @@ public class FriendsFinishTests {
         }
     }
 
+    /** 0.3.8: somebody closes the page while the result is on the screen, and the host presses Rematch: the others read who is missing, and what comes. */
+    static void rematchWithoutOne() throws Exception {
+        try (var p = new FriendsLinkTests.Party(2, 0, false)) {
+            var gus = p.join("Gus", false);
+            var pia = p.join("Pia", false);
+            p.hostPasses = true;
+            for (var f : List.of(gus, pia)) f.stopAt = m -> "priority".equals(str(m, "kind"));
+            p.start();
+            var left = new ArrayList<>(List.of(gus, pia));
+            while (!left.isEmpty()) {   // (whoever is asked first: the coin toss says who that is)
+                OnlineTests.waitFor(() -> left.stream().anyMatch(f -> f.quiet), 90000, () -> left.get(0).name + " is asked");
+                var f = left.stream().filter(x -> x.quiet).findFirst().get();
+                left.remove(f);
+                f.answer(OnlineTests.obj("{'concede':true}"));
+            }
+            OnlineTests.waitFor(() -> gus.over && pia.over && p.hostSaw("\"type\":\"waiting\""), 90000, "the game is over");
+            pia.stop = true;
+            pia.lobby.abort();
+            pia.ws.abort();
+            Thread.sleep(2500);
+            check(!p.hostSaw("\"disconnected\":true"), "nothing is said about it while the result is on the screen");
+            gus.waiting = null;
+            p.table.send(OnlineTests.obj("{'type':'newGame'}"));
+            OnlineTests.waitFor(() -> p.hostSaw("\"name\":\"Pia\",\"seat\":3,\"disconnected\":true"), 20000, "the host reads who is missing in the rematch");
+            OnlineTests.waitFor(() -> FriendSeatTests.last(gus, "waitingFor", m -> "Pia".equals(str(m, "name")) && m.has("disconnected")) != null, 5000, "and Gus too");
+        }
+    }
+
     static void undoSeen() throws Exception {
         String[] who = {"Ann", "Ben", "Cora"};
         int undos = 0, named = 0, offered = 0;
