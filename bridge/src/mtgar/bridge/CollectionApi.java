@@ -88,6 +88,7 @@ final class CollectionApi {
                 case "deck" -> deck(find(store.state(), q), true);
                 case "problems" -> problems(q);
                 case "export" -> export(str(q, "format"));
+                case "empty" -> empty(q);
                 case "undo" -> q.has("confirm") ? undo(q) : store.undoInfo(!q.has("last"));
                 case "backups" -> backups();
                 case "restore" -> done(store.restore(str(q, "name")), "Your collection is as it was then.");
@@ -360,6 +361,15 @@ final class CollectionApi {
         JsonObject info = store.undoInfo(!q.has("last"));
         if (!info.get("ok").getAsBoolean()) return info;
         return done(store.undo(!q.has("last")), CollectionStore.undone(info.has("what") ? info.get("what").getAsString() : "the last change").replaceFirst("^Took back", "Undone") + ".");
+    }
+
+    /** "Empty my collection" (fb-0465): every card, owned deck, import and open line goes; the lists in My Decks are other files and stay. A backup of this moment is made first. */
+    private JsonObject empty(JsonObject q) throws IOException {
+        if (!yes(q, "confirm")) throw new Say("Nothing was removed.");
+        int n = store.state().total(p -> true);
+        store.keepNow();
+        CollectionState s = store.change("Emptied the collection", false, x -> { x.cards.clear(); x.decks.clear(); x.imports.clear(); x.problems.clear(); });
+        return done(s, n == 0 ? "Your collection is empty." : "Your collection is empty. " + n + (n == 1 ? " card" : " cards") + " removed.");
     }
 
     private JsonObject backups() throws IOException {

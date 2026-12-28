@@ -56,6 +56,20 @@ cases.owned = async (b, eq) => {
   eq('remembered', [await p.locator('#opMine').isChecked(), s.plans.pop().mine], [true, true]);
   await close();
 };
+cases.empty = async (b, eq) => {
+  const s = server(2431), { page: p, close } = await b.open(s, { web: WEB, hash: '#/collection' });
+  const ask = async () => { await p.locator('[data-more]').click(); await p.locator('.col-menu button', { hasText: 'Empty my collection' }).click(); await sleep(300); };
+  await ask();
+  eq('asked first, in plain words', [await dialogs(p), await p.locator('dialog[open] p').first().innerText()], [['Empty my collection?'], '2,431 cards go from this list, and 2 decks are no longer marked as owned. Your deck lists in My Decks stay. You can undo this.']);
+  await press(p, 'Cancel'); await sleep(300); eq('Cancel leaves it', s.calls, []);
+  await ask(); await press(p, 'Empty it'); await sleep(900);
+  eq('gone, with the first step on the screen', [s.calls, await p.locator('.col-first').count()], [[['empty', { confirm: true }]], 1]);
+  eq('the notice has Undo', [(await toasts(p)).length, await p.locator('.toast-action').innerText()], [1, 'Undo']);
+  await p.reload(); await sleep(1200);
+  await p.locator('.page-head [data-undo]').click(); await sleep(900);
+  eq('and so has the page, when the notice is long gone', [s.calls[1], await p.locator('.view h1').innerText()], [['undo', { confirm: true, last: true }], '2,431 cards']);
+  await close();
+};
 
 let passed = 0, failed = 0;
 const b = await browser();
