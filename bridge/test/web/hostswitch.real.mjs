@@ -160,6 +160,11 @@ cases.waits = async () => {
   line.set('hole'); let last = ''; const t = Date.now(), at = await turnOf(h); for (let i = 0; i < 26; i++) { if (i % 9 === 0) { say('     Hana answers', i / 2 + 's'); await step(h); } await sleep(500); const s = await see(h), x = JSON.stringify([s.wait, s.toast, s.act]); if (x !== last) say('     Hana', ((Date.now() - t) / 1000).toFixed(1) + 's', last = x); if (/answer waits/.test(x) && !h.told) { h.told = 1; await shot(h, 'w-told'); } }
   is('she is told that her answer waits', !!h.told); line.set('ok'); is('the line is back, still at Hana\'s', await until(async () => await calm(k) && !(await get(GP, '/api/online/lobby')).runs, 60000)); await sleep(3000); say('Hana', await see(h)); const u = await play([h, g, k], at + 3); is('they play on', u >= at + 3, `${at} to ${u}`);
 };
+// the host's app is gone in the first seconds of a game, before anybody's copy may be ready
+cases.first = async () => {
+  const A = await app('hana', HP, LINE); await app('ben', GP, RELAY); b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--disable-gpu'] }); const { h, g, k } = await table(); await sleep(1500); say('at the end: heirs', lastHeirs(k), 'coming', k.got.filter(m => m.type === 'heirs').map(m => m.coming), await get(GP, '/api/online/heir'), 'turn', await turnOf(k));
+  A.kill('SIGKILL'); await gone(A); const f = await follow([g, k], WAIT + 90000, 'f'); is('it goes on at Ben\'s (ms)', f.Ben && f.Cara, f); const t = await turnOf(k), u = await play([g, k], t + 5); is('and is played', u >= t + 5, `${t} to ${u}`); for (const p of [g, k]) { say(p.who, await see(p), await board(p)); await shot(p, 'f-' + p.who); }
+};
 const names = process.argv.slice(2).filter(n => cases[n]);
 if (!await until(() => free() >= MIN, +(process.env.PATIENCE || 1200000), 2000)) { say('only', free(), 'MB free'); process.exit(3); }
 line.srv.listen(LINE, '127.0.0.1');
