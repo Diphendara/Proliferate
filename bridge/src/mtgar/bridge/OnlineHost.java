@@ -1404,7 +1404,9 @@ final class OnlineHost {
     }
 
     /** The relay can't be reached, or has given this room away. */
-    boolean lineDown(Room r) { RelayLink l = r.relay; return r.movedOn || l != null && l.down; }
+    boolean lineDown(Room r) { RelayLink l = r.relay; return r.movedOn || l != null && (l.down || l.silent()); }
+    void askRelay(Room r) { RelayLink l = r.relay; if (l != null) l.ask(); }
+    boolean overRelay(Room r, Session s) { RelayLink l = r.relay; if (l != null && l.has(s)) return true; for (RelayLink o : r.oldRelays) if (o.has(s)) return true; return false; }
     void tellHost(JsonObject m) { app.tellHost(m); }
 
     boolean runs(String code) { Room r = room; return r != null && r.code.equalsIgnoreCase(code); }
@@ -3222,6 +3224,19 @@ final class OnlineHost {
         java.util.function.IntConsumer refusedFor;   // (seconds to wait, 0 = no)
         Runnable taken;
 
+        private volatile long askedAt;   // the question "are you there?" that has no answer yet
+        private volatile boolean more;
+        /** Behind something that must not get lost: the relay's answer says that it has it too. (A line that dies silently is noticed only after 20 seconds otherwise.) */
+        void ask() {
+            if (!answersPings || ws == null) return;
+            if (askedAt != 0) { more = true; return; }
+            more = false;
+            askedAt = System.currentTimeMillis();
+            send("P");
+        }
+        boolean silent() { long at = askedAt; return at != 0 && System.currentTimeMillis() - at > 1500; }
+        boolean has(Session s) { return sessions.containsValue(s); }
+
         boolean say(String word) {
             if (!hands || ws == null || !"ready".equals(status)) return false;
             if (word.equals("V")) refused = true;   // (never back by itself: the room is somebody else's from now on)
@@ -3251,7 +3266,7 @@ final class OnlineHost {
         public void onText(Net.WebSocket w, String t) {   // R21 android: whole messages (Net joins the fragments)
             if (w != ws) return;
             heardAt = System.currentTimeMillis();
-            if (t.equals("P")) { answersPings = true; return; }
+            if (t.equals("P")) { answersPings = true; askedAt = 0; if (more) ask(); return; }
             try { handle(t); } catch (RuntimeException e) { System.err.println("Online: relay message failed: " + e); }
         }
 
@@ -3346,6 +3361,7 @@ final class OnlineHost {
             synchronized (this) {
                 if (ws != w) return;   // (said twice)
                 ws = null;
+                askedAt = 0;
             }
             // (into the log: a line that drops now and then can only be explained with this)
             if (!closed) System.err.println("Online: room " + code + " lost its link to the relay (" + why + "), last heard " + (System.currentTimeMillis() - heardAt) + " ms ago, open " + (System.currentTimeMillis() - openedAt) / 1000 + " s");
