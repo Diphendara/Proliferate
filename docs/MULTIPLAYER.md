@@ -609,6 +609,34 @@ connections stay open for up to 6 seconds: as soon as the host is back the relay
 pages connect again at once, without a word on the screen. A host that stays away longer: 1012 "host reconnecting", and they keep trying on their own.
 What a friend sends in between is lost; the host asks the open question again when they are back.
 
+#### The host is gone: a friend's app takes the room over
+
+Only on the Cloudflare relay with `HOST_SWITCH` on. Which app has a safe copy of the game, and what is in it, is the apps' business; the relay only knows tickets.
+
+```
+host -> relay    "H<CODE>:<key>:w:b"            I could hand my game over.   relay -> host  "K<CODE>:w<n>:b"   n = the room's turn, 1 at first.
+                                                No ":w" in the answer: an older relay, or switched off. Then say none of the words below.
+                 "W<hash>,<hash>"               the tickets of those who may take over, best first: SHA-256 of the ticket's text in hex, at most 8.
+                                                Replaces the list; "W" alone = nobody. Kept when the host comes back with ":w", dropped when it comes back without.
+                 "V"                            I leave for good. The relay closes the link (1000 "left"); with nobody on the list the room closes.
+heir -> /host    "H<CODE>:<newkey>:x<ticket>:b" ticket: 16-128 of A-Z a-z 0-9 _ -
+relay -> heir    "K<CODE>:w<n+1>:b"             it is the host now, newkey is the room's key, the list is empty
+                 "Ewait:<seconds>"              the ticket is good, but the host is there or not gone long enough
+                 "Eheir"                        not on the list (or used up, no such room, switched off)
+relay -> old host "Emoved"                      its key is a former one (asked without ":w": "Etaken")
+```
+
+- The room is given away when no host is connected **and** the host has been gone for 180 seconds or said "V". A host that only fell silent counts as gone from its last sign of life.
+- The relay takes the first good ticket that knocks; the order of the list is for the apps (the second waits a little longer).
+- Two hosts at once can't be: question and answer are one step, in one object. Of two heirs the second gets "Eheir"; an old host who is quicker gets his room, one who is later "Emoved", and
+  so for half an hour after the room is over, so that it does not open its old game under the same code.
+- An heir keeps the same newkey for all its tries: if its link breaks before the answer, the same words give it its own room again.
+- The friends hear of it as of any host that comes back: 1012 "host is back" (or "host reconnecting" after 6 seconds), and come in again with new numbers.
+- With somebody on the list the room waits 15 minutes for a host instead of 2 (at most 100 such rooms at once). "Closed" without "V" ends it at once, as ever.
+- 20 wrong tickets in 10 minutes and `/host` is shut for that address for 10 minutes. "Ewait" doesn't count.
+- An open table goes off the list of tables with the host who opened it.
+- A relay from before this takes ":w" for a part of the key. Its room works, but its `/friends` line knows the room only by "<key>:w": put the relay online before the app.
+
 ## Running the relay
 
 (On Cloudflare instead of a server: `tools/relay-cloudflare/README.md`.)

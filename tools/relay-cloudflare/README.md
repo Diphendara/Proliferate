@@ -13,7 +13,7 @@ protocol"). It never knows the rules of the game and decides nothing.
 | `src/address.js` | whose limits count (an IPv6 home counts as one address) |
 | `scripts/build-public.mjs` | puts the join page and the table's files from `bridge/web/app` into `public/` |
 | `wrangler.jsonc` | the settings; names and addresses are placeholders |
-| `test/` | `relay.test.mjs` (own tests), `serve.mjs` (the relay on this PC), `load.mjs` (many rooms at once) |
+| `test/` | `relay.test.mjs` (own tests), `switch.test.mjs` (host switching), `serve.mjs` (the relay on this PC), `load.mjs` (many rooms at once) |
 
 ## Try it on this PC
 
@@ -50,6 +50,8 @@ A Durable Object is one small program with its own memory. All rooms are in **on
 - **Restart or move.** All links drop. Stored per open room: code, the host's key, times, bytes; per closed code: until when it is known or
   refused. So the host takes its room back with its key, nobody else can, and friends who are quicker are told to wait. The app and the page
   reconnect by themselves; seats are kept by the host, not here.
+- **Host switching** (`HOST_SWITCH`, "on"; "" = off; docs/MULTIPLAYER.md, "The host is gone"). A friend's app may take the room over. In the room's row are then also: hashes of the tickets
+  (never the tickets), the turn, the former keys, whether the host said that it leaves. All of it goes with the room; turn and former keys stay for the closed code's 30 minutes.
 - **Update.** `code_update_strategy` lets a running object finish: the new version starts when nobody has said anything for ten seconds.
 
 ## The friends' lines and the open list (0.3.6, `src/friends.js`)
@@ -108,6 +110,16 @@ The price page puts the 20-to-1 rule in a note for both plans but its examples a
 a day: look at the first real day in the dashboard. <https://developers.cloudflare.com/durable-objects/platform/pricing/>,
 <https://developers.cloudflare.com/durable-objects/platform/limits/>, <https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/>,
 <https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/>
+
+**Host switching** costs little (rows counted by `test/switch.test.mjs`, the rest calculated from the rules above; free plan: 100,000 requests and 100,000 written rows a day). In a game of four:
+
+| | Requests | Rows written |
+|---|---|---|
+| a new list of tickets | 1/20 | 1, and only if it changed; after 20 in ten minutes at most one every 30 seconds |
+| the host leaves, a friend's app takes over | 1 for each knock of an heir | 2 |
+| waiting for an heir, for each minute | about 18 (three friends look every ten seconds) + 2 looks | 2 (the timer) |
+
+So a game with ten lists and one takeover after three minutes: about 65 requests and 20 rows. Nobody comes: 15 minutes, about 300 requests and 30 rows. Without a break only the lists: 1 request, 10 rows.
 
 ## Putting it online
 
