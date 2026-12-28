@@ -273,7 +273,7 @@ export function makeDeckEditor(root, opts = {}) {
   cmdRow.querySelector('.cmd1').addEventListener('change', pick);
   cmdRow.querySelector('.cmd2').addEventListener('change', pick);
 
-  if (opts.touchRows) touchRows(root, ed, ta);   // R29 screens: card rows on a phone
+  if (opts.touchRows) touchRows(root, ed, ta, format);   // R29 screens: card rows on a phone
   root.addEventListener('click', e => {   // R30 screens: "Legality note" (folded list, phone) opens the full note
     const b = e.target.closest('.m-note-btn');
     if (!b) return;
@@ -532,7 +532,7 @@ function setCount(line, n) {
 }
 
 const ROWS_KEY = 'stackwise.labRows';   // 'text' = the PC's Deck Lab opens on the text box
-function touchRows(root, ed, ta) {
+function touchRows(root, ed, ta, format = () => 'commander') {
   root.classList.add('has-m-ed');
   const box = document.createElement('div');
   box.className = 'm-ed';
@@ -583,40 +583,47 @@ function touchRows(root, ed, ta) {
     }
     commit(lines.join('\n'));
   }
+  // what the last check said about a line: between an edit and its check (0.65 s) the row keeps its set and its buttons
+  let of = null;
+  const known = new Map(), bare = s => s.trim().replace(/^\d+\s*[xX]?\s+/, '');
   function draw() {
     if (root.classList.contains('m-text')) return;
     const lines = ta.value.split('\n');
     const r = ed.fresh() ? ed.result : null;
     const byLine = new Map();
     if (r) for (const l of r.lines || []) byLine.set(l.line - 1, l);
+    if (r && of !== r) { of = r; known.clear(); for (const [i, l] of byLine) if (l.ok && lines[i] != null) known.set(bare(lines[i]), l); }
     let html = '', total = 0;
     lines.forEach((s, i) => {
       const p = parseLine(s);
       if (!p) return;
       if (p.header) { html += `<div class="m-ed-h">${esc(capFirst(p.header))}</div>`; return; }
-      const chk = byLine.get(i);
+      const chk = byLine.get(i) || (r ? null : known.get(bare(s)));
       const name = chk && chk.ok && chk.name ? chk.name : p.name;
       const bad = chk && !chk.ok;
       total += p.count;
-      html += `<div class="m-ed-row${bad ? ' bad' : ''}" data-i="${i}">
+      // a PC shows plus and minus only where they make sense: every card in Constructed, else basic lands and the like, and what is there twice
+      const some = phone() || format() === 'constructed' || p.count > 1 || !!(chk && chk.many);
+      html += `<div class="m-ed-row${bad ? ' bad' : ''}${some ? '' : ' one'}" data-i="${i}">
         <span class="m-ed-n">${p.count}</span>
         <span class="m-ed-name">${bad ? `${icon('warn', 'sm')} ${esc(name)}` : `<span class="card-name" data-card="${esc(name)}"${chk && chk.set ? ` data-set="${esc(chk.set)}" data-number="${esc(chk.number)}" data-art="${esc(chk.art)}"` : ''}>${esc(name)}</span>${chk && chk.set ? `<button type="button" class="m-ed-pr" data-act="print" title="Change art (${esc(chk.set)} ${esc(chk.number)})" aria-label="Change art of ${esc(name)}">${glyph('art', 'sm')} ${esc(chk.set)} ${esc(chk.number)}</button>` : ''}`}</span>
-        <button type="button" class="m-ed-b" data-act="dec" aria-label="One less ${esc(name)}" ${p.count <= 1 ? 'disabled' : ''}>−</button>
+        ${some ? `<button type="button" class="m-ed-b" data-act="dec" aria-label="One less ${esc(name)}" ${p.count <= 1 ? 'disabled' : ''}>−</button>
         <button type="button" class="m-ed-b" data-act="inc" aria-label="One more ${esc(name)}">+</button>
-        <button type="button" class="m-ed-b rm" data-act="rm" aria-label="Remove ${esc(name)}">${icon('trash', 'sm')}</button></div>`;
+        ` : ''}<button type="button" class="m-ed-b rm" data-act="rm" aria-label="Remove ${esc(name)}">${icon('trash', 'sm')}</button></div>`;
     });
     const had = rows.contains(document.activeElement) && document.activeElement.closest('.m-ed-row'), at = had && [had.dataset.i, document.activeElement.dataset.act];
     rows.innerHTML = html || `<p class="small dim m-ed-empty">No cards yet. Search above to add cards, or use <b>Edit as text</b> to paste a whole list.</p>`;
     if (at) {   // the keyboard stays on the button it pressed
       const b = rows.querySelector(`[data-i="${at[0]}"] [data-act="${at[1]}"]`);
-      if (b) (b.disabled ? b.nextElementSibling : b).focus({ preventScroll: true });
+      const to = b ? b.disabled ? b.nextElementSibling : b : rows.querySelector(`[data-i="${at[0]}"] button`);   // its button is gone (one copy left): the row's first
+      if (to) to.focus({ preventScroll: true });
     }
   }
   rows.addEventListener('click', e => {
     const b = e.target.closest('button[data-act]');
     if (!b) return;
     const i = +b.closest('.m-ed-row').dataset.i;
-    if (b.dataset.act === 'print') { const l = ed.fresh() && ed.result.lines.find(x => x.line === i + 1); if (l) ed.changePrinting(l); return; }
+    if (b.dataset.act === 'print') { const open = () => { const l = ed.fresh() && ed.result.lines.find(x => x.line === i + 1); if (l && l.ok) ed.changePrinting(l); }; if (ed.fresh()) open(); else ed.check().then(open); return; }
     const lines = ta.value.split('\n');
     const p = parseLine(lines[i]);
     if (!p || p.header) return;

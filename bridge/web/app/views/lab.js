@@ -85,17 +85,19 @@ html:not(.phone) .lab .m-ed-s .ico { color: var(--accent); }
 html:not(.phone) .lab .m-ed-note { padding: 8px 10px; }
 html:not(.phone) .lab .m-ed-rows { margin-top: 6px; padding: 4px 8px 8px 12px; overflow-y: auto; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: rgba(5, 9, 20, .55); max-height: 280px; }
 html:not(.phone) .lab .m-ed-h { margin: 10px 0 2px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-dim); }
-html:not(.phone) .lab .m-ed-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 27px 27px 27px; align-items: center; min-height: 28px; border-bottom: 1px solid var(--line); font-size: 14px; }
+html:not(.phone) .lab .m-ed-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 25px 25px 25px; align-items: center; min-height: 24px; border-bottom: 1px solid var(--line); font-size: 14px; }
+html:not(.phone) .lab .m-ed-row.one .m-ed-name { grid-column: 2 / 5; }
 html:not(.phone) .lab .m-ed-row:hover { background: rgba(255, 255, 255, .04); }
 html:not(.phone) .lab .m-ed-n { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); }
 html:not(.phone) .lab .m-ed-name { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 4px; }
-html:not(.phone) .lab .m-ed-name .card-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; text-decoration: none; }
-html:not(.phone) .lab .m-ed-pr { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 4px; border: 0; background: none; color: var(--ink-dim); font: 12px/1 var(--font); cursor: pointer; }
+html:not(.phone) .lab .m-ed-name .card-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; text-decoration: none; }
+html:not(.phone) .lab .m-ed-pr { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px; border: 0; background: none; color: var(--ink-dim); font: 11.5px/1 var(--font); cursor: pointer; opacity: .45; }
+html:not(.phone) .lab .m-ed-row:is(:hover, :focus-within) .m-ed-pr { opacity: 1; }
 html:not(.phone) .lab .m-ed-pr:hover { color: var(--accent); }
 html:not(.phone) .lab .m-ed-rows { container: edrows / inline-size; }
 @container edrows (max-width: 370px) { html:not(.phone) .lab .m-ed-pr { font-size: 0; gap: 0; } html:not(.phone) .lab .m-ed-pr svg { width: 15px; height: 15px; } html:not(.phone) .lab .m-ed-row { grid-template-columns: 20px minmax(0, 1fr) 24px 24px 24px; } html:not(.phone) .lab .m-ed-b { width: 24px; } html:not(.phone) .lab .m-ed-name { gap: 2px; } }   /* a narrow list: the names whole, the set only on hover */
 html:not(.phone) .lab .m-ed-row.bad .m-ed-name { color: #ffb4ab; }
-html:not(.phone) .lab .m-ed-b { width: 27px; height: 27px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: 600 18px/1 var(--font); cursor: pointer; }
+html:not(.phone) .lab .m-ed-b { width: 25px; height: 23px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: 600 18px/1 var(--font); cursor: pointer; }
 html:not(.phone) .lab .m-ed-b:hover { background: rgba(255, 255, 255, .1); }
 html:not(.phone) .lab .m-ed-b:disabled { opacity: .28; cursor: default; background: none; }
 html:not(.phone) .lab .m-ed-b.rm { color: var(--ink-dim); }

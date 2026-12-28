@@ -11,6 +11,7 @@ function server(slowNames = 0) {
   const s = fakeServer({ decks: { 'Krenko.txt': KRENKO } }), base = s.answer;
   s.answer = async r => {
     const u = new URL(r.request().url());
+    if (u.pathname === '/api/check') return base({ request: () => r.request(), fulfill: o => { for (const l of o.json.lines) { Object.assign(l, { set: 'FDN', number: String(l.line), art: 1 }); if (/^(Mountain|Relentless Rats)$/.test(l.name)) l.many = true; } return r.fulfill(o); } });
     if (u.pathname !== '/api/practice/cards') return base(r);
     const t = u.searchParams.get('q').toLowerCase();
     if (slowNames) await sleep(slowNames);
@@ -31,14 +32,32 @@ cases.rows = async (b, eq) => {
   await row(p, 'Mountain', 'dec').click();
   eq('one less', await text(p), KRENKO.replace('97 M', '96 M'));
   eq('the keyboard stays on that button', await p.evaluate(() => document.activeElement.getAttribute('aria-label')), 'One less Mountain');
-  await row(p, 'Skullclamp', 'inc').click(); eq('one more', (await rows(p))[2], '2 Skullclamp');
+  await p.locator('.m-ed-search input').fill('skull'); await sleep(500); await p.keyboard.press('Enter'); await sleep(200); eq('one more', (await rows(p))[2], '2 Skullclamp');
   await row(p, 'Sol Ring', 'rm').click(); await sleep(200);
-  eq('removed', [await rows(p), await toasts(p)], [['1 Krenko, Mob Boss', '2 Skullclamp', '96 Mountain'], ['Removed Sol Ring']].map((x, i) => i ? [x[0]] : x));
+  eq('removed', [await rows(p), (await toasts(p)).pop()], [['1 Krenko, Mob Boss', '2 Skullclamp', '96 Mountain'], 'Removed Sol Ring']);
   await p.locator('.toast-action').click(); await sleep(200);
   eq('Undo puts it back where it was', await rows(p), ['1 Krenko, Mob Boss', '1 Sol Ring', '2 Skullclamp', '96 Mountain']);
   await sleep(900); eq('checked by itself', await p.locator('#editor .status .chip').first().innerText(), '100 cards');
   await go(p, '#/decks', 700); await go(p, '#/lab', 1000);
   eq('and kept when you leave the Lab', await rows(p), ['1 Krenko, Mob Boss', '1 Sol Ring', '2 Skullclamp', '96 Mountain']);
+  await close();
+};
+cases.calm = async (b, eq) => {   // plus and minus only where they make sense
+  const s = server(); s.decks['Krenko.txt'] = KRENKO.replace('97 Mountain', '95 Mountain\n1 Relentless Rats\n1 Island');
+  const { page: p, close } = await open(b, s), acts = () => p.locator('.m-ed-row').evaluateAll(l => l.map(x => x.querySelector('.card-name').textContent + ' ' + [...x.querySelectorAll('.m-ed-b')].map(y => y.dataset.act).join(' ')));
+  const calm = ['Krenko, Mob Boss rm', 'Sol Ring rm', 'Skullclamp rm', 'Mountain dec inc rm', 'Relentless Rats dec inc rm', 'Island rm'];   // (the made-up server knows no Island)
+  eq('one of each: only what may be there more than once', await acts(), calm);
+  await row(p, 'Mountain', 'dec').click(); eq('between an edit and its check nothing jumps', await acts(), calm);
+  const seen = () => p.locator('.m-ed-row', { hasText: 'Sol Ring' }).locator('.m-ed-pr').evaluate(x => +getComputedStyle(x).opacity);
+  await p.mouse.move(5, 5); const away = await seen(); await p.locator('.m-ed-row', { hasText: 'Sol Ring' }).hover(); const over = await seen(); await p.mouse.move(5, 5);
+  await p.evaluate(() => document.activeElement.blur()); await row(p, 'Sol Ring', 'print').focus();
+  eq('the set is quiet until the mouse or the keyboard is on its row', [away < .6, over, await seen()], [true, 1, 1]);
+  await p.keyboard.press('Tab'); eq('Tab goes on to its remove button', await p.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Remove Sol Ring');
+  await p.keyboard.press('Tab'); eq('and to the next row', await p.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Change art of Skullclamp');
+  await p.locator('[data-format="constructed"]').click(); await sleep(900);
+  eq('Constructed: every row', (await acts()).every(x => / dec inc rm$/.test(x)), true);
+  await p.locator('[data-format="brawl"]').click(); await sleep(900);
+  eq('Brawl: as Commander', await acts(), calm);
   await close();
 };
 cases.add = async (b, eq) => {
