@@ -233,6 +233,15 @@ test('switched off: ":w" is never answered, no heir gets in, two minutes as ever
   assert.equal((await row('room:OFFB23', HTTP2)).heirs, undefined);
 });
 
+test('switched off, and an app that hands over: it calls its key "<key>:w" as for an older relay; its invites and its open table work', async () => {
+  const App = apps('127.0.0.1:' + OFF, '10.8.'), a = await new App('Ann').keys(), b = await new App('Ben').keys(); a.friends = [b.id]; b.friends = [a.id]; await a.on(); await b.on(); await a.get('on'); await b.get('on');
+  const [h, k] = await knock('HTFFA23:' + KEY + ':w:b', '10.8.3.1', WS2); assert.equal(k, 'KTFFA23:b');
+  const say = key => ({ t: 'table', open: true, code: 'TFFA23', key, format: 'commander', power: 2, people: 2, free: 1 });
+  for (const key of [KEY, KEY + ':w']) { a.say({ t: 'invite', to: b.id, code: 'TFFA23', key, free: 1, format: 'commander' }); assert.equal((await b.get('invite')).code, 'TFFA23'); assert.equal((await a.get('sent')).ok, true); a.say(say(key)); assert.equal((await a.get('table')).ok, true); }
+  for (const key of ['z'.repeat(24) + ':w', KEY + ':w:w', ':w', 5]) { a.say(say(key)); assert.equal((await a.get('table')).ok, false); }
+  h.ws.close(1000, 'closed');
+});
+
 test('what it costs: rows written for a room with a list that changes ten times and one takeover', async () => {
   const p0 = (await state()).puts, h = await first('COST23', '10.1.15.1'); for (let i = 0; i < 10; i++) await tickets(h, i);
   const p1 = (await state()).puts; h.send('V'); await h.closed(); const [n] = await heir('COST23', 9, '10.1.15.2'); await sleep(100);
