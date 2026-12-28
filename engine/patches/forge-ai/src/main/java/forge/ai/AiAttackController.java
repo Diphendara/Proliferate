@@ -1726,7 +1726,7 @@ public class AiAttackController {
             // because creatures not chosen can't attack.
             if (!nextTurn) {
                 ExecutorService executor = Executors.newFixedThreadPool(
-                    Runtime.getRuntime().availableProcessors(), r -> {
+                    forge.util.GameClock.tape() != null ? 1 : Runtime.getRuntime().availableProcessors(), r -> { // Proliferate: one after the other when a copy of the game plays along
                         Thread t = Executors.defaultThreadFactory().newThread(r);
                         t.setDaemon(true);
                         return t;
@@ -1803,7 +1803,10 @@ public class AiAttackController {
                 }
 
                 try {
-                    executor.invokeAll(tasks, Math.max(1L, AITimeoutTracker.remainingNanos(id, timeoutNanos)), TimeUnit.NANOSECONDS);
+                    final List<java.util.concurrent.Future<Integer>> ran = executor.invokeAll(tasks, forge.util.GameClock.patience(Math.max(1L, AITimeoutTracker.remainingNanos(id, timeoutNanos))), TimeUnit.NANOSECONDS);
+                    if (forge.util.GameClock.tape() != null && ran.stream().anyMatch(java.util.concurrent.Future::isCancelled)) {
+                        forge.util.GameClock.tape().broken("the AI's attack took too long");
+                    }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 } finally {
