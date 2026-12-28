@@ -79,6 +79,17 @@ cases['closed and opened again: back by itself'] = async b => {
   await p.click('#leave'); await p.click('#leave'); await open(); await sleep(900); eq('who left for good is not brought back', [await p.locator('#lobby').isVisible(), await p.locator('#go').isVisible()], [false, true]);
   await close();
 };
+/* 0.3.8: "Every seat is taken ... then press Join again": the host adds a seat, and the friend sat before the page without knowing */
+cases['room full: in as soon as there is a seat'] = async b => {
+  for (const phone of [false, true]) {
+    const full = { type: 'refused', text: 'Every seat for a friend is taken. Ask your host for one more (they see your name and a button for it), then press Join again.' };
+    const { p, host, close } = await joinPage(b, phone ? { phone, w: 390, h: 844 } : { w: 1920, h: 1080 }, { onHello: (h, m) => m.key === 'KEY' || h.seat ? h.lobby() : h.say(full) });
+    await join(p); eq('what happens now', await err(p), 'Every seat is taken. Your host sees your name and can add a seat for you. Keep this page open: you go in by yourself.'); eq('it fits', await misfits(p, phone), []);
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `full ${phone ? 'phone' : 'pc'}.png`) });
+    host.seat = true; eq('a seat: in without a click', await p.waitForSelector('#seats .ol-row', { timeout: 12000 }).then(() => true, () => false), true); await sleep(300);
+    eq('and a deck comes as ever, no error left', [host.got.filter(m => m.type === 'deck').length, await p.locator('#err').textContent()], [1, '']); await close();
+  }
+};
 /* Android's keyboard offers the copied list and puts it in without a "paste"; and a list that was never sent is still the deck they mean */
 cases['own list on a phone'] = async b => {
   const LIST = 'Commander\n1 Krenko, Mob Boss\nDeck\n99 Mountain', decks = h => h.got.filter(m => m.type === 'deck' && !m.random).map(m => m.text);
@@ -170,7 +181,7 @@ cases['what went wrong'] = async b => {
     offline: await said({}, async x => { x.host.open = false; await x.p.evaluate(() => Object.defineProperty(navigator, 'onLine', { get: () => false })); }),
     'other version': await said({ onHello: h => h.lobby({ protocol: 2, app: '0.9' }) }),
   };
-  for (const [k, [text, fits]] of Object.entries(t)) eq(`${k}: words that say what to do, and they fit`, [/\b(ask|check|update)\b/i.test(text) ? '' : text, fits], ['', []]);
+  for (const [k, [text, fits]] of Object.entries(t)) eq(`${k}: words that say what to do, and they fit`, [/\b(ask|check|update|keep this page open)\b/i.test(text) ? '' : text, fits], ['', []]);
   eq('no two are the same', new Set(Object.values(t).map(x => x[0])).size, 5);
   const x = await joinPage(b, {}, { onHello: h => { h.say({ type: 'refused', back: true, text: 'The game is already running.' }); h.sockets.at(-1).close(); } });
   await join(x.p); await err(x.p); await sleep(300); eq('after a no it isn\'t "Connecting" any more', await x.p.locator('#status').textContent(), ''); eq('the game is running: a place for the return code', await x.p.locator('#codeRow').isVisible(), true); await x.close();

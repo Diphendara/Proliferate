@@ -305,6 +305,38 @@ export async function seatToGoBack(url) {
   return l.length === 1 && !await seatHeld(url, l[0].key) ? l[0] : null;
 }
 
+/** 0.3.8: a refusal that ends by itself: 'full' (the host can add a seat), 'running' (the game ends one day), else ''. The words of every host since 0.3.6. */
+export const refusedForNow = (why, text) => why === 'refused' && /^Every seat (for a friend )?is taken\b/.test(text) ? 'full' : why === 'back' && /^The game is already running\b/.test(text) ? 'running' : '';
+/** What to read meanwhile: nobody has to press Join again and again. */
+export const WAITS = {
+  full: 'Every seat is taken. Your host sees your name and can add a seat for you. Keep this page open: you go in by yourself.',
+  running: 'The game is already running. If you were in it, ask your host for a return code and type it here. If not, keep this page open: you go in by yourself when the game is over and a seat is free.',
+};
+/**
+ * Asks for a seat again and again, without a word on the screen, until there is one: onSeat(key). onWait(kind) when the reason changes, onEnd(text, why) when it is
+ * no use any more. Returns {stop()}. A phone in the pocket doesn't ask: it would take a seat nobody sits on.
+ */
+export function waitForSeat(url, o, { onSeat, onWait, onEnd }, first = 'full') {
+  let kind = first, timer = 0, line = null, over = false;
+  const until = Date.now() + 3 * 3600_000, next = () => { clearTimeout(timer); timer = setTimeout(ask, (kind === 'full' ? 8000 : 30000) * (0.9 + Math.random() * 0.2)); };
+  const stop = () => { over = true; clearTimeout(timer); line?.close(); line = null; };
+  const ask = () => {
+    if (over) return;
+    if (document.hidden && isPhone()) { next(); return; }
+    if (Date.now() > until) { stop(); onEnd('', ''); return; }
+    line = connectLobby(url, { ...o, onWaiting: () => { stop(); onSeat(''); }, onLobby: m => { stop(); onSeat(m.key); }, onGone: (t, why) => {
+      line = null; if (over) return;
+      const now = refusedForNow(why, t);
+      // (a room that is gone isn't asked for again: the relay takes that for somebody who tries codes)
+      if (!now && (why !== 'unreachable' || /^There is no open room/.test(t))) { stop(); onEnd(t, why); return; }
+      if (now && now !== kind) { kind = now; onWait(kind); }
+      next();
+    } });
+  };
+  next();
+  return { stop };
+}
+
 /** One seat (its key), or all of a room. */
 export function forgetRoom(url, key) { keepRooms(Object.fromEntries(Object.entries(rooms()).filter(([, r]) => r.url !== url || key && r.key !== key))); }
 /** Is the seat gone for good (not only open in another window, or the room out of reach)? Then the browser forgets it. */
