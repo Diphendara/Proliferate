@@ -21,7 +21,7 @@ export function plainName(name, or = 'Someone') {
 const said = new Map(), sounded = new Map();   // key -> {at, gone}; kind -> when it was heard last
 let count = 0, base = null, ours = '', watch = null, shown = null;
 /**
- * Something happened. key = this one event (said once; '' = always new), kind = 'ask' | 'join' | 'full' | 'answer' | 'start' (one sound for many of a kind).
+ * Something happened. key = this one event (said once; '' = always new), kind = 'ask' | 'join' | 'full' | 'answer' | 'start' | 'invite' (one sound for many of a kind) | 'friend' (a request: only the title).
  * Returns whether the player was told: false when they look at the window, or know it already.
  */
 export function awayNote(key, kind, title, text = '', run = null) {
@@ -29,6 +29,7 @@ export function awayNote(key, kind, title, text = '', run = null) {
   if (old && !(old.gone && now - old.at > AGAIN)) { old.gone = false; return false; }
   said.set(key, { at: now, gone: false });
   if (looking()) return false;
+  if (kind === 'friend') { if (base === null) setTitle(title); return true; }   // (it can wait: no sound, and it never covers other news)
   const loud = now - (sounded.get(kind) ?? -1e9) >= GAP;
   if (loud) { sounded.set(kind, now); parts.play(telling()); }   // (ticked: heard also with "Silent when Proliferate is in the background")
   setTitle(title);

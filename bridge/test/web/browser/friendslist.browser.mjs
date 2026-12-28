@@ -360,6 +360,13 @@ cases['on the other pages'] = async b => {
   x.answers((ws, m) => { if (m.type === 'hello') ws.send(JSON.stringify(x.lobby())); }); await p.locator('.toast button', { hasText: 'Join' }).click(); await p.waitForSelector('#olGList .ol-row', { timeout: 8000 });
   eq('Join goes straight to the table', x.got.find(m => m.type === 'hello').room, 'W3XZ9T');
   s.people = { playing: false, invites: [], asks: [], knocks: [] }; await sleep(5200); eq('nothing new: no number', await p.locator('.nav-item .fr-badge').count(), 0); await x.close();
+  // the app is open behind another window: an invite is heard once and stands in the window's title; a friend request only there; nobody misses the message, however long they are away
+  const y = await app(b, { hash: '' }), q = y.p, away = on => q.evaluate(on => { window.__away = on; Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.__away }); document.dispatchEvent(new Event('visibilitychange')); }, on), title = () => q.title(), inv = at => ({ playing: false, invites: [{ id: id('A'), name: 'Ben', code: 'W3XZ9T', free: 1, format: 'commander', at }], asks: [], knocks: [] });
+  const heard = await q.evaluateHandle(async () => { const { parts } = await import('./common/awaynote.js'), h = []; parts.play = () => h.push(document.title); return h; }), sounds = () => heard.evaluate(h => h.length), clean = await title();
+  y.s.people = { playing: false, invites: [], asks: [], knocks: [] }; await sleep(5200); await away(true); y.s.people = { ...y.s.people, asks: [{ id: id('F'), name: 'Kim' }] }; await sleep(5200); eq('away, a friend request: the title, no sound', [await title(), await sounds()], ['Kim wants to be your friend · Proliferate', 0]);
+  y.s.people = inv(5); await sleep(5200); eq('away, an invite: the title and one sound', [await title(), await sounds()], ['Ben invites you to a game · Proliferate', 1]);
+  y.s.people = { ...inv(5), invites: [] }; await sleep(5200); y.s.people = inv(6); await sleep(22000); eq('invited again right away: no second sound', await sounds(), 1);
+  await away(false); await sleep(300); eq('back after a while: the title is its own again, and the invite is still there to press', [await title(), await q.locator('#toasts .toast button', { hasText: 'Join' }).count() > 0], [clean, true]); await y.close();
 };
 cases['the browser page at an open table'] = async b => {
   const { ctx, page: p, close } = await b.open(fakeServer(), { web: WEB, phone: true }); let ws0;

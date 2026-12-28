@@ -11,7 +11,7 @@ export const KNOCK_WORDS = { no: 'The host said no this time. Try another table.
   over: 'That table is not looking for players any more. Look under Join a game for another one.', away: 'That host is away for a moment. Try again in half a minute.',
   busy: 'Too many people are asking at that table. Try again in a minute.', own: 'You have a table of your own. Close it first, then ask at another one.', late: "The host didn't answer. Try another table." };
 const ANSWER = { in: 'The host lets you in', no: 'The host said no', full: 'That table is full', gone: 'That table has closed', late: "The host didn't answer" };
-const toTable = () => { if (!gameMounted() && !/^#\/?online/.test(location.hash)) location.hash = '#/online'; };
+export const toTable = () => { if (!gameMounted() && !/^#\/?online/.test(location.hash)) location.hash = '#/online'; };
 const names = l => { const [a, ...more] = l.map(p => plainName(p.name)); return more.length > 1 ? `${a} and ${more.length} others` : [a, ...more].join(' and '); };
 
 let hosting = false, asking = false, asks = 0, words = 0, heard = '', here = null, free = 0;
