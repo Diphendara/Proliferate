@@ -77,6 +77,8 @@ public final class SmartAi {
 
     /** The strongest player's blockers stop the attack: it goes where it gets through (see AiAttackController.chooseOpen). */
     public static final String OPEN = "open";
+    /** Damage to each creature counts what every rival loses, and a sweep comes before a card's other modes when the AI is about to die. */
+    public static final String SWEEP = "sweep";
 
     /** Built and tested, but not better in games of the new AI against the old one: off in the app. */
     private static final java.util.Set<String> OFF = java.util.Set.of(TARGET, BLOCK_TRADE);

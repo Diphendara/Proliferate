@@ -64,4 +64,56 @@ final class AiTargetsTests {
         f.check(a.equals("nobody") || a.endsWith(": 1 creatures"), "ten life, and Third's six Giants would kill it: its blockers stay home, open players or not (" + a + ")");
         f.done();
     }
+
+    /** What is left of Third's creatures after Megaton's Fate, and whether the AI took the Treasures. */
+    private static String fate(String... lines) throws Exception {
+        List<String> l = new ArrayList<>(List.of("p1hand=Megaton's Fate", "p0battlefield=Temple Bell;Grizzly Bears", "p0life=20"));
+        l.addAll(List.of(lines));
+        AiChoiceTests.Seat s = AiChoiceTests.board(4, 3, null, l.toArray(new String[0]));
+        return s.cast("Opponent", "Megaton's Fate").isEmpty() ? "not cast" : s.on("You", "Temple Bell") == 0 ? "artifact" : "sweep";
+    }
+
+    /** Is Blasphemous Act cast on its first turn? */
+    private static boolean act(String... lines) throws Exception { return onTurn2("Blasphemous Act", lines); }
+
+    private static boolean onTurn2(String card, String... lines) throws Exception {
+        for (String l : AiChoiceTests.board(4, 3, null, lines).cast("Opponent", card)) if (l.contains("@ turn 2 ")) return true;
+        return false;
+    }
+
+    static void sweepFirst() throws Exception {
+        AiChoiceTests.Findings f = new AiChoiceTests.Findings();
+        String lands = many("Mountain", 6), own = ";" + many("Grizzly Bears", 3);
+        String[] army = { "p1life=25", "p1battlefield=" + lands + own, "p2battlefield=" + many("Hill Giant", 14), "p3battlefield=Wastes" };
+        String[] ahead = { "p1life=30", "p1battlefield=" + lands + ";" + many("Colossal Dreadmaw", 4), "p2battlefield=Hill Giant", "p3battlefield=Wastes" };
+        long before = BoardsQaTests.seed;
+        try {
+            for (int seed = 1; seed <= 3; seed++) {
+                BoardsQaTests.seed = seed;
+                without(SmartAi.SWEEP, () -> { String o = fate(army); f.check(o.equals("artifact"), "0.3.7, fourteen Giants about to kill it: " + o); });
+                String n = fate(army);
+                f.check(n.equals("sweep"), "fourteen Giants about to kill it: the sweep (" + n + ")");
+                n = fate(ahead);
+                f.check(!n.equals("sweep"), "its own four Dreadmaws would die for a Giant and a Bear: no sweep (" + n + ")");
+            }
+        } finally { BoardsQaTests.seed = before; }
+        // a sweep that is the whole card: what all rivals have counts, not only the one with the least life
+        String[] act = { "p1hand=Blasphemous Act", "p1battlefield=" + many("Mountain", 9), "p0life=10", "p0battlefield=Forest", "p2battlefield=" + many("Colossal Dreadmaw", 3), "p3battlefield=" + many("Colossal Dreadmaw", 3) };
+        without(SmartAi.SWEEP, () -> f.check(!act(act), "0.3.7: Blasphemous Act stays in hand because You have the least life and no creature"));
+        f.check(act(act), "Blasphemous Act for six Dreadmaws of Third and Fourth");
+        act[1] = "p1battlefield=" + many("Mountain", 9) + ";" + many("Colossal Dreadmaw", 4);
+        act[4] = "p2battlefield=" + many("Hill Giant", 2);
+        act[5] = "p3battlefield=" + many("Hill Giant", 2);
+        f.check(!act(act), "kept while its own four Dreadmaws are the best on the table");
+        // the same for -4/-4: Third has the creatures, You the most life
+        for (String[] w : new String[][] { { "Languish", "Swamp;Swamp;Swamp;Swamp", "p0life=40" } }) {
+            String[] b = { "p1hand=" + w[0], "p1battlefield=" + w[1], w[2], "p0battlefield=Forest", "p2battlefield=" + many("Hill Giant", 5), "p3battlefield=Forest" };
+            without(SmartAi.SWEEP, () -> f.check(!onTurn2(w[0], b), "0.3.7: " + w[0] + " stays in hand, only You are looked at"));
+            f.check(onTurn2(w[0], b), w[0] + " for Third's five Giants");
+            b[1] += ";" + many("Vampire Nighthawk", 5);
+            b[4] = "p2battlefield=Hill Giant;Hill Giant";
+            f.check(!onTurn2(w[0], b), w[0] + " is kept when its own five Nighthawks would die for two Giants");
+        }
+        f.done();
+    }
 }
