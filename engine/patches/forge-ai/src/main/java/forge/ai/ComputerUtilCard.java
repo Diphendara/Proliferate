@@ -756,6 +756,9 @@ public class ComputerUtilCard {
         if (c.isCreature() || c.getController().equals(ai)) {
             return 0;
         }
+        if (c.getEnchantingCard() != null && SmartAi.on(ai, SmartAi.FREE_OWN)) {
+            return 0; // Pacifism holds one creature, not the board: holdsOwnCreature says what that one is worth
+        }
         int most = 0;
         for (final StaticAbility st : c.getStaticAbilities()) {
             if (!st.checkMode(StaticAbilityMode.CantAttack) || st.hasParam("Unless")) {
@@ -770,6 +773,66 @@ public class ComputerUtilCard {
             most = Math.max(most, n);
         }
         return most;
+    }
+
+    /**
+     * Proliferate 0.3.8 (owner's game of Dec 27, 2026: with Darksteel Mutation on its commander the AI destroyed a Curse): what a
+     * rival's Aura takes from the AI's own creature. All of that creature, as it is printed, when it loses its abilities, can neither
+     * attack nor block, or doesn't untap; half of it when it only can't attack, block or use abilities; the lost power otherwise. More
+     * for a commander: it may not even go back to the command zone. Read from the Aura's own effects. 0 = it takes nothing.
+     */
+    public static int holdsOwnCreature(final Player ai, final Card aura) {
+        final Card held = aura.getEnchantingCard();
+        if (held == null || !held.isInPlay() || !ai.equals(held.getController()) || !aura.getController().isOpponentOf(ai)) {
+            return 0;
+        }
+        boolean all = false;
+        boolean attack = false;
+        boolean block = false;
+        boolean abilities = false;
+        final int printed = Math.max(0, held.getCurrentState().getBasePower());
+        int lost = 0;
+        for (final StaticAbility st : aura.getStaticAbilities()) {
+            final String who = st.getParamOrDefault("ValidCard", st.getParamOrDefault("Affected", ""));
+            final boolean on = st.hasParam("AffectedDefined") ? st.getParam("AffectedDefined").contains("Enchanted")
+                    : who.contains("EnchantedBy") || who.contains("AttachedBy");
+            if (!on) {
+                continue;
+            }
+            attack |= st.checkMode(StaticAbilityMode.CantAttack);
+            block |= st.checkMode(StaticAbilityMode.CantBlock);
+            abilities |= st.checkMode(StaticAbilityMode.CantBeActivated);
+            if (st.checkMode(StaticAbilityMode.Continuous)) {
+                all |= st.hasParam("RemoveAllAbilities");
+                if (st.hasParam("SetPower")) {
+                    lost = Math.max(lost, printed - AbilityUtils.calculateAmount(aura, st.getParam("SetPower"), st));
+                } else if (st.getParamOrDefault("AddPower", "").startsWith("-")) {
+                    lost = Math.max(lost, -AbilityUtils.calculateAmount(aura, st.getParam("AddPower"), st));
+                }
+            }
+        }
+        for (final ReplacementEffect r : aura.getReplacementEffects()) {
+            final String who = r.getParamOrDefault("ValidCard", "");
+            all |= r.getMode() == ReplacementType.Untap && "CantHappen".equals(r.getParam("Layer")) && (who.contains("AttachedBy") || who.contains("EnchantedBy"));
+        }
+        all |= attack && block;
+        if (!all && !attack && !block && !abilities) {
+            return lost <= 0 ? 0 : 15 * Math.min(lost, printed);
+        }
+        // the creature as it is printed: what is on it now would say that it is worth nothing
+        int worth = 80 + (held.isToken() ? 0 : 20) + 15 * printed + 10 * Math.max(0, held.getCurrentState().getBaseToughness()) + 5 * held.getCMC();
+        int does = 0;
+        for (final Trigger t : held.getCurrentState().getTriggers()) {
+            does += t.isIntrinsic() ? 1 : 0;
+        }
+        for (final SpellAbility sa : held.getCurrentState().getNonManaAbilities()) {
+            does += sa.isActivatedAbility() && sa.isIntrinsic() ? 1 : 0;
+        }
+        worth += 20 * Math.min(3, does);
+        if (held.isCommander()) {
+            worth += 80;
+        }
+        return Math.max(all ? worth : worth / 2, 15 * Math.min(lost, printed));
     }
 
     /** What removing a card is worth whose controller just cashes it in: less than anything else that isn't a land or a token. */
@@ -822,6 +885,9 @@ public class ComputerUtilCard {
             }
             if (cashesItselfIn(c)) {
                 value = Math.min(value, CASHED_IN_VALUE);
+            }
+            if (c.isAura() && SmartAi.on(ai, SmartAi.FREE_OWN)) {
+                value = Math.max(value, holdsOwnCreature(ai, c));
             }
         }
 
@@ -1673,6 +1739,10 @@ public class ComputerUtilCard {
         }
         // a permanent that stops the AI's creatures from attacking (Moat): it is the whole board, not a tempo play
         if (!c.isCreature() && creaturesLockedFromAttacking(ai, c) > 0) {
+            threat = Math.max(threat, 1.0f);
+        }
+        // its own creature comes back at once: about what killing a creature like that would be worth
+        if (c.isAura() && SmartAi.on(ai, SmartAi.FREE_OWN) && holdsOwnCreature(ai, c) >= 150) {
             threat = Math.max(threat, 1.0f);
         }
         if (!c.getManaAbilities().isEmpty() && !landGrantingRemoval(sa)) {

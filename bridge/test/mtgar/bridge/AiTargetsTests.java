@@ -406,4 +406,78 @@ final class AiTargetsTests {
         f.check(a.startsWith("22/") || a.startsWith("21/"), "one Memnite isn't enough at ten from before: nothing changes (" + a + ")");
         f.done();
     }
+
+    static void freesOwn() throws Exception {
+        AiChoiceTests.Findings f = new AiChoiceTests.Findings();
+        String hand = "p1hand=Invoke the Divine", lands = "p1battlefield=Plains;Plains;Plains;";
+        String zedruu = "Zedruu the Greathearted|IsCommander|Id:801", bug = "Darksteel Mutation|AttachedTo:801", curse = "Curse of Inertia|EnchantingPlayer:P1";
+        // the owner's game: the Aura on the AI's own commander, and a Curse on the AI
+        String[] game = { hand, lands + zedruu + ";Rhox Faithmender", "p2battlefield=Island;" + bug + ";" + curse, "p0battlefield=Wastes", "p3battlefield=Wastes" };
+        without(SmartAi.FREE_OWN, () -> { String o = aims("Invoke the Divine", game); f.check(o.contains("Curse"), "0.3.7: the Curse, and its commander stays an insect: " + o); });
+        String a = aims("Invoke the Divine", game);
+        f.check(a.contains("Darksteel Mutation"), "its commander gets its abilities back (" + a + ")");
+        for (String aura : new String[] { "Pacifism", "Arrest", "Claustrophobia", "Kenrith's Transformation" }) {
+            game[1] = lands + "Colossal Dreadmaw|Id:801";
+            game[2] = "p2battlefield=Island;" + aura + "|AttachedTo:801;" + curse;
+            a = aims("Invoke the Divine", game);
+            f.check(a.contains(aura), aura + " on its Dreadmaw before the Curse (" + a + ")");
+        }
+        // the opposite: next to nothing is held, and there is a real threat
+        game[1] = lands + "Memnite|Id:801";
+        game[2] = "p2battlefield=Island;Pacifism|AttachedTo:801;Smothering Tithe";
+        without(SmartAi.FREE_OWN, () -> { String o = aims("Invoke the Divine", game); f.check(o.contains("Pacifism"), "0.3.7: Pacifism on a 1/1 counted as a lock on the whole board: " + o); });
+        a = aims("Invoke the Divine", game);
+        f.check(a.contains("Tithe"), "Pacifism on a 1/1 is not worth it while a Smothering Tithe is there (" + a + ")");
+        // what helps the AI's creature, or lies on somebody else's, is no reason
+        game[1] = lands + "Memnite";
+        game[2] = "p2battlefield=Island;Colossal Dreadmaw|Id:801;Smothering Tithe";
+        game[3] = "p0battlefield=Pacifism|AttachedTo:801";
+        a = aims("Invoke the Divine", game);
+        f.check(a.contains("Tithe"), "Pacifism on a rival's Dreadmaw stays (" + a + ")");
+        // exile that may hit it
+        f.check(aims("Vindicate", "p1hand=Vindicate", "p1battlefield=Plains;Swamp;Swamp;" + zedruu, "p2battlefield=Island;" + bug + ";" + curse, "p0battlefield=Grizzly Bears", "p3battlefield=Wastes").contains("Mutation"),
+                "Vindicate frees the commander before it kills a Bear");
+        f.done();
+    }
+
+    /** You attack the AI with one creature: its commander damage afterwards; "no attack" when the board went wrong. */
+    private static String hitBy(String attacker, String counters, int before, String seat, int life, String blockers) throws Exception {
+        java.util.function.Function<forge.game.Game, forge.game.player.Player> ai = g -> g.getRegisteredPlayers().stream().filter(p -> p.getName().equals(seat)).findFirst().get();
+        AiChoiceTests.ask = g -> { if (before > 0) ai.apply(g).addCommanderDamage(g.getCardsIn(forge.game.zone.ZoneType.Battlefield).stream().filter(c -> c.getName().equals(attacker)).findFirst().get(), before); };
+        java.util.function.Function<com.google.gson.JsonObject, com.google.gson.JsonObject> cast = AiChoiceTests.castOnce("Grizzly Bears");
+        String me = "p" + List.of("You", "Opponent", "Third", "Fourth").indexOf(seat);
+        try {
+            AiChoiceTests.Seat s = AiChoiceTests.board(4, 2, d -> {
+                if (BoardsQaTests.is(d, "attack") && BoardsQaTests.turn(d) == 1) {
+                    for (int i = 0; i < d.getAsJsonArray("options").size(); i++) {
+                        com.google.gson.JsonObject o = d.getAsJsonArray("options").get(i).getAsJsonObject();
+                        if (o.toString().contains(attacker) && seat.equals(ScriptPolicy.str(o, "defender"))) return BoardsQaTests.pick(d, i);
+                    }
+                    return null;
+                }
+                // its trigger doubles its own counters
+                if (!BoardsQaTests.is(d, "priority") && d.toString().contains("double the number") && BoardsQaTests.opt(d, attacker) >= 0) return BoardsQaTests.pick(d, BoardsQaTests.opt(d, attacker));
+                return cast.apply(d);
+            }, "p0hand=Grizzly Bears", "p0battlefield=Forest;Forest;" + attacker + "|IsCommander|Counters:P1P1=" + counters, me + "life=" + life, me + "battlefield=" + blockers);
+            if (!s.has("ATTACK You -> " + seat)) return "no attack";
+            int most = 0;
+            for (var e : ai.apply(s.game).getCommanderDamage()) most = Math.max(most, e.getValue());
+            return most + "";
+        } finally { AiChoiceTests.ask = null; }
+    }
+
+    /** The owner's game of Dec 27, 2026, turns 25 and 28 (fixed with fb-0461): the board on which nobody blocked the commander. */
+    static void brightPalm() throws Exception {
+        AiChoiceTests.Findings f = new AiChoiceTests.Findings();
+        // (whoever comes first after the attacker always blocked: the fault was with the others, so every seat is asked)
+        for (String seat : new String[] { "Opponent", "Third", "Fourth" }) {
+            String a = hitBy("Bright-Palm, Soul Awakener", "8", 12, seat, 48, "Elenda's Hierophant|Counters:P1P1=2;Rhox Faithmender");
+            f.check(a.equals("12"), seat + ", turn 25, twelve from before, attacks for 20: the 3/3 blocks (" + a + ")");
+            a = hitBy("Bright-Palm, Soul Awakener", "16", 0, seat, 39, "Managorger Hydra|Counters:P1P1=9");
+            f.check(a.equals("0"), seat + ", turn 28, attacks for 36: the big Hydra blocks (" + a + ")");
+            a = hitBy("Bright-Palm, Soul Awakener", "8", 0, seat, 48, "Elenda's Hierophant|Counters:P1P1=2");
+            f.check(a.equals("20"), seat + ", 20 at 48 life and none from before: no creature is thrown away (" + a + ")");
+        }
+        f.done();
+    }
 }

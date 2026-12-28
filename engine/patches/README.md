@@ -673,3 +673,5 @@ run don't have the script patches, so those tests put the patched script in plac
   attackers is attacked before every other thought; before one who only dies with help from a spell or trigger. Test: `LiveTests aiSureKill`. Plain Java.
 - `forge-ai/.../AiBlockController.java` (`stopsCommander`, `SmartAi.COMMANDER_21`, 0.3.8): the last blocker isn't moved to an attacker without trample when it keeps a
   trampling commander below 21 damage. Test: `LiveTests aiBlocksTrampler21`. Plain Java.
+- `forge-ai/.../ComputerUtilCard.java` (`holdsOwnCreature`, `SmartAi.FREE_OWN`, 0.3.8): a rival's Aura that shuts off the AI's own creature (no abilities, no attack and
+  block, no untap) is worth what that creature would be, a commander more, when removal chooses. Test: `LiveTests aiFreesOwn aiBrightPalm`. Plain Java.

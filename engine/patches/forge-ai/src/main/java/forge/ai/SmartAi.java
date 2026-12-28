@@ -98,6 +98,8 @@ public final class SmartAi {
     public static final String SURE_KILL = "surekill";
     /** The last blocker stays in front of a trampling commander whose 21st damage it prevents (see AiBlockController.stopsCommander). */
     public static final String COMMANDER_21 = "commander21";
+    /** A rival's Aura that shuts off the AI's own creature is worth what that creature would be (see ComputerUtilCard.holdsOwnCreature). */
+    public static final String FREE_OWN = "freeown";
 
     /** Built and tested, but not better in games of the new AI against the old one: off in the app. */
     private static final java.util.Set<String> OFF = java.util.Set.of(TARGET, BLOCK_TRADE);
