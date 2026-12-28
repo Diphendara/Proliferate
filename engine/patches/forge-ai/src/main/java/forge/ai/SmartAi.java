@@ -96,6 +96,8 @@ public final class SmartAi {
     public static final String CALM = "calm";
     /** A rival who surely dies in combat this turn is attacked, before every other thought (see AiAttackController.chooseSureKill). */
     public static final String SURE_KILL = "surekill";
+    /** The last blocker stays in front of a trampling commander whose 21st damage it prevents (see AiBlockController.stopsCommander). */
+    public static final String COMMANDER_21 = "commander21";
 
     /** Built and tested, but not better in games of the new AI against the old one: off in the app. */
     private static final java.util.Set<String> OFF = java.util.Set.of(TARGET, BLOCK_TRADE);

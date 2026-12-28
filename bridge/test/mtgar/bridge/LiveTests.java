@@ -600,6 +600,7 @@ public class LiveTests {
         run("aiRivalFirst", only, AiTargetsTests::rivalFirst);   // 0.3.8
         run("aiCalm", only, AiTargetsTests::calm);   // 0.3.8
         run("aiSureKill", only, AiTargetsTests::sureKill);   // 0.3.8
+        run("aiBlocksTrampler21", only, AiTargetsTests::trampler21);   // 0.3.8
         run("aiSweepFirst", only, AiTargetsTests::sweepFirst);   // 0.3.8
         run("aiShowdownWaits", only, AiReports036Tests::showdownWaits);   // fb-0254
         run("aiCantLoseFirst", only, AiReports036Tests::cantLoseFirst);   // fb-0258

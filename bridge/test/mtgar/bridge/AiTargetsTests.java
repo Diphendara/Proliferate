@@ -371,4 +371,39 @@ final class AiTargetsTests {
         f.check(a.startsWith("You"), "one life too many: the leader, as before (" + a + ")");
         f.done();
     }
+
+    /** Ghalta (12/12 trample, your commander) and a 9/3 without trample attack the AI: its commander damage and life afterwards, "20/21". */
+    private static String ghalta(int before, int life, String blockers) throws Exception {
+        java.util.function.Function<forge.game.Game, forge.game.player.Player> ai = g -> g.getRegisteredPlayers().stream().filter(p -> p.getName().equals("Opponent")).findFirst().get();
+        AiChoiceTests.ask = g -> ai.apply(g).addCommanderDamage(g.getCardsIn(forge.game.zone.ZoneType.Battlefield).stream().filter(c -> c.getName().equals("Ghalta, Primal Hunger")).findFirst().get(), before);
+        java.util.function.Function<com.google.gson.JsonObject, com.google.gson.JsonObject> cast = AiChoiceTests.castOnce("Grizzly Bears");
+        try {
+            AiChoiceTests.Seat s = AiChoiceTests.board(4, 2, d -> {
+                if (!BoardsQaTests.is(d, "attack") || BoardsQaTests.turn(d) != 1) return cast.apply(d);
+                List<Integer> ids = new ArrayList<>();
+                for (int i = 0; i < d.getAsJsonArray("options").size(); i++) {
+                    com.google.gson.JsonObject o = d.getAsJsonArray("options").get(i).getAsJsonObject();
+                    if ((o.toString().contains("Ghalta") || o.toString().contains("Yargle")) && "Opponent".equals(ScriptPolicy.str(o, "defender"))) ids.add(i);
+                }
+                return BoardsQaTests.pick(d, ids.stream().mapToInt(x -> x).toArray());
+            }, "p0hand=Grizzly Bears", "p0battlefield=Forest;Forest;Ghalta, Primal Hunger|IsCommander;Yargle, Glutton of Urborg", "p1life=" + life, "p1battlefield=" + blockers);
+            int most = 0;
+            for (var e : ai.apply(s.game).getCommanderDamage()) most = Math.max(most, e.getValue());
+            return most + "/" + s.life("Opponent");
+        } finally { AiChoiceTests.ask = null; }
+    }
+
+    static void trampler21() throws Exception {
+        AiChoiceTests.Findings f = new AiChoiceTests.Findings();
+        without(SmartAi.COMMANDER_21, () -> { String o = ghalta(9, 60, "Memnite"); f.check(o.startsWith("21/"), "without it: the Memnite goes to Yargle, and Ghalta deals its 21st: " + o); });
+        String a = ghalta(9, 60, "Memnite");
+        f.check(a.equals("20/40"), "nine from before: the Memnite stops one damage, 20 (" + a + ")");
+        a = ghalta(9, 60, "Memnite;Wall of Wood");
+        f.check(a.startsWith("18/") || a.startsWith("20/"), "two blockers: below 21 as well (" + a + ")");
+        a = ghalta(5, 21, "Memnite");
+        f.check(a.equals("17/9"), "only five from before, and 21 damage would kill: Yargle is blocked, as before (" + a + ")");
+        a = ghalta(10, 60, "Memnite");
+        f.check(a.startsWith("22/") || a.startsWith("21/"), "one Memnite isn't enough at ten from before: nothing changes (" + a + ")");
+        f.done();
+    }
 }
