@@ -55,9 +55,18 @@ public class FixedOrder {
                     places += (int) m.results().count();
                     is = m.reset().replaceAll(r[1]);
                 }
+                if (!is.equals(was)) is = withoutUnusedImports(is);
                 if (!is.equals(was)) { Files.writeString(p, is, StandardCharsets.UTF_8); files++; }
             }
         }
         System.out.println("fixed order: " + places + " places in " + files + " files");
+    }
+
+    /** An import whose name is used nowhere else any more goes: Forge's build (checkstyle) stops at one. */
+    static String withoutUnusedImports(String src) {
+        var m = Pattern.compile("(?m)^import (?:static )?[\\w.]+\\.(\\w+);[^\\n]*\\R").matcher(src);
+        String code = Pattern.compile("(?m)^import [^\\n]*$|(?s:/\\*.*?\\*/)|//[^\\n]*").matcher(src).replaceAll("");
+        return m.replaceAll(r -> Pattern.compile("(?<![\\w.])" + r.group(1) + "\\b").matcher(code).find()
+                || Pattern.compile("@(?:link|linkplain|see|throws|exception|value)\\s+" + r.group(1) + "\\b").matcher(src).find() ? java.util.regex.Matcher.quoteReplacement(r.group()) : "");
     }
 }
