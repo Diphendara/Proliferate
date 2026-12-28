@@ -7,7 +7,7 @@ import { preconOptions, preconTitle } from '../common/precons.js';
 import { chooseDeck, pasteDeck } from '../common/deckchoose.js';
 import { audioWithFriends } from '../common/audio.js';
 import { mountGame, unmountGame, gameMounted, gameState, lastWs } from '../common/game.js';
-import { QUICK_CHAT, guestTarget, cleanRelay, connectLobby, rememberSeat, seatLine, styleWord, saveRoom, savedSeats, seatInstead, forgetRoom, seatGone, muted, muteButton, talk, takeBack, returned, whoseApp } from '../common/lobby.js';
+import { QUICK_CHAT, guestTarget, cleanRelay, connectLobby, rememberSeat, seatLine, styleWord, saveRoom, savedSeats, seatInstead, seatToGoBack, refusedForNow, waitForSeat, WAITS, forgetRoom, seatGone, muted, muteButton, talk, takeBack, returned, whoseApp } from '../common/lobby.js';
 import { returnCode } from '../common/backcode.js';
 import { qrSvg } from '../common/qr.js';            // R21 connect: the invite as a QR code (made here, no outside service)
 import { androidApp } from '../common/platform.js';   // R21 connect: "this phone" wording when the phone app hosts
@@ -202,6 +202,7 @@ export async function render(view, params = {}) {
     if (b) badge(b, v && tab !== 'friends' ? v.invites.length + v.asks.length + (info.hosting && tab !== 'host' ? v.knocks.length : 0) : 0);
   }
   function renderTab() {
+    stopWait();   // (another page of this screen: they don't wait any more)
     bars();
     clearInterval(poll); poll = 0;
     if (F && ['friends', 'people', 'find'].includes(tab)) { audioWithFriends(!!(lobby || info.hosting)); F[tab + 'Tab'](); return; }
@@ -796,7 +797,7 @@ export async function render(view, params = {}) {
         const label = `${icon('plus', 'sm')} ${want && !full ? `A seat for ${esc(want)}` : 'Add a seat'}`;
         if (more._html !== label) more.innerHTML = more._html = label;
         more.classList.toggle('primary', !!want && !full);
-        more.onclick = async () => { if (await seatAct(want && ai && !full ? { sid: ai.sid, kind: 'friend' } : { add: true, kind: full ? 'ai' : 'friend' }, more) && want && !full) toast(`There is a seat now. Tell ${want} to press Join again.`, 'good', 8000); };
+        more.onclick = async () => { if (await seatAct(want && ai && !full ? { sid: ai.sid, kind: 'friend' } : { add: true, kind: full ? 'ai' : 'friend' }, more) && want && !full) toast(`There is a seat now. ${want} comes in within seconds if the page is still open. If not, tell them to press Join again.`, 'good', 8000); };
       }
       body.querySelector('#olFindRow').hidden = !!v.open || !!v.started || !v.free || !(v.online && v.online.enabled && v.online.status === 'ready');
       { // 0.3.8: whose app could run the game on without this one (missing = this table can't be handed over)
@@ -1056,14 +1057,17 @@ export async function render(view, params = {}) {
 
   // ------------------------------------------------------------------ guest: the lobby
   let gState = null;
-  function startGuest(url, code, name, key, back = '', pass = '') {
+  let seatWait = null;   // 0.3.8: no seat for us yet: asked for again by itself, while this page is open
+  const stopWait = () => { seatWait?.stop(); seatWait = null; };
+  function startGuest(url, code, name, key, back = '', pass = '', fresh = !key) {   // fresh = a new seat: the chosen deck goes in by itself
+    stopWait();
     clearInterval(poll); poll = 0;   // R22 p2p: the Wi-Fi scan of the Join form
     if (/[?&]join=/.test(location.hash)) history.replaceState(history.state, '', '#/online');   // 0.3.6: the link is used up (a reload in the room said "Leave this room first")
     audioWithFriends(true);
     gState = { url, code, name, lobby: null, deck: null, deckErr: '', status: 'connecting', statusText: '', chat: [] };
     try { sessionStorage.setItem(SESSION, JSON.stringify({ url, code, name, key })); } catch { /* ignore */ }
     // 0.3.6: the deck chosen before the invite, or the one played the last time, goes in by itself
-    let autoDeck = tab === 'join' && !key && !back && specOf(opts.guestDeck || (opts.guestDeck = opts.deck) || '')
+    let autoDeck = tab === 'join' && fresh && !back && specOf(opts.guestDeck || (opts.guestDeck = opts.deck) || '')
       ? m => { if (!m.seats.find(s => s.you)?.deck && body.querySelector('#olGSend')) body.querySelector('#olGSend').click(); } : null;
     let door = false;   // the host is being asked about us
     let again;
@@ -1113,7 +1117,13 @@ export async function render(view, params = {}) {
         renderTab();
         if (why === 'back' && body.querySelector('#olBackRow')) body.querySelector('#olBackRow').hidden = false;
         const err = body.querySelector('#olJoinErr');
-        if (err) err.innerHTML = `<div class="notice ${why === 'closed' ? '' : 'bad'}">${icon('warn')}<div>${esc(text)}</div></div>`;
+        const say = (t, bad) => { const e = body.querySelector('#olJoinErr'); if (e) e.innerHTML = `<div class="notice ${bad ? 'bad' : ''}">${icon(bad ? 'warn' : 'info')}<div>${esc(t)}</div></div>`; }, soon = err && refusedForNow(why, text);
+        if (err) say(WAITS[soon] || text, !soon && why !== 'closed');
+        if (soon) seatWait = waitForSeat(url, { room: code, name, app: info.appVersion || '', prove: (room, ask) => post('/api/online/friends/proof', { room, ask }).then(r => (r && r.proof) || '') }, {
+          onWait: k => say(WAITS[k]),
+          onEnd: t => { seatWait = null; say(t || 'Nobody could let you in so far. Press Join to try again.', true); },
+          onSeat: k => { seatWait = null; awayNote('', 'answer', 'There is a seat for you', 'You are at the table now.'); if (alive && !lobby) { tab = 'join'; startGuest(url, code, name, k, '', '', true); } },
+        }, soon);
       },
     });
     guestLobbyView();
@@ -1274,6 +1284,11 @@ export async function render(view, params = {}) {
   if (params?.invite) F.call('seen').then(() => { const i = F.view?.invites.find(x => x.id === params.invite); history.replaceState(history.state, '', '#/online'); if (i && alive) F.accept(i); else if (alive) toast('That invite is over.'); });
   // a reload while in a friend's room: back into it (and to the table, if the game is on)
   if (!lobby && saved && saved.url && !info.hosting) startGuest(saved.url, saved.code, saved.name || opts.name || 'Friend', saved.key || '');
+  // 0.3.8: the link of a room where this app has a seat (Proliferate was closed in the middle): back to it. A room that is new to us waits for "Join"
+  if (params?.join && !lobby && !linkWaits && !info.hosting) {
+    let at = null; try { at = guestTarget(opts.join, relay()); } catch { /* said when they press Join */ }
+    if (at) seatToGoBack(at.url).then(s => { if (s && alive && !lobby && tab === 'join') startGuest(s.url, s.code, s.name, s.key); });
+  }
   if (seekLink && tab !== 'friends') leaveFirst('ask at the other one').then(yes => { if (yes && alive) { show('friends'); F.peek(seekLink); } });
   if (linkWaits) {
     history.replaceState(history.state, '', '#/online');
@@ -1282,6 +1297,7 @@ export async function render(view, params = {}) {
 
   return () => {
     alive = false;
+    stopWait();
     awayEnd();
     clearInterval(poll);
     F.end();

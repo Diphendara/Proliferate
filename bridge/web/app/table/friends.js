@@ -19,7 +19,7 @@ const list = n => n.length < 2 ? n.join('') : n.slice(0, -1).join(', ') + ' and 
 export function waitLine(m, s, { host = false, keep = 0, paused = false, safe = '' } = {}) {   // (safe = whose app goes on when this PC stays offline, 0.3.8)
   if (m.disconnected) {
     if (m.link) return { text: `The online connection is down. It comes back by itself, and everybody keeps their seat.${safe ? ` If it takes longer than about 3 minutes, the game goes on in ${safe} Proliferate.` : ''}`, buttons: host && m.ai && !safe ? ['ai'] : [] };   // (an AI set now would be gone after the change)
-    const text = `Waiting for ${m.name} to reconnect (${clock(s)})…${m.ai ? ' After that the AI plays for them.' : ''}`;
+    const text = `Waiting for ${m.all ? list(m.all.map(x => x.name)) : m.name} to reconnect (${clock(s)})…${m.ai ? ' After that the AI plays for them.' : ''}`;
     return { text, buttons: host ? [...(m.ai ? ['ai'] : []), 'device'] : [] };
   }
   if (m.first && s < 30) return { text: m.lost ? `The next game is starting. ${m.name} lost the last one and picks who goes first…` : `The game is starting. ${m.name} won the coin toss and picks who goes first…`, buttons: [] };
@@ -99,8 +99,10 @@ export function createFriends(o) {
       if (what === 'nudge') { nudgedAt = Date.now(); b.disabled = true; b.textContent = 'Reminded'; send({ type: 'nudge' }); return; }
       b.disabled = true;
       try {
-        if (what === 'device') ctx.tell(await (await import('../common/backcode.js')).returnCode({ name: m.name }));
-        else { const r = await post('/api/online/' + what, { seat: String(m.seat), on: true }); if (!r || r.ok === false) throw new Error((r && r.error) || 'That did not work. Try again.'); }
+        for (const x of m.all || [m]) {   // (two people gone: one line, one button for both)
+          if (what === 'device') ctx.tell(await (await import('../common/backcode.js')).returnCode({ name: x.name }));
+          else { const r = await post('/api/online/' + what, { seat: String(x.seat), on: true }); if (!r || r.ok === false) throw new Error((r && r.error) || 'That did not work. Try again.'); }
+        }
       } catch (e) { toast(e.message, 'bad'); }
       b.disabled = false;
     };

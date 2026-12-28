@@ -345,6 +345,8 @@ window.addEventListener('unhandledrejection', e => {
 });
 if (!location.hash) history.replaceState(null, '', '#/home');
 route();
+// 0.3.8: a friend's game this app was closed in: a notice with the way back, on whatever page we are
+if (localStorage.getItem('online.rooms')) import('./common/stillon.js').then(m => m.offerStillOn({ busy: () => gameMounted() || /^#\/?(online|game)/.test(location.hash) })).catch(() => {});
 pollServer();
 setInterval(pollServer, 5000);
 // R33: tell the PC server the window is closing (not on the phone: its server is the app itself). It ends ~20 s later

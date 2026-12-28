@@ -59,11 +59,14 @@
 <div class="table-layer" id="tableLayer" hidden style="position:fixed;inset:0"></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <script type="module">
-import { connectLobby, rememberSeat, QUICK_CHAT, seatLine, saveRoom, savedSeats, seatInstead, forgetRoom, seatGone, muted, muteButton, talk } from '/app/common/lobby.js';
+import { connectLobby, rememberSeat, QUICK_CHAT, seatLine, saveRoom, savedSeats, seatInstead, seatToGoBack, refusedForNow, waitForSeat, WAITS, forgetRoom, seatGone, muted, muteButton, talk } from '/app/common/lobby.js';
 import { phoneNote } from '/app/common/phonenote.js';
 import { ownApp } from '/app/common/ownapp.js';
 import { awayNote, plainName, tellChoice } from '/app/common/awaynote.js';
 const $ = s => document.querySelector(s);
+// 0.3.8: a browser that keeps nothing for a site (all cookies blocked) throws at the first look: then it is only kept while this page is open
+const keeps = get => { try { const s = get(); s.getItem('x'); return s; } catch { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); }, removeItem: k => { m.delete(k); } }; } };
+const localStorage = keeps(() => window.localStorage), sessionStorage = keeps(() => window.sessionStorage);
 phoneNote($('#nameRow'));
 $('#tell').innerHTML = tellChoice('Tell me when the host answers or starts the game');
 let asked = false;   // the host is being asked about us: the answer is said when another window is in front
@@ -158,7 +161,10 @@ async function openTable() {
     note('#err', 'bad', `The table could not load (${e && e.message || e}). Reload this page to go back to your seat.`);
   }
 }
+let wait = null;   // no seat for us yet: asked for again by itself
+function stopWait() { if (wait) wait.stop(); wait = null; }
 function go(name, key, back = '') {
+  stopWait();
   note('#err', '', '');
   $('#nameRow').hidden = $('#backRow').hidden = $('#codeRow').hidden = true;
   if (way) way.hide();
@@ -190,7 +196,13 @@ function go(name, key, back = '') {
       if (!atHost && (why === 'version' || /can't play together/.test(t))) t = "Your host's Proliferate and this page are too far apart to play together. Ask your host to update Proliferate, then reload this page.";
       $('#status').textContent = ''; $('#door').hidden = $('#finding').hidden = true;
       $('#page').classList.remove('ol-in');
-      note('#err', 'bad', t); $('#lobby').hidden = true; $('#nameRow').hidden = false; $('#codeRow').hidden = why !== 'back'; lobby = null; offerBack();
+      const soon = refusedForNow(why, t);
+      if (soon) wait = waitForSeat(url, { room: code, name }, {
+        onWait: k => note('#err', '', WAITS[k]),
+        onEnd: (x, y) => { wait = null; note('#err', 'bad', x || 'Nobody could let you in so far. Press Join to try again.'); if (y !== 'back') $('#codeRow').hidden = true; },
+        onSeat: k => { wait = null; awayNote('', 'answer', 'There is a seat for you', 'You are at the table now.'); go(name, k); },
+      }, soon);
+      note('#err', soon ? '' : 'bad', WAITS[soon] || t); $('#lobby').hidden = true; $('#nameRow').hidden = false; $('#codeRow').hidden = why !== 'back'; lobby = null; offerBack();
     },
     onStart: async m => {
       if (!$('#tableLayer').hidden) return;
@@ -212,6 +224,9 @@ if (/^[A-Z2-9]{6}$/.test(code)) way = ownApp({ box: $('#way'), address: 'prolife
   } });
 // R15 live-friends: a reloaded page (this tab already has a seat key for the room) goes straight back in
 if ((pass || sessionStorage.getItem('join.key.' + code)) && localStorage.getItem('join.name')) $('#go').click();
+// 0.3.8: the browser or the tab was closed, and the link is opened again: back in the seat without a click, with the key this browser kept.
+// Not while another tab here sits on that seat, and not with two seats here: then the buttons ask who it is
+else seatToGoBack(url).then(s => { if (s && !lobby && !$('#backRow').hidden) go(s.name, s.key); });
 $('#ownDeck').onclick = () => { const w = $('#ownList'); w.hidden = !w.hidden; $('#ownDeck').setAttribute('aria-expanded', String(!w.hidden)); if (!w.hidden) $('#deckText').focus(); };
 // a pasted list goes in by itself (with an AI to lend it to, the two buttons ask which it is)
 // (an Android keyboard that offers the copied list puts it in without a "paste": then several lines are there at once)

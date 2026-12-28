@@ -162,6 +162,26 @@ public class FriendsFinishTests {
         }
     }
 
+    /** 0.3.8: two people are gone at the same time: the line names both, and only the one still missing once the other is back. */
+    static void twoAway() throws Exception {
+        try (var p = new FriendsLinkTests.Party(2, 0, false)) {
+            var gus = p.join("Gus", false);
+            var pia = p.join("Pia", false);
+            p.start();
+            OnlineTests.waitFor(() -> gus.asked.get() >= 1 && pia.asked.get() >= 1, 90000, "everybody plays");
+            String both = "\"all\":[{\"name\":\"Gus\",\"seat\":2},{\"name\":\"Pia\",\"seat\":3}]";
+            gus.ws.abort();
+            OnlineTests.waitFor(() -> p.hostSaw("\"name\":\"Gus\",\"seat\":2,\"disconnected\":true"), 10000, "Gus is missing");
+            check(!p.hostSaw("\"all\":"), "one is gone: as before");
+            pia.ws.abort();
+            OnlineTests.waitFor(() -> p.hostSaw(both), 10000, "both are named");
+            long before = p.hostSawTimes("\"name\":\"Pia\",\"seat\":3,\"disconnected\":true"), two = p.hostSawTimes(both);
+            gus.sit();
+            OnlineTests.waitFor(() -> gus.rejoined && p.hostSawTimes("\"name\":\"Pia\",\"seat\":3,\"disconnected\":true") > before, 20000, "Gus is back: Pia is still missing");
+            check(p.hostSawTimes(both) == two, "and only she is named");
+        }
+    }
+
     static void undoSeen() throws Exception {
         String[] who = {"Ann", "Ben", "Cora"};
         int undos = 0, named = 0, offered = 0;

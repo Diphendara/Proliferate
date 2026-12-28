@@ -388,6 +388,7 @@ public class LiveTests {
         run("newRoomCode", only, FriendsFinishTests::newRoomCode);
         run("tableWords", only, FriendsFinishTests::tableWords);
         run("rematchWithoutOne", only, FriendsFinishTests::rematchWithoutOne);
+        run("twoAway", only, FriendsFinishTests::twoAway);
         run("undoSeen", only, FriendsFinishTests::undoSeen);
         run("othersSeeTheStack", only, FriendSeatTests::othersSeeTheStack);
         run("othersSeeSizes", only, FriendSeatTests::othersSeeSizes);
