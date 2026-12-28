@@ -30,7 +30,7 @@ export const BUTTONS_HTML = `
   <dt>Resolve all</dt><dd>Lets the whole stack resolve; stops if an opponent's spell targets you.</dd>
   <dt>Undo</dt><dd>Takes back a land, a tap or a spell you just started, as long as nobody else has acted since.</dd>
   <dt>Pause · Smart / Slow / Normal / Fast</dt><dd>Top right: Pause stops the game, AIs included, until you press Play (P). While paused, Next (N) lets one thing happen at a time; in Watch the AI, Back (B) shows the table as it was before. The speed sets how long each opponent's action stays on screen and how fast the table animates. Smart is quick when it doesn't concern you and slower for big plays and attacks on you. On a phone the speed is in the table's Settings.</dd>
-  <dt>Concede / Leave</dt><dd>Top right: the flag gives up this game; the door leaves the table (an unfinished game can be resumed from Home). Closing the Proliferate window ends a game against the AI.</dd>
+  <dt>Concede / Leave</dt><dd>Top right: the flag gives up this game; the door leaves the table (an unfinished game can be resumed from Home). Closing the Proliferate window ends a game against the AI, and a game you host can end for everyone.</dd>
 </dl>`;
 
 /** Every table shortcut and mouse action. */
