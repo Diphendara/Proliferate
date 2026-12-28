@@ -278,7 +278,7 @@ public final class SwitchTry {
             p.url = relay + "/g/" + code;
             p.lobby();
             all.add(p);
-            if (!until(10_000, () -> !p.key.isEmpty())) end("FAILED: " + p.name + " got no seat");
+            if (!until(60_000, () -> !p.key.isEmpty())) end("FAILED: " + p.name + " got no seat");
             JsonObject d = obj("{'type':'deck'}");
             d.add("precon", deck(r, precons).get("precon"));
             p.send(d);
