@@ -26,6 +26,7 @@ export function createInspector(ctx) {
     if (c.text || c.lostAbilities) return c.text || '';
     const o = c.token ? null : oracle.get(c.name);   // R8: a token's text comes only from the engine, never a name lookup
     if (o && o.oracleText) return o.oracleText;
+    if (c.isOrig) return '';   // a Clone's own half: its printed text only, never the copy's abilities
     const opts = (ctx.decision?.options || []).filter(x => x.card?.id === c.id && x.ability && x.ability !== c.name && !/^Play land$/.test(x.ability));
     return opts.map(x => x.ability).join('\n');
   }
@@ -96,9 +97,29 @@ export function createInspector(ctx) {
       if (h) parts.push(`<div class="tw-ins-sub tw-ins-att"><span class="tw-dim">${verb}</span> <span class="tw-chip tw-chip-att" data-cid="${h.id}">${esc(h.name)}</span></div>`);
     }
     if (c.attachedToPlayer) parts.push(`<div class="tw-ins-sub">Attached to ${esc(c.attachedToPlayer)}</div>`);
+    if (c.isOrig) parts.push(`<div class="tw-ins-sub tw-dim">The card itself. On the battlefield it is a copy of ${esc(c.copyOfName)}.</div>`);
     if (full && c.set) parts.push(`<div class="tw-ins-credit">${esc(c.set)} ${esc(c.collectorNumber || '')} · image © its artist and publisher</div>`);
     return parts.join('');
   }
+
+  /**
+   * Clones: a copy shows the card it really is in its top-left half (cards.js setOrig). The pointer on that half previews
+   * that card (its picture, its printed rules from the lookup); on the other half, the copy as it is now. The half is read
+   * by hit-testing the clipped picture, so it is right for tapped and tilted cards too.
+   */
+  function onOrig(e, ev) {
+    if (!e.classList?.contains('tw-copy') || ev?.clientX == null) return false;
+    const o = e.querySelector(':scope > .tw-face > img.tw-orig');
+    return !!o && document.elementsFromPoint(ev.clientX, ev.clientY).includes(o);
+  }
+  function origView(c) {
+    const p = c.printedAs, o = oracle.get(p.name) || {};
+    return {
+      id: c.id, name: p.name, set: p.set, collectorNumber: p.collectorNumber, art: p.art, isOrig: true, copyOfName: c.copyOf?.name || c.name,
+      manaCost: o.manaCost || '', types: o.types, subtypes: o.subtypes, supertypes: o.supertypes, power: o.power, toughness: o.toughness,
+    };
+  }
+  const viewOf = e => e._orig && e._card?.printedAs?.name ? origView(e._card) : e._card;
 
   function imgHtml(c, big) {
     const u = cachedUrl(c);
@@ -112,9 +133,18 @@ export function createInspector(ctx) {
   const still = ev => { if (press && Math.hypot(ev.clientX - press.x, ev.clientY - press.y) > 3) press = null; return !!press; };
   function bind(e) {
     e.addEventListener('pointerdown', ev => { if (ev.pointerType === 'mouse') press = { x: ev.clientX, y: ev.clientY }; });
+    // Clones: moving from one half of a copy to the other switches the preview between the two cards
+    e.addEventListener('pointermove', ev => {
+      if (ev.pointerType === 'touch' || hovered !== e || !e.classList.contains('tw-copy')) return;
+      const now = onOrig(e, ev);
+      if (now === !!e._orig) return;
+      e._orig = now;
+      if (!preview.hidden && !touchPrev) show(e);
+    });
     const enter = ev => {
       if (ev.pointerType === 'touch') return;
       hovered = e; clearTimeout(timer);
+      e._orig = onOrig(e, ev);
       if (still(ev)) {
         const mv = m => { if (hovered !== e) { e.removeEventListener('pointermove', mv); return; } if (!still(m)) { e.removeEventListener('pointermove', mv); enter(m); } };
         e.addEventListener('pointermove', mv);
@@ -136,7 +166,7 @@ export function createInspector(ctx) {
       // R9: from an attachment's strip back onto its host card (which never saw a new pointerenter): preview the host
       const to = ev.relatedTarget?.closest?.('.tw-card');
       if (to && to !== e && to.contains(e) && !quiet(to) && ev.pointerType !== 'touch') {
-        hovered = to;
+        hovered = to; to._orig = onOrig(to, ev);
         if (isWarm() && !ctx.arrows.aiming) show(to);
         else timer = setTimeout(() => show(to), HOVER_MS);
       }
@@ -205,7 +235,7 @@ export function createInspector(ctx) {
     try { navigator.vibrate?.(10); } catch { /* not allowed */ }
     // R27 touch: a tap already shows the card (touch.js); a long press is the right-click: the details panel
     if (e._card && !e.closest('.tw-pin, .tw-preview') && ctx.touchLongPress?.(e)) return;
-    hovered = e; touchPrev = true;
+    hovered = e; touchPrev = true; e._orig = false;
     show(e);
   }
   // the next tap anywhere but the preview closes it; that tap still does what it does (like the right-click panel)
@@ -227,8 +257,8 @@ export function createInspector(ctx) {
   }
 
   function show(e) {
-    const c = e._card;
-    if (!c || !e.isConnected || quiet(e) || hovered !== e) return;
+    if (!e._card || !e.isConnected || quiet(e) || hovered !== e) return;
+    const c = viewOf(e);
     fetchOracle(c, () => { if (hovered === e && !preview.hidden) show(e); });
     if (!cachedUrl(c)) imageUrl(c).then(u => { if (u && hovered === e && !preview.hidden) fill(); });
     const fill = () => {

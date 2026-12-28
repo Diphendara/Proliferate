@@ -47,7 +47,7 @@ final class QaRulesTests {
         "qaRulesPoison10", "qaRulesInfectPlayer", "qaRulesInfectCreature", "qaRulesToxic", "qaRulesProliferate", "qaRulesCountersCancel",
         "qaRulesExperience", "qaRulesEnergy", "qaRulesThassasOracle", "qaRulesLabManiac", "qaRulesEmptyLibrary",
         // M6 zones and triggers
-        "qaRulesDies", "qaRulesEtb", "qaRulesExileUntil", "qaRulesBlink", "qaRulesTokenLeaves", "qaRulesClone", "qaRulesLegendRule",
+        "qaRulesDies", "qaRulesEtb", "qaRulesExileUntil", "qaRulesBlink", "qaRulesTokenLeaves", "qaRulesClone", "qaRulesCloneOwnName", "qaRulesLegendRule",
         "qaRulesSaga", "qaRulesPlaneswalker", "qaRulesMdfcLand", "qaRulesAdventure", "qaRulesFlashback", "qaRulesCascade", "qaRulesStorm",
         "qaRulesTriggerOrder", "qaRulesSacrificeRecursion", "qaRulesSplitCard",
         // M3 (more)
@@ -106,6 +106,7 @@ final class QaRulesTests {
             case "qaRulesBlink" -> blink();
             case "qaRulesTokenLeaves" -> tokenLeaves();
             case "qaRulesClone" -> cloneGiant();
+            case "qaRulesCloneOwnName" -> cloneOwnName();
             case "qaRulesLegendRule" -> legendRule();
             case "qaRulesSaga" -> saga();
             case "qaRulesPlaneswalker" -> planeswalker();
@@ -731,6 +732,44 @@ final class QaRulesTests {
         JsonObject g = card(r.end, "You", "battlefield", "Hill Giant");
         System.out.println("  Clone asked: " + asked + " You bf " + names(r.end, "You", "battlefield"));
         check(g != null && g.get("power").getAsInt() == 3 && g.get("toughness").getAsInt() == 3, "Clone entered as a 3/3 Hill Giant");
+        // the table shows both cards (split on the diagonal): the copy says which card it really is
+        JsonObject p = g == null || !g.has("printedAs") ? null : g.getAsJsonObject("printedAs");
+        check(p != null && "Clone".equals(p.get("name").getAsString()) && p.has("set"), "the copy says it is really a Clone: " + p);
+        // and the card it copies, with that card's own printing (the copy keeps the Clone's set and number)
+        JsonObject of = g == null || !g.has("copyOf") ? null : g.getAsJsonObject("copyOf");
+        JsonObject giant = card(r.end, "Opponent", "battlefield", "Hill Giant");
+        check(of != null && "Hill Giant".equals(of.get("name").getAsString()) && giant != null
+                && giant.get("set").equals(of.get("set")) && giant.get("collectorNumber").equals(of.get("collectorNumber")),
+                "the copy says it copies Hill Giant, with Hill Giant's printing: " + of);
+        JsonObject theirs = giant;
+        check(theirs != null && !theirs.has("printedAs"), "the real Hill Giant is not marked as a copy");
+    }
+
+    /** A copy that keeps its own name (Sakashima the Impostor): the table still gets the copied card's picture. */
+    static void cloneOwnName() throws Exception {
+        boolean[] cast = { false };
+        List<String> asked = new ArrayList<>();
+        Run r = game("qa-rules-clone-name.state",
+                d -> {
+                    JsonObject a = once(d, cast, "Cast Sakashima the Impostor");
+                    if (a != null) return a;
+                    if (!is(d, "priority") && !is(d, "payMana") && sourceName(d).contains("Sakashima")) {
+                        asked.add(ScriptPolicy.str(d, "kind") + " " + labels(d));
+                        if (hasOpt(d, "Hill Giant")) return pick(d, opt(d, "Hill Giant"));
+                        if (hasOpt(d, "Yes")) return pick(d, opt(d, "Yes"));
+                    }
+                    return null;
+                }, null);
+        JsonObject s = card(r.end, "You", "battlefield", "Sakashima the Impostor");
+        System.out.println("  Sakashima asked: " + asked + " You bf " + names(r.end, "You", "battlefield"));
+        check(s != null && s.get("power").getAsInt() == 3 && s.get("toughness").getAsInt() == 3, "Sakashima entered as a 3/3 copy of Hill Giant, keeping its name");
+        JsonObject p = s == null || !s.has("printedAs") ? null : s.getAsJsonObject("printedAs");
+        check(p != null && "Sakashima the Impostor".equals(p.get("name").getAsString()) && p.has("set"), "the copy says it is really Sakashima: " + p);
+        JsonObject of = s == null || !s.has("copyOf") ? null : s.getAsJsonObject("copyOf");
+        JsonObject giant = card(r.end, "Opponent", "battlefield", "Hill Giant");
+        check(of != null && "Hill Giant".equals(of.get("name").getAsString()) && giant != null
+                && giant.get("set").equals(of.get("set")) && giant.get("collectorNumber").equals(of.get("collectorNumber")),
+                "the copy says it copies Hill Giant, with Hill Giant's printing: " + of);
     }
 
     static void legendRule() throws Exception {

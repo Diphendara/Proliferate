@@ -128,6 +128,16 @@
 .tw-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border-radius: inherit; opacity: 0; transition: opacity var(--t-med); }
 .tw-card.tw-has-img > .tw-face > img { opacity: 1; }
 .tw-card.tw-has-img > .tw-face > .tw-frame { visibility: hidden; }
+/* Clones: the card it really is in the top-left half, the copied card in the bottom-right half (cards.js setOrig) */
+.tw-face > img.tw-orig { clip-path: polygon(0 0, 100% 0, 0 100%); }
+.tw-card > .tw-face > img.tw-orig { opacity: 0; }
+.tw-card.tw-has-orig > .tw-face > img.tw-orig { opacity: 1; }
+.tw-card.tw-copy.tw-has-orig > .tw-face::before {
+  content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(to bottom right, transparent calc(50% - 1.5px), rgba(255, 255, 255, .9) calc(50% - .5px), rgba(255, 255, 255, .9) calc(50% + .5px), transparent calc(50% + 1.5px));
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, .8));
+}
+.tw-card.tw-facedown > .tw-face > img.tw-orig, .tw-card.tw-facedown > .tw-face::before { visibility: hidden; }
 .tw-face::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: #000; opacity: 0; pointer-events: none; transition: opacity var(--t-med); }
 .tw-card.tw-tapped > .tw-face::after { opacity: .22; }
 .tw-out .tw-face::after { opacity: .45; }

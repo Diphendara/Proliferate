@@ -189,8 +189,14 @@ async function resolveExact(c, t) {
 }
 
 const printed = c => ({ ...c, name: c.picName, picName: null });
+/**
+ * Clones: a copy keeps the Clone's own printing (set and number) and sometimes its own name, so its picture is the card it
+ * copies ("copyOf", ViewJson.printedAs); the Clone's own half is drawn by cards.js from "printedAs".
+ */
+const copied = c => c && c.copyOf && c.copyOf.name && !c.faceDown ? { ...c.copyOf } : c;
 /** Resolve the best working URL for a card (cached), or null. */
 export function imageUrl(card) {
+  card = copied(card);
   if (card && card.picName != null) { if (!card.picName) return Promise.resolve(null); card = printed(card); }   // 0.3.3 (G-4): a Room with both doors locked
   // R15 live-owner: a hidden card has no picture (it asked Scryfall for "(hidden)": a 404 in the console)
   if (!card || !card.name || /^\(hidden( card)?\)$/i.test(card.name)) return Promise.resolve(null);
@@ -209,6 +215,7 @@ export function imageUrl(card) {
 
 /** Known url right now (no network), or null. */
 export function cachedUrl(card) {
+  card = copied(card);
   if (card && card.picName) card = printed(card);
   const u = card && cache.get(keyOf(card));
   return u && u !== 'none' ? u : null;
