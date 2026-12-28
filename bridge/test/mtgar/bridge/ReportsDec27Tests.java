@@ -14,7 +14,7 @@ import forge.game.zone.ZoneType;
 final class ReportsDec27Tests {
     private ReportsDec27Tests() {}
 
-    static final String[] TESTS = { "r27Athreos", "r27Nix", "r27Tax", "r27Bane", "r27Words", "r27Works", "r27Teferi", "r27Home" };
+    static final String[] TESTS = { "r27Athreos", "r27Nix", "r27Tax", "r27Bane", "r27Words", "r27Works", "r27Teferi", "r27Home", "r27Planar" };
 
     static void run(String name) throws Exception {
         AiChoiceTests.Findings f = new AiChoiceTests.Findings();
@@ -27,6 +27,7 @@ final class ReportsDec27Tests {
             case "r27Works" -> works(f);
             case "r27Teferi" -> teferi(f);
             case "r27Home" -> home(f);
+            case "r27Planar" -> planar(f);
             default -> throw new IllegalArgumentException(name);
         }
         f.done();
@@ -181,5 +182,48 @@ final class ReportsDec27Tests {
         List<String> said = new ArrayList<>();
         synchronized (asked) { for (JsonObject d : asked) if (BoardsQaTests.is(d, "confirm")) said.add(ScriptPolicy.str(d, "prompt")); }
         f.check(find(s, azusa).isInZone(ZoneType.Hand) && said.toString().contains("command zone"), "asked first, and No leaves it in your hand: " + find(s, azusa).getZone() + " " + said);
+    }
+
+    /**
+     * fb-0500: with "End my turn automatically" off, both main phases were passed over once the planar die had been rolled, although the next roll
+     * could be paid. Lands only: each turn a land and the free roll (all: every roll that can be paid), then what else is asked in the main phases.
+     */
+    private static List<String> planes(boolean auto, boolean all) throws Exception {
+        java.nio.file.Path decks = java.nio.file.Files.createTempDirectory("r27-decks");
+        for (String deck : new String[] { "a.dck", "b.dck" }) java.nio.file.Files.writeString(decks.resolve(deck), "[metadata]\nName=Lands\n[Main]\n60 Mountain\n");
+        List<String> after = new ArrayList<>();
+        int[] turn = { 0 }, rolls = { 0 };
+        HuntStopsTests.Seat you = new HuntStopsTests.Seat("{'autoEndTurn':" + auto + "}", d -> {
+            if (!BoardsQaTests.is(d, "priority") || !BoardsQaTests.stackEmpty(d) || !BoardsQaTests.phase(d).startsWith("MAIN")) return null;
+            if (turn[0] != BoardsQaTests.turn(d)) { turn[0] = BoardsQaTests.turn(d); rolls[0] = 0; }
+            JsonObject land = choose(d, "Play Mountain");
+            if (land != null) return land;
+            int die = BoardsQaTests.planarDie(d);
+            boolean pays = false;
+            for (com.google.gson.JsonElement e : d.getAsJsonArray("options")) {
+                JsonObject o = e.getAsJsonObject();
+                if (o.get("id").getAsInt() == die) pays = !o.has("affordable") || o.get("affordable").getAsBoolean();
+            }
+            if (rolls[0] > 0) after.add("T" + turn[0] + " " + BoardsQaTests.phase(d) + " roll " + (rolls[0] + 1) + (pays ? " can" : " can't") + " be paid");
+            if (die >= 0 && (rolls[0] == 0 || all && pays)) { rolls[0]++; return BoardsQaTests.pick(d, die); }
+            return null;
+        });
+        Formats.Spec spec = new Formats.Spec("constructed", "planechase", 0, "random", "random");
+        LiveGame.play(decks.toString(), List.of(new LiveGame.Seat("You", "a.dck", LiveTests.connect(you)), new LiveGame.Seat("Opponent", "b.dck", LiveTests.connect(HuntStopsTests.bot()))), 7, null, spec.baseType(), 8, 60,
+                Shortcuts.Options.OFF, AiStyles.Setup.NONE, spec);
+        System.out.println("  Planechase, auto " + auto + ", every roll " + all + ": " + after);
+        return after;
+    }
+
+    private static void planar(AiChoiceTests.Findings f) throws Exception {
+        List<String> once = planes(false, false);
+        java.util.Set<String> main1 = new java.util.TreeSet<>(), main2 = new java.util.TreeSet<>();
+        for (String a : once) (a.contains(" MAIN1 ") ? main1 : main2).add(a.split(" ")[0]);
+        f.check(main1.size() >= 3 && main1.equals(main2), "after the free roll you are still asked in both main phases of each turn: " + once);
+        f.check(once.stream().noneMatch(a -> a.contains("can't")), "only while the next roll can be paid: " + once);
+        List<String> all = planes(false, true);
+        f.check(all.stream().anyMatch(a -> a.contains("roll 3 can be")) && all.stream().noneMatch(a -> a.contains("can't")), "a third roll too, and tapped out no question: " + all);
+        List<String> auto = planes(true, false);
+        f.check(auto.isEmpty(), "\"End my turn automatically\" on: a turn with only another roll left ends as before: " + auto);
     }
 }
