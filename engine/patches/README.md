@@ -669,3 +669,5 @@ run don't have the script patches, so those tests put the patched script in plac
   AI's own planeswalkers and creatures. Test: `LiveTests aiRivalFirst`. Plain Java.
 - `forge-ai/.../AiAttackController.java` (`chooseCalm`, `SmartAi.CALM`, 0.3.8): a player whom another opponent attacked since the AI's own last turn isn't attacked
   again when he doesn't die from it, unless he clearly leads; the attack goes where it gets through, or stays home. Test: `LiveTests aiCalm`. Plain Java.
+- `forge-ai/.../AiAttackController.java` (`chooseSureKill`, `SmartAi.SURE_KILL`, 0.3.8): a rival who dies in combat even when each blocker stops one of the best
+  attackers is attacked before every other thought; before one who only dies with help from a spell or trigger. Test: `LiveTests aiSureKill`. Plain Java.

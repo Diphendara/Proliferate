@@ -1252,6 +1252,73 @@ public class AiAttackController {
         refreshCombatants(defendingOpponent);
     }
 
+    /** Who surely dies from this attack, see {@link #chooseSureKill}; null when nobody does. */
+    private Player sure;
+
+    /**
+     * Proliferate 0.3.8: a rival who dies in combat even when every blocker stops one of the best attackers is attacked, before any
+     * thought about open players or players who were hit already. {@link #doAssault} also says yes when it needs damage from
+     * somewhere else (a burn spell, a trigger): somebody who dies without that comes first. Of several, the strongest board.
+     */
+    private void chooseSureKill(final Combat combat) {
+        sure = null;
+        if (nextTurn || !ai.getController().isAI() || ai.getOpponents().size() < 2) {
+            return;
+        }
+        final Player before = defendingOpponent;
+        int most = 0;
+        Player best = null;
+        for (final Player opp : ai.getOpponents()) {
+            AITimeoutTracker.check();
+            if (!combat.getDefenders().contains(opp) || !opp.canLoseLife() || opp.cantLoseForZeroOrLessLife()) {
+                continue;
+            }
+            defendingOpponent = opp;
+            refreshCombatants(opp);
+            if (surelyDies()) {
+                final int board = opp == before ? Integer.MAX_VALUE : ComputerUtil.evaluateBoardPosition(ai, opp);
+                if (best == null || board > most) {
+                    best = opp;
+                    most = board;
+                }
+            }
+        }
+        defendingOpponent = best == null ? before : best;
+        refreshCombatants(defendingOpponent);
+        sure = best;
+    }
+
+    private boolean surelyDies() {
+        if (attackers.isEmpty() || ComputerUtil.hasAFogEffect(defendingOpponent, ai, true)) {
+            return false;
+        }
+        final List<Card> sorted = new ArrayList<>(attackers);
+        CardLists.sortByPowerDesc(sorted);
+        final List<Integer> hits = new ArrayList<>();
+        int mana = -1;
+        for (final Card a : sorted) {
+            final int tax = attackTax(a);
+            if (tax > 0) {
+                mana = mana < 0 ? ComputerUtilMana.getAvailableManaEstimate(ai, !nextTurn) : mana;
+                if (tax > mana) {
+                    continue;
+                }
+                mana -= tax;
+            }
+            hits.add(Math.max(0, ComputerUtilCombat.damageIfUnblocked(a, defendingOpponent, null, false)));
+        }
+        Collections.sort(hits);
+        int sum = 0;
+        int stopped = 0;
+        for (final Card b : blockers) {
+            stopped += 1 + Math.max(0, b.canBlockAdditional());
+        }
+        for (int i = 0; i < hits.size() - stopped && sum < defendingOpponent.getLife(); i++) {
+            sum += hits.get(i);
+        }
+        return sum >= defendingOpponent.getLife();
+    }
+
     /** So many pairs of attacker and blocker are not looked at one by one. */
     private static final int MOST_PAIRS = 3000;
 
@@ -1266,7 +1333,7 @@ public class AiAttackController {
      */
     private void chooseOpen(final Combat combat) {
         if (nextTurn || !ai.getController().isAI() || ai.getOpponents().size() < 2 || attackers.isEmpty() || canKill(combat)) {
-            return;
+            return; // (canKill is also true for the one chooseSureKill found)
         }
         final Player before = defendingOpponent;
         final double there = combat.getDefenders().contains(before) && before.canLoseLife() ? likelyDamage() : 0;
@@ -1397,7 +1464,8 @@ public class AiAttackController {
     }
 
     private boolean canKill(final Combat combat) {
-        return !attackers.isEmpty() && combat.getDefenders().contains(defendingOpponent) && defendingOpponent.canLoseLife() && doAssault();
+        return !attackers.isEmpty() && combat.getDefenders().contains(defendingOpponent) && defendingOpponent.canLoseLife()
+                && (defendingOpponent == sure || doAssault());
     }
 
     /**
@@ -1832,10 +1900,14 @@ public class AiAttackController {
                 refreshCombatants(defendingOpponent);
             }
 
+            sure = null;
+            if (cleared == null && SmartAi.on(ai, SmartAi.SURE_KILL)) {
+                chooseSureKill(combat);
+            }
             // not when the creatures left at home are offered to the next opponent (cleared): that attack is about him alone
-            if (cleared == null && SmartAi.on(ai, SmartAi.TARGET)) {
+            if (sure == null && cleared == null && SmartAi.on(ai, SmartAi.TARGET)) {
                 chooseTargetByAttack(combat);
-            } else if (cleared == null && SmartAi.on(ai, SmartAi.FINISH)) {
+            } else if (sure == null && cleared == null && SmartAi.on(ai, SmartAi.FINISH)) {
                 chooseKill(combat);
             }
             if (cleared == null && !SmartAi.on(ai, SmartAi.TARGET) && SmartAi.on(ai, SmartAi.OPEN)
@@ -1847,7 +1919,7 @@ public class AiAttackController {
             }
 
             // TODO ideally requirements and attackMax are calculated first. so AI knows which attackers can't contribute
-            final boolean bAssault = doAssault();
+            final boolean bAssault = doAssault() || sure != null && defendingOpponent == sure;
 
             // Determine who will be attacked
             GameEntity defender = chooseDefender(combat, bAssault);

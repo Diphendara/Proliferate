@@ -352,4 +352,23 @@ final class AiTargetsTests {
         f.check(dead == runs, "nine life: the second one finishes what the first began (" + dead + " of " + runs + ")");
         f.done();
     }
+
+    static void sureKill() throws Exception {
+        AiChoiceTests.Findings f = new AiChoiceTests.Findings();
+        String giants = "p1battlefield=" + many("Hill Giant", 4), wall = "battlefield=" + many("Wall of Wood", 6);
+        String a = attack(giants, "p0" + wall, "p2battlefield=Hill Giant", "p2life=9", "p3battlefield=" + many("Gilded Lotus", 3));
+        f.check(a.startsWith("Third"), "Third has a blocker and nine life, Fourth is open: Third, who surely dies (" + a + ")");
+        a = attack(giants, "p1life=8", "p0battlefield=" + many("Colossal Dreadmaw", 3), "p2battlefield=Wastes", "p2life=12", "p3" + wall);
+        f.check(a.equals("Third: 4 creatures"), "it takes all four, though the Dreadmaws could strike back (" + a + ")");
+        a = attack(giants, "p0battlefield=Gilded Lotus", "p0life=9", "p2battlefield=" + many("Gilded Lotus", 4), "p2life=9", "p3battlefield=" + many("Gilded Lotus", 9));
+        f.check(a.startsWith("You") || a.startsWith("Third"), "two could die, and Fourth leads: one of the two (" + a + ")");
+        // You only die with the Lightning Bolt on top; Third dies from the attack alone
+        String[] maybe = { giants + ";Mountain", "p1hand=Lightning Bolt", "p0battlefield=" + many("Gilded Lotus", 6), "p0life=15", "p2battlefield=Wastes", "p2life=12", "p3battlefield=Wastes" };
+        without(SmartAi.SURE_KILL, () -> { String o = attack(maybe); f.check(o.startsWith("You"), "without it: at You, who only die with the Bolt as well: " + o); });
+        a = attack(maybe);
+        f.check(a.startsWith("Third: 4"), "Third dies from the attack alone (" + a + ")");
+        a = attack(giants, "p0battlefield=" + many("Gilded Lotus", 6), "p2battlefield=Wastes", "p2life=13", "p3battlefield=Wastes");
+        f.check(a.startsWith("You"), "one life too many: the leader, as before (" + a + ")");
+        f.done();
+    }
 }

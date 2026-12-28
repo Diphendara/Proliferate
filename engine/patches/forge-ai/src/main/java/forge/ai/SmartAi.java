@@ -94,6 +94,8 @@ public final class SmartAi {
     public static final String RIVAL_FIRST = "rivalfirst";
     /** Somebody another rival already attacked this round is left alone, unless he dies or leads (see AiAttackController.chooseCalm). */
     public static final String CALM = "calm";
+    /** A rival who surely dies in combat this turn is attacked, before every other thought (see AiAttackController.chooseSureKill). */
+    public static final String SURE_KILL = "surekill";
 
     /** Built and tested, but not better in games of the new AI against the old one: off in the app. */
     private static final java.util.Set<String> OFF = java.util.Set.of(TARGET, BLOCK_TRADE);
