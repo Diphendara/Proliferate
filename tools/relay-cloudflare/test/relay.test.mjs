@@ -154,6 +154,17 @@ test('every page goes out as it is: Cloudflare may not write its visitor counter
   for (const p of ['/app/app.css', '/app/table/table.js']) assert.doesNotMatch(await cc(p), /no-transform/, p);
 });
 
+test('the files of a page ask for each other with this version behind their names, every one: a page from before an update never mixes old and new', async () => {
+  const seen = new Set(), versions = new Set(), text = async p => { const r = await fetch(HTTP + p); assert.equal(r.status, 200, p); assert.doesNotMatch(p.endsWith('.html') ? '' : r.headers.get('cache-control') || '', /no-transform/, p); return r.text(); };
+  const look = async p => {
+    if (seen.has(p)) return;
+    seen.add(p);
+    for (const [, name, v] of (await text(p)).matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"]((?:\.{1,2}\/|\/app\/)[^'"?\n]+\.js)(?:\?v=([0-9a-f]{10}))?['"]/g)) { assert.ok(v, `${p} asks for ${name} without a version`); versions.add(v); const to = new URL(name, HTTP + p).pathname; if (!to.startsWith('/app/views/')) await look(to + '?v=' + v); }   // the app's own views aren't on the relay
+  };
+  for (const p of ['/app/join.html', '/app/seek.html', '/app/table/table.js']) await look(p);
+  assert.equal(versions.size, 1); assert.ok(seen.size > 40, String(seen.size));
+});
+
 test('a link that was cut off, or no code at all: a page in plain words', async () => {
   const r = await fetch(HTTP + '/K7Q'), t = await r.text();
   assert.equal(r.status, 404); assert.match(t, /This link is not complete/); assert.doesNotMatch(t, /K7Q[^P]/);
