@@ -174,7 +174,7 @@ export async function render(view) {
   gameState().then(g => {
     const slot = view.querySelector('#resumeSlot');
     if (!slot || !view.isConnected) return;
-    slot.replaceWith(resumeButton(g, 'lg') || document.createTextNode(''));
+    slot.replaceWith(resumeButton(g, 'lg') || friendsTable('lg') || document.createTextNode(''));
   });
 
   // recent decks first, topped up with library decks; drawn once the folder is known (no flicker, no stale files)
@@ -289,6 +289,15 @@ async function noCommander(last) {
   location.hash = '#/play?pickcmd=1';
 }
 const quickLabel = d => `Play my last deck vs ${quickRivals(d)} AI`;
+
+/** 0.3.8: this app has a seat at a friend's table ("I'll be right back", or the AI plays meanwhile): the same button leads back there. The room forgets it when it closes. */
+function friendsTable(size) {
+  let s = null; try { s = JSON.parse(sessionStorage.getItem('online.guest') || 'null'); } catch { /* none */ }
+  if (!s || !s.url || !s.key) return null;
+  const b = h(`<button type="button" class="btn ${size} resume" title="Your seat is kept"><span class="dot" aria-hidden="true"></span> Back to your friend's table</button>`);
+  b.onclick = () => { location.hash = '#/online'; };
+  return b;
+}
 
 /**
  * R8: "Resume game · turn N" for a game that is still running with you still in it; null otherwise (no game, a
