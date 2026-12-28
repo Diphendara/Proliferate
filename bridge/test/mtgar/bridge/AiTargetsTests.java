@@ -243,6 +243,13 @@ final class AiTargetsTests {
         f.check(a.contains("Giant"), "an Equipment changes one creature, Howling Mine helps everybody: the 3/3 (" + a + ")");
         a = aims("Vindicate", hand, lands, "p1life=5", "p0battlefield=Hill Giant;Hill Giant;Rhystic Study;Gilded Lotus", "p2battlefield=Rhystic Study", "p3battlefield=Wastes");
         f.check(a.contains("Giant"), "about to die to creatures: an attacker, not the engine or the rock beside it (" + a + ")");
+        // duel table 1600: Utter End at Herald's Horn, though Kaalia was there (both seats, so that the board of the owner doesn't decide)
+        for (String[] where : new String[][] { { "p0", "p2" }, { "p2", "p0" } }) for (String cheap : new String[] { "Herald's Horn", "Hazoret's Monument" }) {
+            a = aims("Vindicate", hand, lands, where[0] + "battlefield=Kaalia of the Vast", where[1] + "battlefield=" + cheap, "p3battlefield=Wastes");
+            f.check(a.contains("Kaalia"), "Kaalia, not " + cheap + ", which only makes spells cheaper (" + a + ")");
+        }
+        a = aims("Vindicate", hand, lands, "p0battlefield=Herald's Horn", "p2battlefield=Gilded Goose", "p3battlefield=Rhystic Study");
+        f.check(a.contains("Rhystic"), "the real engine before both (" + a + ")");
         f.done();
     }
 

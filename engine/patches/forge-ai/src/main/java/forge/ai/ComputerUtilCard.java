@@ -46,6 +46,7 @@ import forge.game.card.CounterEnumType;
 import forge.game.combat.Combat;
 import forge.game.combat.CombatUtil;
 import forge.game.cost.Cost;
+import forge.game.cost.CostDiscard;
 import forge.game.cost.CostPayEnergy;
 import forge.game.cost.CostRemoveCounter;
 import forge.game.cost.CostSacrifice;
@@ -669,6 +670,8 @@ public class ComputerUtilCard {
     private static final int ANTHEM_BONUS = 40;
     /** "Whenever another creature you control dies ..." (Zulaport Cutthroat, Blood Artist): slightly more than a single use. */
     private static final int DEATH_ENGINE_BONUS = 60;
+    /** Only makes spells cheaper (Herald's Horn, the Monuments): a little more than a card that does nothing. */
+    private static final int CHEAPER_BONUS = 20;
 
     /**
      * What a creature does besides its stats that makes it worth removing first, read from its own abilities: a static
@@ -679,6 +682,11 @@ public class ComputerUtilCard {
         for (final StaticAbility st : c.getStaticAbilities()) {
             if (st.hasParam("AffectedDefined")) {
                 continue; // Bonesplitter, Rancor: one creature, not the board
+            }
+            if (st.checkMode(StaticAbilityMode.ReduceCost)) {
+                // "Creature spells you cast cost less" is about cards in a hand, not about the creatures on the table
+                bonus = Math.max(bonus, st.getParamOrDefault("ValidCard", "").contains("Self") ? 0 : CHEAPER_BONUS);
+                continue;
             }
             final String valid = st.getParamOrDefault("ValidCard", st.getParamOrDefault("Affected", ""));
             if (!valid.startsWith("Creature") || valid.contains("Self") || valid.contains("EnchantedBy") || valid.contains("AttachedBy")
@@ -718,6 +726,9 @@ public class ComputerUtilCard {
                 continue;
             }
             final SpellAbility a = t.ensureAbility();
+            if (a != null && a.getApi() == ApiType.Draw && a.getPayCosts() != null && a.getPayCosts().hasSpecificCostType(CostDiscard.class)) {
+                continue; // a card for a card (Hazoret's Monument)
+            }
             if (a != null && (a.getApi() == ApiType.Draw || a.getApi() == ApiType.Token || a.getApi() == ApiType.Mana)
                     && a.getParamOrDefault(a.getApi() == ApiType.Token ? "TokenOwner" : "Defined", "You").startsWith("You")) {
                 return ENGINE_BONUS;

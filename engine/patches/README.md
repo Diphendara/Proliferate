@@ -660,7 +660,7 @@ run don't have the script patches, so those tests put the patched script in plac
 - `forge-ai/.../AiAttackController.java` (`worthAttacking`), `ability/ControlGainAi.java` (`SmartAi.WALKER`, 0.3.8): no attack at a planeswalker when its controller
   is dead in two attacks, or when it survives and is a small part of that board or loses less than half; stealing weighs it like any card. Test: `LiveTests aiWalkerOrPlayer`. Plain Java.
 - `forge-ai/.../ComputerUtilCard.java` (`engineBonus`) (`SmartAi.VALUE`, 0.3.8): removal sees repeated card draw, tokens, mana, doublers and anthems, read from
-  the card's own abilities; the danger of a rival's next attack counts for his creatures only. Test: `LiveTests aiRemovalSeesEngines`. Plain Java.
+  the card's own abilities; the danger of a rival's next attack counts for his creatures only. What only makes spells cheaper gets 20. Test: `LiveTests aiRemovalSeesEngines`. Plain Java.
 - `forge-ai/.../ability/LifeLoseAi.java`, `DiscardAi.java`, `SacrificeAi.java` (`SmartAi.WHO`, 0.3.8): "target player loses life, discards, sacrifices" goes to
   who dies from it, else to the strongest board that has something to lose, by chance among nearly equal ones. Test: `LiveTests aiWhichPlayer`. Plain Java.
 - `forge-ai/.../ability/SacrificeAi.java` (`billEatsTheTurn`, `SmartAi.UPKEEP`, 0.3.8): "pay or sacrifice this" is no longer paid when the bill takes more than
