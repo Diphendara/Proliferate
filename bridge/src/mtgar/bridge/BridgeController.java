@@ -587,7 +587,12 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
         for (int i = 0; ; i++) {
             int asked = decider.decisionsAsked;
             if (super.playSaFromPlayEffect(tgtSA)) return true;
-            if (once || i >= FREE_CAST_AGAIN || decider.decisionsAsked == asked || decider.hasConceded() || game.isGameOver()) return false;
+            if (decider.decisionsAsked == asked && !once && !decider.hasConceded() && !game.isGameOver()) {
+                // The Caretaker finds a Counterspell: "Yes" did nothing, without a word
+                decider.note("notice", host.getName() + " can't be cast right now" + (tgtSA.usesTargeting() && !tgtSA.getTargetRestrictions().hasCandidates(tgtSA) ? ": there is nothing it can target" : "") + ".");
+                return false;
+            }
+            if (once || i >= FREE_CAST_AGAIN || decider.hasConceded() || game.isGameOver()) return false;
             Card now = game.getCardState(host, null);
             // known no. 6 (Mizzix's Mastery, Isochron Scepter): the copy of a card is in no zone's list, only the taken-back cast knows it
             if (now == null && host.isToken() && host.getCopiedPermanent() != null) now = tgtSA.getHostCard();

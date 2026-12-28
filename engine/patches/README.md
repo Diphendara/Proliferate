@@ -646,3 +646,6 @@ run don't have the script patches, so those tests put the patched script in plac
   order on every PC and at every start. Nothing else changes.
 - `forge-core/.../util/GameClock.java` with `AITimeoutTracker`, `AiAttackController`, `AiController`, `RepeatedTriggers`, `StormSolver` (0.3.8): the AI's
   "is my time up?" goes through one place, so the copy of a friends' game on another player's PC gets the host's answers. No tape = as before.
+- `forge-game/.../ability/effects/CharmEffect.java`, `forge-game/.../GameActionUtil.java`, `forge-ai/.../ComputerUtil.java` (`takeBackDilemma`, The Caretaker):
+  an entwined spell counts as a dilemma (CR 702.42a), and a modal spell or ability that is taken back before it is cast no longer does (CR 733.1).
+  Test: `LiveTests dilemmaCards dilemmaTurns`. Plain Java.
