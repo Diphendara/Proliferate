@@ -3309,7 +3309,9 @@ final class OnlineHost {
                 case 'E' -> {
                     if (ticket != null) { System.err.println("[copy] the relay says no: " + rest); int s = 0; if (rest.startsWith("wait:")) try { s = Integer.parseInt(rest.substring(5).replaceAll("\\D.*", "")); } catch (NumberFormatException e) { s = 30; } no(s); return; }
                     if (rest.startsWith("moved")) { r.movedOn = true; refused = true; linkDown(false); later(0, "room-moved", () -> movedAway(r)); return; }
-                    if (rest.startsWith("taken")) {
+                    boolean otherWay = rest.startsWith("taken") && registered && !plain;   // (such a relay takes ":w" for a part of the key: the next try says it the other way, before the room gets a new code)
+                    if (rest.startsWith("taken") && registered) plain = otherWay;
+                    if (rest.startsWith("taken") && !otherWay) {
                         synchronized (OnlineHost.this) {
                             if (r.relay == this && r.guests.values().stream().noneMatch(g -> g.code.equalsIgnoreCase(code))) {   // nobody has the code yet: take another one
                                 r.code = code = newCode();
@@ -3319,7 +3321,6 @@ final class OnlineHost {
                             }
                         }
                     }
-                    if (rest.startsWith("taken") && registered) plain = !plain;   // (such a relay takes ":w" for a part of the key: the next try says it the other way)
                     // R15 live-friends: the relay's traffic budget (M5) and other refusals in plain words
                     if (rest.startsWith("limit") || rest.startsWith("toomany")) refused = true;
                     say("error", rest.startsWith("limit") ? "The online relay's traffic limit for this room was reached, so online play stopped. Friends on your home network can still join; for online play, open a new room later."
