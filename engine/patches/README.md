@@ -659,3 +659,5 @@ run don't have the script patches, so those tests put the patched script in plac
   a planeswalker that survives is only worth a card when it is about to use its last ability. Test: `LiveTests aiBurnAnyRival`. Plain Java.
 - `forge-ai/.../AiAttackController.java` (`worthAttacking`), `ability/ControlGainAi.java` (`SmartAi.WALKER`, 0.3.8): no attack at a planeswalker when its controller
   is dead in two attacks, or when it survives and is a small part of that board; stealing weighs it like any card. Test: `LiveTests aiWalkerOrPlayer`. Plain Java.
+- `forge-ai/.../ComputerUtilCard.java` (`engineBonus`) (`SmartAi.VALUE`, 0.3.8): removal sees repeated card draw, tokens, mana, doublers and anthems, read from
+  the card's own abilities; the danger of a rival's next attack counts for his creatures only. Test: `LiveTests aiRemovalSeesEngines`. Plain Java.

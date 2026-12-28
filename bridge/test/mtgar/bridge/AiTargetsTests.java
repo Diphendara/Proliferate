@@ -188,4 +188,28 @@ final class AiTargetsTests {
         f.check(steals("Liliana, Dreadhorde General", steal), "but Liliana before a Bear");
         f.done();
     }
+
+    /** The first target of the card in the first round, or "held". */
+    private static String aims(String card, String... lines) throws Exception {
+        List<String> c = AiChoiceTests.board(4, 6, null, lines).cast("Opponent", card);
+        return c.isEmpty() ? "held" : c.get(0).substring(c.get(0).indexOf("-> ") + 3, c.get(0).indexOf(" @ "));
+    }
+
+    static void value() throws Exception {
+        AiChoiceTests.Findings f = new AiChoiceTests.Findings();
+        String hand = "p1hand=Vindicate", lands = "p1battlefield=Plains;Swamp;Swamp";
+        String[] study = { hand, lands, "p0battlefield=Hill Giant", "p2battlefield=Rhystic Study", "p3battlefield=Wastes" };
+        without(SmartAi.VALUE, () -> { String o = aims("Vindicate", study); f.check(o.contains("Giant"), "0.3.7: a plain 3/3 before an engine that draws every turn: " + o); });
+        String a = aims("Vindicate", study);
+        f.check(a.contains("Rhystic"), "the engine that draws every turn before a plain 3/3 (" + a + ")");
+        a = aims("Vindicate", hand, lands, "p0battlefield=Rhystic Study", "p2battlefield=Hill Giant", "p3battlefield=Wastes");
+        f.check(a.contains("Rhystic"), "the same with the seats changed (" + a + ")");
+        a = aims("Vindicate", hand, lands, "p0battlefield=Colossal Dreadmaw", "p2battlefield=Rhystic Study", "p3battlefield=Wastes");
+        f.check(a.contains("Dreadmaw"), "a 6/6 stays above it (" + a + ")");
+        a = aims("Vindicate", hand, lands, "p0battlefield=Hill Giant", "p2battlefield=Bonesplitter", "p3battlefield=Howling Mine");
+        f.check(a.contains("Giant"), "an Equipment changes one creature, Howling Mine helps everybody: the 3/3 (" + a + ")");
+        a = aims("Vindicate", hand, lands, "p1life=5", "p0battlefield=Hill Giant;Hill Giant;Rhystic Study;Gilded Lotus", "p2battlefield=Rhystic Study", "p3battlefield=Wastes");
+        f.check(a.contains("Giant"), "about to die to creatures: an attacker, not the engine or the rock beside it (" + a + ")");
+        f.done();
+    }
 }

@@ -677,6 +677,9 @@ public class ComputerUtilCard {
     public static int removalEffectBonus(final Card c) {
         int bonus = cantLoseBonus(c);
         for (final StaticAbility st : c.getStaticAbilities()) {
+            if (st.hasParam("AffectedDefined")) {
+                continue; // Bonesplitter, Rancor: one creature, not the board
+            }
             final String valid = st.getParamOrDefault("ValidCard", st.getParamOrDefault("Affected", ""));
             if (!valid.startsWith("Creature") || valid.contains("Self")) {
                 continue;
@@ -694,6 +697,33 @@ public class ComputerUtilCard {
             }
         }
         return bonus;
+    }
+
+    /** What works for its controller again and again. With it a three-mana engine comes before a plain 3/3, and a 5/5 before that engine. */
+    private static final int ENGINE_BONUS = 80;
+
+    /**
+     * Proliferate 0.3.8: draws cards, makes tokens or mana for its controller again and again, or doubles his tokens or counters.
+     * Read from the card's own triggers and replacement effects; what it does for everybody (Howling Mine) doesn't count.
+     */
+    private static int engineBonus(final Card c) {
+        for (final Trigger t : c.getTriggers()) {
+            if (t.getParamOrDefault("ValidCard", "").contains("Self") || t.isKeyword(Keyword.CUMULATIVE_UPKEEP)) {
+                continue;
+            }
+            final SpellAbility a = t.ensureAbility();
+            if (a != null && (a.getApi() == ApiType.Draw || a.getApi() == ApiType.Token || a.getApi() == ApiType.Mana)
+                    && a.getParamOrDefault(a.getApi() == ApiType.Token ? "TokenOwner" : "Defined", "You").startsWith("You")) {
+                return ENGINE_BONUS;
+            }
+        }
+        for (final ReplacementEffect r : c.getReplacementEffects()) {
+            if ((r.getMode() == ReplacementType.CreateToken || r.getMode() == ReplacementType.AddCounter)
+                    && (r.getParamOrDefault("ValidToken", "") + r.getParamOrDefault("ValidCard", "")).contains("YouCtrl")) {
+                return ENGINE_BONUS;
+            }
+        }
+        return 0;
     }
 
     /** "You can't lose the game" (Platinum Angel): more than most creatures; when its controller would have lost already, before all else. */
@@ -772,12 +802,16 @@ public class ComputerUtilCard {
 
     private static int evaluateRemovalTargetPriority(final Player ai, final Card c, final Map<Player, Integer> boards) {
         int value;
+        final boolean does = SmartAi.on(ai, SmartAi.VALUE);
         if (c.isCreature()) {
-            value = evaluateCreature(c) + removalEffectBonus(c);
+            value = evaluateCreature(c) + (does ? Math.max(removalEffectBonus(c), engineBonus(c)) : removalEffectBonus(c));
         } else if (c.isLand()) {
             value = evaluateLandRemovalPriority(ai, c, null, false);
         } else {
-            value = 50 + 30 * c.getCMC() + cantLoseBonus(c);
+            value = 50 + 30 * c.getCMC() + (does ? Math.max(removalEffectBonus(c), engineBonus(c)) : cantLoseBonus(c));
+            if (does && c.isPlaneswalker() && nearLastAbility(c)) {
+                value += ENGINE_BONUS;
+            }
             if (c.isPlaneswalker()) {
                 value += c.getCounters(CounterEnumType.LOYALTY) * 10;
             }
@@ -796,7 +830,13 @@ public class ComputerUtilCard {
         }
 
         if (c.getController().isOpponentOf(ai)) {
-            value += boards.computeIfAbsent(c.getController(), p -> ComputerUtil.evaluateBoardPosition(ai, p)) / 4;
+            final Player rival = c.getController();
+            int board = boards.computeIfAbsent(rival, p -> ComputerUtil.evaluateBoardPosition(ai, p));
+            if (does && !c.isCreature()) {
+                // the danger of that rival's next attack is in his creatures: his mana rock isn't more urgent than the one that attacks
+                board = Math.min(board, ComputerUtil.evaluateBoardPosition(null, rival) - 3 * rival.getLife());
+            }
+            value += board / 4;
         }
         return value;
     }
