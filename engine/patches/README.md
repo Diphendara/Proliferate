@@ -665,3 +665,5 @@ run don't have the script patches, so those tests put the patched script in plac
   who dies from it, else to the strongest board that has something to lose, by chance among nearly equal ones. Test: `LiveTests aiWhichPlayer`. Plain Java.
 - `forge-ai/.../ability/SacrificeAi.java` (`billEatsTheTurn`, `SmartAi.UPKEEP`, 0.3.8): "pay or sacrifice this" is no longer paid when the bill takes more than
   half of the turn's mana and two mana or more of what could be cast. Test: `LiveTests aiPayOrLose`. Plain Java.
+- `forge-ai/.../ability/DamageDealAi.java` (`SmartAi.RIVAL_FIRST`, 0.3.8): damage that has to hit something goes at the rival himself before the
+  AI's own planeswalkers and creatures. Test: `LiveTests aiRivalFirst`. Plain Java.

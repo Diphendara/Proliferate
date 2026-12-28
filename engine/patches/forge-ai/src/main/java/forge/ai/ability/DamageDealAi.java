@@ -779,7 +779,10 @@ public class DamageDealAi extends DamageAiBase {
                 // TODO: add check here if card is about to die from something
                 // on the stack or from taking combat damage
             } else if (tgt.canTgtCreature() || tgt.canTgtPlaneswalker()) {
-                final Card c = bestToKill(ai, sa, dmg, noPrevention, enemy, mandatory);
+                // Proliferate 0.3.8: when it may hit a rival himself, it doesn't have to hit something of the AI's own (Balefire Liege at
+                // the own Chandra)
+                final boolean must = mandatory && (targetableOpps.isEmpty() || !SmartAi.on(ai, SmartAi.RIVAL_FIRST));
+                final Card c = bestToKill(ai, sa, dmg, noPrevention, enemy, must);
                 if (c != null) {
                     //option to hold removal instead only applies for single targeted removal
                     if (!immediately && !divided && sa.getMaxTargets() == 1 && !ComputerUtilCard.useRemovalNow(sa, c, dmg, ZoneType.Graveyard)) {

@@ -273,4 +273,14 @@ final class AiTargetsTests {
         f.check(kept("Illusions of Grandeur", b), "losing it costs twenty life: paid");
         f.done();
     }
+
+    static void rivalFirst() throws Exception {
+        AiChoiceTests.Findings f = new AiChoiceTests.Findings();
+        // Balefire Liege: "whenever you cast a red spell, 3 damage to target player or planeswalker"
+        String[] b = { "p1hand=Hill Giant", "p1battlefield=Balefire Liege;Chandra, Torch of Defiance|Counters:LOYALTY=4;" + many("Mountain", 4), "p0battlefield=Wastes", "p2battlefield=Wastes", "p3battlefield=Wastes" };
+        without(SmartAi.RIVAL_FIRST, () -> { String o = aims("Balefire Liege", b); f.check(o.contains("Chandra") || o.contains("Opponent"), "0.3.7: at its own Chandra: " + o); });
+        String a = aims("Balefire Liege", b);
+        f.check(a.contains("You") || a.contains("Third") || a.contains("Fourth"), "at a rival (" + a + ")");
+        f.done();
+    }
 }

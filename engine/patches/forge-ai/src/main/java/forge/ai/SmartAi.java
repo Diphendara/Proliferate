@@ -90,6 +90,8 @@ public final class SmartAi {
     public static final String WHO = "who";
     /** "Pay or lose it" every upkeep: not when the bill eats most of the turn (see SacrificeAi.billEatsTheTurn). */
     public static final String UPKEEP = "upkeep";
+    /** Damage that has to hit something hits a rival himself before anything of its own (see DamageDealAi.damageChoosingTargets). */
+    public static final String RIVAL_FIRST = "rivalfirst";
 
     /** Built and tested, but not better in games of the new AI against the old one: off in the app. */
     private static final java.util.Set<String> OFF = java.util.Set.of(TARGET, BLOCK_TRADE);
