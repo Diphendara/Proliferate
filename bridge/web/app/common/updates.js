@@ -4,6 +4,7 @@ import { get, post, askAgainIn } from './api.js';
 import { esc, icon, toast, dialog, confirmDialog, announce } from './ui.js';
 import { gameMounted } from './game.js';
 import { allowLeave } from './leaveguard.js';
+import { trouble } from './supportnudge.js';
 import { sessionCount, YOUTUBE_CHANNEL_URL } from './store.js';   // 2026-12-20: + the channel (What's new)   // R15 shell-polish: no card reminder in a stranger's first minutes
 
 const SEEN_KEY = 'updates.dismissed';   // notice keys the player closed ("Later"): shown again only for something newer
@@ -205,7 +206,9 @@ function drawNotices() {
   for (const n of show) if (!spoken.has(n.id)) { spoken.add(n.id); announce(`${n.title}. ${n.text}`); }
 }
 let pagesVersion = null;   // version.json, read from the disk through the server (never from a cache)
+let told = false;
 function takeNotices(st) { notices = [...(st && Array.isArray(st.notices) ? st.notices : []), ...mixedVersion(pagesVersion, st)];
+  if (!told && notices.some(n => n.id === 'game-gone')) { told = true; trouble(); }   // a crash took a game with it: no support line for a week
   if (notices.some(n => n.id === 'files-replaced')) notices = notices.filter(n => n.id !== 'mixed-version');   // the same thing, said better
   drawNotices();
 }

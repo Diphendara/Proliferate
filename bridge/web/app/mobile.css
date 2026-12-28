@@ -130,7 +130,6 @@ html.phone.portrait .dgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 /* Home's recent decks: one row you swipe sideways (not a two-tile grid that hides the rest) */
 html.phone .dgrid.one-row { display: flex; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 6px; margin: 0 -14px; padding-left: 14px; padding-right: 14px; scrollbar-width: none; }
 html.phone .dgrid.one-row > * { flex: 0 0 150px; scroll-snap-align: start; }
-html.phone .support-line { flex-wrap: wrap; }
 
 /* ---------------------------------------------------------------- Deck Library / Play deck lists */
 html.phone .page-head .actions .btn { flex: 1 1 auto; }

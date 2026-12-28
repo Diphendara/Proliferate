@@ -10,7 +10,7 @@ import { makePicker } from '../common/picker.js';
 import { preconItems, preconOptions, preconTitle } from '../common/precons.js';
 import { colourFilter, wireColourFilter } from '../common/deckfilters.js';
 import { deckItems, goneLine, savedDeckView } from '../common/saveddeck.js';
-import * as nudge from '../common/supportnudge.js';   // 2026-12-17: a finished test counts as using the app (Home's quiet support line)
+import { supportTestNote, bindSupportNote } from '../table/supportnote.js';   // a finished test counts as using the app
 import { bindWatchButton, noCommanderText } from './labwatch.js';   // R18 watch: "Watch a game" next to Run test
 // R15 final-shell: "1 games ended early" and friends
 const nGames = n => `${n} game${+n === 1 ? '' : 's'}`;
@@ -392,8 +392,10 @@ export function renderTest(body, ctx) {
       return;
     }
     if (s.status === 'done' && s.summary) {
-      try { nudge.testFinished(String(s.summary.folder || s.summary.started || s.startedMs || (s.summary.games + '|' + s.summary.deck))); } catch { /* only a counter */ }
+      const m = s.summary, all = m.games && !m.errors && (m.gamesAtCap || 0) * 2 < m.games;
+      const note = supportTestNote(String(m.folder || m.started || s.startedMs || (m.games + '|' + m.deck)), all);
       showResults(s, initial);
+      if (note) { const box = $('#results'), next = box.querySelector('.tres-sec'); if (next) next.insertAdjacentHTML('beforebegin', note); else box.insertAdjacentHTML('beforeend', note); bindSupportNote(box); }
       if ($('#pastRuns') && $('#pastRuns').open) drawPast();   // 0.3.2
     }
   }

@@ -159,7 +159,7 @@ export function render(view, params = {}) {
             <input type="url" id="donateUrl" value="${esc(app.donateUrl)}" style="width:340px" spellcheck="false" aria-label="Ko-fi page URL"></div>
           <div class="set-row"><div class="lbl"><b>GitHub Sponsors page</b><span id="sponsorState"></span></div>
             <input type="url" id="sponsorsUrl" value="${esc(app.sponsorsUrl)}" style="width:340px" spellcheck="false" aria-label="GitHub Sponsors URL"></div>` : ''}
-          ${sw('showSupportBanner', 'Show the small support banner on Home', 'Appears only after a few sessions, never during a game. Turning this on again also brings back a dismissed banner.', app.showSupportBanner)}
+          ${sw('showSupportBanner', 'The small line about supporting Proliferate', 'A few times ever, after a win or a finished deck test, never during a game. Any button on it ends it. Switching this on again brings it back.', app.showSupportBanner)}
         </section>
         </div>
         ${document.documentElement.classList.contains('lite') ? `<a class="btn lg" href="#/about" style="justify-content:center">${icon('info', 'sm')} About Proliferate</a>` : ''}
@@ -221,7 +221,6 @@ export function render(view, params = {}) {
   }
   linkState();
   $('#onlineInsights').onchange = e => { setInsights(e.target.checked); app.onlineInsights = e.target.checked; };   // R13 (saves app.settings itself)
-  // R15 screens-settings: switching it on again also clears the x / x-twice state in common/supportnudge.js (it did not)
   $('#showSupportBanner').onchange = e => { app.showSupportBanner = e.target.checked; if (e.target.checked) { resetBanner(); reenableNudge(); } saveApp(); };
 
   // data
