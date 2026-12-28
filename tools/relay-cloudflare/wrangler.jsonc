@@ -26,6 +26,7 @@
     "TABLES_ROLE": "",        // the number of the role that is pinged for a new table ("Looking to play"); empty = nobody is pinged
     "PING_PAUSE_MIN": "10",   // minutes between two pings, of all tables together
     "COUNT_DAYS": "0",        // totals of each day (README, "How many"): for how many days they are kept. 0 = nothing is counted, and what was counted is deleted. First the privacy text, then "90"
+    "HOST_SWITCH": "on",      // the host is gone: a friend's app may go on with the game in the same room (docs/MULTIPLAYER.md, "The host is gone"). "" = off: hosts are never offered it
     "LOCATION": "enam"        // where the rooms live: enam = eastern North America, weur = western Europe
   }
 }

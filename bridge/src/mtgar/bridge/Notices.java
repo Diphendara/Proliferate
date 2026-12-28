@@ -125,6 +125,7 @@ final class Notices {
         } catch (IOException | RuntimeException e) {
             return;
         }
+        if (OnlineHost.lastTable() != null) return;   // 0.3.8: that table may go on at a friend's (the page offers the way back)
         put("game-gone", "warn", "Your last game is gone", "It was still running when Proliferate stopped. Games can't be saved yet, so it can't be continued. Sorry about that.");
     }
 

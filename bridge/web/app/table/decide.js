@@ -876,7 +876,8 @@ export function createDecider(ctx) {
       const held = !ctx.gameIsOver && st && ctx.paused;   // R19 pause: nobody is thinking: the game waits for Play
       setPrompt('', ctx.gameIsOver ? 'Game over' : held ? (ctx.pausedText?.() || 'Paused') : st ? (thinking ? `${st.priorityPlayer} is thinking…` : 'Waiting…') : 'Connecting…', 'tw-idle' + (thinking && !held ? ' tw-thinking' : ''));
       // N1: nothing from the server for a long time: say so, and offer to ask for the open question again
-      if (st && !ctx.gameIsOver && ctx.stalledFor && ctx.stalledFor() > 20000) {   // R15 table-polish: not after the game
+      if (st && !ctx.gameIsOver && ctx.waitsForHeir?.()) setPrompt('', 'Waiting for the host. Nothing to do here.', 'tw-idle');   // 0.3.8: a friend's app goes on with the game (table.js showAway); too late for that = the lines below again
+      else if (st && !ctx.gameIsOver && ctx.stalledFor && ctx.stalledFor() > 20000) {   // R15 table-polish: not after the game
         const mineNow = ctx.stateWaitsForMe && ctx.stateWaitsForMe();
         setPrompt('Still waiting', mineNow ? 'The game should be asking you something, but no question has arrived. Ask the server again.' : thinking ? `Still waiting for ${st.priorityPlayer}… If the game seems stuck, ask the server again.` : 'Nothing has arrived for a while. If the game seems stuck, ask the server again.', 'tw-idle tw-thinking');
         dyn(`${icon('link')} Reconnect`, () => ctx.resync && ctx.resync(true)).title = 'Ask the server for the open question again (and reconnect if needed)';

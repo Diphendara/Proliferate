@@ -58,10 +58,22 @@ public class Decider {
 
     public Decider(Channel channel) {
         this.channel = channel;
-        BY_CHANNEL.put(channel, new java.lang.ref.WeakReference<>(this));   // R14 engine (leak): weak value, see BY_CHANNEL
+        tape = GameTape.of(channel);
+        BY_CHANNEL.put(tape == null ? channel : tape.inner, new java.lang.ref.WeakReference<>(this));   // R14 engine (leak): weak value, see BY_CHANNEL
     }
 
     // ------------------------------------------------------------------ per-seat counters (QA R2-5)
+
+    /** 0.3.8: this seat's place on the game's tape (null = nobody plays this game along). */
+    private final GameTape.Seat tape;
+    GameTape tape() { return tape == null ? null : tape.tape(); }
+    /** A copy of the game with nobody looking on: no boards are drawn and nothing is paced. */
+    private boolean unseen() { return tape != null && tape.tape().reading(); }
+    /** The copy is the game now (GameTape.onLive, the game's thread): everybody gets the board as it is. */
+    void live() {
+        synchronized (out) { pending.clear(); shownBoard = 0; }
+        pushState("HostChanged");
+    }
 
     /** The newest Decider talking over each channel (the app server reads a seat's counters through it). */
     // R14 engine (leak): the value is a WeakReference. A Decider holds its channel strongly, so a strong value kept the weak
@@ -144,6 +156,7 @@ public class Decider {
     /** Called once the in-game player exists. */
     /** 0.3.6: the settings as the page sent them, with the engine's numbers for its cards ("holdUp"); a number it no longer has is left out. */
     JsonObject realIds(JsonObject s) {
+        if (s.has("realIds")) return s;   // 0.3.8: from the game's tape
         if (player == null || !Ids.guarded(player.getView()) || !s.has("holdUp") || !s.get("holdUp").isJsonArray()) return s;
         JsonArray out = new JsonArray();
         for (JsonElement e : s.getAsJsonArray("holdUp")) {
@@ -386,6 +399,7 @@ public class Decider {
      */
     public synchronized JsonObject askRaw(JsonObject question, java.util.function.Function<JsonObject, String> check) {
         checkGone();   // 0.3.3 (E-1)
+        if (tape != null) tape.tape().poll();   // 0.3.8
         if (!callingFlip) tellFlips();   // 0.3.3 (D44)
         TopExiled top = topExiled;
         if (top != null) top.tell();   // fb-0439: what was exiled on the way comes before the question
@@ -501,6 +515,14 @@ public class Decider {
 
             JsonObject reply = receiveWaiting();
             while (reply != null) {
+                if (reply.has(GameTape.LIVE)) {   // 0.3.8: this copy is the game from here on: now the question really goes out
+                    JsonObject again = question.deepCopy();
+                    again.addProperty("seq", seq);
+                    if (lastError != null) again.addProperty("lastError", lastError);
+                    synchronized (out) { addStateAndLog(again); push(again); }
+                    reply = receiveWaiting();
+                    continue;
+                }
                 // A card lookup while a decision is open (stdin/in-memory clients; WebSocket answers them directly):
                 // answer it and keep waiting for the decision's reply.
                 if (reply.has("type") && "lookup".equals(reply.get("type").getAsString())) {
@@ -685,11 +707,11 @@ public class Decider {
         if (disconnected) return null;   // 0.3.3 (SG-1): gone for good in a subgame: nobody answers in the main game either
         waitingSince = System.currentTimeMillis();
         OpeningHands h = hands;
-        boolean paused = h != null && h.pause();   // everybody chooses their opening hand at the same time
+        boolean paused = h != null && h.pause(this);   // everybody chooses their opening hand at the same time
         try {
-            return channel.receive();
+            return paused && tape != null ? h.answer(this, tape) : channel.receive();
         } finally {
-            if (paused) h.goOn();
+            if (paused && tape == null) h.goOn();
             waitingSince = 0;
         }
     }
@@ -1601,6 +1623,7 @@ public class Decider {
     /** Adds "state" (built now) and "log" to a decision; held-back updates are sent first with the same state. Hold 'out'. */
     private void addStateAndLog(JsonObject msg) {
         if (game == null || player == null) return;
+        if (unseen()) { pending.clear(); logSent = ViewJson.logSize(game); return; }
         JsonObject state = ViewJson.view(game, player);
         SandboxSupport.decorate(game, player, state);   // R10 goldfish: state.practice (practice games only)
         HouseRules.decorate(game, state);   // 2026-12-17: state.houseRules (the table's "House rules" chip)
@@ -1660,6 +1683,7 @@ public class Decider {
     /** Send the held-back messages; updates get 'state' (built now if null). Hold 'out'. */
     private void flushPendingLocked(JsonObject state) {
         if (pending.isEmpty() || game == null || player == null || finished) return;
+        if (unseen()) { pending.clear(); logSent = ViewJson.logSize(game); lastStateAt = System.currentTimeMillis(); return; }
         if (state == null) {
             long began = System.nanoTime();
             state = ViewJson.view(game, player);
@@ -1876,7 +1900,7 @@ public class Decider {
 
     /** Multiplier for this seat's presentation pauses right now (0 = no pause). */
     private double paceFactor() {
-        if (game == null || player == null || disconnected || instantAnimations || game.isGameOver()) return 0;
+        if (game == null || player == null || disconnected || instantAnimations || game.isGameOver() || unseen()) return 0;
         var ph = game.getPhaseHandler();
         if (ph.getTurn() < 1 || ph.getPhase() == null) return 0;  // mulligans and the opening
         if (watch != null) return watch.factor();   // R18 watch: the viewer's speed (Slow / Normal / Fast), every player paced

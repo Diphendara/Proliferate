@@ -2,7 +2,7 @@
 // the AI on a friend's seat. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 // Nobody ever loses by time: everything here is said or offered, and only a click does something.
 
-import { QUICK_CHAT, muted, talk } from '../common/lobby.js';
+import { QUICK_CHAT, muted, talk, safeLine, readyLine, whoseApp } from '../common/lobby.js';
 import { icon } from './util.js';
 
 const sound = () => import('../common/audio.js');   // (when it is needed: the page's checks run without a browser)
@@ -16,9 +16,9 @@ const list = n => n.length < 2 ? n.join('') : n.slice(0, -1).join(', ') + ' and 
  * What the line says now, and its buttons. m = the host PC's "waitingFor"; s = seconds waited (away: seconds left to come back);
  * host = this is the host's own table; keep = "keep waiting" was pressed, ask again at this second; paused = the game stands still on purpose.
  */
-export function waitLine(m, s, { host = false, keep = 0, paused = false } = {}) {
+export function waitLine(m, s, { host = false, keep = 0, paused = false, safe = '' } = {}) {   // (safe = whose app goes on when this PC stays offline, 0.3.8)
   if (m.disconnected) {
-    if (m.link) return { text: 'The online connection is down. It comes back by itself, and everybody keeps their seat.', buttons: host && m.ai ? ['ai'] : [] };
+    if (m.link) return { text: `The online connection is down. It comes back by itself, and everybody keeps their seat.${safe ? ` If it takes longer than about 3 minutes, the game goes on in ${safe} Proliferate.` : ''}`, buttons: host && m.ai && !safe ? ['ai'] : [] };   // (an AI set now would be gone after the change)
     const text = `Waiting for ${m.all ? list(m.all.map(x => x.name)) : m.name} to reconnect (${clock(s)})…${m.ai ? ' After that the AI plays for them.' : ''}`;
     return { text, buttons: host ? [...(m.ai ? ['ai'] : []), 'device'] : [] };
   }
@@ -78,7 +78,7 @@ export function createFriends(o) {
     let shown = '';
     const paint = () => {
       const s = m.disconnected ? Math.max(0, Math.round((until - Date.now()) / 1000)) : Math.floor((Date.now() - t0) / 1000);
-      const line = waitLine(m, s, { host: !isRemote, keep, paused: ctx.paused });
+      const line = waitLine(m, s, { host: !isRemote, keep, paused: ctx.paused, safe: whoseApp(others2().length ? others2() : offlineHeirs(m)) });
       if (says.textContent !== line.text) says.textContent = line.text;
       const key = line.buttons.join();
       if (key !== shown) { shown = key; btns.textContent = ''; for (const b of line.buttons) btns.appendChild(button(b, m, () => { keep = Math.floor((Date.now() - t0) / 1000) + 120; paint(); })); }
@@ -184,14 +184,31 @@ export function createFriends(o) {
     t = setTimeout(() => end(false), 4000);
     send({ type: 'aiPlay' });
   });
-  const ago = isRemote ? 'Your seat waits 3 minutes. After that the AI plays until you are back.' : 'Your seat waits 3 minutes, then the AI plays until you\'re back. Keep Proliferate open on this computer: it runs the game for everyone.';
+  // 0.3.8 host switching: whose Proliferate runs the game when it isn't the first host's any more, and whose could go on with it (null = not said)
+  // coming = apps that still catch up with the game: they can go on with it too, only later
+  const catching = m => (Array.isArray(m?.coming) ? m.coming : []).map(String);
+  let runs = '', safe = null, coming = [], greeted = false, paintSafe = null;
+  const here = () => !isRemote || !!runs && runs === ctx.me;   // the game runs in this very app
+  // our own line is down: nobody's app answers any more, but whoever could go on until then still can
+  let dropped = null, linkAt = 0;
+  const offlineHeirs = m => { if (!m.link) { linkAt = 0; return []; } linkAt ||= Date.now(); return dropped && Math.abs(linkAt - dropped.at) < 60000 ? dropped.names : []; };
+  const others2 = () => (safe || []).filter(n => n !== ctx.me);
+  const hold = () => others2().length ? ` If you close Proliferate, the game goes on in ${whoseApp(others2())} Proliferate.` : ' Keep Proliferate open on this computer: it runs the game for everyone.';
+  const ago = () => here() ? `Your seat waits 3 minutes, then the AI plays until you're back.${hold()}` : 'Your seat waits 3 minutes. After that the AI plays until you are back.';
+  function runsIn(name, first) {
+    if (!name || name === runs) return false;
+    runs = name;
+    if (first) return false;   // (a page that was opened just now: nothing changed for it)
+    toast(name === ctx.me ? 'The game runs in your Proliferate now, so keep it open. The last step may be asked again.' : `The game goes on in ${name}'s Proliferate. Everybody keeps their seat. The last step may be asked again.`, '', 7000);
+    return true;
+  }
   /** The leave button in a game with other people: how do you want to go? box = the table's small question window. */
   function askLeave(box, { exit, refocus }) {
     const row = (cls, name, text) => `<button type="button" class="tw-btn tw-leave-b ${cls}"><b>${name}</b><span>${text}</span></button>`;
     box.innerHTML = `<div class="tw-ask-box tw-leave" role="dialog" aria-label="Leave the table"><h3>${icon('exit')} Leave the table?</h3>
-      ${row('tw-leave-ai', 'Let the AI play for me', isRemote ? 'It takes over right away, so nobody waits. Come back any time and play on yourself.'
-        : 'It takes over right away, so nobody waits. Proliferate has to stay open on this computer, or the game ends for everyone.')}
-      ${row('tw-leave-soon', "I'll be right back", ago)}
+      ${row('tw-leave-ai', 'Let the AI play for me', !here() ? 'It takes over right away, so nobody waits. Come back any time and play on yourself.'
+        : `It takes over right away, so nobody waits.${others2().length ? hold() : ' Proliferate has to stay open on this computer, or the game ends for everyone.'}`)}
+      ${row('tw-leave-soon', "I'll be right back", ago())}
       ${row('tw-leave-lose', 'Concede', 'You lose this game. The others can play on.')}
       <div class="tw-ask-btns"><button type="button" class="tw-btn tw-ask-no">Keep playing <kbd>Esc</kbd></button></div></div>`;
     box.hidden = false;
@@ -239,17 +256,20 @@ export function createFriends(o) {
     (root.querySelector('.tw-saids') || root.appendChild(el('div', 'tw-saids'))).replaceChildren(t);
   }
   /** What the host's game knows about talking here: at every new connection, so that a line said while you were away is there too. */
-  function talkIs(t) {
-    const was = free;
+  function talkIs(t, first = false) {
+    const was = free; let moved = false;
     free = t && typeof t === 'object' ? t.free === true : isRemote && talk.free;   // (an older host doesn't say it: what the room said)
+    if (t && typeof t === 'object') { if ('heirs' in t || first) { safe = Array.isArray(t.heirs) ? t.heirs : null; coming = catching(t); } moved = runsIn(t.runs, first && !greeted); }
+    if (first) greeted = true;
+    paintSafe?.();
     if (t && Array.isArray(t.said)) {
       lines = t.said.filter(l => l && l.text).map(l => ({ from: String(l.from || 'Friend'), text: String(l.text), at: Number(l.at) || 0 }));
       const newest = Math.max(0, ...lines.filter(others).map(l => l.at));
       if (!known || talking()) seen = Math.max(seen, newest); else if (newest > seen) news(true);
       known = true;
     }
-    if (!talking()) return;
-    if (was !== free) openPanel(); else paintLines();
+    if (talking()) { if (was !== free) openPanel(); else paintLines(); }
+    return moved;   // (the game runs in somebody else's app now)
   }
   /** Who sits here besides you. The button is only there when somebody does. */
   function sitting(list) {
@@ -290,7 +310,7 @@ export function createFriends(o) {
     panel.appendChild(el('p', 'tw-sound-note', 'Music and game sounds together, for games with other people. Your games against the AI keep their own volume.'));
     paint(); range.focus();
   }
-  function closePanel() { panel?.remove(); panel = paintLines = null; root.querySelector('.tw-b-sound')?.setAttribute('aria-expanded', 'false'); root.querySelector('.tw-b-friends')?.setAttribute('aria-expanded', 'false'); }
+  function closePanel() { panel?.remove(); panel = paintLines = paintSafe = null; root.querySelector('.tw-b-sound')?.setAttribute('aria-expanded', 'false'); root.querySelector('.tw-b-friends')?.setAttribute('aria-expanded', 'false'); }
   /** Where the box is: under its button and over the stack; with too little room there, beside the stack and over your hand. On a phone: right over the keyboard. */
   function fit() {
     if (!talking()) return;
@@ -355,6 +375,9 @@ export function createFriends(o) {
         } catch (e) { toast(e.message, 'bad'); out.disabled = false; }
       };
     }
+    const safeP = list.appendChild(el('p', 'tw-sound-note', ''));
+    paintSafe = () => { safeP.textContent = safeLine(here() ? safe && others2() : safe, here() ? { coming: coming.filter(n => n !== ctx.me) } : { host: runs || 'the host', me: ctx.me, coming }); safeP.hidden = !safeP.textContent; };
+    paintSafe();
     if (talk.link) { const v = list.appendChild(el('button', 'tw-fr-talk', 'Talk on Discord')); v.type = 'button'; v.title = talk.tip; v.onclick = () => { talk.open(); closePanel(); }; }
     paintLines();
     const type = () => { if (field?.isConnected && !root.classList.contains('tw-touch')) field.focus({ preventScroll: true }); };   // (a finger opens the keyboard itself)
@@ -366,6 +389,18 @@ export function createFriends(o) {
     waiting, nudged, seatAi, wantsBack, chat,
     /** {"type":"talk"}: somebody from the open list sat down (only the ready phrases now), or the last one left. */
     talk: m => talkIs(m),
+    /** {"type":"heirs"}: whose app could run the game on. Read in the friends' box and when somebody leaves; no message pops up. */
+    heirs(m) { if (others2().length && !m.names?.length) dropped = { names: others2(), at: Date.now() }; safe = Array.isArray(m.names) ? m.names : null; coming = catching(m); paintSafe?.(); },
+    /** The host's PC is silent (table.js showAway): what happens next when somebody here can run the game on; '' = nobody can, as far as we know. late = nobody has by now. */
+    goesOnLine(late, sure = true) {
+      const l = (safe || []).filter(n => n !== runs);
+      const soon = l.length ? [] : coming.filter(n => n !== runs);
+      if (!l.length && !soon.length) return '';
+      const pc = sure ? `${runs ? runs + "'s" : "Your host's"} PC doesn't answer` : `The connection to ${runs || 'your host'} is down`;   // (not sure: it may be our own line)
+      return late ? `${pc}, and nobody else runs the game yet. Your seat is kept; this page keeps trying. If nothing happens in the next minutes, open a new table together.`
+        : soon.length ? `${pc}. ${readyLine(soon, ctx.me)} Your seat is kept; just leave this page open.`
+        : `${pc}. If ${sure ? 'it' : 'their PC'} isn't back within about 3 minutes, the game goes on in ${whoseApp(l, ctx.me)} Proliferate. Your seat is kept; just leave this page open.`;
+    },
     /** The game is over: the box makes room for the result, unless you are writing. */
     over() { if (!(draft && talking())) closePanel(); },
     /** You don't want to read what this person says. */
@@ -381,8 +416,10 @@ export function createFriends(o) {
     /** Does the leave button ask how? (An older host's game doesn't know it; and nothing to ask when the AI has the seat already.) */
     get asksToLeave() { return canLeave && !mine; },
     /** A new connection: who the AI plays for now, who is here. */
-    welcome(m) { canLeave = !!m.aiPlay; talkIs(m.talk); sitting(m.people); ais.clear(); mine = null; asked = false; root.querySelector('.tw-aiseat')?.remove(); for (const a of m.seatAi || []) seatAi(a, true); },
+    welcome(m) { canLeave = !!m.aiPlay; const moved = talkIs(m.talk, true); sitting(m.people); ais.clear(); mine = null; asked = false; root.querySelector('.tw-aiseat')?.remove(); for (const a of m.seatAi || []) seatAi(a, true); return moved; },
     passed(m) { o.dropQuestion?.(); toast(m.text || 'Your host passed for you this once.', '', 5000); },
+    /** In whose app the game runs, when it isn't the first host's any more; else ''. */
+    get moved() { return runs; },
     playedByAi: name => [...ais.values()].includes(name),
     get away() { return !!mine; },
     get othersFirst() { return !!now && !now.disconnected; },   // the game is there, somebody else is asked

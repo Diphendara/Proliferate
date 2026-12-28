@@ -234,8 +234,12 @@ final class Ids {
      * A list of cards for this viewer without what its order would tell: cards in somebody else's hand (the newest was last), cards
      * they can't tell in exile (a pile exiled face down may have been mixed) and a whole library (its order). They take each other's places, in the order of their stand-in numbers. Everything else stays put.
      */
+    @SuppressWarnings("rawtypes")
+    static List fair(List list, PlayerView viewer) { return fair(list, viewer, null); }
+
+    /** For a question: the answer is a place in the list, so with a tape every copy of the game must have the same order (the stand-in numbers are not the same there). */
     @SuppressWarnings({ "unchecked", "rawtypes" })
-    static List fair(List list, PlayerView viewer) {
+    static List fair(List list, PlayerView viewer, GameTape tape) {
         if (list == null || list.size() < 2 || !guarded(viewer)) return list;
         List<Integer> at = new ArrayList<>();
         Map<PlayerView, Integer> library = new HashMap<>();
@@ -250,7 +254,8 @@ final class Ids {
         if (at.size() < 2) return list;
         List<Object> mixed = new ArrayList<>();
         for (int i : at) mixed.add(list.get(i));
-        mixed.sort(java.util.Comparator.comparingInt(o -> alias(of(view(o), viewer))));
+        if (tape == null) mixed.sort(java.util.Comparator.comparingInt(o -> alias(of(view(o), viewer))));
+        else mixed.sort(java.util.Comparator.comparingLong(o -> tape.mixed(viewer.getId(), view(o).getId())));
         List out = new ArrayList(list);
         for (int i = 0; i < at.size(); i++) out.set(at.get(i), mixed.get(i));
         return out;

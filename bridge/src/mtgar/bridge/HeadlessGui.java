@@ -311,7 +311,7 @@ public final class HeadlessGui implements InvocationHandler {
     private Object dialog(String name, Object[] a, Class<?> returnType) {
         // 0.3.6: no list says in which order somebody else drew their cards (Ids.fair); not where the order itself is the question
         if (a != null && !name.equals("insertInList") && !name.equals("manipulateCardList") && !name.equals("order"))
-            for (int i = 0; i < a.length; i++) if (a[i] instanceof List<?> l) a[i] = Ids.fair(l, me());
+            for (int i = 0; i < a.length; i++) if (a[i] instanceof List<?> l) a[i] = Ids.fair(l, me(), decider.tape());
         switch (name) {
             case "getChoices": {   // (message, min, max, choices, selected, display)
                 List choices = withoutHeaders((List) a[3]);   // R14 sweep (G-6): Forge's group headers are not choices
@@ -2531,7 +2531,7 @@ public final class HeadlessGui implements InvocationHandler {
         // tapped only at the end); the next question listed them like the others, and choosing one again untaps it
         java.util.Set<?> convoked = field(input, "chosenCards") instanceof Map<?, ?> m ? m.keySet() : java.util.Set.of();
         Collection<?> targeted = input instanceof InputSelectTargets && field(input, "targets") instanceof Collection<?> t ? t : List.of();
-        for (Card c : (List<Card>) Ids.fair(new ArrayList<>(cards), me())) {   // 0.3.6
+        for (Card c : (List<Card>) Ids.fair(new ArrayList<>(cards), me(), decider.tape())) {   // 0.3.6
             JsonObject extra = new JsonObject();
             extra.add("card", ViewJson.card(c, me()));
             if (convoked.contains(c)) extra.addProperty("selected", true);

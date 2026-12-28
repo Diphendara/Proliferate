@@ -303,6 +303,15 @@ export class People {
     if (h !== c.p.told) { c.p.told = h; this.save(c); this.relay.send(c, now); }
   }
 
+  /** The host's key of this room? With ":w" behind it too: an app whose relay didn't answer ":w" can't know whether that became a part of the key (docs/MULTIPLAYER.md, "The host is gone"). */
+  owns(r, key) { return typeof key === 'string' && (this.same(r.key, key) || key.endsWith(':w') && this.same(r.key, key.slice(0, -2))); }
+
+  /** This room has another host now (relay.js, takeOver): it is no longer the table of the one who opened it. */
+  moved(code) {
+    for (const q of [...this.by.values()]) if (q.p.table && q.p.table.code === code) { this.relay.seeking.stop(q.p.id, 'closed'); this.held.delete(q.p.id); q.p.table = null; this.save(q); }
+    for (const [id, x] of this.held) if (x.table && x.table.code === code) this.held.delete(id);
+  }
+
   /** Something about the tables or their rooms changed: whoever looks at the list gets the new one, whoever waits at a door that is gone hears it. */
   changed() {
     if (this.timer) return;
@@ -361,7 +370,7 @@ const DO = new Map(Object.entries({
     const no = why => this.say(c, { t: 'sent', to: String(m.to).slice(0, 22), ok: false, why });
     const r = ROOM.test(m.code) && this.relay.rooms.get(m.code), free = whole(m.free, 1, 5);
     // (only the host's own key opens this: a code alone gets the same answer whether the room is there or not)
-    if (!r || !r.host || !free || typeof m.key !== 'string' || !this.same(r.key, m.key)) return no('room');
+    if (!r || !r.host || !free || !this.owns(r, m.key)) return no('room');
     if (!this.often(this.invites, c, INVITES, now)) return no('slow');
     const q = this.there(c, m.to);
     if (!q) return no('away');
@@ -375,7 +384,7 @@ const DO = new Map(Object.entries({
     const held = this.held.get(c.p.id), was = c.p.table || held && held.until > Date.now() && held.table, no = why => { c.p.table = null; this.save(c); if (was) this.changed(); this.say(c, { t: 'table', ok: false, why }); };
     if (m.open !== true) { this.relay.seeking.stop(c.p.id, 'closed'); this.held.delete(c.p.id); if (was) { c.p.table = null; this.save(c); this.changed(); } return; }
     const r = ROOM.test(m.code) && this.relay.rooms.get(m.code), people = whole(m.people, 2, 6);
-    if (!r || !r.host || typeof m.key !== 'string' || !this.same(r.key, m.key)) return no('room');
+    if (!r || !r.host || !this.owns(r, m.key)) return no('room');
     if (!people) return no('bad');
     if (!c.p.table) { let mine = 0; for (const q of this.by.values()) if (q.p.table && q.ip === c.ip) mine++; if (mine >= TABLES_PER_IP) return no('many'); }
     c.p.table = { id: was ? was.id : b64(crypto.getRandomValues(new Uint8Array(9))), at: was ? was.at : Date.now(), code: m.code, format: m.format === 'constructed' ? 'constructed' : 'commander',

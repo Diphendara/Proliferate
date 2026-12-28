@@ -113,6 +113,7 @@ export function connectLobby(url, { room, name, key = '', app = '', back = '', p
         case 'lobby': {
           // R15 live-friends (M3): a host with another protocol can't play with us: say so plainly, no reconnects
           const problem = versionProblem(m.protocol, m.app);
+          goesOn = !!(m.copies && m.started);
           if (problem) { closed = true; clearTimeout(timer); try { my.close(); } catch { /* gone */ } call('onGone', problem, 'version'); break; }
           if (app && m.app && m.app !== app && !warned) { warned = true; call('onNotice', `Your host has Proliferate ${m.app}, you have ${app}. You can play together; if anything looks odd, both update.`); }
           opened = true; lastOk = Date.now(); okAt ||= lastOk; retry = 0; if (m.key) { lobbyKey = m.key; joined(url); } talk.link = m.talk; talk.free = !m.quick; call('onStatus', 'open'); call('onLobby', m); if (deckWish && send({ type: 'deck', ...deckWish })) deckWish = null; break;
@@ -143,16 +144,24 @@ export function connectLobby(url, { room, name, key = '', app = '', back = '', p
         whyNoRoom(url, room).then(t => { if (!left) call('onGone', t, 'unreachable'); });
         return;
       }
+      // 0.3.8: the first host waits for a friend's app to go on. After its three minutes and some more nobody will
+      if (!opened && !offline() && Date.now() - began > 270000 && ranHere()) { closed = true; call('onGone', 'Your last game with friends is over. Nobody could go on with it.', 'closed'); return; }
       schedule();
     };
     if (packs) readPacked(my, { onText: take, onClose: my.onclose, onBad: () => { my.close(); my.onclose?.({ code: 1006 }); my.onclose = null; } });
   }
+  let goesOn = false;   // 0.3.8: a running game that a friend's app may go on with
+  const ranHere = () => { try { return !!savedSeats(url).find(s => s.key === lobbyKey)?.ran; } catch { return false; } };
   function schedule() {
     if (closed) return;
     clearTimeout(timer);
     const delay = Math.min(10000, 1000 * 2 ** retry);
     retry = Math.min(retry + 1, 5);
-    call('onStatus', 'reconnecting', `${offline() ? `You are offline. Check your Wi-Fi. ${opened ? 'Your seat is kept. ' : ''}` : (opened || lobbyKey) && retry > 2 ? "Your host's PC doesn't answer. If it only sleeps, your seat is kept. If Proliferate was closed there, ask your host for a new link. " : ''}Reconnecting in ${Math.round(delay / 1000)} s…`);
+    const quiet = !((opened || lobbyKey) && retry > 2) ? ''
+      : !opened && ranHere() ? "A friend's Proliferate needs about 3 minutes to go on with your game. You are back in your seat as soon as it does. "   // (0.3.8: the first host, back early)
+      : goesOn ? "Your host's PC doesn't answer. Your seat is kept. If a friend here can run the game, it goes on there within about 3 minutes. "
+      : "Your host's PC doesn't answer. If it only sleeps, your seat is kept. If Proliferate was closed there, ask your host for a new link. ";
+    call('onStatus', 'reconnecting', `${offline() ? `You are offline. Check your Wi-Fi. ${opened ? 'Your seat is kept. ' : ''}` : quiet}Reconnecting in ${Math.round(delay / 1000)} s…`);
     timer = setTimeout(open, delay);
     if (opened && retry > 1) roomOver(url).then(t => { if (!t || closed || ws && ws.readyState === 1) return; closed = true; clearTimeout(timer); call('onGone', t + NEXT.closed, 'closed'); });
   }
@@ -184,6 +193,47 @@ export async function roomOver(url, ask = typeof fetch === 'function' ? fetch : 
     const r = await ask(String(url).replace(/^ws/, 'http'), { cache: 'no-store', signal: stop.signal });
     return r.status === 404 && /No room here/.test(await r.text()) ? "Your host's Proliferate is running, but this game is no longer there." : '';
   } catch { return ''; } finally { clearTimeout(t); }
+}
+
+/** 0.3.8 host switching: "Ben's", "Ben's or Cara's", "your". */
+export function whoseApp(names, me = '') {
+  const l = names.map(String).sort((a, b) => (b === me) - (a === me)).map(n => n === me ? 'your' : `${n}'s`);
+  return l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} or ${l.at(-1)}`;
+}
+/** These apps still catch up with the game. No word about how long: that depends on their PC. */
+export function readyLine(names, me = '') { const who = whoseApp(names, me); return `${who[0].toUpperCase()}${who.slice(1)} Proliferate is getting ready to go on with the game.`; }
+/**
+ * 0.3.8 host switching: what happens to the game when the PC that runs it goes off. names = the people whose Proliferate could go on with it right now
+ * (they sit here in the app and keep up; it changes during a game), null = not said (an older host, a home game): '' then.
+ * host = whose PC runs it ('' = this one), me = who reads it.
+ */
+export function safeLine(names, { host = '', me = '', coming = [] } = {}) {
+  if (!Array.isArray(names)) return '';
+  const who = whoseApp(names, me);
+  if (!who && coming.length) return host ? `The game runs on ${host}'s PC. ${readyLine(coming, me)}` : `The game runs on your computer. ${readyLine(coming, me)} Keep Proliferate open until then.`;
+  if (!host) return who ? `If you close Proliferate or your computer goes off, the game goes on in ${who} Proliferate within about 3 minutes.` : "The game runs on your computer. Nobody else here can run it right now, so keep Proliferate open until the game ends.";
+  return who ? `If ${host}'s PC goes off, the game goes on in ${who} Proliferate within about 3 minutes${names.includes(me) ? `, so keep ${names.length > 1 ? 'yours' : 'it'} open` : ''}.` : `The game runs on ${host}'s PC. Nobody else here can run it right now, so it ends if Proliferate is closed there.`;
+}
+/** A game that ran here goes on elsewhere: Play with friends goes back to the seat there by itself, as after a reload. why = 'away' (this PC was silent) or 'closed' (Proliferate was). */
+export function returnTo(room, why) {
+  saveRoom(room.url, { ...room, ran: true });
+  try { sessionStorage.setItem('online.guest', JSON.stringify(room)); if (!sessionStorage.getItem('online.returns')) sessionStorage.setItem('online.returns', why); } catch { /* the page there offers the seat */ }
+}
+/** What to say when the seat is there again (once); '' = an ordinary return. */
+export function returned() {
+  let why = ''; try { why = sessionStorage.getItem('online.returns') || ''; sessionStorage.removeItem('online.returns'); } catch { /* private mode */ }
+  return why === 'away' ? "This computer was offline or asleep, so the game went on in a friend's Proliferate. You are back in your seat." : why ? "The game went on in a friend's Proliferate. You are back in your seat." : '';
+}
+/** A table hosted here that may have gone on elsewhere while this app was closed (GET /api/online/info "back"). */
+export function takeBack(info) {   // (the app keeps it until the seat is given up or the table is closed: also the next start goes back)
+  const b = info?.back;
+  if (!b || !b.url || !b.key) return false;
+  let here = null; try { here = JSON.parse(sessionStorage.getItem('online.guest') || 'null'); } catch { /* nothing kept */ }
+  if (here?.url) return here.url === b.url;   // this window sits there already, or at another table
+  const known = savedSeats(String(b.url)).some(s => s.ran);
+  returnTo({ url: String(b.url), code: String(b.code), name: String(b.name), key: String(b.key) }, 'closed');
+  if (known) returned();   // (said the first time)
+  return true;
 }
 
 /** 0.3.6: the relay kept our line while the host's was broken, and says that the host is there again: connect at once. */
@@ -268,7 +318,7 @@ function rooms() {
   return Object.fromEntries(Object.entries(all).filter(([, r]) => r && r.key && Date.now() - r.at < ROOM_MS).sort((a, b) => b[1].at - a[1].at).slice(0, 8));
 }
 const keepRooms = all => { try { localStorage.setItem(ROOMS, JSON.stringify(all)); } catch { /* private mode: only while the tab is open */ } };
-export function saveRoom(url, { code, name, key }) { keepRooms({ ...rooms(), [url + '#' + name]: { url, code, name, key, at: Date.now() } }); }
+export function saveRoom(url, { code, name, key, ran }) { keepRooms({ ...rooms(), [url + '#' + name]: { url, code, name, key, at: Date.now(), ...(ran ? { ran: true } : {}) } }); }   // ran: this PC ran that game (0.3.8)
 /** The seats in this room, or in the newest one (no url): [{url, code, name, key}]. */
 export function savedSeats(url) { const all = Object.values(rooms()); return all.filter(r => r.url === (url || all[0].url)); }
 /**

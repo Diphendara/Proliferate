@@ -60,6 +60,23 @@ export default async ({ eq, page }) => {
       ask(); q['.tw-leave-lose'].onclick(); eq('concede: asks as ever', [left, conceded], [1, 1]);
       g = mk(false); g.welcome({ aiPlay: true }); ask(); eq('the host is told that the game runs here', /Proliferate has to stay open on this computer, or the game ends for everyone/.test(box.innerHTML), true);
       eq('right back: the AI comes after 3 minutes, for the host too', /<b>I'll be right back<\/b><span>Your seat waits 3 minutes, then the AI plays until you're back. Keep Proliferate open on this computer: it runs the game for everyone.</.test(box.innerHTML), true);
+      // 0.3.8 host switching: what happens to the game when the PC that runs it is gone, true in every case
+      const talkOf = (heirs, runs) => ({ free: true, said: [], ...(heirs ? { heirs } : {}), ...(runs ? { runs } : {}) }), text = () => box.innerHTML;
+      g.welcome({ aiPlay: true, talk: talkOf(['Ben']) }); ask(); eq('host, Ben could go on: closing is fine, and says where the game goes', [/the game goes on in Ben's Proliferate/.test(text()), /has to stay open|Keep Proliferate open/.test(text())], [true, false]);
+      g.heirs({ names: [] }); ask(); eq('Ben falls behind or leaves: it has to stay open again', [/goes on in/.test(text()), /has to stay open/.test(text())], [false, true]);
+      eq('host: nobody can go on, so nothing is promised', g.goesOnLine?.(), '');
+      const h = mk(true); toasts.length = 0; h.welcome({ aiPlay: true, talk: talkOf(['Gus', 'Cara']) });
+      eq('a friend whose own app can go on, while the host is silent', h.goesOnLine?.(), "Your host's PC doesn't answer. If it isn't back within about 3 minutes, the game goes on in your or Cara's Proliferate. Your seat is kept; just leave this page open.");
+      eq('... and nobody took it: no promise any more', /nobody else runs the game yet/.test(h.goesOnLine?.(true)), true);
+      { const w = mk(true); w.welcome({ aiPlay: true, talk: { ...talkOf([], ''), coming: ['Hana'] } }); eq('nobody is ready, one app catches up: said, without a time', w.goesOnLine(), "Your host's PC doesn't answer. Hana's Proliferate is getting ready to go on with the game. Your seat is kept; just leave this page open.");
+        w.heirs({ names: ['Hana'] }); eq('it is ready', /goes on in Hana's Proliferate/.test(w.goesOnLine()), true); w.heirs({ names: [], coming: ['Ben', 'Hana'] }); eq('two catch up', /\. (Your or Hana's|Ben's or Hana's|Hana's or Ben's) Proliferate is getting ready/.test(w.goesOnLine()), true); w.heirs({ names: [] }); eq('nobody: nothing is promised', w.goesOnLine(), ''); }
+      { const w = mk(true); w.welcome({ aiPlay: true, talk: talkOf(['Hana'], '') }); toasts.length = 0; const a = w.goesOnLine(); w.heirs({ names: ['Hana'] }); w.heirs({ names: ['Hana'] }); eq('the same names again right behind the welcome: nothing pops up, nothing changes', [toasts, w.goesOnLine() === a], [[], true]); }
+      { const { safeLine } = await page('common/lobby.js'); eq('the box while an app catches up', [safeLine([], { coming: ['Ben'] }), safeLine([], { host: 'Hana', me: 'Ben', coming: ['Ben'] })], ["The game runs on your computer. Ben's Proliferate is getting ready to go on with the game. Keep Proliferate open until then.", "The game runs on Hana's PC. Your Proliferate is getting ready to go on with the game."]); }
+      h.welcome({ aiPlay: true, talk: talkOf([], 'Gus') }); eq('it runs here now: said once', toasts, ['The game runs in your Proliferate now, so keep it open. The last step may be asked again.']);
+      h.askLeave(box, { exit() {} }); eq('and leaving says so', /has to stay open/.test(text()), true);
+      h.welcome({ aiPlay: true, talk: talkOf(['Hana'], 'Gus') }); h.askLeave(box, { exit() {} }); eq('the first host is back and could go on', [toasts.length, /goes on in Hana's Proliferate/.test(text())], [1, true]);
+      const c = mk(true); toasts.length = 0; c.welcome({ aiPlay: true, talk: talkOf(['Hana'], 'Ben') }); eq('a page opened later: no news', toasts, []); c.welcome({ talk: talkOf([], 'Hana') }); eq('a browser reads where it runs', [toasts, c.goesOnLine()], [["The game goes on in Hana's Proliferate. Everybody keeps their seat. The last step may be asked again."], '']);
+      c.welcome({ talk: { free: true, said: [] } }); eq('an older host says nothing about it', c.goesOnLine(), '');
     } else eq('the leave button asks how', 'missing', 'there');
     // 0.3.6: Mute: what they say and their reminders; the table's own reminder still comes
     if (f.mutes) {

@@ -9,7 +9,7 @@ export default async ({ eq, root }) => {
   const table = (o = {}) => {
     const w = { status: { status: 'playing', over: false }, got: [], asked: 0, btn: { disabled: true, textContent: 'Reconnecting…', isConnected: true } };
     const env = { signal: { aborted: false }, ctx: { state: {}, decision: null }, isRemote: !!o.friend, location: { protocol: 'http:' }, $: () => ({ textContent: '' }), againBtn: () => w.btn, onMessage: m => w.got.push(m.type), fetch: async () => { w.asked++; const s = w.status; if (w.hold) await new Promise(r => w.hold.push(r)); return { ok: true, json: async () => s }; } };
-    w.t = new Function('env', `const { signal, ctx, isRemote, location, $, againBtn, onMessage, fetch } = env, ws = 'ws://x', sock = {}; let gameOver = ${!!o.result}, ended = false, lostAt = 0, retry = 0, waitingNewGame = false, resultPending = false, backAsk = 0; const device = { phone: false }; ${words}\n${fn('overBack')}\n${fn('overOnArrival')}\nreturn { overBack, overOnArrival, waiting() { ${waiting} } };`)(env);
+    w.t = new Function('env', `const { signal, ctx, isRemote, location, $, againBtn, onMessage, fetch } = env, ws = 'ws://x', sock = {}; let gameOver = ${!!o.result}, ended = false, lostAt = 0, retry = 0, waitingNewGame = false, resultPending = false, backAsk = 0; const device = { phone: false }, movedOver = () => false; ${words}\n${fn('overBack')}\n${fn('overOnArrival')}\nreturn { overBack, overOnArrival, waiting() { ${waiting} } };`)(env);
     w.rest = async () => { for (let i = 0; i < 20; i++) await 0; }; return w;
   };
   const over = { status: 'over', over: true, lastResult: { winner: 'You' } };
@@ -20,6 +20,16 @@ export default async ({ eq, root }) => {
   { // connected again on the result screen
     const w = table({ result: true }); await w.t.overBack(); eq('still "playing": Starting…', [w.btn.disabled, w.btn.textContent], [true, 'Starting…']);
     w.status = over; w.t.waiting(); await w.rest(); eq('"waiting": Rematch can be pressed', [w.btn.disabled, w.btn.textContent], [false, 'Rematch']);
+  }
+  if (src.includes('function movedOver(')) { // 0.3.8: a game that moved to a friend's app is over: that friend starts the next one
+    const cut = src.slice(src.indexOf('  function movedOver(')), body = cut.slice(0, cut.indexOf('\n  }\n') + 4), say = (moved, { closed = false, hash = '#/game', isRemote = true, waiting = false } = {}) => { const again = { disabled: true, textContent: 'as before', classList: { toggle() {} } }, note = { textContent: '' };
+      const f = new Function('friends', 'ctx', 'isRemote', 'location', '$', 'againBtn', 'againText', 'waitingNewGame', 'exit', 'closed', `${body}; return movedOver(closed);`)({ moved }, { me: 'Ben' }, isRemote, { hash }, () => note, () => again, () => 'Rematch', waiting, () => {}, closed); return [f, note.textContent, !!again.hidden, again.disabled, again.textContent]; };
+    eq('whose app runs it: a moment, then Rematch', [say('Ben'), say('Ben', { waiting: true })].map(x => x.slice(3)), [[true, 'One moment…'], [false, 'Rematch']]);
+    eq('everybody else waits for them', [say('Hana'), say('Hana', { waiting: true })].map(x => x.slice(1)), Array(2).fill(['', false, true, 'Waiting for Hana']));
+    const words = 'This table is closed. To play again, one of you hosts a new table.';
+    eq('closed, in the app: the words, and the button that leads there', say('Hana', { closed: true }), [true, words, false, false, 'Play with friends']);
+    eq('closed, in a browser: only the words', say('Hana', { closed: true, hash: '' }).slice(0, 3), [true, words, true]);
+    eq('every other game: as ever', [say(''), say('Hana', { isRemote: false })].map(x => [x[0], x[4]]), [[false, 'as before'], [false, 'as before']]);
   }
   for (const order of [[0, 1], [1, 0]]) { // "waiting" arrives while the page is still asking; the two answers in either order
     const w = table({ result: true }); w.hold = []; w.t.overBack(); await w.rest(); w.status = over; w.t.waiting(); await w.rest();

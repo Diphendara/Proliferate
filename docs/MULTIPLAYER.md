@@ -611,6 +611,65 @@ connections stay open for up to 6 seconds: as soon as the host is back the relay
 pages connect again at once, without a word on the screen. A host that stays away longer: 1012 "host reconnecting", and they keep trying on their own.
 What a friend sends in between is lost; the host asks the open question again when they are back.
 
+#### The host is gone: a friend's app takes the room over
+
+Only on the Cloudflare relay with `HOST_SWITCH` on. Which app has a safe copy of the game, and what is in it, is the apps' business; the relay only knows tickets.
+
+```
+host -> relay    "H<CODE>:<key>:w:b"            I could hand my game over.   relay -> host  "K<CODE>:w<n>:b"   n = the room's turn, 1 at first.
+                                                No ":w" in the answer: an older relay, or switched off. Then say none of the words below.
+                 "W<hash>,<hash>"               the tickets of those who may take over, best first: SHA-256 of the ticket's text in hex, at most 8.
+                                                Replaces the list; "W" alone = nobody. Kept when the host comes back with ":w", dropped when it comes back without.
+                 "V"                            I leave for good. The relay closes the link (1000 "left"); with nobody on the list the room closes.
+heir -> /host    "H<CODE>:<newkey>:x<ticket>:b" ticket: 16-128 of A-Z a-z 0-9 _ -
+relay -> heir    "K<CODE>:w<n+1>:b"             it is the host now, newkey is the room's key, the list is empty
+                 "Ewait:<seconds>"              the ticket is good, but the host is there or not gone long enough
+                 "Eheir"                        not on the list (or used up, no such room, switched off)
+relay -> old host "Emoved"                      its key is a former one (asked without ":w": "Etaken")
+```
+
+- The room is given away when no host is connected **and** the host has been gone for 180 seconds or said "V". A host that only fell silent counts as gone from its last sign of life.
+- The relay takes the first good ticket that knocks; the order of the list is for the apps (the second waits a little longer).
+- Two hosts at once can't be: question and answer are one step, in one object. Of two heirs the second gets "Eheir"; an old host who is quicker gets his room, one who is later "Emoved", and
+  so for half an hour after the room is over, so that it does not open its old game under the same code.
+- An heir keeps the same newkey for all its tries: if its link breaks before the answer, the same words give it its own room again.
+- The friends hear of it as of any host that comes back: 1012 "host is back" (or "host reconnecting" after 6 seconds), and come in again with new numbers.
+- With somebody on the list the room waits 15 minutes for a host instead of 2 (at most 100 such rooms at once). "Closed" without "V" ends it at once, as ever.
+- 20 wrong tickets in 10 minutes and `/host` is shut for that address for 10 minutes. "Ewait" doesn't count.
+- An open table goes off the list of tables with the host who opened it.
+- A relay from before this takes ":w" for a part of the key. Its room works, but its `/friends` line knows the room only by "<key>:w": put the relay online before the app.
+
+- A host has its own allowance of new lines (120 a minute from one address, like the friends' lines), so friends in one home who look for their host do not keep out the app that goes on.
+
+**What the apps do** (`HostSwitch.java`, `GameTape.java`; `-Dproliferate.hostSwitch=on`, off without it).
+
+- A friend's own app plays the game along unseen: same version and cards, own app (no browser, no phone), enough memory, a table of friends. It gets the decks, a secret all dice and hidden orders come from,
+  and everything that comes into the game from outside (answers, settings, who sits there), each with its step. It lives in memory only; what is hidden is never drawn or logged. The first two such apps play along.
+- Its whole board is compared all the time (a fingerprint). Another board: it begins anew once, then it is no copy in this game. The host's game never waits for a copy.
+- **Nothing that was seen is undone:** before anything goes to a friend's screen, how far the game is and every answer go to the copies on the same line to the relay.
+- **Who may take over:** every app that plays along is on the relay's list, also one that still catches up; it asks when it has everything. `heirs.names` are those close behind, `heirs.coming` the others.
+- **The host's line is down** (the relay does not answer for 3.5 seconds after an answer) and a copy is on the other side: the host's next answer waits until the line is back, else it would be played for nothing.
+- After a takeover the questions' numbers go up by a million, so an answer to an old one counts for nothing. The host's seat is played by the AI until they are back. The new host writes the same game on: the next app can take over from there, the first host's too.
+- A rematch at a table that moved: whoever's app runs it gets `waiting` and may send `newGame` (same people, same decks).
+- What decides in a game may depend only on that game: no counter that lives as long as the program may get into a name, an order or a choice (`Game.getEffectNumber`).
+
+Tests: `TapeTry` (one game and its copy), `SwitchTry` (real apps and a relay on this PC: crash, quit, a cut line, back again; its first lines say how).
+
+**What the pages say.** Nothing is promised that isn't so at this moment: every sentence follows `heirs` (whose app keeps up right now) and `runs` (who runs the game now).
+
+| When | Who reads it | Where |
+|---|---|---|
+| in the room, somebody's app could go on | the host: "If you have to go, the game can go on in Ben's Proliferate." | `views/online.js` `#olSafe` |
+| any time in the game | everybody, in the friends' box: where the game would go on, or that nobody else can run it | `common/lobby.js` `safeLine` |
+| leaving the table | whoever runs the game | `table/friends.js` `askLeave`; closing the window: `common/leaveguard.js` |
+| the host is silent | the others: how long it takes and in whose app it goes on; without an heir the old words | `table.js` `showAway`, `friends.js` `goesOnLine` |
+| it goes on elsewhere | one short message. The board is drawn anew and the question asked again, because every card has a new number | `table.js` `otherHost` |
+| the first host is there again | nobody has to click: the page goes to the seat by itself, says once why, and waits on "Back to your game" while nobody runs it yet (4.5 minutes at most) | `table.js` `movedAway`; `lobby.js` `takeBack`, `returnTo`, `returned`; `views/online.js` `guestLobbyView` |
+| a game that moved is over | whose app runs it has Rematch, the others read "Waiting for Ben"; the line closed: one of them hosts a new table | `table.js` `movedOver` |
+| the new host starts a game of their own | is asked first: it would end the friends' game | `common/game.js` `confirmReplaceGame` |
+
+With real apps and pages: `node bridge/test/web/hostswitch.real.mjs round sleep nobody early second` (its first lines say what it needs).
+
 ## Running the relay
 
 (On Cloudflare instead of a server: `tools/relay-cloudflare/README.md`.)

@@ -73,6 +73,16 @@ final class CountersTargetTests {
             long there = g.getPlayers().stream().mapToLong(p -> p.getZone(ZoneType.Battlefield).getCards().stream().filter(y -> y == x).count()).sum();
             LiveTests.check(x.getController() == c && there == 1 && g.getZoneOf(x) == c.getZone(ZoneType.Battlefield), x + ": " + x.getController() + ", on the battlefield " + there + " times, " + g.getZoneOf(x));
         }
+        // a Mind Flayer that took itself, and a third player takes it
+        Card self = put("Mind Flayer", b, ZoneType.Battlefield);
+        settle(g);
+        long t = g.getNextTimestamp();
+        self.addTempController(b, t);
+        self.addChangeControllerCommand(back(self, t));
+        self.addTempController(c, g.getNextTimestamp());
+        try { g.getAction().controllerChangeZoneCorrection(self); } catch (StackOverflowError e) { throw new AssertionError("it hands itself back without end"); }
+        LiveTests.check(self.getController() == c && g.getZoneOf(self) == c.getZone(ZoneType.Battlefield) && !b.getZone(ZoneType.Battlefield).getCards().contains(self)
+                && c.getZone(ZoneType.Battlefield).getCards().stream().filter(y -> y == self).count() == 1, self + " is once on the third player's battlefield: " + g.getZoneOf(self));
     }
 
     /** 0.3.8: a Room lies face down (manifest dread) and gets a token copy, or it becomes a copy of a bear: the halves are gone, and the game ended with an error (PreconSoak, seed 2833421). */

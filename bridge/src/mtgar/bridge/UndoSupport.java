@@ -156,7 +156,7 @@ final class UndoSupport {
             um.checkpoint(game, player);
             keepTrueReason(before, um.whyNot());
             long ms = (System.nanoTime() - t0) / 1_000_000;
-            slowInARow = ms > SLOW_MS ? slowInARow + 1 : 0;
+            slowInARow = forge.util.GameClock.passed(ms > SLOW_MS) ? slowInARow + 1 : 0;
             if (ms > 100 && Boolean.getBoolean("mtgar.undo.timing")) System.err.println("[undo] checkpoint " + ms + " ms, " + inPlay + " cards in play");
             if (slowInARow >= 2) {
                 pausedAt = inPlay;
@@ -166,7 +166,7 @@ final class UndoSupport {
             // Memory.undoCapBytes() undo pauses like a too-big board (it comes back when the board is a quarter smaller),
             // and its copy is freed at once. The PC (a big heap) never gets here.
             long held = Memory.smallHeap() ? retained(um) : 0;
-            if (held > Memory.undoCapBytes()) {
+            if (forge.util.GameClock.passed(held > Memory.undoCapBytes())) {
                 pausedAt = Math.max(1, inPlay);
                 freeHistory(um);
                 um.barrier(LOW_MEMORY);
