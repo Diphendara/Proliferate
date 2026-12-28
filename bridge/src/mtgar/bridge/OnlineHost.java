@@ -1405,6 +1405,8 @@ final class OnlineHost {
 
     /** The relay can't be reached, or has given this room away. */
     boolean lineDown(Room r) { RelayLink l = r.relay; return r.movedOn || l != null && (l.down || l.silent()); }
+    int copyPackets() { Room r = room; return r == null ? 0 : r.sender.packets; }
+    int relayAsked() { Room r = room; return r == null || r.relay == null ? 0 : r.relay.asked; }
     void askRelay(Room r) { RelayLink l = r.relay; if (l != null) l.ask(); }
     boolean overRelay(Room r, Session s) { RelayLink l = r.relay; if (l != null && l.has(s)) return true; for (RelayLink o : r.oldRelays) if (o.has(s)) return true; return false; }
     void tellHost(JsonObject m) { app.tellHost(m); }
@@ -3224,6 +3226,8 @@ final class OnlineHost {
         java.util.function.IntConsumer refusedFor;   // (seconds to wait, 0 = no)
         Runnable taken;
 
+        static final long SILENT_MS = 3_500;   // (a slow line, or one that stops for 3 seconds, must not hold up anybody)
+        volatile int asked;   // how often, for the tests
         private volatile long askedAt;   // the question "are you there?" that has no answer yet
         private volatile boolean more;
         /** Behind something that must not get lost: the relay's answer says that it has it too. (A line that dies silently is noticed only after 20 seconds otherwise.) */
@@ -3232,9 +3236,10 @@ final class OnlineHost {
             if (askedAt != 0) { more = true; return; }
             more = false;
             askedAt = System.currentTimeMillis();
+            asked++;
             send("P");
         }
-        boolean silent() { long at = askedAt; return at != 0 && System.currentTimeMillis() - at > 1500; }
+        boolean silent() { long at = askedAt; return at != 0 && System.currentTimeMillis() - at > SILENT_MS; }
         boolean has(Session s) { return sessions.containsValue(s); }
 
         boolean say(String word) {

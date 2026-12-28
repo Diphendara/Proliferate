@@ -49,8 +49,19 @@ final class GameTape implements GameClock.Tape {
     final byte[] secret;
     /** Called for each new entry (any thread, quickly). */
     volatile Runnable onEntry = () -> {};
+    /** Somebody is about to see something new: how far the game is goes to the copies first, on the same line. So nothing anybody has seen is ever undone. */
+    volatile Runnable onShow = () -> {};
+    private volatile long shown = -1;
+    private void show() {
+        long n = tick;
+        if (reading || n == shown) return;
+        shown = n;
+        onShow.run();
+    }
+
     /** Do answers wait for now? (HostSwitch.Sender) */
     volatile java.util.function.BooleanSupplier hold = () -> false;
+    volatile long heldMs;   // so long answers waited in this game (for the tests)
     /** The copy went live: every seat is told (LiveGame). */
     volatile Runnable onLive = () -> {};
     volatile Game game;
@@ -410,7 +421,7 @@ final class GameTape implements GameClock.Tape {
 
         GameTape tape() { return GameTape.this; }
 
-        @Override public void send(JsonObject m) { inner.send(turned(m, seqPlus)); }
+        @Override public void send(JsonObject m) { show(); inner.send(turned(m, seqPlus)); }
         @Override public boolean aiPlays() { return ai; }
         @Override public boolean friend() { return friend != null ? friend : inner.friend(); }
         @Override public void wake() { if (!reading) inner.wake(); }
@@ -462,7 +473,9 @@ final class GameTape implements GameClock.Tape {
 
         /** The host's line is down and a friend's app may go on with the game: an answer counts when the line is back, else it would be for nothing. */
         private JsonObject held(JsonObject m) {
+            long since = System.currentTimeMillis();
             try { while (!closed && hold.getAsBoolean()) Thread.sleep(200); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            heldMs += System.currentTimeMillis() - since;
             return m;
         }
 
