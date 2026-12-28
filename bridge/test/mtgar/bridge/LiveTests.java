@@ -596,6 +596,7 @@ public class LiveTests {
         run("aiPaysWardFirst", only, AiReports036Tests::paysWardFirst);   // fb-0351
         run("mulliganFreeFirst", only, FreeMulliganTests::freeFirst);   // fb-0242
         for (String[] t : AiChoiceTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> AiChoiceTests.run(t[0]));
+        for (String t : List.of("dilemmaCards", "dilemmaTurns", "dilemmaFreeCast")) run(t, only, () -> DilemmaTests.run(t));   // the owner, Dec 26: The Caretaker
         for (String t : List.of("punchDrawsOnce", "freeWithCommander", "keptOwnTurn", "modesOnAFullTable", "leftTheGraveyard", "sylvanLibrary", "targetAndSacrifice", "xIsZero", "meldedLooks")) run(t, only, () -> Reports037Tests.run(t));   // fb-0418 to 0421, 0423 to 0426, 0428
         for (String t : MutateLooksTests.TESTS) run(t, only, () -> MutateLooksTests.run(t));   // fb-0438
         if (!only.isEmpty()) run("landfallPile", only, () -> Reports037Tests.run("landfallPile"));   // fb-0421

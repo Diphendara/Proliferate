@@ -241,6 +241,19 @@ public class CharmEffect extends SpellAbilityEffect {
         chooser.getGame().getTriggerHandler().runTrigger(TriggerType.FacesDilemma, runParams, true);
     }
 
+    /**
+     * Proliferate (The Caretaker): the spell or ability is taken back while it is being cast, so its modes were never chosen
+     * (CR 733.1). The triggers of it are dropped by rollbackAbility already; this is the count of the turn. Called before the
+     * chosen modes are taken off it.
+     */
+    public static void takeBackDilemma(final SpellAbility sa) {
+        if (sa.isCopied() || sa.getSubAbility() == null || !sa.getSubAbility().hasSVar("CharmOrder")) {
+            return;
+        }
+        final Player chooser = sa.hasParam("Chooser") && sa.getChoosingPlayer() != null ? sa.getChoosingPlayer() : sa.getActivatingPlayer();
+        chooser.setDilemmasFacedThisTurn(Math.max(0, chooser.getDilemmasFacedThisTurn() - 1));
+    }
+
     public static boolean makeChoices(SpellAbility sa) {
         // CR 700.2g
         if (sa.isCopied()) {
@@ -255,6 +268,10 @@ public class CharmEffect extends SpellAbilityEffect {
         // Entwine does use all Choices
         if (sa.isEntwine()) {
             chainAbilities(sa, choices);
+            // Proliferate (The Caretaker): CR 702.42a, entwine is choosing all modes, so that is a dilemma too
+            if (!choices.isEmpty()) {
+                faceDilemma(sa.getActivatingPlayer(), false);
+            }
             return true;
         }
 

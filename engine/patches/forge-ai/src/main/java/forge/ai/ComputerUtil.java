@@ -216,6 +216,9 @@ public class ComputerUtil {
      */
     private static Card abandonCast(final Game game, final SpellAbility sa, final Zone fromZone,
                                     final boolean movedToStack, final CostPayment pay) {
+        if (sa.getApi() == ApiType.Charm) {
+            CharmEffect.takeBackDilemma(sa); // the modes of a cast that didn't happen
+        }
         pay.refundPayment();
         final Card onStack = sa.getHostCard();
         if (movedToStack && fromZone != null && onStack != null && onStack.isInZone(ZoneType.Stack)) {

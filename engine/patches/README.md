@@ -641,3 +641,6 @@ run don't have the script patches, so those tests put the patched script in plac
 - `forge-ai/.../AiAttackController.java` (new method `attackToDropFromHand`, called last from `AiController.declareAttackers`, fb-0479): a creature whose own
   attack puts a creature card from the hand onto the battlefield (Kaalia of the Vast, Preeminent Captain) attacks a player who can't block and kill it, or any
   player when the card is better than it, too expensive for the mana left and survives that player's blockers. Test: `LiveTests aiKaalia`. Plain Java.
+- `forge-game/.../ability/effects/CharmEffect.java`, `forge-game/.../GameActionUtil.java`, `forge-ai/.../ComputerUtil.java` (`takeBackDilemma`, The Caretaker):
+  an entwined spell counts as a dilemma (CR 702.42a), and a modal spell or ability that is taken back before it is cast no longer does (CR 733.1).
+  Test: `LiveTests dilemmaCards dilemmaTurns`. Plain Java.
