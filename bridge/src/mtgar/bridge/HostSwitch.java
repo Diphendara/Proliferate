@@ -283,7 +283,7 @@ final class HostSwitch {
         /** This PC's line is down and one of them is on the other side: what is played here now would be thrown away. */
         private boolean holds() {
             if (safe.isEmpty() || !host.lineDown(room)) { toldWait = false; return false; }
-            synchronized (this) { if (!active().isEmpty()) return false; }   // (on the home network: still here)
+            synchronized (this) { for (Heir h : active()) if (!host.overRelay(room, h.s)) return false; }   // (on the home network: still here)
             if (!toldWait) {   // once each time: the table says all the while that the line is down, and what comes after 3 minutes
                 toldWait = true;
                 System.err.println("[copy] this PC's line is down: the answer waits");
@@ -348,6 +348,7 @@ final class HostSwitch {
                 h.sent += n;
                 h.horizon = z;
                 h.sentAt = now;
+                if (n > 0 && !last) host.askRelay(room);
                 if (n < PART) return;
             }
         }
