@@ -418,9 +418,17 @@ public class WebSocketServer {
             if (s == from) continue;
             synchronized (s) {
                 io.netty.channel.Channel c = s.connection;
-                if (c != null) c.writeAndFlush(new TextWebSocketFrame(text));
+                if (c != null) inTurn(c, text);
             }
         }
+    }
+
+    /**
+     * 0.3.8: these lines come from several threads. One written by the connection's own thread went out at once, before an older one of another
+     * thread that was still in the queue: "Waiting for Pia" stood there after "Waiting for Gus and Pia". All of them go through the queue.
+     */
+    private static void inTurn(io.netty.channel.Channel c, String text) {
+        try { c.eventLoop().execute(() -> c.writeAndFlush(new TextWebSocketFrame(text))); } catch (java.util.concurrent.RejectedExecutionException e) { /* the server ends */ }
     }
 
     /**
@@ -787,7 +795,7 @@ public class WebSocketServer {
         }
 
         /** A light message for whoever sits here now. */
-        synchronized void tell(JsonObject m) { if (connection != null) connection.writeAndFlush(new TextWebSocketFrame(m.toString())); }
+        synchronized void tell(JsonObject m) { if (connection != null) inTurn(connection, m.toString()); }
 
         boolean paused() { JsonObject p = lastPause; return p != null && p.has("paused") && p.get("paused").getAsBoolean(); }
 
