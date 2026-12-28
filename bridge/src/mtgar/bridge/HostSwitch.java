@@ -147,6 +147,9 @@ final class HostSwitch {
         return new AiStyles.Setup(st, o.get("life").getAsInt(), o.get("aiMulligans").getAsBoolean(), o.get("houseRules").getAsBoolean(), o.get("spread").getAsBoolean(), o.get("freeMulligan").getAsBoolean());
     }
 
+    private static void trace(String s) { if (TRACE) System.err.println("[copy " + java.time.LocalTime.now() + "] " + s); }
+    private static final boolean TRACE = Boolean.getBoolean("proliferate.hostSwitch.trace");
+
     static String str(JsonObject o, String k) { return o.has(k) && o.get(k).isJsonPrimitive() ? o.get(k).getAsString() : ""; }
     static int num(JsonObject o, String k) { try { return o.has(k) ? o.get(k).getAsInt() : 0; } catch (RuntimeException e) { return 0; } }
 
@@ -220,12 +223,13 @@ final class HostSwitch {
             what.addProperty("secret", java.util.Base64.getEncoder().encodeToString(t.secret));
             game = what;
             tape = t;
+            t.onEntry = this::ring;
             start();
             return t;
         }
 
         /** This app has taken the game over: it goes on writing the same tape. */
-        synchronized void goOn(GameTape t, JsonObject what) { game = what; tape = t; start(); }
+        synchronized void goOn(GameTape t, JsonObject what) { game = what; tape = t; t.onEntry = this::ring; start(); }
 
         synchronized void end() {
             if (tape != null) tape.close();
@@ -248,10 +252,19 @@ final class HostSwitch {
 
         private void run() {
             while (!over) {
-                try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
+                try {
+                    // an answer goes out at once: if this PC dies now, nobody has to give it again
+                    synchronized (bell) { if (!rang) bell.wait(1000); }
+                    Thread.sleep(150);
+                    synchronized (bell) { rang = false; }
+                } catch (InterruptedException e) { return; }
                 try { step(tape == null ? null : host.roster(room)); } catch (RuntimeException e) { System.err.println("[copy] sending failed: " + e); }
             }
         }
+
+        private final Object bell = new Object();
+        private boolean rang;
+        private void ring() { synchronized (bell) { rang = true; bell.notifyAll(); } }
 
         private List<Heir> active() {
             List<Heir> l = heirs.stream().filter(h -> h.why.isEmpty() && !h.bad).collect(Collectors.toList());
@@ -300,6 +313,7 @@ final class HostSwitch {
                 p.addProperty("type", "tape");
                 p.addProperty("g", str(game, "g"));
                 h.s.sendJson(p);
+                trace("sent " + h.guest.name + " " + h.sent + "+" + n + " up to " + z);
                 h.sent += n;
                 h.horizon = z;
                 h.sentAt = now;
@@ -474,6 +488,7 @@ final class HostSwitch {
                     case "copyGame" -> begin(m);
                     case "tape" -> {
                         lostAt = 0;
+                        trace("got " + num(m, "n") + "+" + m.getAsJsonArray("e").size() + " up to " + m.get("h") + ", played " + (tape == null ? -1 : tape.read()));
                         GameTape t = tape;
                         if (t != null && what != null && str(m, "g").equals(str(what, "g")) && !t.add(m)) { w.abort(); gone(w); }
                     }
@@ -555,7 +570,7 @@ final class HostSwitch {
             long wait = (bye ? 0 : GONE_MS) + num(r, "rank") * NEXT_MS;
             if (System.currentTimeMillis() - lostAt < wait) return;
             claiming = true;
-            System.err.println("[copy] the host is gone: asking the relay for room " + code);
+            trace("asks"); System.err.println("[copy] the host is gone: asking the relay for room " + code);
             app.online().takeOver(this, base, code, str(r, "ticket"), r, what, t);
         }
 

@@ -40,7 +40,7 @@ public final class SwitchTry {
         app.configureOnline(Integer.parseInt(a[1]) + 1, "127.0.0.1", a[2]);
         OnlineHost on = app.online();
         java.util.TreeMap<Long, String> boards = new java.util.TreeMap<>();   // everything the rules know, at each question and turn: tick -> board
-        GameTape.PRINTED = (x, b) -> { synchronized (boards) { int i = b.indexOf(' '); boards.put(Long.parseLong(b.substring(0, i)), b.substring(i + 1)); } };
+        GameTape.PRINTED = (x, b) -> { lastTape = x; synchronized (boards) { int i = b.indexOf(' '); boards.put(Long.parseLong(b.substring(0, i)), b.substring(i + 1)); } };
         long t = System.nanoTime();
         String build = HostSwitch.build();
         System.err.println("build id " + build + " in " + (System.nanoTime() - t) / 1_000_000 + " ms");
@@ -59,7 +59,7 @@ public final class SwitchTry {
                     case "heir" -> app.heir(b);
                     case "status" -> app.status();
                     case "memory" -> { System.gc(); System.gc(); Runtime x = Runtime.getRuntime(); JsonObject o = new JsonObject(); o.addProperty("mb", (x.totalMemory() - x.freeMemory()) >> 20); yield o; }
-                    case "board" -> { synchronized (boards) { var x = b.has("from") ? boards.ceilingEntry(b.get("from").getAsLong()) : boards.lastEntry(); JsonObject o = new JsonObject(); if (x != null) { o.addProperty("tick", x.getKey()); o.addProperty("board", x.getValue()); } yield o; } }
+                    case "board" -> { synchronized (boards) { var x = b.has("from") ? boards.ceilingEntry(b.get("from").getAsLong()) : boards.lastEntry(); JsonObject o = new JsonObject(); JsonObject every = new JsonObject(); boards.forEach((k, v) -> every.addProperty(String.valueOf(k), v)); o.add("all", every); GameTape gt = lastTape; if (gt != null) { o.addProperty("entries", gt.size()); o.addProperty("liveFrom", gt.liveFrom); o.addProperty("liveTick", gt.liveTick); } if (x != null) { o.addProperty("tick", x.getKey()); o.addProperty("board", x.getValue()); } yield o; } }
                     case "copy" -> app.copyState();
                     case "halt" -> { Runtime.getRuntime().halt(9); yield null; }
                     case "quit" -> { app.closeRoom("The host closed Proliferate."); app.stop("The app was closed."); Runtime.getRuntime().halt(0); yield null; }
@@ -83,7 +83,7 @@ public final class SwitchTry {
             this.ws = ws;
             Path decks = Files.createDirectories(out.resolve(name).resolve("my-decks"));
             List<String> c = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Xmx" + System.getProperty("app.xmx", "1300m")));
-            for (String k : List.of("proliferate.hostSwitch", "proliferate.hostSwitch.gone", "proliferate.hostSwitch.freeMb", "proliferate.hostSwitch.heapMb", "proliferate.hostSwitch.next")) if (System.getProperty(k) != null) c.add("-D" + k + "=" + System.getProperty(k));
+            for (String k : List.of("proliferate.hostSwitch", "proliferate.hostSwitch.gone", "proliferate.hostSwitch.freeMb", "proliferate.hostSwitch.heapMb", "proliferate.hostSwitch.next", "proliferate.hostSwitch.trace")) if (System.getProperty(k) != null) c.add("-D" + k + "=" + System.getProperty(k));
             c.addAll(List.of("-Djava.awt.headless=true", "-Dproliferate.online=on", "-Dio.netty.tryReflectionSetAccessible=true", "-Dfile.encoding=UTF-8", "-Dproliferate.data=" + out.resolve(name).resolve("data"), "-cp", System.getProperty("java.class.path"),
                     "mtgar.bridge.SwitchTry", "app", String.valueOf(ws), relay, decks.toString(), System.getProperty("app.web")));
             ProcessBuilder b = new ProcessBuilder(c);
@@ -112,6 +112,7 @@ public final class SwitchTry {
     // ------------------------------------------------------------------ one person's page
 
     static volatile boolean over;
+    static volatile GameTape lastTape;
     static volatile int turnNow, hold = Integer.MAX_VALUE;   // from this turn on nobody answers
 
     static final class Page {
@@ -205,8 +206,10 @@ public final class SwitchTry {
             }
         }
 
+        volatile boolean holding;   // a question is open here
         private void answer(OnlineTests.Ws w, JsonObject q, boolean told) throws InterruptedException {
-            while (turnNow >= hold && !stop && !SwitchTry.over && w.closeCode < 0) Thread.sleep(50);
+            while (turnNow >= hold && !stop && !SwitchTry.over && w.closeCode < 0) { holding = true; Thread.sleep(50); }
+            holding = false;
             if (r.nextInt(40) == 0) Thread.sleep(r.nextInt(1500));
             JsonObject a;
             try { a = mind.decide(q); } catch (RuntimeException e) { a = ScriptPolicy.choose(q, List.of(0)); }
@@ -358,8 +361,10 @@ public final class SwitchTry {
         String before = board(other.state);
         JsonObject whole = app.ask("board", null);   // the open question's board: every zone of every player, the dice too
         for (Page p : all) { p.state = null; p.here = p == gone ? false : p.here; }
+        boolean theirs = gone.holding;
         gone.stop = true;
         long t = System.currentTimeMillis();
+        OUT.println(java.time.LocalTime.now() + " " + how + " at tick " + whole.get("tick"));
         app.ask(how, null);
         OUT.println(gone.name + "'s program is gone (" + how + ") at: " + before);
         if (!until(90_000, () -> { for (Page p : all) if (p != gone && (p.state == null || !p.here)) return false; return true; })) { OUT.println("copy: " + next.ask("copy", null)); end("FAILED: not everybody is back" + where(all)); }
@@ -369,10 +374,23 @@ public final class SwitchTry {
         JsonObject asked = new JsonObject();
         asked.add("from", whole.get("tick"));
         if (name.contains(" or ") && !next.ask("info", null).toString().contains("\"runs\"") && !name.startsWith(other.runs)) { OUT.println(other.runs + " was first"); hold = Integer.MAX_VALUE; return; }
+        // 1. nothing that was answered is lost; 2. at the last moment both of them looked at before the AI took over, every zone is the same
         JsonObject now = next.ask("board", asked);
-        boolean same = now.has("board") && now.get("board").equals(whole.get("board"));
-        OUT.println("whole board at the open question (tick " + whole.get("tick") + ", there " + now.get("tick") + "), hidden zones and dice too: " + (same ? "SAME" : "DIFFERENT"));
-        if (!same) { OUT.println(str(whole, "board") + "\n-----\n" + str(now, "board")); end("FAILED: not the same game"); }
+        for (int i = 0; i < 60 && !theirs && !now.has("board"); i++) {   // (it may still be on its way there: the AI plays that turn again)
+            Thread.sleep(500);
+            now = next.ask("board", asked);
+        }
+        long live = now.get("liveTick").getAsLong(), at = -1;
+        JsonObject w = whole.getAsJsonObject("all"), n = now.getAsJsonObject("all");
+        int both = 0, wrong = 0;
+        for (String k : w.keySet()) if (Long.parseLong(k) <= live && n.has(k)) { both++; at = Math.max(at, Long.parseLong(k)); if (!w.get(k).equals(n.get(k))) wrong++; }
+        int had = whole.get("entries").getAsInt(), got = now.get("liveFrom").getAsInt();
+        boolean question = n.has(whole.get("tick").getAsString());
+        boolean same = wrong == 0 && both > 0 && got >= had && (theirs || question && n.get(whole.get("tick").getAsString()).equals(w.get(whole.get("tick").getAsString())));
+        OUT.println("answers and turns written down: " + had + " at the old host, " + got + " here; stopped at tick " + whole.get("tick") + ", goes on from " + live + "; whole boards compared up to there: " + both + " (last at " + at + "), different: " + wrong
+                + "; the open question itself: " + (question && !theirs ? "asked again, " + (n.get(whole.get("tick").getAsString()).equals(w.get(whole.get("tick").getAsString())) ? "SAME" : "DIFFERENT") + " board" : theirs ? "was the missing player's, the AI answers" : "NOT asked again"));
+        OUT.println("whole board, hidden zones and dice too: " + (same ? "SAME" : "DIFFERENT"));
+        if (!same) end("FAILED: not the same game");
         if (!name.contains(other.runs) || other.runs.isEmpty()) OUT.println("WRONG: the page reads that " + other.runs + " runs the game");
         hold = Integer.MAX_VALUE;
     }

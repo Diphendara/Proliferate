@@ -63,6 +63,9 @@ final class GameTape implements GameClock.Tape {
     private final List<Object[]> settings = new ArrayList<>();   // {seat, settings}, guarded by itself
     private int turn = -1;
     volatile int turnReached = 0;
+    /** Where a copy went on by itself: after so many entries, at that tick. */
+    volatile int liveFrom = -1;
+    volatile long liveTick = -1;
 
     private GameTape(byte[] secret, boolean reading) { this.secret = secret.clone(); this.reading = reading; }
 
@@ -216,7 +219,9 @@ final class GameTape implements GameClock.Tape {
     private void nowLive() {
         reading = false;
         announce = true;
-        System.err.println("[copy] this is the game now (turn " + turnReached + ")");
+        liveFrom = read;
+        liveTick = tick;
+        System.err.println("[copy] this is the game now (turn " + turnReached + ", after " + read + " entries, at " + tick + ")");
     }
 
     private static JsonObject entry(String kind, long n) {
