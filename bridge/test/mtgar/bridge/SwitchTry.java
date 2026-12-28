@@ -251,6 +251,7 @@ public final class SwitchTry {
         private void answer(OnlineTests.Ws w, JsonObject q, boolean told) throws InterruptedException {
             while (turnNow >= hold && !stop && !SwitchTry.over && w.closeCode < 0) { holding = true; Thread.sleep(50); }
             holding = false;
+            if (w.closeCode >= 0) return;   // (that line is gone: the question comes again on the next; a word sent into a line that just closes may wait for ever)
             if (r.nextInt(40) == 0) Thread.sleep(r.nextInt(1500));
             JsonObject a;
             gameWs = w;
