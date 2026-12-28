@@ -97,7 +97,7 @@ export function createInspector(ctx) {
       if (h) parts.push(`<div class="tw-ins-sub tw-ins-att"><span class="tw-dim">${verb}</span> <span class="tw-chip tw-chip-att" data-cid="${h.id}">${esc(h.name)}</span></div>`);
     }
     if (c.attachedToPlayer) parts.push(`<div class="tw-ins-sub">Attached to ${esc(c.attachedToPlayer)}</div>`);
-    if (c.isOrig) parts.push(`<div class="tw-ins-sub tw-dim">The card itself. On the battlefield it is a copy of ${esc(c.copyOfName)}.</div>`);
+    if (c.isOrig) parts.push(`<div class="tw-ins-sub tw-dim">${c.ofToken ? `The card this token copies. The token is a copy of ${esc(c.copyOfName)}.` : `The card itself. On the battlefield it is a copy of ${esc(c.copyOfName)}.`}</div>`);
     if (full && c.set) parts.push(`<div class="tw-ins-credit">${esc(c.set)} ${esc(c.collectorNumber || '')} · image © its artist and publisher</div>`);
     return parts.join('');
   }
@@ -115,7 +115,7 @@ export function createInspector(ctx) {
   function origView(c) {
     const p = c.printedAs, o = oracle.get(p.name) || {};
     return {
-      id: c.id, name: p.name, set: p.set, collectorNumber: p.collectorNumber, art: p.art, isOrig: true, copyOfName: c.copyOf?.name || c.name,
+      id: c.id, name: p.name, set: p.set, collectorNumber: p.collectorNumber, art: p.art, isOrig: true, copyOfName: c.copyOf?.name || c.name, ofToken: !!c.token,
       manaCost: o.manaCost || '', types: o.types, subtypes: o.subtypes, supertypes: o.supertypes, power: o.power, toughness: o.toughness,
     };
   }

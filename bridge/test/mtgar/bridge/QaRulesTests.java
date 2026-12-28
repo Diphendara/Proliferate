@@ -47,7 +47,7 @@ final class QaRulesTests {
         "qaRulesPoison10", "qaRulesInfectPlayer", "qaRulesInfectCreature", "qaRulesToxic", "qaRulesProliferate", "qaRulesCountersCancel",
         "qaRulesExperience", "qaRulesEnergy", "qaRulesThassasOracle", "qaRulesLabManiac", "qaRulesEmptyLibrary",
         // M6 zones and triggers
-        "qaRulesDies", "qaRulesEtb", "qaRulesExileUntil", "qaRulesBlink", "qaRulesTokenLeaves", "qaRulesClone", "qaRulesCloneOwnName", "qaRulesLegendRule",
+        "qaRulesDies", "qaRulesEtb", "qaRulesExileUntil", "qaRulesBlink", "qaRulesTokenLeaves", "qaRulesClone", "qaRulesCloneOwnName", "qaRulesClonePreston", "qaRulesClonePrestonName", "qaRulesLegendRule",
         "qaRulesSaga", "qaRulesPlaneswalker", "qaRulesMdfcLand", "qaRulesAdventure", "qaRulesFlashback", "qaRulesCascade", "qaRulesStorm",
         "qaRulesTriggerOrder", "qaRulesSacrificeRecursion", "qaRulesSplitCard",
         // M3 (more)
@@ -107,6 +107,8 @@ final class QaRulesTests {
             case "qaRulesTokenLeaves" -> tokenLeaves();
             case "qaRulesClone" -> cloneGiant();
             case "qaRulesCloneOwnName" -> cloneOwnName();
+            case "qaRulesClonePreston" -> clonePreston();
+            case "qaRulesClonePrestonName" -> clonePrestonName();
             case "qaRulesLegendRule" -> legendRule();
             case "qaRulesSaga" -> saga();
             case "qaRulesPlaneswalker" -> planeswalker();
@@ -770,6 +772,65 @@ final class QaRulesTests {
         check(of != null && "Hill Giant".equals(of.get("name").getAsString()) && giant != null
                 && giant.get("set").equals(of.get("set")) && giant.get("collectorNumber").equals(of.get("collectorNumber")),
                 "the copy says it copies Hill Giant, with Hill Giant's printing: " + of);
+    }
+
+    /** A token copy of a copy (Preston, the Vanisher copies a Clone that is a Hill Giant): the table shows both cards too. */
+    static void clonePreston() throws Exception {
+        boolean[] cast = { false }, blink = { false };
+        Run r = game("qa-rules-clone-preston.state",
+                d -> {
+                    JsonObject a = once(d, cast, "Cast Clone");
+                    if (a != null) return a;
+                    if (cast[0] && !blink[0] && is(d, "priority") && stackEmpty(d) && hasOpt(d, "Cast Cloudshift")) { blink[0] = true; return pick(d, opt(d, "Cast Cloudshift")); }
+                    if (is(d, "target") && sourceName(d).contains("Cloudshift")) return pick(d, opt(d, "Hill Giant"));   // only your creatures: the Clone
+                    if (!is(d, "priority") && !is(d, "payMana") && sourceName(d).contains("Clone")) {
+                        if (hasOpt(d, "Hill Giant")) return pick(d, opt(d, "Hill Giant"));
+                        if (hasOpt(d, "Yes")) return pick(d, opt(d, "Yes"));
+                    }
+                    return null;
+                }, null);
+        System.out.println("  You bf " + names(r.end, "You", "battlefield"));
+        check(blink[0], "Cloudshift cast");
+        JsonObject tok = null;
+        for (JsonObject c : cards(r.end, "You", "battlefield", "Hill Giant")) if (c.has("token")) tok = c;
+        check(tok != null && tok.get("power").getAsInt() == 0, "Preston made a 0/1 token copy of the Clone (a Hill Giant)");
+        JsonObject p = tok == null || !tok.has("printedAs") ? null : tok.getAsJsonObject("printedAs");
+        check(p != null && "Clone".equals(p.get("name").getAsString()), "the token says it is a copy of Clone: " + p);
+        JsonObject of = tok == null || !tok.has("copyOf") ? null : tok.getAsJsonObject("copyOf");
+        check(of != null && "Hill Giant".equals(of.get("name").getAsString()), "and shows Hill Giant: " + of);
+    }
+
+    /** The same with a copy that keeps its name: Preston copies Sakashima the Impostor (a Hill Giant named Sakashima). */
+    static void clonePrestonName() throws Exception {
+        boolean[] cast = { false }, blink = { false };
+        Run r = game("qa-rules-clone-preston-name.state",
+                d -> {
+                    JsonObject a = once(d, cast, "Cast Sakashima");
+                    if (a != null) return a;
+                    if (cast[0] && !blink[0] && is(d, "priority") && stackEmpty(d) && hasOpt(d, "Cast Cloudshift")) { blink[0] = true; return pick(d, opt(d, "Cast Cloudshift")); }
+                    if (is(d, "target") && sourceName(d).contains("Cloudshift")) return pick(d, opt(d, "Sakashima"));
+                    if (blink[0] && is(d, "select") && sourceName(d).isEmpty()) {   // the legend rule: keep the token, as you would to see it
+                        for (JsonElement o : d.getAsJsonArray("options")) {
+                            JsonObject oc = o.getAsJsonObject().getAsJsonObject("card");
+                            if (oc != null && oc.has("token")) return pick(d, o.getAsJsonObject().get("id").getAsInt());
+                        }
+                    }
+                    if (!is(d, "priority") && !is(d, "payMana") && sourceName(d).contains("Sakashima")) {
+                        if (hasOpt(d, "Hill Giant")) return pick(d, opt(d, "Hill Giant"));
+                        if (hasOpt(d, "Yes")) return pick(d, opt(d, "Yes"));
+                    }
+                    return null;
+                }, null);
+        System.out.println("  You bf " + names(r.end, "You", "battlefield"));
+        check(blink[0], "Cloudshift cast");
+        JsonObject tok = null;
+        for (JsonObject c : cards(r.end, "You", "battlefield", "Sakashima the Impostor")) if (c.has("token")) tok = c;
+        System.out.println("  token " + tok);
+        check(tok != null && tok.get("power").getAsInt() == 0, "Preston made a 0/1 token copy of Sakashima (a Hill Giant)");
+        JsonObject p = tok == null || !tok.has("printedAs") ? null : tok.getAsJsonObject("printedAs");
+        check(p != null && "Sakashima the Impostor".equals(p.get("name").getAsString()), "the token says it is a copy of Sakashima: " + p);
+        JsonObject of = tok == null || !tok.has("copyOf") ? null : tok.getAsJsonObject("copyOf");
+        check(of != null && "Hill Giant".equals(of.get("name").getAsString()), "and shows Hill Giant: " + of);
     }
 
     static void legendRule() throws Exception {

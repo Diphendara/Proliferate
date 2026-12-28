@@ -535,19 +535,44 @@ public final class ViewJson {
      * is a copy now also sends the card it really is ("printedAs": name, set, collectorNumber, art) and the card it copies
      * ("copyOf": the picture fields of that card, as addLooks gives them), and the table shows both, split on the diagonal.
      * The copied card comes from Forge's clone state, not from the name: a copy keeps the Clone's own printing (set and
-     * number), and some copies keep their own name (Lazav, "except its name is ..."). Not for tokens (a token copy has no
-     * printing of its own) nor when both are the same card.
+     * number), and some copies keep their own name (Lazav, "except its name is ..."). Not when both are the same card (a
+     * plain token copy of Hill Giant is just a Hill Giant). A token copy of a copy (Preston, the Vanisher copying a Clone)
+     * shows the card it was made from (Clone) and what it is (Hill Giant).
      */
     static void printedAs(JsonObject j, Card c, forge.item.IPaperCard paper) {
         try {
-            if (!c.isCloned() || c.isToken() || paper.getName() == null) return;
-            Card src = copied(c);
-            if (src == null) return;
+            if (paper.getName() == null) return;
             JsonObject of = new JsonObject();
-            addLooks(of, src);
-            forge.item.IPaperCard op = src.getPaperCard();
-            String name = op != null && !(op instanceof forge.item.PaperToken) && op.getName() != null ? op.getName() : plain(src.getName());
-            if (name == null || name.isEmpty() || name.equals(paper.getName())) return;   // a Clone copying a Clone
+            String name;
+            if (c.isToken()) {
+                // a token copy of a copy (Preston, the Vanisher copying a Clone that is a Hill Giant): Forge builds the token
+                // from the card it copies (its printing is the Clone's), with the copied values (Hill Giant's name and set).
+                // The picture Forge gives it ("c:Hill Giant|30A|1") names the copied card even when the copy keeps its own
+                // name (a token copy of Sakashima the Impostor is called Sakashima but looks like Hill Giant)
+                String key = c.getImageKey(), set = null;
+                name = null;
+                if (key != null && key.startsWith("c:")) {
+                    String[] k = key.substring(2).split(java.util.regex.Pattern.quote("|"));
+                    if (k.length > 1 && !k[0].isEmpty()) { name = k[0]; set = k[1]; }
+                }
+                if (name == null) { name = plain(c.getName()); set = c.getCurrentState().getSetCode(); }
+                if (name == null || name.isEmpty() || name.equals(paper.getName())) return;   // a plain token copy: one card
+                forge.item.PaperCard pc = forge.StaticData.instance().getCommonCards().getCard(name, set);
+                if (pc == null) pc = forge.StaticData.instance().getCommonCards().getCard(name);
+                if (pc == null) return;
+                of.addProperty("set", pc.getEdition());
+                of.addProperty("collectorNumber", pc.getCollectorNumber());
+                of.addProperty("art", pc.getArtIndex());
+                for (String k : new String[] {"types", "subtypes", "colors"}) if (j.has(k)) of.add(k, j.get(k));
+            } else {
+                if (!c.isCloned()) return;
+                Card src = copied(c);
+                if (src == null) return;
+                addLooks(of, src);
+                forge.item.IPaperCard op = src.getPaperCard();
+                name = op != null && !(op instanceof forge.item.PaperToken) && op.getName() != null ? op.getName() : plain(src.getName());
+                if (name == null || name.isEmpty() || name.equals(paper.getName())) return;   // a Clone copying a Clone
+            }
             JsonObject pic = new JsonObject();
             pic.addProperty("name", name);
             for (String k : new String[] {"set", "collectorNumber", "art", "token", "tokenSet", "tokenNumber", "imageKey", "tokenText", "tokenPT", "types", "subtypes", "colors"}) {

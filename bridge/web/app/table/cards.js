@@ -45,7 +45,7 @@ export function chosenLines(c) {
   }
   if (Array.isArray(c && c.merged) && c.merged.length > 1) out.push({ short: `Mutated: ${c.merged.length} cards`, full: `Mutated pile (top first): ${c.merged.join(', ')}` });
   // Clones: the card it really is, and what it copies (ViewJson.printedAs); the table also splits its picture on the diagonal
-  if (c && c.printedAs && c.printedAs.name && !c.faceDown) out.push({ short: 'Copy', full: `${c.printedAs.name}, a copy of ${c.copyOf?.name || c.name}`, cls: 'tw-st-state' });
+  if (c && c.printedAs && c.printedAs.name && !c.faceDown) out.push({ short: 'Copy', full: c.token ? `A token copy of ${c.printedAs.name}, as ${c.copyOf?.name || c.name}` : `${c.printedAs.name}, a copy of ${c.copyOf?.name || c.name}`, cls: 'tw-st-state' });
   if (c && c.faceDown) out.push({ short: 'Face down', full: c.name ? `Face down (a 2/2 with no name for the others): ${c.name}` : 'A face-down card', cls: 'tw-st-fd' });
   // R15 table-polish: temporary states from the server ("shields", "goadedBy", "detained"), which were only in the log
   if (c && c.shields > 0) out.push({ short: c.shields > 1 ? `Regenerates ×${c.shields}` : 'Regenerates', full: `Regeneration shield${c.shields > 1 ? 's: ' + c.shields : ''}: the next time it would be destroyed this turn, it is tapped and removed from combat instead`, cls: 'tw-st-state' });
