@@ -667,3 +667,5 @@ run don't have the script patches, so those tests put the patched script in plac
   half of the turn's mana and two mana or more of what could be cast. Test: `LiveTests aiPayOrLose`. Plain Java.
 - `forge-ai/.../ability/DamageDealAi.java` (`SmartAi.RIVAL_FIRST`, 0.3.8): damage that has to hit something goes at the rival himself before the
   AI's own planeswalkers and creatures. Test: `LiveTests aiRivalFirst`. Plain Java.
+- `forge-ai/.../AiAttackController.java` (`chooseCalm`, `SmartAi.CALM`, 0.3.8): a player whom another opponent attacked since the AI's own last turn isn't attacked
+  again when he doesn't die from it, unless he clearly leads; the attack goes where it gets through, or stays home. Test: `LiveTests aiCalm`. Plain Java.

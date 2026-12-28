@@ -296,4 +296,52 @@ final class AiTargetsTests {
         f.check(a.contains("You") || a.contains("Third") || a.contains("Fourth"), "at a rival (" + a + ")");
         f.done();
     }
+
+    /** Who attacked whom in each of the first rounds: "Opponent>You", in turn order; one round is the turns of the three AIs. */
+    private static List<List<String>> rounds(int until, String... lines) throws Exception {
+        AiChoiceTests.Seat s = AiChoiceTests.board(4, until, null, lines);
+        List<List<String>> out = new ArrayList<>();
+        synchronized (s.log) {
+            for (String l : s.log) if (l.startsWith("ATTACK ")) {
+                int round = (Integer.parseInt(l.replaceAll("(?s).*@ turn (\\d+) .*", "$1")) - 1) / 4;
+                if (round * 4 + 1 >= until) continue;
+                while (out.size() <= round) out.add(new ArrayList<>());
+                String who = l.substring(7, l.indexOf(" -> ")), whom = l.substring(l.indexOf(" -> ") + 4, l.indexOf(':'));
+                if (!out.get(round).contains(who + ">" + whom)) out.get(round).add(who + ">" + whom);
+            }
+        }
+        return out;
+    }
+
+    private static int most(List<List<String>> rounds, String whom) {
+        int most = 0;
+        for (List<String> r : rounds) most = Math.max(most, (int) r.stream().filter(x -> x.endsWith(">" + whom)).count());
+        return most;
+    }
+
+    static void calm() throws Exception {
+        AiChoiceTests.Findings f = new AiChoiceTests.Findings();
+        String army = "battlefield=Hill Giant;Hill Giant;" + many("Wall of Wood", 5);
+        String[] weak = { "p1" + army, "p2" + army, "p3" + army, "p0battlefield=Wastes", "p0life=26" };
+        String[] leader = { "p1" + army, "p2" + army, "p3" + army, "p0battlefield=" + many("Gilded Lotus", 9), "p0life=60" };
+        String[] dying = { "p1" + army, "p2" + army, "p3" + army, "p0battlefield=Wastes", "p0life=9" };
+        long before = BoardsQaTests.seed;
+        int old = 0, now = 0, lead = 0, dead = 0, runs = 6;
+        try {
+            for (int seed = 1; seed <= runs; seed++) {
+                BoardsQaTests.seed = seed;
+                int[] o = new int[1];
+                without(SmartAi.CALM, () -> o[0] = most(rounds(5, weak), "You"));
+                old = Math.max(old, o[0]);
+                now = Math.max(now, most(rounds(5, weak), "You"));
+                if (most(rounds(5, leader), "You") == 3) lead++;
+                if (most(rounds(5, dying), "You") == 2) dead++;
+            }
+        } finally { BoardsQaTests.seed = before; }
+        f.check(old == 3, "without it: all three AIs attack the weak You in one round (at most " + old + ")");
+        f.check(now >= 1 && now <= 2, "with it: at most two of them in a round (at most " + now + ")");
+        f.check(lead == runs, "the player who is far ahead is attacked by all three (" + lead + " of " + runs + ")");
+        f.check(dead == runs, "nine life: the second one finishes what the first began (" + dead + " of " + runs + ")");
+        f.done();
+    }
 }

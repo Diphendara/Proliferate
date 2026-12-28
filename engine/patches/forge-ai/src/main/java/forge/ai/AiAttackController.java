@@ -1315,9 +1315,71 @@ public class AiAttackController {
         defendingOpponent = open.isEmpty() ? before : Aggregates.random(open);
         refreshCombatants(defendingOpponent);
         if (open.isEmpty() && spared) {
-            attackers = CardLists.filter(attackers, c -> c.getSVar("MustAttack").equals("True") || c.getSVar("EndOfTurnLeavePlay").equals("True")
-                    || ai.getOpponents().anyMatch(p -> mustAttack(c, p, combat)));
+            stayHome(combat);
         }
+    }
+
+    /** Only the creatures that have to attack, or are gone after this turn, still do. */
+    private void stayHome(final Combat combat) {
+        attackers = CardLists.filter(attackers, c -> c.getSVar("MustAttack").equals("True") || c.getSVar("EndOfTurnLeavePlay").equals("True")
+                || ai.getOpponents().anyMatch(p -> mustAttack(c, p, combat)));
+    }
+
+    /**
+     * Proliferate 0.3.8 (players: "the AIs gang up on me"): every AI measures the table the same way, so all of them chose the same
+     * player in the same round. Who was attacked by another opponent since the AI's own last turn isn't attacked again when he doesn't
+     * die from it, unless he is ahead of the others. The attack goes where it gets through, else the attackers stay home. It looks at
+     * what everybody saw, never at who is a person.
+     */
+    private void chooseCalm(final Combat combat) {
+        if (nextTurn || !ai.getController().isAI() || ai.getOpponents().size() < 2 || attackers.isEmpty()
+                || !hitThisRound(defendingOpponent) || leads(defendingOpponent) || canKill(combat)) {
+            return;
+        }
+        final Player before = defendingOpponent;
+        final List<Player> others = new ArrayList<>();
+        double best = 0;
+        for (final Player opp : ai.getOpponents()) {
+            AITimeoutTracker.check();
+            if (opp == before || !combat.getDefenders().contains(opp) || !opp.canLoseLife() || opp.cantLoseForZeroOrLessLife()
+                    || hitThisRound(opp) && !leads(opp)) {
+                continue;
+            }
+            defendingOpponent = opp;
+            refreshCombatants(opp);
+            final double through = likelyDamage();
+            if (through < 2 || through <= 0.36 * unblockedDamage()) {
+                continue; // into blockers: no reason to attack him instead
+            }
+            if (through > best * 1.15) {
+                others.clear();
+            }
+            if (through >= best / 1.15) {
+                others.add(opp);
+            }
+            best = Math.max(best, through);
+        }
+        defendingOpponent = others.isEmpty() ? before : Aggregates.random(others);
+        refreshCombatants(defendingOpponent);
+        if (others.isEmpty()) {
+            stayHome(combat);
+        }
+    }
+
+    /** Another opponent of the AI attacked this player on his last turn. */
+    private boolean hitThisRound(final Player opp) {
+        return ai.getOpponents().anyMatch(p -> p != opp && p.getAttackedPlayersMyLastTurn().contains(opp));
+    }
+
+    /** Clearly ahead of the AI's other opponents on the table. */
+    private boolean leads(final Player opp) {
+        final PlayerCollection rest = ai.getOpponents();
+        rest.remove(opp);
+        double sum = 0;
+        for (final Player p : rest) {
+            sum += ComputerUtil.evaluateBoardPosition(ai, p);
+        }
+        return ComputerUtil.evaluateBoardPosition(ai, opp) > 1.2 * sum / Math.max(1, rest.size());
     }
 
     /** The mana it costs to attack the chosen opponent with this creature (Ghostly Prison, Propaganda), 0 for most. */
@@ -1779,6 +1841,9 @@ public class AiAttackController {
             if (cleared == null && !SmartAi.on(ai, SmartAi.TARGET) && SmartAi.on(ai, SmartAi.OPEN)
                     && attackers.size() * blockers.size() <= MOST_PAIRS) {
                 chooseOpen(combat);
+            }
+            if (cleared == null && SmartAi.on(ai, SmartAi.CALM) && attackers.size() * blockers.size() <= MOST_PAIRS) {
+                chooseCalm(combat);
             }
 
             // TODO ideally requirements and attackMax are calculated first. so AI knows which attackers can't contribute
