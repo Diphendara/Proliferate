@@ -639,6 +639,22 @@ relay -> old host "Emoved"                      its key is a former one (asked w
 - An open table goes off the list of tables with the host who opened it.
 - A relay from before this takes ":w" for a part of the key. Its room works, but its `/friends` line knows the room only by "<key>:w": put the relay online before the app.
 
+- A host has its own allowance of new lines (120 a minute from one address, like the friends' lines), so friends in one home who look for their host do not keep out the app that goes on.
+
+**What the apps do** (`HostSwitch.java`, `GameTape.java`; `-Dproliferate.hostSwitch=on`, off without it).
+
+- A friend's own app plays the game along unseen: same version and cards, own app (no browser, no phone), enough memory, a table of friends. It gets the decks, a secret all dice and hidden orders come from,
+  and everything that comes into the game from outside (answers, settings, who sits there), each with its step. It lives in memory only; what is hidden is never drawn or logged. The first two such apps play along.
+- Its whole board is compared all the time (a fingerprint). Another board: it begins anew once, then it is no copy in this game. The host's game never waits for a copy.
+- **Nothing that was seen is undone:** before anything goes to a friend's screen, how far the game is and every answer go to the copies on the same line to the relay.
+- **Who may take over:** every app that plays along is on the relay's list, also one that still catches up; it asks when it has everything. `heirs.names` are those close behind, `heirs.coming` the others.
+- **The host's line is down** (the relay does not answer for 3.5 seconds after an answer) and a copy is on the other side: the host's next answer waits until the line is back, else it would be played for nothing.
+- After a takeover the questions' numbers go up by a million, so an answer to an old one counts for nothing. The host's seat is played by the AI until they are back. The new host writes the same game on: the next app can take over from there, the first host's too.
+- A rematch at a table that moved: whoever's app runs it gets `waiting` and may send `newGame` (same people, same decks).
+- What decides in a game may depend only on that game: no counter that lives as long as the program may get into a name, an order or a choice (`Game.getEffectNumber`).
+
+Tests: `TapeTry` (one game and its copy), `SwitchTry` (real apps and a relay on this PC: crash, quit, a cut line, back again; its first lines say how).
+
 **What the pages say.** Nothing is promised that isn't so at this moment: every sentence follows `heirs` (whose app keeps up right now) and `runs` (who runs the game now).
 
 | When | Who reads it | Where |
