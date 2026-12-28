@@ -18,6 +18,7 @@ import static mtgar.bridge.LiveTests.check;
 /**
  * Commanders whose mechanic hardly any other card has, in scripted games (December 26, 2026: "all those obscure triggers with
  * commanders actually work the way that they should").
+ *   exiledTop       fb-0439 Narset under Rule of Law, Etali and the like: what is exiled from the top, and that it is said
  *   rareStarTrek    Star Trek: Sisko, Garak, Reno, Seven of Nine, Lorca, Kirk, McCoy, O'Brien, Scotty, Sulu, Jadzia, Georgiou, Dukat, Winn, ...
  *   rarePopular     mana burn, excess damage, mana that stays, speed, dungeons, Sagas, phasing, drawing from the bottom, ...
  *   rareMore        the others: connive, exile, monarch, primes, two end steps, clash, forage, plot, ...
@@ -28,6 +29,7 @@ final class RareCommanderTests {
     static void run(String name) throws Exception {
         List<String> bad = new ArrayList<>();
         switch (name) {
+            case "exiledTop" -> exiledTop(bad);
             case "rareStarTrek" -> starTrek(bad);
             case "rarePopular" -> popular(bad);
             case "rareMore" -> more(bad);
@@ -60,6 +62,44 @@ final class RareCommanderTests {
     }
 
     private static final String LANDS = many("Command Tower", 12);
+
+    private static void exiledTop(List<String> bad) throws Exception {
+        String rest = ";" + many("Forest", 20);
+        // {card, more of your battlefield, top of your library (the first card is drawn by Opt), top of theirs, what you do, what must be named in one line, your answers}
+        // the cards of one instruction leave the library together, so any order of the names is right, but each once and no others
+        String[][] cases = {
+            { "Narset, Enlightened Master", "Rule of Law", "Swamp;Grizzly Bears;Mountain;Runeclaw Bear", "Island", "1:Cast Opt", "Swamp, Grizzly Bears, Mountain and Runeclaw Bear", "" },
+            { "Narset, Enlightened Master", "Rule of Law", "Lightning Bolt;Divination;Grizzly Bears;Swamp", "Island", "1:Cast Opt", "Lightning Bolt, Divination, Grizzly Bears and Swamp", "" },
+            { "Narset, Enlightened Master", "", "Swamp;Grizzly Bears;Mountain;Runeclaw Bear", "Island", "1:Cast Opt", "Swamp, Grizzly Bears, Mountain and Runeclaw Bear", "" },
+            { "Etali, Primal Storm", "Rule of Law", "Swamp", "Mountain", "1:Cast Opt", "Swamp", "" },
+            { "Etali, Primal Storm", "", "Swamp", "Mountain", "1:Cast Opt", "Mountain", "" },
+            { "Ragavan, Nimble Pilferer", "", "Swamp", "Mountain", "1:Cast Opt", "Mountain", "" },
+            { "The Caretaker", "", "Swamp", "Mountain;Plains;Colossal Dreadmaw", "1:Cast Opt;1:Cast You See a Guard Approach", "Mountain, Plains and Colossal Dreadmaw", "Hide;The Caretaker;No" },
+            { "Necropotence", "", "Swamp", "Mountain", "1:Cast Opt;1:Necropotence", "", "" },   // face down: nobody is told
+        };
+        for (String[] c : cases) {
+            String shown = c[0].split(",")[0];
+            DilemmaTests.Seen s = one(bad, shown + (c[1].isEmpty() ? "" : " + " + c[1]) + ": " + c[2] + " / " + c[3], 1, c[4], "@1:" + shown + ";" + c[6], g -> "", "",
+                    "p0hand=Opt;You See a Guard Approach", "p0library=Forest;" + c[2] + rest, "p1library=" + c[3] + rest, "p0battlefield=" + c[0] + ";" + many("Island", 8) + (c[1].isEmpty() ? "" : ";" + c[1]), "p1hand=", "p1battlefield=Island");
+            boolean log = false, told = false, leak = false;
+            for (String l : s.log) {
+                if (l.contains("exiled")) { System.out.println("       told: " + l.replaceAll("\\s+", " ")); leak |= l.contains("Swamp"); }
+                boolean line = !c[5].isEmpty() && names(l).equals(names("exiled " + c[5] + " from the top of "));
+                log |= line && !l.contains("\"type\":\"message\"");
+                told |= line && l.contains("\"type\":\"message\"");
+            }
+            if (c[5].isEmpty() ? leak : !log || !told) bad.add(shown + ": " + (c[5].isEmpty() ? "a card exiled face down was named" : c[5] + ": in the log " + log + ", told " + told));
+        }
+    }
+
+    /** The cards named in "X exiled A, B and C from the top of ...", sorted; empty: not such a line. */
+    private static List<String> names(String line) {
+        int a = line.indexOf(" from the top of "), b = a < 0 ? -1 : line.lastIndexOf("exiled ", a);
+        if (b < 0) return List.of();
+        List<String> n = new ArrayList<>(List.of(line.substring(b + 7, a).split(", | and ")));
+        n.sort(null);
+        return n;
+    }
 
     private static void starTrek(List<String> bad) throws Exception {
         String test = "Test of Priorities", guard = "You See a Guard Approach", engines = "Power to Engines";

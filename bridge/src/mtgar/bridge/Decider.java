@@ -387,6 +387,8 @@ public class Decider {
     public synchronized JsonObject askRaw(JsonObject question, java.util.function.Function<JsonObject, String> check) {
         checkGone();   // 0.3.3 (E-1)
         if (!callingFlip) tellFlips();   // 0.3.3 (D44)
+        TopExiled top = topExiled;
+        if (top != null) top.tell();   // fb-0439: what was exiled on the way comes before the question
         if (aiWanted()) standing = true;   // 0.3.6: the AI has this seat from its next own decision on
         if (hasConceded()) return null;  // out of the game (conceded or lost): never ask, the caller uses its default
         // 0.3.3 (E-1): nor anybody once it is over: Fact or Fiction, the opponent leaves over the piles, and you were asked for one
@@ -1286,6 +1288,8 @@ public class Decider {
     volatile String rolling = null;
     /** While "call the flip" is asked: the earlier flips are in the question, not told yet. */
     volatile boolean callingFlip = false;
+
+    volatile TopExiled topExiled = null;   // fb-0439
 
     void tellFlips() {
         String card = flips.card(), t = flips.take();
