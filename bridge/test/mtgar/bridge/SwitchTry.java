@@ -40,7 +40,8 @@ public final class SwitchTry {
         app.configureOnline(Integer.parseInt(a[1]) + 1, "127.0.0.1", a[2]);
         OnlineHost on = app.online();
         java.util.TreeMap<Long, String> boards = new java.util.TreeMap<>();   // everything the rules know, at each question and turn: tick -> board
-        GameTape.PRINTED = (x, b) -> { lastTape = x; synchronized (boards) { int i = b.indexOf(' '); boards.put(Long.parseLong(b.substring(0, i)), b.substring(i + 1)); } };
+        long slow = Long.getLong("try.slow", 0);   // a copy that needs so long for each step
+        GameTape.PRINTED = (x, b) -> { if (slow > 0 && x.reading()) try { Thread.sleep(slow); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } lastTape = x; synchronized (boards) { int i = b.indexOf(' '); boards.put(Long.parseLong(b.substring(0, i)), b.substring(i + 1)); } };
         long t = System.nanoTime();
         String build = HostSwitch.build();
         System.err.println("build id " + build + " in " + (System.nanoTime() - t) / 1_000_000 + " ms");
@@ -83,7 +84,7 @@ public final class SwitchTry {
             this.ws = ws;
             Path decks = Files.createDirectories(out.resolve(name).resolve("my-decks"));
             List<String> c = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Xmx" + System.getProperty("app.xmx", "1300m")));
-            for (String k : List.of("proliferate.hostSwitch", "proliferate.hostSwitch.gone", "proliferate.hostSwitch.freeMb", "proliferate.hostSwitch.heapMb", "proliferate.hostSwitch.next", "proliferate.hostSwitch.trace")) if (System.getProperty(k) != null) c.add("-D" + k + "=" + System.getProperty(k));
+            for (String k : List.of("proliferate.hostSwitch", "proliferate.hostSwitch.gone", "proliferate.hostSwitch.freeMb", "proliferate.hostSwitch.heapMb", "proliferate.hostSwitch.next", "proliferate.hostSwitch.trace", "proliferate.hostSwitch.lowMb", "try.slow")) if (System.getProperty(k) != null) c.add("-D" + k + "=" + System.getProperty(k));
             c.addAll(List.of("-Djava.awt.headless=true", "-Dproliferate.online=on", "-Dio.netty.tryReflectionSetAccessible=true", "-Dfile.encoding=UTF-8", "-Dproliferate.data=" + out.resolve(name).resolve("data"), "-cp", System.getProperty("java.class.path"),
                     "mtgar.bridge.SwitchTry", "app", String.valueOf(ws), relay, decks.toString(), System.getProperty("app.web")));
             ProcessBuilder b = new ProcessBuilder(c);
@@ -301,6 +302,10 @@ public final class SwitchTry {
         JsonObject c = ben.ask("copy", null);
         OUT.println("turn " + turnNow + " after " + (System.currentTimeMillis() - began) / 1000 + " s; Ben's copy: " + c + "; the table reads: " + all.get(all.size() - 1).heirs + "; memory: hana " + hana.ask("memory", null).get("mb") + " MB, ben " + ben.ask("memory", null).get("mb") + " MB");
         if (ann != null) OUT.println("Ann's copy: " + ann.ask("copy", null));
+        if (Boolean.getBoolean("try.watch")) {
+            for (int i = 0; i < 12 && !finished(all); i++) { Thread.sleep(5000); OUT.println("turn " + turnNow + "; Ben's copy: " + ben.ask("copy", null) + "; the table reads: " + b.heirs); }
+            end("OK: watched to turn " + turnNow);
+        }
         change(all, b, me, hana, ben, how, ann == null || !Boolean.getBoolean("try.either") ? "Ben" : "Ben or Ann");
         if (t2 <= 0) { finish(all, t3); }
         if (ann != null) {   // Hana stays away; the new host drops out too

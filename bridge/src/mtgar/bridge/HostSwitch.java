@@ -105,6 +105,19 @@ final class HostSwitch {
         return null;
     }
 
+    private static final long LOW = Long.getLong("proliferate.hostSwitch.lowMb", 700) << 20;
+
+    /** While a copy plays along: the PC or this app runs out of memory. */
+    private static boolean tight() {
+        Runtime r = Runtime.getRuntime();
+        if (r.totalMemory() - r.freeMemory() > r.maxMemory() / 100 * 88) return true;
+        try {
+            return java.lang.management.ManagementFactory.getOperatingSystemMXBean() instanceof com.sun.management.OperatingSystemMXBean os && os.getFreeMemorySize() < LOW;
+        } catch (RuntimeException | LinkageError e) {
+            return false;
+        }
+    }
+
     // ------------------------------------------------------------------ the decks, as text and back
 
     static String text(Deck d) { return String.join("\n", DeckSerializer.serializeDeck(d)); }
@@ -205,7 +218,7 @@ final class HostSwitch {
                 h.busy = m.has("busy");
                 h.heardAt = System.currentTimeMillis();
                 if (m.has("bad") && !h.bad && h.begun) {
-                    boolean again = h.tries++ < 1;   // once more from the start, then this app is no heir in this game
+                    boolean again = h.tries++ < 1 && !str(m, "bad").equals("memory");   // once more from the start, then this app is no heir in this game
                     System.err.println("[copy] " + h.guest.name + "'s copy " + (again ? "begins anew: " : "is dropped: ") + str(m, "bad"));
                     if (again) { h.begun = false; h.read = h.sent = 0; } else h.bad = true;
                 }
@@ -273,6 +286,7 @@ final class HostSwitch {
 
         private List<String> order = List.of();   // who may take over first
 
+        private static final int FAR = 150;   // so many answers behind = too far to take over soon
         private static final int PART = 200, AHEAD = 1500;
 
         /** people = who sits where (null: this table can't be handed over). Asked for before this lock is taken: the room has its own. */
@@ -296,7 +310,7 @@ final class HostSwitch {
                 String text = r.toString();
                 if (!text.equals(h.roster)) { h.roster = text; h.s.sendJson(r); }
                 send(h, t, false);
-                if (h.read > 0 && !h.busy && t.size() - h.read < 400 && System.currentTimeMillis() - h.heardAt < 60_000) good.add(h);
+                if (h.read > 0 && !h.busy && t.size() - h.read < FAR && System.currentTimeMillis() - h.heardAt < 60_000) good.add(h);
             }
             good.sort(java.util.Comparator.comparingInt(h -> t.size() - h.read < 60 ? 0 : 1));   // (who is slow comes second; else who offered first)
             order = good.stream().map(h -> h.guest.id).collect(Collectors.toList());
@@ -386,6 +400,7 @@ final class HostSwitch {
         private int tries, saidAt = -1;
         private long saidWhen;
         private boolean saidBusy;
+        private int tight;
         final String newKey;
 
         Copy(AppServer app, String base, String code, String key) {
@@ -540,6 +555,7 @@ final class HostSwitch {
             if (bad == null && t != null) {
                 if (t.differs() != null) bad = "another board";
                 else if (game != null && game.died()) bad = "it stopped";
+                else if ((tight = tight() ? tight + 1 : 0) > 4) bad = "memory";   // (this PC needs it for other things: the copy goes)
             }
             if (bad != null && t != null) { t.close(); tape = null; AppServer.Heirloom x = game; game = null; if (x != null) x.drop(); t = null; }
             Net.WebSocket w = ws;
