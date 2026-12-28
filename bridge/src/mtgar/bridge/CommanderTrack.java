@@ -102,6 +102,7 @@ final class CommanderTrack {
 
     /** fb-0193 (a countered commander was "Commander sent to the command zone", and he didn't know why): what put it into the graveyard or exile. */
     private void gone(Game game, Card c, ZoneType from, ZoneType to) {
+        offStack(game, c, from, to);
         if (from == to || to != ZoneType.Graveyard && to != ZoneType.Exile) return;
         gone.remove(c.getId());
         forge.game.spellability.SpellAbility by = game.getStack().isResolving() ? game.getStack().getResolvingAbility() : null;
@@ -113,6 +114,27 @@ final class CommanderTrack {
         if (what == null) return;
         String joined = what.equals("died") ? " to " : what.startsWith("was ") ? " by " : " because of ";
         gone.put(c.getId(), what + (name.isEmpty() ? "" : joined + name));
+    }
+
+    /** What took a commander off the stack before it resolved, for everybody's one line about it ("commanders": "offStack"). */
+    private record Off(String what, String by, String player) { }
+    private final Map<Integer, Off> off = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private void offStack(Game game, Card c, ZoneType from, ZoneType to) {
+        if (from == to || to == null) return;
+        if (from != ZoneType.Stack) { if (to == ZoneType.Stack) off.remove(c.getId()); return; }
+        off.remove(c.getId());
+        if (to == ZoneType.Battlefield || restoring || undoing) return;
+        forge.game.spellability.SpellAbility by = game.getStack().isResolving() ? game.getStack().getResolvingAbility() : null;
+        Card host = by == null ? null : by.getHostCard();
+        if (host == null || host.getId() == c.getId()) {   // not somebody else's doing: a permanent spell whose target is gone, or a cast taken back
+            if (c.isPermanent() && (to == ZoneType.Graveyard || to == ZoneType.Exile)) off.put(c.getId(), new Off("noTarget", null, null));
+            return;
+        }
+        boolean counters = false;
+        for (forge.game.spellability.SpellAbility x = by; x != null; x = x.getSubAbility()) counters |= x.getApi() == forge.game.ability.ApiType.Counter;
+        String what = counters || to == ZoneType.Graveyard ? "countered" : to == ZoneType.Exile ? "exiled" : "returned";
+        off.put(c.getId(), new Off(what, host.isFaceDown() ? null : host.getName(), by.getActivatingPlayer() == null ? null : by.getActivatingPlayer().getName()));
     }
 
     /** "was countered by Counterspell", "was exiled by Swords to Plowshares", "died to Murder", "died"; null when it can't be told. */
@@ -254,10 +276,25 @@ final class CommanderTrack {
         // QA R2-7: a friendly name for the chip ("Command zone", "Battlefield", "Graveyard"...)
         cj.addProperty("zoneLabel", owner.hasLost() ? "Out of the game" : !truth ? zone == null ? "Hidden" : ViewJson.zoneLabel(zone)
                 : CardMarks.commanderPlace(listed, now, zone, viewer));   // 0.3.3 (CO-8a, CO-14 to CO-17)
+        Off o = truth && zone != ZoneType.Stack && zone != ZoneType.Battlefield ? of(game).off.get(listed.getId()) : null;
+        if (o != null) {
+            JsonObject oj = new JsonObject();
+            oj.addProperty("what", o.what());
+            if (o.by() != null) oj.addProperty("by", o.by());
+            if (o.player() != null) oj.addProperty("player", o.player());
+            cj.add("offStack", oj);
+        }
         cj.addProperty("timesCast", owner.getCommanderCast(listed));   // from the command zone
         cj.addProperty("tax", 2 * owner.getCommanderCast(listed));     // commander tax: {2} more per earlier cast
         if (owner.getCommanderCast(listed) > 0 && taxInLife(listed)) cj.addProperty("taxLife", 2 * owner.getCommanderCast(listed));   // 0.3.3 (CO-4)
         Formats.commanderRole(game, now, cj);   // R10 formats: Oathbreaker / Signature spell
+        // fb-0438: in a mutated pile the card on the table has the top card's picture, which may be another card: the box keeps the commander's own
+        forge.item.IPaperCard own = listed.getPaperCard();
+        if (sees && now.hasMergedCard() && !now.isFaceDown() && own != null) {
+            cj.addProperty("set", own.getEdition());
+            cj.addProperty("collectorNumber", own.getCollectorNumber());
+            cj.addProperty("art", own.getArtIndex());
+        }
         return cj;
     }
 

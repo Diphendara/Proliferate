@@ -22,11 +22,19 @@ export function poolHtml(pool) {
 /** R14 table (extreme boards): 12,345 up to a million, then 1.2M / 3.4B; anything not a number is shown as it is. */
 export function fmtNum(n) {
   if (typeof n !== 'number' || !Number.isFinite(n)) return String(n ?? '');
-  const a = Math.abs(n);
-  if (a < 1e6) return Math.round(n).toLocaleString('en-US');
-  const [d, u] = a < 1e9 ? [1e6, 'M'] : a < 1e12 ? [1e9, 'B'] : [1e12, 'T'];
-  return (n / d).toFixed(Math.abs(n / d) < 100 ? 1 : 0).replace(/\.0$/, '') + u;
+  return Math.abs(n) < 1e6 ? Math.round(n).toLocaleString('en-US') : shortNum(n);
 }
+/** From 1,000 up: 9.9K / 12.3K / 2.5M / 1B, always rounded down, so 1B only ever means the limit. whole: no tenths from 100 up (999M). */
+export function shortNum(n, whole = false) {
+  const a = Math.abs(n);
+  if (!(a >= 1e3)) return fmtNum(n);
+  const [d, u] = a < 1e6 ? [1e3, 'K'] : a < 1e9 ? [1e6, 'M'] : a < 1e12 ? [1e9, 'B'] : [1e12, 'T'];
+  return (whole && a >= 100 * d ? Math.trunc(n / d) : Math.trunc(n / (d / 10)) / 10) + u;
+}
+/** The whole number, with commas: 1,000,000,000 (tooltips and the detail panel; the cards themselves say fmtNum's 1B). */
+export const fullNum = n => typeof n === 'number' ? n.toLocaleString('en-US') : n;
+/** Numbers stop here (engine: forge.util.BigNum.LIMIT). */
+export const atLimit = (...n) => n.some(v => Math.abs(v) >= 1e9), LIMIT_WORDS = 'Numbers stop at 1 billion.';
 
 /** Create an element: el('div', 'cls other', '<b>html</b>') */
 export function el(tag, cls, html) {
@@ -122,7 +130,7 @@ export function extraWords(o, said = '') {
 
 /** 0.3.3: a commander's tax as the box under it says it: "Tax +2", or "Tax 4 life" (Liesa: taxLife), and what the next cast costs more. */
 export const taxTag = cm => cm?.taxLife > 0 ? `Tax ${cm.taxLife} life` : `Tax +${cm?.tax || 0}`;
-export const taxNext = cm => cm?.taxLife > 0 ? `the next cast costs ${cm.taxLife} life more` : cm?.tax ? `the next cast costs {${cm.tax}} more` : 'none yet';
+export const taxNext = cm => cm?.taxLife > 0 ? `the next cast costs ${cm.taxLife} life more` : cm?.tax ? `the next cast costs ${cm.tax} mana more` : 'none yet';
 /** fb-0193: what is said when your commander goes home by itself (setting "commanderHome"): what happened to it (the server's "why") and the new price. */
 export const commanderHomeText = (name, why, cm) => `${name || 'Your commander'} ${why ? `${why} and ` : ''}went back to your command zone`
   + (cm?.taxLife > 0 ? `. Casting it again costs ${cm.taxLife} life more` : cm?.tax ? `. Casting it again costs ${cm.tax} mana more` : '');
@@ -155,6 +163,9 @@ function unpackList(list) {
   }).filter(Boolean);
 }
 
+/** fb-0380: the card that gives this ability to the one that has it, and whose it is ("Bob's Grothama, All-Devouring"), '' when it is its own. */
+export const grantedFrom = (o, me) => !o?.grantedBy?.name ? '' : `${o.grantedBy.controller ? o.grantedBy.controller === me ? 'your ' : `${o.grantedBy.controller}\u2019s ` : ''}${o.grantedBy.name}`;
+
 /**
  * 0.3.6 (Discord, 2,762 Scute Swarm triggers): neighbours on the stack that read exactly alike and target nothing are one
  * entry with a number. In: state.stack; out: [{ item: the one that resolves first, n }], in the same order.
@@ -162,7 +173,7 @@ function unpackList(list) {
 export const FOLD_FROM = 4;
 export function foldStack(items) {
   const alike = it => it.spell || it.targetCards || it.targetPlayers || it.targetStack ? null
-    : [it.controller, it.source?.name, !!it.noTargetLeft, it.text].join('|');
+    : [it.controller, it.source?.name, it.grantedBy?.id, !!it.noTargetLeft, it.text].join('|');
   const out = [];
   for (let i = 0; i < items.length;) {
     const k = alike(items[i]);
@@ -216,10 +227,12 @@ export const DEFAULTS = {
     enabled: true, myStops: ['MAIN1', 'MAIN2'], theirStops: [], stopWhenTargeted: true, stopWhenAttacked: true,
     stopOnMassEffects: true, stopBeforeMyTurn: true, stopOnEveryOpponentSpell: false, endTurnInterrupts: true, aiPaceMs: 600,
     autoEndTurn: true,    // R14: "End my turn automatically when I have nothing to play" (server SmartStops.autoEndTurn)
+    stopToPlay: true,     // fb-0401: "Once in my turn, while I can still play a card" (server SmartStops.stopToPlay)
     yieldTo: [],          // card names whose spells/abilities always resolve without a stop (unless they target you)
     oppPace: 'smart',     // 0.3.6: the speed of anybody who never chose one (a saved choice stays)
     payMode: 'smart',     // R26 mana: auto-pay's plan: 'smart' (keeps instants castable) or 'forge' (server SmartStops.payMode)
   },
+  toPlayTold: 0,          // fb-0401: how often the grey line said where to switch that stop off (three turns, then never again)
   midCaptions: false,     // fb-0177: "Show each action in the middle of the table" (captions.js)
   landsApart: false,      // fb-0121: "Show each of my lands on its own" (no piles for them)
   autoPay: true,
@@ -471,6 +484,10 @@ export const cleanForge = t => readableTypes(youGrammar(stripTags(t)))
   .replace(/\s{2,}/g, ' ').trim()
   .replace(/(\S)\s+[-\u2013\u2014]$/, '$1');   // 0.3.3 (hunt): "All Shall Smolder in My Wake -" once its tag is gone
 
+/** fb-0380: "Whenever Feather, the Redeemed attacks, you may have it fight Grothama, All-Devouring.": a granted "you may", with the card that has it in place of "this creature". */
+export const grantedText = d => d.kind !== 'confirm' || !d.grantedBy?.name || !d.source?.name || !/^\s*use triggered ability of\b/i.test(String(d.prompt || '')) ? ''
+  : cleanForge(d.abilityTrigger || d.abilityText || '').replace(/\bthis (?:creature|permanent|artifact|land|enchantment|planeswalker|token)\b(?!['\u2019])/i, () => d.source.name);
+
 /** fb-0379: a planet's or spacecraft's charge counters: {have, need, gives} for its next station level (need 0: all reached), or null. */
 export function stationOf(c) {
   const levels = [...String(c?.text || c?.oracleText || '').matchAll(/^\s*STATION (\d+)\+[ \t]*\n?([^\n]*)/gm)];
@@ -621,6 +638,8 @@ export function applySavedOrder(settings, d) {
 
 /** 0.3.3 (D-143): one of the app's own windows (Report a bug, What's new: a native <dialog>) lies over the table: every key is its own. */
 export const appDialogOpen = () => !!document.querySelector('dialog[open]');
+/** You are writing to your friends (friends.js): a question that comes up meanwhile must not take the keys, its Enter would answer it. */
+export const chatting = () => !!document.activeElement?.closest?.('.tw-fr-form');
 /**
  * 0.3.3 (D-143): the table's windows, the one on top first: the result covers everything after it (a graveyard that was open
  * when the game ended). Not the Practice tools, the log or the click counter: people play with those open.
@@ -649,4 +668,29 @@ export function windowKey(win, key, inside, card = false) {
   if (k === ' ' || k === 'enter') return inside ? 'press' : 'none';
   if (k === 's' && win === 'tw-settings') return '';
   return k.length === 1 ? 'none' : '';
+}
+
+/** "Your creatures are all tapped, so none of them can block" goes when that combat is over (it lay over your untapped creatures on
+ *  your own turn); at least 1.2 s to read it when everything goes fast. The log and "What just happened" keep it. */
+export function fightNoteGoes(ctx, s) {
+  const n = ctx.fightNote;
+  if (!n || n.turn === s.turn && /^COMBAT_(?!END)/.test(s.phase || '')) return;
+  ctx.fightNote = null;
+  setTimeout(() => n.t?.remove(), Math.max(0, 1200 - (Date.now() - n.at)));
+}
+
+/**
+ * One or two lines for a crowded row: units = each card's width in card widths (a tapped one lies on its side, 1.396), room = the row's width,
+ * high = the height for its lines, most = the biggest card. {lines, c: card width, ov: how much each card goes under the next}; null: not even so.
+ */
+export function linesFor(units, most, room, high, start = most) {
+  const G = 4, H = 1.396, least = Math.min(most, Math.max(40, Math.round(most * 0.42)));
+  const count = (c, ov) => { let n = 1, x = 0; for (const u of units) { const w = u * c - ov; if (x && x + G + w > room - ov) { n++; x = w; } else x += (x ? G : 0) + w; } return n; };
+  const even = x => Math.floor(x / 2) * 2, sum = units.reduce((a, b) => a + b, 0), one = even((room - G * (units.length - 1)) / sum), tall = even((high - 6) / (2 * H));
+  if (units.length < 4) return one >= least ? { lines: 1, c: Math.min(one, start), ov: 0 } : null;   // two or three never go on two lines
+  let two = 0; for (let c = Math.min(most, tall); c >= least && !two; c -= 2) if (count(c, 0) <= 2) two = c;
+  if (Math.max(one, two) >= least) return one >= two ? { lines: 1, c: Math.min(one, start), ov: 0 } : { lines: 2, c: Math.min(two, start), ov: 0 };
+  if (tall < least) return null;
+  for (let ov = 1; ov <= least * Math.min(...units) - 12; ov++) if (count(least, ov) <= 2) return { lines: 2, c: least, ov };
+  return null;
 }

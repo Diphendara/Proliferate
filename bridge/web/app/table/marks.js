@@ -78,9 +78,12 @@ export function marksOf(p) {
   return out;
 }
 
-/** The chips as HTML (empty string when nothing applies). */
-export function marksHtml(p) {
-  return marksOf(p).map(m => `<span class="tw-mark tw-mark-${m.key}${m.cls ? ' ' + m.cls : ''}" title="${esc(m.title)}" aria-label="${esc(m.title)}">${svg(m.key)}${m.badge != null ? `<b>${esc(String(m.badge))}</b>` : ''}</span>`).join('');
+/**
+ * The chips as HTML (empty string when nothing applies). data-tip: the table's own hover text (table.js statTip), which also comes by
+ * keyboard focus and by a tap; the browser's title came late or, when the chip was drawn again meanwhile, never. inButton: no stop for Tab.
+ */
+export function marksHtml(p, inButton) {
+  return marksOf(p).map(m => `<span class="tw-mark tw-mark-${m.key}${m.cls ? ' ' + m.cls : ''}" role="img"${inButton ? '' : ' tabindex="0"'} data-tip="${esc(m.title)}" aria-label="${esc(m.title)}">${svg(m.key)}${m.badge != null ? `<b>${esc(String(m.badge))}</b>` : ''}</span>`).join('');
 }
 
 /** Player counters the chips show (kept out of the generic counter list, so nothing is shown twice). */
@@ -93,7 +96,7 @@ export function dayNightHtml(state) {
   const title = v === 'day'
     ? 'Day: if the active player casts no spells during their turn, it becomes night next turn.'
     : 'Night: if a player casts two or more spells during their turn, it becomes day next turn.';
-  return `<span class="tw-mark tw-mark-${v}" title="${esc(title)}" aria-label="${esc(title)}">${svg(v)}<span class="tw-mark-word">${v === 'day' ? 'Day' : 'Night'}</span></span>`;
+  return `<span class="tw-mark tw-mark-${v}" role="img" tabindex="0" data-tip="${esc(title)}" aria-label="${esc(title)}">${svg(v)}<span class="tw-mark-word">${v === 'day' ? 'Day' : 'Night'}</span></span>`;
 }
 
 /** Update a container only when its chips changed (no flicker, hover tooltips stay). */
@@ -101,6 +104,8 @@ export function setMarks(box, html) {
   if (!box) return;
   if (box._marks === html) return;
   box._marks = html;
+  const on = box.contains(document.activeElement) && document.activeElement.classList[1];   // the keyboard stays on the chip whose number went up
   box.innerHTML = html;
+  if (on) box.querySelector('.' + on)?.focus({ preventScroll: true });
   box.hidden = !html;
 }

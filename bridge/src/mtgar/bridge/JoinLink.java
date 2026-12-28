@@ -18,8 +18,8 @@ import java.util.regex.Pattern;
  * letters of a room code are ever taken from it, and nothing is joined: the person still presses Join.
  *
  * Who tells the system about proliferate://  Store: the package's manifest (tools/package-store.ps1). Mac: Info.plist. The zip has no
- * installer: it writes HKEY_CURRENT_USER\Software\Classes\proliferate itself when Play with friends is opened for the first time
- * (register), and takes it away again in Settings (remove). JDK only: the launcher runs without Gson.
+ * installer: it writes HKEY_CURRENT_USER\Software\Classes\proliferate itself when it starts (register; again when Play with friends is
+ * opened, for a start that could not), and takes it away again in Settings (remove). JDK only: the launcher runs without Gson.
  */
 final class JoinLink {
     private JoinLink() {}
@@ -29,7 +29,7 @@ final class JoinLink {
 
     /**
      * The room code of a join address, or null for anything else. Also the 16 letters of a table that looks for players on Discord
-     * (proliferate://table/..., web/app/seek.html): the app shows that table under Find a game, and the person presses "Ask to join".
+     * (proliferate://table/..., web/app/seek.html): the app shows that table on Play with friends, and the person presses "Ask to join".
      */
     static String code(String address) {
         if (address == null || address.length() > 64) return null;
@@ -100,7 +100,7 @@ final class JoinLink {
 
     private static boolean asked;
 
-    /** Play with friends was opened: once per run, in the background. root = AppUpdate.packagedRoot(). */
+    /** At the start of the app (ProliferateMain) and when Play with friends is opened (AppServer): once per run, in the background. root = AppUpdate.packagedRoot(). Nothing goes online for it. */
     static void registerOnce(Path root) {
         synchronized (JoinLink.class) {
             if (asked || root == null || !can()) return;
@@ -108,7 +108,8 @@ final class JoinLink {
         }
         Thread t = new Thread(() -> {
             try {
-                if (!Files.exists(offFile())) register(keyName(), root.resolve("Proliferate.exe"), false);
+                Path exe = root.resolve("Proliferate.exe");   // (none: a run from the project)
+                if (Files.exists(exe) && !Files.exists(offFile())) register(keyName(), exe, false);
             } catch (Exception e) {
                 System.err.println("Join links: " + e);   // the code can still be typed or pasted
             }

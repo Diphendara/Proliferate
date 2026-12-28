@@ -73,7 +73,18 @@ public class MulliganService {
         }
     }
 
+    /**
+     * Proliferate: several people at one table choose their opening hands at the same time (Game.handsTogether). It keeps or
+     * redraws until every one of these has kept, or the game is over. False = not for this table: one after the other, as below.
+     */
+    public interface Table {
+        boolean run(Player firstPlayer, List<AbstractMulligan> mulligans);
+    }
+
     private void runPlayerMulligans() {
+        if (game.handsTogether != null && game.handsTogether.run(firstPlayer, mulligans)) {
+            return;
+        }
         boolean allKept;
         do {
             allKept = true;

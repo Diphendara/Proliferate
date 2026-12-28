@@ -118,7 +118,7 @@ final class RepeatedTriggers {
         }
         THOUGHT.incrementAndGet();
         usable.clear();
-        slow = System.nanoTime() - began > SLOW_NANOS;
+        slow = forge.util.GameClock.passed(System.nanoTime() - began > SLOW_NANOS);
         kinds().forEach((kind, n) -> known.merge(kind, n, Math::max));
         remember(item, top);
     }

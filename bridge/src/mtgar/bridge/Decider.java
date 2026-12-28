@@ -58,10 +58,22 @@ public class Decider {
 
     public Decider(Channel channel) {
         this.channel = channel;
-        BY_CHANNEL.put(channel, new java.lang.ref.WeakReference<>(this));   // R14 engine (leak): weak value, see BY_CHANNEL
+        tape = GameTape.of(channel);
+        BY_CHANNEL.put(tape == null ? channel : tape.inner, new java.lang.ref.WeakReference<>(this));   // R14 engine (leak): weak value, see BY_CHANNEL
     }
 
     // ------------------------------------------------------------------ per-seat counters (QA R2-5)
+
+    /** 0.3.8: this seat's place on the game's tape (null = nobody plays this game along). */
+    private final GameTape.Seat tape;
+    GameTape tape() { return tape == null ? null : tape.tape(); }
+    /** A copy of the game with nobody looking on: no boards are drawn and nothing is paced. */
+    private boolean unseen() { return tape != null && tape.tape().reading(); }
+    /** The copy is the game now (GameTape.onLive, the game's thread): everybody gets the board as it is. */
+    void live() {
+        synchronized (out) { pending.clear(); shownBoard = 0; }
+        pushState("HostChanged");
+    }
 
     /** The newest Decider talking over each channel (the app server reads a seat's counters through it). */
     // R14 engine (leak): the value is a WeakReference. A Decider holds its channel strongly, so a strong value kept the weak
@@ -144,6 +156,7 @@ public class Decider {
     /** Called once the in-game player exists. */
     /** 0.3.6: the settings as the page sent them, with the engine's numbers for its cards ("holdUp"); a number it no longer has is left out. */
     JsonObject realIds(JsonObject s) {
+        if (s.has("realIds")) return s;   // 0.3.8: from the game's tape
         if (player == null || !Ids.guarded(player.getView()) || !s.has("holdUp") || !s.get("holdUp").isJsonArray()) return s;
         JsonArray out = new JsonArray();
         for (JsonElement e : s.getAsJsonArray("holdUp")) {
@@ -234,6 +247,10 @@ public class Decider {
     public final SmartStops stops = new SmartStops();
     /** R26 loops: "This looks like a loop. Keep repeating?" (see LoopRepeat). */
     final LoopRepeat loop = new LoopRepeat(this);
+    /** fb-0390: the way out of every loop, one for the whole table (LiveGame). */
+    volatile LoopStop loopStop = null;
+    private boolean keptBefore = false;   // the table gave the last answer by itself ("Always give this answer")
+    boolean watches() { return watch != null; }
     /** fb-0137: one answer for all identical triggers waiting on the stack. */
     final SameAnswer same = new SameAnswer(this);
     /** 0.3.3 (combos audit #2): combos the player drives (Kiki-Jiki, Food Chain...): "Repeat N times" (see CycleRepeat). */
@@ -382,7 +399,10 @@ public class Decider {
      */
     public synchronized JsonObject askRaw(JsonObject question, java.util.function.Function<JsonObject, String> check) {
         checkGone();   // 0.3.3 (E-1)
+        if (tape != null) tape.tape().poll();   // 0.3.8
         if (!callingFlip) tellFlips();   // 0.3.3 (D44)
+        TopExiled top = topExiled;
+        if (top != null) top.tell();   // fb-0439: what was exiled on the way comes before the question
         if (aiWanted()) standing = true;   // 0.3.6: the AI has this seat from its next own decision on
         if (hasConceded()) return null;  // out of the game (conceded or lost): never ask, the caller uses its default
         // 0.3.3 (E-1): nor anybody once it is over: Fact or Fiction, the opponent leaves over the piles, and you were asked for one
@@ -409,7 +429,12 @@ public class Decider {
             }
         }
         // R26 loops (LoopRepeat): a loop the player chose to repeat is answered here, with no round trip
-        if (stops.takeLoopStop()) stopLoop();
+        if (stops.takeLoopStop()) { stopLoop(); if (loopStop != null) loopStop.press(this); }
+        LoopStop way = loopStop != null && !question.has("loopStop") && game == loopStop.game() ? loopStop : null;   // fb-0390
+        JsonObject turnedDown = way == null ? null : way.declines(this, kind, question);
+        if (way != null && turnedDown == null) turnedDown = way.inOne(this, kind, question);
+        if (hasConceded()) return null;
+        if (turnedDown != null && check.apply(turnedDown) == null) return turnedDown;
         JsonObject auto = null;
         boolean byCycle = false;
         try {
@@ -439,6 +464,7 @@ public class Decider {
                 err = String.valueOf(e.getMessage());
             }
             if (err == null) {
+                if (way != null) way.answered(this, kind, question, auto, false, true);
                 if (!"order".equals(kind)) choicesAsked++;   // the player chose to repeat it: their loop, never the watchdog's draw
                 return auto;
             }
@@ -456,8 +482,10 @@ public class Decider {
         }
         seq++;
         decisionsAsked++;
-        if (!"order".equals(kind)) choicesAsked++;
+        if (!"order".equals(kind) && !question.has("loopStop")) choicesAsked++;
+        if (way != null && way.askAgain(kind, question)) question.addProperty("askAgain", true);
         if ("mulligan".equals(kind) && game != null && forge.game.mulligan.MulliganService.isFirstMulliganFree(game)) question.addProperty("freeFirst", true);   // 0.3.6
+        if (firstPick != null && people > 1) question.addProperty("firstPick", firstPick);
         try {
             question = loop.decorate(kind, question, game);   // R26 loops: "loopOffer" from the 4th repeat, "chain" on targets
         } catch (RuntimeException e) {
@@ -487,6 +515,14 @@ public class Decider {
 
             JsonObject reply = receiveWaiting();
             while (reply != null) {
+                if (reply.has(GameTape.LIVE)) {   // 0.3.8: this copy is the game from here on: now the question really goes out
+                    JsonObject again = question.deepCopy();
+                    again.addProperty("seq", seq);
+                    if (lastError != null) again.addProperty("lastError", lastError);
+                    synchronized (out) { addStateAndLog(again); push(again); }
+                    reply = receiveWaiting();
+                    continue;
+                }
                 // A card lookup while a decision is open (stdin/in-memory clients; WebSocket answers them directly):
                 // answer it and keep waiting for the decision's reply.
                 if (reply.has("type") && "lookup".equals(reply.get("type").getAsString())) {
@@ -544,6 +580,8 @@ public class Decider {
             if (lastError == null) {
                 if ("order".equals(kind)) keepOrder(question, reply);
                 answered(kind, question, reply);
+                keptBefore = new com.google.gson.JsonPrimitive("kept").equals(reply.get("auto"));   // (a friend's page can send anything here: never an error in the host's game)
+                if (way != null) way.answered(this, kind, question, reply, keptBefore, false);
                 return reply;
             }
             JsonObject err = new JsonObject();
@@ -567,7 +605,7 @@ public class Decider {
     private String loopKey = null;
 
     private void loopHint(String kind, JsonObject q) {
-        if (game == null || kind.equals("priority") || kind.equals("payMana")) return;
+        if (game == null || kind.equals("priority") || kind.equals("payMana") || q.has("loopStop") || keptBefore) return;   // fb-0390: a kept answer: nobody sees a question (LoopStop asks)
         try {
             String step = game.getPhaseHandler().getTurn() + "|" + game.getPhaseHandler().getPhase();
             if (!step.equals(sameStep)) { sameStep = step; sameAsked.clear(); loopKey = null; }
@@ -668,12 +706,26 @@ public class Decider {
     private JsonObject receiveWaiting() {
         if (disconnected) return null;   // 0.3.3 (SG-1): gone for good in a subgame: nobody answers in the main game either
         waitingSince = System.currentTimeMillis();
+        OpeningHands h = hands;
+        boolean paused = h != null && h.pause(this);   // everybody chooses their opening hand at the same time
         try {
-            return channel.receive();
+            return paused && tape != null ? h.answer(this, tape) : channel.receive();
         } finally {
+            if (paused && tape == null) h.goOn();
             waitingSince = 0;
         }
     }
+
+    /** This player is picking who goes first: "toss" or "lost" (the last game). With other people only: they read it (WebSocketServer.firstTurn). */
+    String firstPick = null;
+
+    /** Play with friends: set while (and after) this seat's opening hand was chosen side by side with the others'. */
+    volatile OpeningHands hands = null;
+
+    /** The open question needs no answer any more (the game is over). */
+    void wake() { channel.wake(); }
+
+    int seatNumber() { return player == null ? 0 : player.getId() + 1; }
 
     /** Exactly one option, with extra fields on the decision message (e.g. why we stopped). */
     public int askOne(String kind, String prompt, Options options, JsonObject extra) {
@@ -1164,8 +1216,11 @@ public class Decider {
         }
     }
 
-    /** Tell the client something without asking (no reply expected). Held-back updates are sent first (Round 6). */
-    public synchronized void send(JsonObject msg) {
+    /**
+     * Tell the client something without asking (no reply expected). Held-back updates are sent first (Round 6).
+     * Not "synchronized": while everybody chooses their opening hand, another seat's thread tells this one something as its question is open.
+     */
+    public void send(JsonObject msg) {
         // Round 10: cards shown to this player (a reveal) are information: no undo back past it
         if (msg.has("type") && "reveal".equals(msg.get("type").getAsString())) UndoSupport.barrier(game, "Information revealed");
         synchronized (out) {
@@ -1256,12 +1311,24 @@ public class Decider {
     /** While "call the flip" is asked: the earlier flips are in the question, not told yet. */
     volatile boolean callingFlip = false;
 
+    volatile TopExiled topExiled = null;   // fb-0439
+
     void tellFlips() {
         String card = flips.card(), t = flips.take();
         if (t != null) say("message", t, "coin", card);
     }
 
     private void say(String type, String text) { say(type, text, null, null); }
+
+    /** Why nothing of yours can block (fb-0324): with "combat", so the page takes it away once that combat is over. */
+    private void noBlock(String text) {
+        tellFlips();
+        JsonObject msg = new JsonObject();
+        msg.addProperty("type", "notice");
+        msg.addProperty("text", SmartStops.cap(ViewJson.plain(text)));
+        msg.addProperty("combat", true);
+        send(msg);
+    }
 
     /** chance ("die" / "coin"), card: what the dice or the coins said and for which card (a message everybody gets anyway). */
     private void say(String type, String text, String chance, String card) {
@@ -1330,7 +1397,7 @@ public class Decider {
             turnsTaken++;
         }
         if (event instanceof GameEventTurnPhase tp && tp.phase() == forge.game.phase.PhaseType.COMBAT_DECLARE_BLOCKERS && game != null && watch == null && !hasConceded()) {
-            try { String why = NoBlock.why(game, player); if (why != null) note("notice", why); } catch (RuntimeException e) { /* only a hint */ }   // fb-0324
+            try { String why = NoBlock.why(game, player); if (why != null) noBlock(why); } catch (RuntimeException e) { /* only a hint */ }   // fb-0324
         }
         // Simple updates (just "event" + state + log) and detailed ones for animations (see ViewJson.eventDetails).
         JsonObject details = ViewJson.eventDetails(game, event, player.getView());
@@ -1556,6 +1623,7 @@ public class Decider {
     /** Adds "state" (built now) and "log" to a decision; held-back updates are sent first with the same state. Hold 'out'. */
     private void addStateAndLog(JsonObject msg) {
         if (game == null || player == null) return;
+        if (unseen()) { pending.clear(); logSent = ViewJson.logSize(game); return; }
         JsonObject state = ViewJson.view(game, player);
         SandboxSupport.decorate(game, player, state);   // R10 goldfish: state.practice (practice games only)
         HouseRules.decorate(game, state);   // 2026-12-17: state.houseRules (the table's "House rules" chip)
@@ -1615,6 +1683,7 @@ public class Decider {
     /** Send the held-back messages; updates get 'state' (built now if null). Hold 'out'. */
     private void flushPendingLocked(JsonObject state) {
         if (pending.isEmpty() || game == null || player == null || finished) return;
+        if (unseen()) { pending.clear(); logSent = ViewJson.logSize(game); lastStateAt = System.currentTimeMillis(); return; }
         if (state == null) {
             long began = System.nanoTime();
             state = ViewJson.view(game, player);
@@ -1691,7 +1760,7 @@ public class Decider {
         if (game == null) return;
         // (not while somebody pays or picks targets: that spell is only on its way, the others see it when it is cast)
         boolean settled = "priority".equals(kind) || "attack".equals(kind) || "block".equals(kind);
-        for (Decider d : otherSeats()) { d.flushPending(); if (settled) d.catchUp(); }
+        for (Decider d : otherSeats()) { d.flushPending(); if (settled) d.catchUp(); else if (channel.friend() || d.channel.friend()) d.firstBoard(); }
     }
 
     /** What the last board sent to this seat showed, in one number (see boardNow). Guarded by 'out'. */
@@ -1703,6 +1772,12 @@ public class Decider {
      */
     private void catchUp() {
         synchronized (out) { if (shownBoard == 0 || finished || shownBoard == boardNow()) return; }
+        pushState("Board");
+    }
+
+    /** Play with friends: while the winner of the coin toss picks, the others see the table and who sits there (they had nothing but "Shuffling..."). */
+    private void firstBoard() {
+        synchronized (out) { if (shownBoard != 0 || finished) return; }
         pushState("Board");
     }
 
@@ -1823,7 +1898,7 @@ public class Decider {
 
     /** Multiplier for this seat's presentation pauses right now (0 = no pause). */
     private double paceFactor() {
-        if (game == null || player == null || disconnected || instantAnimations || game.isGameOver()) return 0;
+        if (game == null || player == null || disconnected || instantAnimations || game.isGameOver() || unseen()) return 0;
         var ph = game.getPhaseHandler();
         if (ph.getTurn() < 1 || ph.getPhase() == null) return 0;  // mulligans and the opening
         if (watch != null) return watch.factor();   // R18 watch: the viewer's speed (Slow / Normal / Fast), every player paced

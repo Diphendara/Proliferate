@@ -6,6 +6,7 @@
 // #bug-reports or a GitHub issue themselves.
 
 import { dialog, esc, toast } from './ui.js';
+import { trouble } from './supportnudge.js';
 
 export const DISCORD_URL = 'https://discord.gg/Yka6ZMcmhU';
 export const ISSUES_URL = 'https://github.com/cmiles7888/Proliferate/issues/new';
@@ -213,6 +214,7 @@ export const reportIntro = (text, watching = false) => `This is everything the r
  * game: as for gameSection, or null outside a game.
  */
 export async function reportBug(game = null, again = '') {
+  trouble();   // no support line for a week
   const text = again || await buildReport(game);
   const body = `<p>${reportIntro(text, !!(game && game.state && game.state.watch))}</p>
     ${again ? '<p role="alert" style="color:var(--bad)"><b>Could not copy the report.</b> Select the text, copy it (Ctrl+C) and paste it in Discord or GitHub yourself.</p>' : ''}

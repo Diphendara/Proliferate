@@ -36,6 +36,7 @@ import forge.game.spellability.TargetChoices;
  *   - you (or one of your planeswalkers/battles) are being attacked, in the declare-attackers step
  *   - the end step of the player right before you (last instant-speed window before your turn)
  *   - an opponent's upkeep or end step that brings you a free action you haven't been asked about yet (see newChance)
+ *   - an end step in which a card of yours is about to untap by itself while you could still use it (Ragost: BridgeController.useBeforeItUntaps)
  *   - any extra steps you chose for opponents' turns
  *   - "hold priority" is on (you want to respond to your own spell, or combo)
  * Pass otherwise. Your own spell/ability on top of the stack passes (let it resolve) unless you hold.
@@ -76,6 +77,8 @@ public final class SmartStops {
     private boolean stopOnEveryOpponentSpell = false; // "full control" for opponents' spells
     private boolean endTurnInterrupts = true;
     static final String HOLDING = "You're holding priority";
+    static final String KEEPS_MANA = "Last chance before your turn: ";   // fb-0394 (BridgeController.keptManaStop)
+    static final String MANA_STAYS = "Your turn: ";   // fb-0418 (BridgeController.keptManaNow)
     private boolean hold = false;                     // hold priority (one stop, then it clears)
     private int holdTurn = -1;                        // 0.3.3 (A82): the turn Hold was armed in (-1: at the next look)
     private boolean resolveAll = false;               // pass until the stack is empty (one-shot)
@@ -87,6 +90,12 @@ public final class SmartStops {
     // R14 engine: "End my turn automatically when I have nothing to play" (default on). On your own turn, with an empty
     // stack, the default main-phase stops (MAIN1/MAIN2) pass when nothing you could do is affordable (see decide()).
     private boolean autoEndTurn = true;
+    /** fb-0401: your turn never goes by without a main phase stop while you hold a land or a card you can pay for. */
+    private boolean stopToPlay = true;
+    static final String CAN_STILL_PLAY = "You can still play a card this turn";
+    private boolean cardToPlay = false;               // fb-0401: such a card is there now (BridgeController.cardToPlay)
+    private int mainStopTurn = -1;                    // fb-0401: the last turn of yours with a main phase stop, and which one
+    private String mainStopPhase = null;
 
     // Round 8 "Opponent pace" (Round 9: Fast 0.5): multiplier for the presentation pauses after opponent actions (see Decider pacing).
     // -1 = not sent (old clients): Normal (1.0) unless their aiPaceMs is 0 ("None"), which turns the pauses off.
@@ -177,6 +186,7 @@ public final class SmartStops {
             yieldTo = sent;
         }
         if (s.has("autoEndTurn")) autoEndTurn = s.get("autoEndTurn").getAsBoolean();   // R14 engine
+        if (s.has("stopToPlay")) stopToPlay = s.get("stopToPlay").getAsBoolean();   // fb-0401
         // R26 loops: the table's Stop for a loop repeating for the player (one-shot; LiveGame's settings sink delivers it while
         // the game runs on its own; Decider.askRaw reads it before the next question)
         if (s.has("loopStop") && s.get("loopStop").isJsonPrimitive() && s.get("loopStop").getAsBoolean()) loopStop = true;
@@ -234,6 +244,7 @@ public final class SmartStops {
         o.addProperty("resolveAll", resolveAll);
         o.add("yieldTo", toArray(yieldTo));
         o.addProperty("autoEndTurn", autoEndTurn);   // R14 engine
+        o.addProperty("stopToPlay", stopToPlay);
         o.addProperty("aiPaceMs", aiPaceMs);
         if (oppPaceName != null) o.addProperty("oppPace", oppPaceName);
         else if (oppPace >= 0) o.addProperty("oppPace", oppPace);
@@ -325,10 +336,28 @@ public final class SmartStops {
 
     private Held held = Held.NONE;
 
+    /** fb-0418: is this a step of your own turn you want to be asked in? */
+    synchronized boolean mine(String phase) { return enabled && myStops.contains(phase); }
+
+    /** fb-0401: said before each decide: does the player hold a land or a card they can pay for? */
+    public synchronized void cardToPlay(boolean b) { cardToPlay = b; }
+
+    /**
+     * fb-0401 (stops ticked on opponents' turns only: the game ran through the player's own turn, lands in hand, to "Discard to
+     * 7"): a main phase nobody ticked stops too while a card can be played and no main phase of this turn has stopped. After a
+     * play it goes on asking in that same phase, as a ticked one does. "End turn" is decided before this.
+     */
+    private boolean lastCallToPlay(int turn, String phase) {
+        if (!stopToPlay || !cardToPlay || !phase.startsWith("MAIN")) return false;
+        if (mainStopTurn == turn) return phase.equals(mainStopPhase);
+        return !("MAIN1".equals(phase) && myStops.contains("MAIN2"));
+    }
+
     public synchronized Verdict decide(Game game, Player player, boolean hasActions, boolean worthResponding, String otherZone, Idle idle,
                                        boolean couldPay, String answerTop, Held held) {
         this.held = held;
         chancesUsed(game, player);
+        noteHit(game, player);
         Verdict v = decideNow(game, player, hasActions, worthResponding, otherZone, idle, couldPay, answerTop);
         // 0.3.3 (combos audit #6: an AI's Vito + Exquisite Blood loop stopped you at every trigger): count the stops for the same
         // opponent trigger in a row in this step (repeatedStop: the table then offers Resolve all with one item on the stack)
@@ -341,6 +370,11 @@ public final class SmartStops {
             else { repeatKey = key; repeatCount = 1; }
         }
         if (v.ask() && top == null) chancesSeen(game, player);
+        PhaseHandler ph = game.getPhaseHandler();
+        if (v.ask() && top == null && ph.isPlayerTurn(player) && String.valueOf(ph.getPhase()).startsWith("MAIN")) {
+            mainStopTurn = ph.getTurn();
+            mainStopPhase = String.valueOf(ph.getPhase());
+        }
         return v;
     }
 
@@ -389,8 +423,7 @@ public final class SmartStops {
                 boolean itself = !again && game.getPhaseHandler().getPhase() == PhaseType.UPKEEP && !c.isTapped() && !untappedSeen.contains(c.getId()) && untapsItself(c);
                 if (fodder.isEmpty() && !again && !itself) continue;
                 for (SpellAbility sa : c.getSpellAbilities()) {
-                    if (itself && sa.isActivatedAbility() && !sa.isManaAbility() && !FIGHT.contains(sa.getApi()) && sa.getPayCosts() != null
-                            && sa.getPayCosts().hasTapCost() && usable(sa, player) && manaFor(sa, player)) return "you can use " + c.getName();
+                    if (itself && tapsForMore(sa) && usable(sa, player) && manaFor(sa, player)) return "you can use " + c.getName();
                     if (!sa.isActivatedAbility() || sa.getPayCosts() == null || sa.getPayCosts().getCostParts().size() != 1) continue;
                     forge.game.cost.CostPart cost = sa.getPayCosts().getCostParts().get(0);
                     if (cost instanceof forge.game.cost.CostSacrifice && !cost.payCostFromSource() && !fodder.isEmpty()) {
@@ -412,13 +445,23 @@ public final class SmartStops {
 
     /** A trigger of its own untaps it at each end step, not only yours (Ragost, Deft Gastronaut). */
     private static boolean untapsItself(Card c) {
-        for (forge.game.trigger.Trigger t : c.getTriggers()) {
-            if (t.getMode() != forge.game.trigger.TriggerType.Phase || !"End of Turn".equals(t.getParam("Phase")) || t.hasParam("ValidPlayer")) continue;
-            SpellAbility does = t.ensureAbility();
-            if (does != null && does.getApi() == forge.game.ability.ApiType.Untap && "Self".equals(does.getParam("Defined"))) return true;
-        }
+        for (forge.game.trigger.Trigger t : c.getTriggers()) if (untapsItself(t)) return true;
         return false;
     }
+
+    static boolean untapsItself(forge.game.trigger.Trigger t) {
+        if (t == null || t.getMode() != forge.game.trigger.TriggerType.Phase || !"End of Turn".equals(t.getParam("Phase")) || t.hasParam("ValidPlayer")) return false;
+        SpellAbility does = t.ensureAbility();
+        return does != null && does.getApi() == forge.game.ability.ApiType.Untap && "Self".equals(does.getParam("Defined"));
+    }
+
+    /** A {T} ability that does something at any time: no mana, and nothing that only counts in a fight. */
+    static boolean tapsForMore(SpellAbility sa) {
+        return sa.isActivatedAbility() && !sa.isManaAbility() && !FIGHT.contains(sa.getApi()) && sa.getPayCosts() != null && sa.getPayCosts().hasTapCost();
+    }
+
+    /** Whether you want to be asked for what would be lost before your next turn (the setting for the last end step before it). */
+    boolean beforeMyTurn() { return enabled && stopBeforeMyTurn; }
 
     private static boolean manaFor(SpellAbility sa, Player player) {
         return !sa.getPayCosts().hasManaCost() || forge.ai.ComputerUtilMana.canPayManaCost(sa, player, 0, false)
@@ -548,6 +591,7 @@ public final class SmartStops {
                     // 0.3.3 (A69, settled): End turn keeps the last window before your turn for an instant or flash card you can pay
                     if (why == null && top == null && !myTurn && held.trick() != null && stopBeforeMyTurn && ph.getPhase() == PhaseType.END_OF_TURN && nextOpponentTurnIsMine(game, player))
                         why = "Last chance before your turn: you can still cast " + held.trick();
+                    if (why == null && stopBeforeMyTurn && otherZone != null && otherZone.startsWith(KEEPS_MANA)) why = otherZone;   // fb-0394
                     if (why != null) { endTurnUntil = -1; return Verdict.stop(why + " (End turn was cancelled)"); }
                 }
                 noteIfTargeted(top, player);
@@ -623,10 +667,11 @@ public final class SmartStops {
             if (myTurn) {
                 if (stopOnEveryOpponentSpell && !ally && top.isSpell()) return Verdict.stop(caster.getName() + " put " + topName(top) + " on the stack");
                 noteIfTargeted(top, player);
+                if (hitTop) return Verdict.pass(STOP_OFF);
                 return Verdict.pass((ally ? "Your ally's " : "An opponent's ") + (top.isSpell() ? "spell" : "trigger") + " on your turn that doesn't involve you");
             }
             if (stopOnEveryOpponentSpell && !ally) return Verdict.stop(caster.getName() + " put " + topName(top) + " on the stack");
-            return Verdict.pass("Doesn't involve you");
+            return Verdict.pass(hitTop ? STOP_OFF : "Doesn't involve you");
         }
 
         // Empty stack
@@ -656,7 +701,7 @@ public final class SmartStops {
                 allySeen = held.ally();
                 allyAgain = false;
                 // 0.3.3 (B97): a land that can only be played now is worth more than the step's name
-                if (otherZone != null && otherZone.startsWith("Last chance")) return Verdict.stop(otherZone);
+                if (otherZone != null && (otherZone.startsWith("Last chance") || otherZone.startsWith(MANA_STAYS))) return Verdict.stop(otherZone);
                 return Verdict.stop(stepName(phase) + " (" + LogWords.turnOf(player) + ")");   // 0.3.3 (G-15)
             }
             // 0.3.3 (priority audit): your attack was blocked and you hold a response (a pump, a sacrifice...)
@@ -670,6 +715,7 @@ public final class SmartStops {
             String strikes = betweenStrikes(game, player, phase);
             if (strikes != null) return Verdict.stop(strikes);
             if (otherZone != null) return Verdict.stop(otherZone);
+            if (lastCallToPlay(ph.getTurn(), phase)) return Verdict.stop(CAN_STILL_PLAY);
             return Verdict.pass("Not one of your stops");
         }
         // 0.3.3 (formats audit #9): a step the player ticked for opponents' turns stops even when the affordability answer says
@@ -678,6 +724,7 @@ public final class SmartStops {
         // before the affordability answer, which knows nothing of an outlet that makes mana (Ashnod's Altar)
         String chance = stopBeforeMyTurn && (ph.getPhase() == PhaseType.UPKEEP || ph.getPhase() == PhaseType.END_OF_TURN && !nextOpponentTurnIsMine(game, player)) ? newChance(game, player) : null;
         if (chance != null) return Verdict.stop(stepName(phase) + " (" + ph.getPlayerTurn().getName() + "'s turn): " + chance);
+        if (stopBeforeMyTurn && otherZone != null && otherZone.startsWith(KEEPS_MANA)) return Verdict.stop(otherZone);   // fb-0394
         if (!worthResponding) return Verdict.pass("Nothing you can afford right now");
         String attacked = attackedReason(game, player, phase);
         if (attacked != null) return Verdict.stop(attacked);
@@ -689,7 +736,24 @@ public final class SmartStops {
         }
         if (theirStops.contains(phase)) return Verdict.stop(stepName(phase) + " (" + ph.getPlayerTurn().getName() + "'s turn)");
         if (otherZone != null) return Verdict.stop(otherZone);
-        return Verdict.pass("Nothing that involves you");
+        return Verdict.pass(hitTurn == ph.getTurn() ? NOTHING_MORE : "Nothing that involves you");
+    }
+
+    // fb-0472: right below "Essence Pulse resolves, Skrelv dies" the log said "Auto-passed: Nothing that involves you". That line was about
+    // the empty stack afterwards, but it read as if the spell had not concerned you: in a turn in which something hit you it isn't said
+    static final String NOTHING_MORE = "Nothing more to respond to", STOP_OFF = "Your stop for this is switched off";
+    private SpellAbility hitLooked = null;   // the opponent's stack item looked at last
+    private boolean hitTop = false;          // it targets you or yours, or is an effect that reaches your side
+    private int hitTurn = -1;                // the last turn with one that does
+
+    private void noteHit(Game game, Player player) {
+        SpellAbility top = game.getStack().isEmpty() ? null : game.getStack().peekAbility();
+        if (top == null || top.getActivatingPlayer() == player) { hitLooked = null; hitTop = false; return; }
+        if (top != hitLooked) {
+            hitLooked = top;
+            hitTop = targetsMine(top, player) != null || massReason(top, player) != null;
+        }
+        if (hitTop) hitTurn = game.getPhaseHandler().getTurn();
     }
 
     /** What interrupts "End turn": only being targeted or attacked (what the setting promises). */
@@ -762,7 +826,7 @@ public final class SmartStops {
      * The end step before your turn. 0.3.3 (hunt batch 1 #11: never in Team battle, where the player after the active one is
      * the active player's own teammate): Forge's own answer, which knows shared team turns and extra turns.
      */
-    private static boolean nextOpponentTurnIsMine(Game game, Player player) {
+    static boolean nextOpponentTurnIsMine(Game game, Player player) {
         PhaseHandler ph = game.getPhaseHandler();
         Player next = ph.getNextTurn();
         // 0.3.3 (A83: the player before you skips their turn, so no "last chance"): whoever's turn will be skipped is passed over

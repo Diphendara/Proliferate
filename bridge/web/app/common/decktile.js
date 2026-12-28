@@ -262,20 +262,21 @@ function openMenu(el, btn, d, recent = null) {
   const menu = h(recent ? `<div class="dmenu" role="menu" aria-label="Actions for ${esc(name)}">
       ${about}
       <button type="button" role="menuitem" data-m="open">${icon('lab', 'sm')} Open in Deck Lab</button>
-      <button type="button" role="menuitem" data-m="cards">${glyph('cards', 'sm')} Cards and printings</button>
+      <button type="button" role="menuitem" data-m="cards">${glyph('cards', 'sm')} Cards and art</button>
       ${d.text ? `<button type="button" role="menuitem" data-m="save">${icon('save', 'sm')} Save to my decks…</button>` : ''}
       <button type="button" role="menuitem" data-m="forget">${icon('close', 'sm')} Remove from Recent decks</button>
     </div>` : !d.file ? `<div class="dmenu" role="menu" aria-label="Actions for ${esc(name)}">
       ${about}
       <button type="button" role="menuitem" data-m="open">${icon('lab', 'sm')} Open in Deck Lab</button>
-      <button type="button" role="menuitem" data-m="cards">${glyph('cards', 'sm')} Cards and printings</button>
+      <button type="button" role="menuitem" data-m="cards">${glyph('cards', 'sm')} Cards and art</button>
       <button type="button" role="menuitem" data-m="save">${icon('save', 'sm')} Save to my decks…</button>
       ${ownItems(d)}
     </div>` : `<div class="dmenu" role="menu" aria-label="Actions for ${esc(name)}">
       ${about}
       <button type="button" role="menuitem" data-m="open">${icon('lab', 'sm')} Open in Deck Lab</button>
-      <button type="button" role="menuitem" data-m="cards">${glyph('cards', 'sm')} Cards and printings</button>
+      <button type="button" role="menuitem" data-m="cards">${glyph('cards', 'sm')} Cards and art</button>
       <button type="button" role="menuitem" data-m="paste">${icon('import', 'sm')} Paste a new list…</button>
+      <button type="button" role="menuitem" data-m="compare">${icon('decks', 'sm')} Compare with…</button>
       <button type="button" role="menuitem" data-m="share">${icon('external', 'sm')} Share deck</button>
       <button type="button" role="menuitem" data-m="rename">${glyph('pencil', 'sm')} Rename… <kbd>F2</kbd></button>
       ${ownItems(d)}
@@ -296,6 +297,7 @@ function openMenu(el, btn, d, recent = null) {
     else if (m === 'save' && !recent) savePaper(d);
     else if (recent) recentRun(el, d, recent, m);
     else if (m === 'paste') import('./pastelist.js').then(x => x.pasteNewList(d.file));   // fb-0045
+    else if (m === 'compare') import('./pastelist.js').then(x => x.compareDecks(d.file));
     else if (m === 'own') ownDeck({ file: d.file });
     else if (m === 'lock') lockDeck(ownOf(d), !ownOf(d).locked);
     else if (m === 'unown') releaseDeck(ownOf(d));

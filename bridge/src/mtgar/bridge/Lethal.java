@@ -252,6 +252,11 @@ record Lethal(int damage, int trample, boolean blocked, int poison, int commande
      * every creature that could strike first, and all that could die to them. false when it can't be told.
      */
     static boolean steadyAtBlocks(Game game, Combat combat) {
+        boolean first = Game.beginThought();   // fb-0392: each creature's damage looks through all cards in play
+        try { return steadyNow(game, combat); } finally { if (first) Game.endThought(); }
+    }
+
+    private static boolean steadyNow(Game game, Combat combat) {
         try {
             java.util.Set<Card> fight = new java.util.LinkedHashSet<>(combat.getAttackers()), fall = new java.util.LinkedHashSet<>();
             List<Card> attacking = new java.util.ArrayList<>(), blocking = new java.util.ArrayList<>(), blockers = new java.util.ArrayList<>();
@@ -284,9 +289,16 @@ record Lethal(int damage, int trample, boolean blocked, int poison, int commande
 
     /** 0.3.3: a first striker may knock out one player while another is attacked too: what that player has goes with them (Crusade, Bad Moon). */
     private static boolean takesAlong(Game game, Combat combat) {
-        for (Card a : combat.getAttackers()) {
-            if (!strikesFirst(a) || !(combat.getDefenderByAttacker(a) instanceof Player p)) continue;
-            if (combat.getAttackers().stream().allMatch(x -> combat.getDefenderPlayerByAttacker(x) == p)) continue;
+        // fb-0392: by defender, not by attacker (with 1,000 first strikers one picture of the board took minutes)
+        int all = combat.getAttackers().size();
+        for (forge.game.GameEntity d : combat.getDefenders()) {
+            if (!(d instanceof Player p)) continue;
+            List<Card> on = combat.getAttackersOf(p);
+            if (on.stream().noneMatch(Lethal::strikesFirst)) continue;
+            int mine = on.size();
+            for (forge.game.GameEntity w : combat.getDefenders())
+                if (w instanceof Card c && (c.isBattle() ? c.getProtectingPlayer() : c.getController()) == p) mine += combat.getAttackersOf(c).size();
+            if (mine == all) continue;   // nobody else is attacked
             for (Card c : game.getCardsIn(ZoneType.Battlefield))
                 if ((c.getOwner() == p || c.getController() == p)
                         && (!onlyItself(c) || c.getAttachedTo() != null && c.getAttachedTo().getController() != p)) return true;

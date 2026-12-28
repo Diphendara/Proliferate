@@ -66,13 +66,15 @@ export const pictureUrl = u => !u ? '' : /^https?:/.test(u) ? u : 'https://cards
  * The game's printings (/api/deck/printings) with what Scryfall adds: pictures, words (Borderless ...), and printings newer than the
  * game's own files, of the sets it knows (newer = the server can write them). Returns {prints, unknown}: unknown = left out, their set is too new.
  */
+const YEARS = /^(sld|slp|plst)$/i;   // Secret Lair, its promos, The List: one "set" that goes on for years, so its own date says nothing about a card
 export function mergePrints(own, scry, { sets = [], newer = true } = {}) {
   const out = own.map(p => ({ ...p, tags: p.kind ? [p.kind] : [] })), at = new Map(), known = new Set(sets.map(s => s.toLowerCase()));
   for (const p of out) at.set(`${p.scry}/${p.number}`.toLowerCase(), p);
-  let unknown = 0;
+  for (const p of out) if (YEARS.test(p.scry)) p.year = '';
+  let unknown = 0, moved = false;
   for (const c of scry || []) {
     const p = at.get(`${c.s}/${c.n}`.toLowerCase());
-    if (p) { p.url = pictureUrl(c.u); p.lang = c.l; p.look = c.i; p.fin = c.f; p.foilKind = c.k; p.tags = TAGS.filter(t => c.t.includes(t) || p.tags.includes(t)); continue; }
+    if (p) { p.url = pictureUrl(c.u); p.lang = c.l; p.look = c.i; p.fin = c.f; p.foilKind = c.k; p.tags = TAGS.filter(t => c.t.includes(t) || p.tags.includes(t)); if (c.d) { moved ||= c.d !== p.date; p.date = c.d; p.year = c.d.slice(0, 4); } continue; }
     if (c.x) continue;
     if (!newer || !known.has(c.s)) { unknown++; continue; }
     out.push({ set: c.s.toUpperCase(), code: c.s.toUpperCase(), scry: c.s, number: c.n, art: 99, setName: c.m, date: c.d, year: c.d.slice(0, 4), artist: c.a, url: pictureUrl(c.u), lang: c.l, look: c.i, fin: c.f, foilKind: c.k, tags: c.t });
@@ -91,7 +93,7 @@ export function mergePrints(own, scry, { sets = [], newer = true } = {}) {
     if (!q) base.set(look(p), p);
     else if (!p.regular && !p.foils.some(f => q.foils.some(g => g.name === f.name))) { q.foils.push(...p.foils); p.twin = true; }
   }
-  if (out.length > own.length) out.sort((a, b) => b.date.localeCompare(a.date));
+  if (moved || out.length > own.length) out.sort((a, b) => b.date.localeCompare(a.date));
   return { prints: out, unknown };
 }
 

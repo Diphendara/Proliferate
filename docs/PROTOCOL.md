@@ -65,12 +65,16 @@ Each player has `command` (cards in the command zone: a commander waiting to be 
 `[{"commander":"The Wise Mothman","id":230,"owner":"You","damage":5}]`; 21 from one commander loses the game).
 In Commander games each player also has `commanders`:
 `[{"id":230,"name":"The Wise Mothman","zone":"Battlefield","timesCast":2,"tax":4}]` (`tax` = the extra {N}
-the next cast from the command zone costs); commander cards carry `"commander":true`.
+the next cast from the command zone costs); commander cards carry `"commander":true`; a commander in a mutated pile
+has its own `set`, `collectorNumber` and `art` here, as the card on the battlefield has the top card's.
 0.3.3: `taxLife` beside `tax` when that tax is paid in life instead of mana (Liesa, Shroud of Dusk): the life the next cast costs, e.g.
 `"tax":4,"taxLife":4`; then no extra mana is due. Absent for every other commander and before the first cast.
+`offStack` = why that commander left the stack without entering the battlefield, until it is cast again:
+`{"what":"countered","by":"Counterspell","player":"Opponent"}`; `what` is `countered`, `exiled`, `returned` or `noTarget` (then without
+`by` and `player`). Only where the viewer may see the commander, and not after a cast that was taken back.
 **Visual data (for the Quest client's table):** every visible card also has `types` (`["Artifact","Creature"]`),
 `subtypes` (`["Elf","Druid"]`, `["Equipment"]`, `["Aura"]`), `supertypes` (only if any, e.g. `["Legendary"]`),
-`colors` (`["G"]`, `[]` = colorless), `token: true` for tokens, and the printing: `set`, `collectorNumber`, `art`.
+`colors` (`["G"]`, `[]` = colorless), `token: true` for tokens, and the printing: `set`, `collectorNumber`, `art` (`melded: true` on a melded permanent: they are one half's; a mutated creature has its top card's, and so has a token that copies it).
 A creature card you can see that is not in play has `pt` (`"1/4"`, its power and toughness where it is now; fb-0160).
 **Tokens (Round 8):** a token made from a token script has NO card printing: instead of `set`/`collectorNumber`/`art`
 it carries `tokenSet` and `tokenNumber` (where Forge files the token art, e.g. Lorehold Command's Spirit = `STX` / `6`;
@@ -261,7 +265,7 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
   bounce and filter lands and what paid a filter's own cost, Signets); a source with a side effect does not (a sacrificed
   Treasure stays gone, pain-land / Talisman damage stays dealt, a removed counter stays removed) and its mana stays in
   the pool until the step ends. Since 0.2.4 (soak B5) a `payMana` Cancel option carries `"warning"` naming such sources
-  once one was tapped for the payment (`paidWith` lists them with `"canUntap":false`).
+  once one was tapped for the payment (`paidWith` lists them with `"canUntap":false`; its `"mana"`, `"{R}"`, is what the source gave).
   `"backWhy"` (string) on a `number` or mode question that has no way back says why in plain words ("Hill Giant is
   already resolving, so this choice can't be taken back."; a triggered ability; a spell cast by another effect).
 - **Clean text:** prompts and labels no longer contain Forge's internal ids or markup: `Land Tax (38)` -> `Land Tax`,
@@ -284,6 +288,10 @@ Options that are buttons carry `"button":"ok"` or `"button":"cancel"`.
   stack. Example: Land Tax's trigger asks
   `{"kind":"confirm","prompt":"Use triggered ability? ...","source":{"id":38,"name":"Land Tax",...}}`. Absent when Forge
   gives no card (e.g. coin toss, trigger ordering). Old clients ignore it.
+- **`card` on "unless you pay" (fb-0490):** a `confirm` or `payMana` for another card's trigger also carries `"card":{card}` when the trigger is
+  about one card other than its own (Athreos, God of Passage: the creature that died; Plague Fiend: the creature it hit). Absent otherwise.
+- **`anyCard` (fb-0442):** `true` on a "you may" question of a triggered ability when its answer is the same whichever card set it
+  off (Suture Priest: "you may gain 1 life"). A kept answer then holds without the prompt's last line ("Triggered by: ...").
 - **`abilityText` / `abilityTrigger` (R16 prompt, 2026-12-11):** a decision that carries `source` may also carry
   `"abilityText"`: what that spell / ability does, in its own words with the card's name, e.g. a Balefire Liege trigger's
   target question: `"abilityText":"Balefire Liege deals 3 damage to target player or planeswalker."` (Forge's `prompt`
@@ -625,6 +633,8 @@ next turn) and `resolveAll` (pass until the stack is empty; still stops if an op
 `yieldTo` (card names whose spells/abilities always resolve without a stop unless they target you). A smart-stop `priority` decision lists every playable option (with `affordable:false`, `kindOf`
 spell/land/ability/mana and `cost`), a `Pass` option with `"button":"pass"`, plus `stop` (why it stopped),
 `smartStops` (current settings) and `autoPassed` (priorities passed without asking so far).
+A mana option (`"mana":true`) with a cost of its own is a move of its own, not only a way to pay: `"outlet":true` = it gives
+something up (a sacrifice, a discard, an exile, a counter), `"byHand":true` = only life, energy or tapping others (fb-0151, fb-0412).
 R15 (table-polish): over the game WebSocket a client may also send `{"type":"settings","smartStops":{...}}` at any time,
 with or without an open decision. It is applied at once (so a setting changed during the opponents' turns, such as
 `autoEndTurn` or `oppPace`, already counts for the turn in progress) and is never taken as an answer; `endTurn` is
@@ -732,6 +742,10 @@ are still asked (`attack` decision), and holds, undo, Practice stops, stack item
 main phases, and every real decision still stop. Once a turn the server sends
 `{"type":"autoPassed","reason":"Nothing to play: turn passed","idle":true,"turn":3,"phase":"MAIN1","count":12}`;
 clients show it as a short calm caption. (`"Nothing to play: on to attacks"` arrives as a plain `autoPassed`.)
+
+**A turn never runs past a card you can play (fb-0401):** smart-stops setting `"stopToPlay"` (default `true`; echoed). When no main
+phase of your turn has stopped and you hold a land or a card you can pay for, a main phase stops although `myStops` does not list it.
+Once a turn (it goes on asking in that same phase after a play); never after `endTurn`.
 
 Mass effects no longer cancel End turn (only being targeted or attacked does); "affects everyone" now means this item's
 own text has a board-wide verb (destroy/exile/return all, damage to each creature, each player sacrifices/discards, all

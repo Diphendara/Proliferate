@@ -36,8 +36,8 @@ export function cardWhy(opts) {
 /** The reason in an option's own row, under the card's line (why): only without that line, or when the ways differ. */
 export const rowWhy = (o, all, why) => !why || new Set(all.map(x => whyCant(x, all))).size > 1 ? whyCant(o, all) : '';
 
-/** On a phone a way you surely can't pay for is a note, not a button; one that may work can be tried. */
-export const onlyNote = (o, phone) => !!phone && o.affordable === false && o.maybe === false;
+/** On a phone a way you surely can't pay for is a note, not a button; one that may work can be tried, and so can one for X = 0 (fb-0426). */
+export const onlyNote = (o, phone) => !!phone && o.affordable === false && o.maybe === false && !o.zero;
 
 /** A target question's text without the rule that has its own chip (mustTarget: an opponent's Flagbearer). */
 export const targetText = d => d.mustTarget ? String(d.prompt || '').split('\n').filter(l => l.trim() !== d.mustTarget.trim()).join('\n') : d.prompt;

@@ -51,6 +51,9 @@ final class CastBack {
     void begin(SpellAbility sa) {
         if (depth++ > 0) return;
         pending = false;
+        // fb-0370: playing a land is no cast: at Port Town's own question the land is as good as played, and its "Cancel" (which said
+        // "everything you paid for it comes back") only meant that it enters tapped
+        if (sa != null && sa.isLandAbility()) sa = null;
         cast = sa;
         Card host = sa == null ? null : sa.getHostCard();
         castHostId = host == null ? -1 : host.getId();

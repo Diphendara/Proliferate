@@ -310,7 +310,7 @@ public class ComputerUtilMana {
                 final Card hostCard = ability.getHostCard();
                 if (!manaCardMap.containsKey(hostCard)) {
                     // TODO +1 when reserved
-                    manaCardMap.put(hostCard, scoreManaProducingCard(hostCard));
+                    manaCardMap.put(hostCard, scoreManaProducingCard(hostCard) + (SmartBending.isEarthbent(sa, hostCard) ? 1000 : 0));
                     orderedCards.add(hostCard);
                 }
             }

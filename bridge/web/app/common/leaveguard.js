@@ -52,6 +52,9 @@ export function startLeaveGuard() {
     if (!leaveAsks()) return;
     e.preventDefault(); e.returnValue = '';
     // the browser's question has its own words; who stays reads why it asked (the timer runs once the question is answered)
-    if (friends) setTimeout(() => toast('Your friends are playing on this PC. If you close Proliferate, the game ends for everyone.', '', 9000), 400);
+    if (friends) setTimeout(async () => {
+      const { whoseApp } = await import('./lobby.js'), v = await get('/api/online/lobby').catch(() => null), l = v && v.safe || [];   // (0.3.8: somebody here whose app can run it on?)
+      toast(`Your friends are playing on this PC. If you close Proliferate, the game ${v && v.started !== false && l.length ? `goes on in ${whoseApp(l)} Proliferate` : 'ends for everyone'}.`, '', 9000);
+    }, 400);
   });
 }

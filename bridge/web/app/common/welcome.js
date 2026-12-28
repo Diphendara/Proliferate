@@ -56,7 +56,6 @@ async function maybeAsk() {
   await sleep(1500);   // after the first screen, and after the tour has had its chance to claim the launch
   for (let i = 0; i < 1800 && !calm(); i++) await sleep(1000);
   if (!calm() || promptRetired() || launchPromptTaken()) return;
-  if (document.querySelector('.support-banner')) return;   // Home is showing the support line: one thing at a time
   claimLaunchPrompt('walkthrough');
   const s = load(); s.shown += 1; save(s);
   let box = null;

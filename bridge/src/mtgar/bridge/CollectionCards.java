@@ -179,6 +179,20 @@ final class CollectionCards {
         return here.size() == 1 ? new Print(s.code, here.get(0), no.isEmpty()) : new Print(s.code, "", false);
     }
 
+    /**
+     * fb-0374: the card with this number in this set, or null. For a name we can't read ("Fouille du Cellier", a Chinese Swamp):
+     * set and number are the same in every language.
+     */
+    String at(String set, String setName, String number) {
+        CardSet s = set(set);
+        if (s == null) s = set(setName);
+        String no = num(number);
+        if (s == null || no.isEmpty()) return null;
+        String[] at = s.nums.get(no);
+        if (at == null) at = s.nums.get(no.replaceFirst("(?<=\\d)[a-z]$", ""));   // "47p": the promo of 47
+        return at == null ? null : at[1];
+    }
+
     private static final java.util.regex.Pattern MESSY = java.util.regex.Pattern.compile("[\\s;,/\u2013\u2014]+");
 
     /** "007" = "7", "7.0" = "7", ="007" = "7"; what Excel turned into a date is no number at all. */

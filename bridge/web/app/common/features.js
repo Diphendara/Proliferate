@@ -4,12 +4,14 @@
 // without the field counts as on (it had online play). The shell marks <html class="online-off"> once the server has
 // answered (pollServer), so CSS can hide online-only bits (.online-only) before any script asks.
 import { api } from './api.js';
+import { markStoreCopy } from './ratenote.js';
 
 let known = null;   // a Promise<boolean> once asked
 
 /** Called by the shell with every /api/status answer. */
 export function markFeatures(status) {
   if (!status || typeof status !== 'object') return;
+  markStoreCopy(status);
   const on = status.online !== false;
   known = Promise.resolve(on);
   document.documentElement.classList.toggle('online-off', !on);

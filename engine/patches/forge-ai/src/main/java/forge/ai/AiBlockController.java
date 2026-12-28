@@ -258,8 +258,10 @@ public class AiBlockController {
         final FCollectionView<GameEntity> defenders = combat.getDefenders();
         final List<Card> attackingCmd = ComputerUtilCombat.getLifeThreateningCommanders(ai, combat);
 
+        // Proliferate (fb-0461: Mcload): a commander about to deal lethal damage took this way too, with several players around; the first of
+        // them is often somebody else, so the AI saw no attackers and blocked nothing.
         // If I don't have any planeswalkers then sorting doesn't really matter
-        if (defenders.size() == 1 || !attackingCmd.isEmpty()) {
+        if (defenders.size() == 1) {
             final CardCollection attackers = combat.getAttackersOf(defenders.get(0));
             // Begin with the attackers that pose the biggest threat
             ComputerUtilCard.sortByEvaluateCreature(attackers);
@@ -307,6 +309,9 @@ public class AiBlockController {
             sortedAttackers.addAll(0, firstAttacker);
         } else {
             sortedAttackers.addAll(firstAttacker);
+        }
+        if (!attackingCmd.isEmpty()) {
+            sortedAttackers.sort(Comparator.comparing(a -> !attackingCmd.contains(a))); // the commander about to deal its 21st damage first
         }
         return sortedAttackers;
     }
@@ -876,8 +881,11 @@ public class AiBlockController {
         if (!chumpBlockers.isEmpty()) {
             Card blocker = ComputerUtilCard.getWorstCreatureAI(chumpBlockers);
 
-            // check if it's better to block a creature with lower power and without trample
-            if (attacker.hasKeyword(Keyword.TRAMPLE)) {
+            final Card stops = stopsCommander(combat, attacker, chumpBlockers);
+            if (stops != null) {
+                blocker = stops;
+            } else if (attacker.hasKeyword(Keyword.TRAMPLE)) {
+                // check if it's better to block a creature with lower power and without trample
                 final int damageAbsorbed = blocker.getLethalDamage();
                 if (attacker.getNetCombatDamage() > damageAbsorbed) {
                     for (Card other : attackers) {
@@ -908,6 +916,27 @@ public class AiBlockController {
         attackers.remove(attacker);
         recheckDanger = !chumpBlockers.isEmpty();
         }
+    }
+
+    /**
+     * Proliferate 0.3.8: the least valuable creature that keeps a trampling commander below 21 damage, what tramples over it counted;
+     * null when it isn't about to get there, or none of them is enough. Without it the only blocker went to another attacker without
+     * trample, and the AI lost to commander damage.
+     */
+    private Card stopsCommander(final Combat combat, final Card attacker, final List<Card> chumpBlockers) {
+        if (!attacker.hasKeyword(Keyword.TRAMPLE) || !SmartAi.on(ai, SmartAi.COMMANDER_21)
+                || !ComputerUtilCombat.getLifeThreateningCommanders(ai, combat).contains(attacker)) {
+            return null;
+        }
+        final int over = ComputerUtilCombat.getAttack(attacker) - ComputerUtilCombat.totalShieldDamage(attacker, combat.getBlockers(attacker));
+        Card best = null;
+        for (final Card c : chumpBlockers) {
+            if (ai.getCommanderDamage(attacker) + Math.max(0, over - ComputerUtilCombat.shieldDamage(attacker, c)) < 21
+                    && (best == null || ComputerUtilCard.evaluateCreature(c) < ComputerUtilCard.evaluateCreature(best))) {
+                best = c;
+            }
+        }
+        return best;
     }
 
     /**

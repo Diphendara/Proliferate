@@ -54,6 +54,7 @@ final class CollectionReader {
         final Map<String, Integer> lists = new LinkedHashMap<>();     // lists that may be wish lists (ManaBox): the player is asked
         final Map<String, Integer> folderDecks = new LinkedHashMap<>();   // folders that look like a Commander deck
         final List<String> notes = new ArrayList<>();
+        final Map<String, String> foreign = new LinkedHashMap<>();   // a name in another language -> the card its set and number name
         final List<JsonObject> files = new ArrayList<>();
         final Map<String, String> ids = new HashMap<>();
         int rowCards() { return rows.stream().mapToInt(Row::count).sum(); }
@@ -334,6 +335,7 @@ final class CollectionReader {
             if (db.set(s) != null || !s.matches("[A-Za-z0-9_-]{2,6}") && setName.isBlank()) { if (db.set(s) != null) set = s; else setName = s; }
             else if (s.matches("[A-Za-z0-9_-]{2,6}") && !s.matches("\\d+") && setName.isBlank()) set = s;
         }
+        if (card == null && !name.isBlank() && !token(name, set, setName) && foreign(name, g.apply("lang"))) card = byNumber(out, name, set, setName, num);
         if (card == null || token(name, set, setName)) {
             boolean tok = token(name, set, setName);
             rest = new Row(new CollectionState.Card("", set, num, finish, cond(g.apply("cond")), lang(g.apply("lang")), extra, false, sid), n[0] + foils, deckRow ? "" : place, line, 0, false);
@@ -360,6 +362,24 @@ final class CollectionReader {
         }
         if (n[0] > 0) to.add(new Row(c, n[0], binder, line, own, cmd));
         if (foils > 0) to.add(new Row(new CollectionState.Card(c.name(), c.set(), c.number(), "foil", c.cond(), c.lang(), c.notes(), c.sure(), c.id()), foils, binder, line, own, cmd));
+    }
+
+    /** Not a name that has to be English: another language is said, or none is, or its letters aren't Latin ones. */
+    private static boolean foreign(String name, String lang) {
+        return lang.isBlank() || !lang(lang).isEmpty() || name.codePoints().anyMatch(c -> Character.isLetter(c) && Character.UnicodeScript.of(c) != Character.UnicodeScript.LATIN);
+    }
+
+    private static final String FOREIGN = "Names in another language, found by their set and number: ";
+
+    /** fb-0374: a name in another language: the card by its set and number, and a word about it so the player can look it over. */
+    private String byNumber(Read out, String typed, String set, String setName, String num) {
+        String card = db.at(set, setName, num);
+        if (card != null && out.foreign.put(typed, card) == null) {   // one note for all of them
+            out.notes.removeIf(x -> x.startsWith(FOREIGN));
+            String all = out.foreign.entrySet().stream().limit(12).map(e -> e.getKey() + " is " + e.getValue()).collect(java.util.stream.Collectors.joining("; "));
+            out.notes.add(FOREIGN + all + (out.foreign.size() > 12 ? "; and " + (out.foreign.size() - 12) + " more" : "") + ".");
+        }
+        return card;
     }
 
     private String set(String code) { return code.isBlank() || db.set(code) == null ? code.toUpperCase(Locale.ROOT) : db.set(code).code; }
@@ -476,7 +496,7 @@ final class CollectionReader {
         else if (a.matches()) { n = Integer.parseInt(a.group(2)); l = a.group(1); }
         boolean cmd = l.contains("*CMDR*") || l.matches("(?i).*\\[(?:[^\\]]*,)?\\s*commanders?(?:\\{[^}]*\\})*\\s*(?:,[^\\]]*)?\\].*");
         String finish = l.matches("(?i).*\\*E(TCHED)?\\*.*|.*\\*F-Etch\\*.*") ? "etched" : l.matches("(?i).*(\\*F(OIL)?\\*|\\(foil\\)|\\bfoil$).*") && db.name(l) == null ? "foil" : "";
-        l = l.replaceAll("\\*[A-Za-z][A-Za-z-]*\\*", "").replaceAll("\\^[^^]*\\^", "").replaceAll("(?i)\\s*\\(foil\\)", "").replaceAll("\\s+#.*$", "")
+        l = l.replaceAll("\\*[A-Za-z][A-Za-z-]*\\*", "").replaceAll("\\^[^^]*\\^", "").replaceAll("(?i)\\s*\\(foil\\)", "").replaceAll("(?<![)\\]])\\s+#.*$|\\s+#(?!\\d+[a-z]?\\s*$).*$", "")   // a comment, not the number in "(CLB) #47"
                 .replaceFirst("\\s+(?:[$\\u20AC\\u00A3]\\s?\\d+(?:[.,]\\d{1,2})?|\\d+[.,]\\d{2}\\s?[$\\u20AC\\u00A3])$", "").trim();
         if (db.name(l) == null) l = l.replaceAll("\\s*\\[[^\\]]*[a-z ][^\\]]*\\]\\s*$", "").trim();   // Archidekt's [Category]
         if (finish.equals("foil") && db.name(l) == null) l = l.replaceFirst("(?i)\\s+foil$", "");
@@ -587,6 +607,7 @@ final class CollectionReader {
     private void take(Read out, String file, int line, String raw, Plain p, List<Row> to, boolean commander) {
         out.cards += p.count();
         String card = db.name(p.name());
+        if (card == null && !token(p.name(), p.set(), "")) card = byNumber(out, p.name(), p.set(), "", p.number());
         if (card == null) {
             Row rest = new Row(new CollectionState.Card("", p.set(), p.number(), p.finish(), "", "", "", false, ""), p.count(), "", line, 0, false);
             boolean tok = p.name().matches("(?i).*\\btoken\\b.*");

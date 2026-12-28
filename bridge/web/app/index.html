@@ -21,6 +21,7 @@
 <link rel="stylesheet" href="online.css"><!-- R10: Play with friends (views/online.js) -->
 <link rel="stylesheet" href="common/a11y.css"><!-- R10: text size + high contrast for the shell and the table (keyed on <html>) -->
 <link rel="stylesheet" href="mobile.css"><!-- R21 mscreens: phone / tablet / touch layout, scoped to html.mobile / .phone / .tablet / .touch (common/device.js) -->
+<link rel="stylesheet" href="lite.css"><!-- the light version for phones, scoped to html.lite (common/lite.js) -->
 <script src="common/prefsync.js"></script><!-- R9: saved settings mirror; must run before any module reads localStorage -->
 <script type="module" src="common/device.js"></script><!-- R21 mscreens: sets html.mobile / .phone / .tablet / .touch before the shell draws -->
 <script type="module">
@@ -54,6 +55,7 @@
     <div class="nav-sep" role="separator"></div>
     <a class="nav-item" href="#/settings" data-route="settings"><svg class="ico" aria-hidden="true"><use href="assets/icons.svg#settings"></use></svg><span class="label">Settings</span></a>
     <a class="nav-item" href="#/support" data-route="support"><svg class="ico" aria-hidden="true"><use href="assets/icons.svg#heart"></use></svg><span class="label">Support</span></a>
+    <a class="nav-item store-only" href="https://apps.microsoft.com/detail/9PHPQQ023R9X" target="_blank" rel="noopener" title="Opens the Microsoft Store"><svg class="ico" aria-hidden="true"><use href="assets/icons.svg#star"></use></svg><span class="label">Rate Proliferate</span><span class="label-short" aria-hidden="true">Rate</span></a>
     <a class="nav-item" href="#/about" data-route="about"><svg class="ico" aria-hidden="true"><use href="assets/icons.svg#info"></use></svg><span class="label">About &amp; Help</span><span class="label-short" aria-hidden="true">About</span></a>
     <!-- R21 mscreens: phones show a bottom tab bar; "More" (hidden on the desktop) opens Settings, Support and About as a sheet -->
     <button type="button" class="nav-more" id="navMore" aria-haspopup="dialog" aria-expanded="false" aria-controls="moreSheet"><svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg><span class="label-short">More</span></button>

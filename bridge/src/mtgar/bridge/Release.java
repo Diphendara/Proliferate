@@ -185,6 +185,12 @@ public final class Release {
         return on(property("online", "off"));
     }
 
+    /** "Send to phone" (PhoneDecks) in this build: release.properties "phone=on". Missing = off: no button, no port, the routes do not exist. */
+    static boolean phoneEnabled() {
+        String p = System.getProperty("proliferate.phone");   // tests
+        return on(p != null && !p.isBlank() ? p : property("phone", "off"));
+    }
+
     /**
      * Whether online play (OnlineHost: hosting, joining, the relay link, Wi-Fi discovery, UPnP) is on in this process:
      * the system property proliferate.online (for tests), else the

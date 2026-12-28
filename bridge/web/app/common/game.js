@@ -1,5 +1,5 @@
 // Proliferate: start a live game and mount the game table (table/table.js, built separately). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
-import { api } from './api.js';
+import { api, get } from './api.js';
 import { h, icon, esc, toast, confirmDialog } from './ui.js';
 
 const WS_KEY = 'stackwise.lastWs';
@@ -42,7 +42,11 @@ export function outReason(reason) {
  */
 export async function confirmReplaceGame() {
   const g = await gameState();
-  if (g.kind !== 'running') return true;
+  if (g.kind !== 'running') {
+    // 0.3.8 host switching: a friends' game that came to this computer: its status names no game (you sit there as a friend), and a new one would end it for everybody
+    if (!(await get('/api/online/lobby').catch(() => null))?.runs) return true;
+    return confirmDialog("End your friends' game?", 'The game with your friends runs on this computer. Starting a new game ends it for everyone. To keep it going, go back to it under Play with friends.', 'End it and start a new game', 'danger');
+  }
   // 0.3.3 (hunt): "A game is in progress with You, Ashling": your own seat is not one of the others
   const who = g.players.filter(p => !p.out && !(p.seat === 1 && !p.ai)).map(p => p.name || p).join(', ');
   if (g.out) {   // you're out already (R2-11): the AIs are only finishing their game

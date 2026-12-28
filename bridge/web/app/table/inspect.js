@@ -1,7 +1,7 @@
 // Card inspection in three tiers: hover preview, pinned detail panel, zone viewers. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 // Reading a card never pauses or blocks the game.
 
-import { el, esc, icon, manaPips, richText, isCreature, shortLabel, priceHtml, readableTypes, taxWords, extraWords, taxTag } from './util.js';
+import { el, esc, icon, manaPips, richText, isCreature, shortLabel, priceHtml, readableTypes, taxWords, extraWords, taxTag, fullNum, atLimit, LIMIT_WORDS } from './util.js';
 import { grantWords, whyCant } from './casting.js';
 import { cachedUrl, imageUrl, largeUrl } from './images.js';
 import { chosenLines } from './cards.js';   // R15 table-prompts2
@@ -63,11 +63,11 @@ export function createInspector(ctx) {
     const stats = [];
     if (creature && c.power != null) {
       const bp = c.basePower ?? c.power, bt = c.baseToughness ?? c.toughness;
-      stats.push(`<span class="tw-chip">${icon('sword')} ${c.power}/${c.toughness}${(bp !== c.power || bt !== c.toughness) ? ` <i class="tw-dim">(printed ${bp}/${bt})</i>` : ''}</span>`);
+      stats.push(`<span class="tw-chip">${icon('sword')} ${fullNum(c.power)}/${fullNum(c.toughness)}${(bp !== c.power || bt !== c.toughness) ? ` <i class="tw-dim">(printed ${bp}/${bt})</i>` : ''}</span>`);
     }
     if (c.loyalty != null) stats.push(`<span class="tw-chip">${icon('shield')} Loyalty ${c.loyalty}</span>`);
-    if (c.damage) stats.push(`<span class="tw-chip tw-chip-bad">${c.damage} damage marked</span>`);
-    for (const [k, v] of Object.entries(c.counters || {})) if (v) stats.push(`<span class="tw-chip">${esc(k.replace('P1P1', '+1/+1').replace('M1M1', '-1/-1'))} counter ×${v}</span>`);
+    if (c.damage) stats.push(`<span class="tw-chip tw-chip-bad">${fullNum(c.damage)} damage marked</span>`);
+    for (const [k, v] of Object.entries(c.counters || {})) if (v) stats.push(`<span class="tw-chip">${esc(k.replace('P1P1', '+1/+1').replace('M1M1', '-1/-1'))} counter ×${fullNum(v)}</span>`);
     if (c.tapped) stats.push(`<span class="tw-chip">Tapped</span>`);
     if (c.summoningSick && creature) stats.push(`<span class="tw-chip">${icon('sleep')} Summoning sick</span>`);
     if (c.token) stats.push(`<span class="tw-chip">Token</span>`);
@@ -77,6 +77,7 @@ export function createInspector(ctx) {
     }
     for (const l of chosenLines(c)) stats.push(`<span class="tw-chip tw-chip-acc" title="${esc(l.full)}">${esc(l.full)}</span>`);   // R15 table-prompts2: chosen / merged / face down
     if (stats.length) parts.push(`<div class="tw-ins-stats">${stats.join('')}</div>`);
+    if (atLimit(creature ? c.power : 0, creature ? c.toughness : 0, ...Object.values(c.counters || {}))) parts.push(`<div class="tw-ins-sub tw-dim">${LIMIT_WORDS}</div>`);
     // R9: what is attached, by kind ("Equipped: Sword of X"); in the detail panel the chips preview on hover, open on click
     if (c.attachments?.length) {
       const groups = new Map();
@@ -249,6 +250,9 @@ export function createInspector(ctx) {
   function place(e) {
     const R = root.getBoundingClientRect(), r = e.getBoundingClientRect();
     const rel = q => ({ l: q.left - R.left, t: q.top - R.top, r: q.right - R.left, b: q.bottom - R.top });
+    const list = !touchPrev && !root.classList.contains('tw-m') && e.closest('.tw-viewer-box, .tw-modal .tw-dlg');
+    preview.classList.toggle('tw-prev-list', !!list);
+    if (list) { placeByList(R, rel(r), rel(list.getBoundingClientRect())); return; }
     const topEl = root.querySelector('.tw-top'), botEl = root.querySelector('.tw-bottom');
     const top = (topEl ? rel(topEl.getBoundingClientRect()).b : 46) + 6;
     const bottomTop = botEl && botEl.offsetHeight ? rel(botEl.getBoundingClientRect()).t : R.height;
@@ -293,6 +297,21 @@ export function createInspector(ctx) {
     const x2 = Math.max(4, Math.round((R.width - pw) / 2));
     preview.classList.toggle('tw-prev-high', high);
     preview.style.translate = `${x2}px ${Math.round(y)}px`;
+  }
+  /**
+   * A card in a list (a graveyard, a search, a choice): the preview stands beside the whole list with a gap, on its other side when
+   * there is no room, and stays there while the pointer goes from card to card. A list as wide as the window: at the window's edge
+   * away from the card, so the cards around the pointer stay in sight.
+   */
+  function placeByList(R, c, B) {
+    const gap = 14, edge = 8, size = w => { preview.style.setProperty('--prev-w', Math.round(w) + 'px'); return [preview.offsetWidth, preview.offsetHeight]; };
+    let w = Math.min(300, Math.max(232, R.width * .19)), [pw, ph] = size(w);
+    const room = Math.max(R.width - B.r, B.l) - gap - edge;
+    if (pw > room && room >= 190) [pw, ph] = size(w = w - (pw - room));
+    while (ph > R.height - 2 * edge && w > 150) [pw, ph] = size(w -= 20);
+    const x = B.r + gap + pw <= R.width - edge ? B.r + gap : B.l - gap - pw >= edge ? B.l - gap - pw : (c.l + c.r) / 2 < R.width / 2 ? R.width - pw - edge : edge;
+    preview.classList.remove('tw-prev-high');
+    preview.style.translate = `${Math.round(x)}px ${Math.round(Math.max(edge, Math.min(B.t, R.height - ph - edge)))}px`;
   }
   function hide() { clearTimeout(timer); preview.hidden = true; if (touchPrev) { touchPrev = false; preview.classList.remove('tw-prev-touch'); } }
   // 2026-12-18 perf: moving from a previewed card to the next one (within WARM_MS) shows the next one without the delay;

@@ -58,6 +58,15 @@ public class VerifyPackage {
         // 1. classes: compile the patch sources against the packaged jar, compare each class file's code
         List<Path> sources;
         try (Stream<Path> s = Files.walk(patches)) { sources = s.filter(p -> p.toString().endsWith(".java")).sorted().toList(); }
+        // 0.3.8: the engine is built from the patches after engine/FixedOrder.java (Launcher.applyEnginePatches), so they are compared as they are after it
+        Path fixed = root.resolve("engine/FixedOrder.java"), ordered = tmp.resolve("ordered");
+        if (Files.isRegularFile(fixed)) {
+            for (Path p : sources) { Path to = ordered.resolve(patches.relativize(p).toString()); Files.createDirectories(to.getParent()); Files.copy(p, to); }
+            if (new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), fixed.toString(), ordered.toString()).inheritIO().start().waitFor() != 0) {
+                System.out.println("FAILED   engine/FixedOrder.java"); System.out.println("PACKAGE NOT OK"); System.exit(1);
+            }
+            try (Stream<Path> s = Files.walk(ordered)) { sources = s.filter(p -> p.toString().endsWith(".java")).sorted().toList(); }
+        }
         Path out = Files.createDirectories(tmp.resolve("classes"));
         // -g as Maven builds them: without it javac drops the stores of constant locals, and a good class looked different
         List<String> jc = new ArrayList<>(List.of("-g", "-nowarn", "-encoding", "UTF-8", "-cp", jar.toString(), "-d", out.toString()));

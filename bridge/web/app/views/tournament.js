@@ -1,4 +1,4 @@
-// Proliferate: Deck Lab "Simulate a tournament" (0.3.2). Its own screen, opened only from the quiet link under Test vs AI's
+// Proliferate: Deck Lab "Simulate a tournament" (0.3.2). Its own screen, opened from the button beside Test vs AI's
 // Run buttons. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { decks, get, post, askAgainIn } from '../common/api.js';
 import { esc, icon, toast, isDeckFile, deckTitle, confirmDialog } from '../common/ui.js';

@@ -31,7 +31,7 @@ export function deckInfoHtml(r, d = {}, title = '') {
   const key = r.file ? 'file:' + r.file : r.precon ? 'precon:' + r.precon : null, p = r.plays;
   const lack = r.of - r.have, row = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
   return `<div class="dinfo"><div class="dinfo-top">${cmd.length ? '<div class="dinfo-pic"></div>' : ''}<div><h2>${esc(title || (r.file ? d.name : '') || r.name)}</h2>
-        <p class="dim">${esc(cmd.join(' + ') || 'No commander set')}</p>${colors != null ? `<p class="dinfo-pips">${pips(colors)}</p>` : ''}</div></div>
+        <p class="dim">${esc(cmd.join(' + ') || (d.sixty ? '60-card deck' : 'No commander set'))}</p>${colors != null ? `<p class="dinfo-pips">${pips(colors)}</p>` : ''}</div></div>
       <dl class="dinfo-facts">${d.sixty && !cmd.length ? '' : row('Bracket', r.bracket ? esc(bracketWords(r.bracket)) : 'Not known yet')}
         ${r.any === false ? '' : row('Your cards', lack > 0 ? `${num(r.have)} of ${num(r.of)}, ${num(lack)} missing` : `All ${num(r.of)}`)}
         ${r.value ? row('Value', money(r.value)) : ''}${row('Your games', games(tileRecord(key)))}</dl>

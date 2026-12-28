@@ -211,7 +211,8 @@ public class ControlGainAi extends SpellAbilityAi {
                 // ask the list itself: earlier targets can rule out the rest of a type (Blatant Thievery, one permanent of each
                 // opponent), and a count from before that would look for a creature that is not there forever
                 if (list.anyMatch(Card::isPlaneswalker)) {
-                    t = ComputerUtilCard.getBestPlaneswalkerAI(list);
+                    // 0.3.8: a planeswalker is one good card among the others, not always the first
+                    t = SmartAi.on(ai, SmartAi.WALKER) ? ComputerUtilCard.getBestRemovalTargetAI(ai, list) : ComputerUtilCard.getBestPlaneswalkerAI(list);
                 } else if (list.anyMatch(Card::isCreature)) {
                     t = ComputerUtilCard.getBestCreatureAI(list);
                 } else if (list.anyMatch(Card::isArtifact)) {

@@ -114,7 +114,7 @@ export function cleanDeckName(raw) {
   // 2026-12-18 QA F5: characters a file name can't have become spaces and runs of spaces / dashes / underscores collapse,
   // so `Faldorn: "Wolves" / <Exile>?*` reads "Faldorn Wolves Exile" (it was "Faldorn_ _Wolves_ _ _Exile___")
   let n = String(raw || '').replace(/\.(txt|dck|dec)$/i, '').replace(/[\p{So}\p{Sk}️‍]/gu, '')
-    .replace(/[^\p{L}\p{N}\p{M} _.,()'&+\-]/gu, ' ').replace(/( *- *){2,}/g, ' - ').replace(/_{2,}/g, '_').replace(/ {2,}/g, ' ')
+    .replace(/[^\p{L}\p{N}\p{M} _.,()'&+!\-]/gu, ' ').replace(/( *- *){2,}/g, ' - ').replace(/_{2,}/g, '_').replace(/ {2,}/g, ' ')
     .replace(/\.{2,}/g, '.').replace(/^[ ._-]+|[ ._-]+$/g, '').trim();
   if (n.length > 80) n = n.slice(0, 80).trim();
   if (/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i.test(n)) n = n.replace(/^([^.]*)/, '$1 deck');

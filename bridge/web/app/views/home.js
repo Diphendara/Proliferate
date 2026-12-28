@@ -1,6 +1,6 @@
 // Proliferate: Home screen. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { api, decks, decksSnapshot } from '../common/api.js';
-import { loadAppSettings, sessionCount, bannerDismissed, dismissBanner, recentDecks, pushRecent, pruneRecent, linkIsSet, KOFI_PLACEHOLDER, saveDraft, loadDraft, loadLobby, saveLobby, recentEditSaved, looseName, WALKTHROUGH_URL, YOUTUBE_CHANNEL_URL, rivalNames } from '../common/store.js';
+import { recentDecks, pushRecent, pruneRecent, linkIsSet, KOFI_PLACEHOLDER, saveDraft, loadDraft, loadLobby, saveLobby, recentEditSaved, looseName, WALKTHROUGH_URL, YOUTUBE_CHANNEL_URL, rivalNames } from '../common/store.js';
 import { h, esc, icon, toast, timeAgo, deckTitle, isDeckFile, dialog } from '../common/ui.js';   // 2026-12-18 QA F19: + dialog
 import { constructed, fillDeckMeta, deckMeta, saveDeckFlow, fileHolds, belongsTo, sameList, keepPlayBox } from '../common/decksave.js';   // 2026-12-18 QA F19: + saveDeckFlow
 import { textWithCommanders, pickLost } from '../common/deckeditor.js';   // 2026-12-18 QA F19
@@ -8,7 +8,6 @@ import { deckTile, newDeckTile, keepTiles } from '../common/decktile.js';
 import { likelyFormat } from './formats.js';   // 2026-12-18 final QA (P-1)
 import { startGame, mountGame, lastWs, gameState } from '../common/game.js';
 import { numbersLink, numbers, playedFirst } from '../common/numbers.js';
-import * as nudge from '../common/supportnudge.js';   // R10: when (not) to mention tipping
 
 const MAX_TILES = 15;   // R9: enough recent decks to fill one row on a wide window
 
@@ -41,16 +40,10 @@ function setStatus(view, key, text) {
 
 export async function render(view) {
   let alive = true;
-  const settings = loadAppSettings();
   const recent = recentDecks();
   let last = recent[0];
-  // QA #37: no tip banner until a donation link really exists
-  // R10: never intrusive - one small line in the "Your decks" heading, only when common/supportnudge.js says
-  // it's time (regular players, at most once a week, x = later / x twice = never, supporters never)
-  const showBanner = nudge.homeShouldShow();
 
   view.classList.add('wide', 'home');
-  view.classList.toggle('has-support', !!showBanner);
   view.innerHTML = `
     <section class="hero">
       <div>
@@ -77,7 +70,7 @@ export async function render(view) {
     <div class="section-title"><h2>Choose your game</h2><span class="dim small home-forge">Rules and AI by <a href="https://github.com/Card-Forge/forge" target="_blank" rel="noopener">Forge</a>, the free open-source engine</span></div>
     <div class="modes" id="modes">${MODES.map(modeTile).join('')}</div>
 
-    <div class="section-title"><h2 id="recentTitle">${recent.length ? 'Recent decks' : 'Your decks'}</h2><span class="home-ways"><a class="btn sm" href="#/builder" title="A deck around a commander, step by step">${icon('bolt', 'sm')} Build a deck</a><a class="btn sm" href="#/collection" title="The paper cards you own">${icon('collection', 'sm')} My Collection</a></span>${showBanner ? `<span class="support-banner support-line" role="note" aria-label="Support Proliferate"><span class="heart" aria-hidden="true">♥</span><span class="txt">Enjoying Proliferate? It's free; players keep it growing.</span><button class="btn sm ghost" data-donate>Support it ›</button><button class="btn sm ghost already" data-already title="Tell Proliferate you've tipped: this line won't come back">I already do</button><button class="btn icon sm ghost" data-dismiss aria-label="${nudge.dismissLabel()}" title="${nudge.dismissLabel()}">${icon('close', 'sm')}</button></span>` : ''}<button type="button" class="btn sm ghost" id="recentAll" style="margin:0 12px 0 auto" aria-controls="recent" hidden></button><a href="#/decks" class="small">Open library ›</a></div>
+    <div class="section-title"><h2 id="recentTitle">${recent.length ? 'Recent decks' : 'Your decks'}</h2><span class="home-ways"><a class="btn sm" href="#/builder" title="A deck around a commander, step by step">${icon('bolt', 'sm')} Build a deck</a><a class="btn sm" href="#/collection" title="The paper cards you own">${icon('collection', 'sm')} My Collection</a></span><button type="button" class="btn sm ghost" id="recentAll" style="margin:0 12px 0 auto" aria-controls="recent" hidden></button><a href="#/decks" class="small">Open library ›</a></div>
     <div class="dgrid one-row" id="recent">${'<div class="skeleton"></div>'.repeat(6)}</div>
 `;
 
@@ -110,14 +103,6 @@ export async function render(view) {
   setStatus(view, 'test', last ? `Last deck: ${last.name}` : 'Pick a deck to test');
   decks().then(d => { if (view.isConnected) drawCounts(d); },
     () => { for (const k of ['commander', 'duel', 'library']) setStatus(view, k, 'Waiting for the server…'); });
-
-  // support banner
-  const banner = view.querySelector('.support-banner');
-  if (banner) {
-    banner.querySelector('[data-dismiss]').onclick = () => { const msg = nudge.dismiss(); banner.remove(); toast(msg); };
-    banner.querySelector('[data-donate]').onclick = () => { nudge.clicked(); openDonate(settings.donateUrl); banner.remove(); };
-    banner.querySelector('[data-already]').onclick = () => { nudge.markSupporter(true); banner.remove(); toast('Thank you so much! ♥ You won’t see this again.'); };
-  }
 
   // 0.3.6: Your numbers, on the decks' own line
   const drawNumbers = async () => {
@@ -174,7 +159,7 @@ export async function render(view) {
   gameState().then(g => {
     const slot = view.querySelector('#resumeSlot');
     if (!slot || !view.isConnected) return;
-    slot.replaceWith(resumeButton(g, 'lg') || document.createTextNode(''));
+    slot.replaceWith(resumeButton(g, 'lg') || friendsTable('lg') || document.createTextNode(''));
   });
 
   // recent decks first, topped up with library decks; drawn once the folder is known (no flicker, no stale files)
@@ -289,6 +274,15 @@ async function noCommander(last) {
   location.hash = '#/play?pickcmd=1';
 }
 const quickLabel = d => `Play my last deck vs ${quickRivals(d)} AI`;
+
+/** 0.3.8: this app has a seat at a friend's table ("I'll be right back", or the AI plays meanwhile): the same button leads back there. The room forgets it when it closes. */
+function friendsTable(size) {
+  let s = null; try { s = JSON.parse(sessionStorage.getItem('online.guest') || 'null'); } catch { /* none */ }
+  if (!s || !s.url || !s.key) return null;
+  const b = h(`<button type="button" class="btn ${size} resume" title="Your seat is kept"><span class="dot" aria-hidden="true"></span> Back to your friend's table</button>`);
+  b.onclick = () => { location.hash = '#/online'; };
+  return b;
+}
 
 /**
  * R8: "Resume game · turn N" for a game that is still running with you still in it; null otherwise (no game, a

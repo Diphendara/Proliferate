@@ -10,7 +10,7 @@ import { makePicker } from '../common/picker.js';
 import { preconItems, preconOptions, preconTitle } from '../common/precons.js';
 import { colourFilter, wireColourFilter } from '../common/deckfilters.js';
 import { deckItems, goneLine, savedDeckView } from '../common/saveddeck.js';
-import * as nudge from '../common/supportnudge.js';   // 2026-12-17: a finished test counts as using the app (Home's quiet support line)
+import { supportTestNote, bindSupportNote } from '../table/supportnote.js';   // a finished test counts as using the app
 import { bindWatchButton, noCommanderText } from './labwatch.js';   // R18 watch: "Watch a game" next to Run test
 // R15 final-shell: "1 games ended early" and friends
 const nGames = n => `${n} game${+n === 1 ? '' : 's'}`;
@@ -140,8 +140,7 @@ export function renderTest(body, ctx) {
           <label class="switch small" title="Rule 0: test a deck that holds cards from the banned list. These runs are marked House rules and are not stored as the deck's measured games."><input type="checkbox" id="houseRules"><span class="track"></span><span>House rules: allow banned cards</span></label>
         </div>
         <p class="small" id="capWarn" role="status" style="color:var(--warn);margin:10px 0 0" hidden></p></details>
-      <div class="row" style="margin-top:20px"><button class="btn lg primary" id="run">${icon('flask')} Run test</button><button class="btn lg" id="watchGame" title="Forge's AI plays this deck while you watch from behind its seat (its hand face up), against these opponents. You can pause, change the speed and leave at any time.">${icon('hand')} Watch AI play it</button><!-- R19 screens: same name and tooltip as Play setup's button (was "Watch a game") --><span id="runErr" class="small" style="color:var(--bad)"></span></div>
-      <div style="margin-top:12px"><a href="#/tournament" class="small dim" style="text-decoration:underline;text-underline-offset:3px" id="tourLink" title="An AI-only event between the decks you pick: rounds of 4-player pods, then a final table">Simulate a tournament…</a></div><!-- 0.3.2 (owner: available, not forced) -->
+      <div class="row" style="margin-top:20px"><button class="btn lg primary" id="run">${icon('flask')} Run test</button><button class="btn lg" id="watchGame" title="Forge's AI plays this deck while you watch from behind its seat (its hand face up), against these opponents. You can pause, change the speed and leave at any time.">${icon('hand')} Watch AI play it</button><!-- R19 screens: same name and tooltip as Play setup's button (was "Watch a game") --><a class="btn lg" href="#/tournament" id="tourLink" title="An AI-only event between the decks you pick: rounds of 4-player pods, then a final table">${icon('crown')} Simulate a tournament</a><!-- 0.3.2; a button like its neighbours since Dec 27, 2026 (it was a small dim link below) --><span id="runErr" class="small" style="color:var(--bad)"></span></div>
       <p class="tiny dim" id="runSummary" style="margin:8px 0 0"></p>
     </div>
     <div id="progress" hidden></div>
@@ -330,13 +329,17 @@ export function renderTest(body, ctx) {
   }
 
   let missed = 0;   // status calls in a row without an answer
+  const ANSWER_MS = 15000;
+  const NO_ANSWER = 'Proliferate is not answering right now; this screen keeps asking. If it stays like this, close Proliferate, wait two minutes and open it again.';
   async function poll(initial = false) {
     clearTimeout(timer);
     let s;
-    try { s = await api.status(); } catch (e) {
+    try { s = await api.status(ANSWER_MS); } catch (e) {
       // 0.3.3 (hunt): one missed answer froze the progress for good: ask again (2 s, 4 s ... 15 s), said once per outage
       if (!alive) return;
       if (!missed && !initial) toast(e.message, 'bad');
+      const hint = $('#progress [data-hint]');   // 0.3.8: the clock stood still and nothing said why
+      if (hint) hint.textContent = NO_ANSWER;
       clearTimeout(timer);   // (Cancel polls too: never two loops)
       timer = setTimeout(poll, Math.min(15000, 2000 * 2 ** Math.min(missed++, 3)), initial);
       return;
@@ -388,8 +391,10 @@ export function renderTest(body, ctx) {
       return;
     }
     if (s.status === 'done' && s.summary) {
-      try { nudge.testFinished(String(s.summary.folder || s.summary.started || s.startedMs || (s.summary.games + '|' + s.summary.deck))); } catch { /* only a counter */ }
+      const m = s.summary, all = m.games && !m.errors && (m.gamesAtCap || 0) * 2 < m.games;
+      const note = supportTestNote(String(m.folder || m.started || s.startedMs || (m.games + '|' + m.deck)), all);
       showResults(s, initial);
+      if (note) { const box = $('#results'), next = box.querySelector('.tres-sec'); if (next) next.insertAdjacentHTML('beforebegin', note); else box.insertAdjacentHTML('beforeend', note); bindSupportNote(box); }
       if ($('#pastRuns') && $('#pastRuns').open) drawPast();   // 0.3.2
     }
   }
@@ -440,7 +445,7 @@ export function renderTest(body, ctx) {
       cancel.onclick = async () => {
         cancel.disabled = true;
         cancel.dataset.busy = '1';
-        try { await api.cancelRun(); poll(); } catch (e) { toast(e.message, 'bad'); cancel.disabled = false; delete cancel.dataset.busy; }
+        try { await api.cancelRun(ANSWER_MS); poll(); } catch (e) { toast(e.message, 'bad'); cancel.disabled = false; delete cancel.dataset.busy; }
       };
     }
     const pct = s.total ? Math.round(100 * s.done / s.total) : 0;

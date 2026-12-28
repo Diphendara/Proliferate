@@ -10,6 +10,8 @@ export const SIX = SLOTS.map(x => x[0]);
 export const ONE_OF = { lands: 'land', ramp: 'ramp card', draw: 'card draw card', removal: 'removal card', wipes: 'board wipe', protection: 'protection card' };
 const says = b => bracketPlain(b).replace(/^./, c => c.toUpperCase());
 export const STRENGTH = { 2: [says(2), 'Like a deck you buy ready to play. Relaxed games.'], 3: [says(3), 'Better cards, quicker wins. A few famous strong ones.'], 4: [says(4), 'Very strong cards and fast wins. For a table that wants it.'] };
+/** fb-0378: "You asked for Bracket 4, but this deck only reaches Bracket 2, because ..." (the server's sentence), '' when it is as strong as asked. */
+export const lowSay = v => v.bracket < v.br && v.changed.find(t => /^You asked for Bracket \d/.test(t)) || '';
 export const strengthName = b => says(Math.min(5, Math.max(1, b || 1)));   // the same words as on every other screen (common/bracket.js)
 /** "How easy should it be?": short word, and what it means at the table. The server's CommanderLevel gives the number. */
 export const LEVEL = { 1: ['Very easy', 'Play your creatures and attack. Hardly anything to remember.'], 2: ['Easy', 'One simple plan with a small twist.'], 3: ['Medium', 'A few choices every turn that matter.'],

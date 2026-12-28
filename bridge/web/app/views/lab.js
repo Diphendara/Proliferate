@@ -71,6 +71,44 @@ const LAB_CSS = `
   .lab .left #editor > textarea { flex: 1 1 0; min-height: 200px; height: auto; margin: 6px 0 0; padding: 12px 14px; max-height: none; resize: none; }
   .lab .left .cmd-pick select { max-width: none; }
 }
+/* Dec 27, 2026: the card rows of common/deckeditor.js on a PC (a phone's are in mobile.css): search and add above, the list below it */
+html:not(.phone) .lab .m-ed { display: flex; flex-direction: column; min-height: 0; position: relative; }
+html:not(.phone) .lab .editor:not(.m-text) > textarea, html:not(.phone) .lab .editor.m-text .m-ed-rows { display: none; }
+html:not(.phone) .lab .m-ed-bar { display: flex; align-items: center; gap: 8px; flex: none; }
+html:not(.phone) .lab .m-ed-search { flex: 1 1 auto; min-width: 0; }
+html:not(.phone) .lab .m-ed-mode { flex: none; }
+html:not(.phone) .lab .m-ed-sug { position: absolute; z-index: 5; top: 44px; left: 0; right: 0; display: flex; flex-direction: column; padding: 4px; border: 1px solid var(--line-strong); border-radius: 12px; background: #121a30; box-shadow: 0 12px 30px rgba(0, 0, 0, .45); }
+html:not(.phone) .lab .m-ed-sug[hidden] { display: none; }
+html:not(.phone) .lab .m-ed-s { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 4px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+html:not(.phone) .lab .m-ed-s:hover, html:not(.phone) .lab .m-ed-s:focus { background: rgba(255, 255, 255, .08); outline: none; }
+html:not(.phone) .lab .m-ed-s .ico { color: var(--accent); }
+html:not(.phone) .lab .m-ed-note { padding: 8px 10px; }
+html:not(.phone) .lab .m-ed-rows { margin-top: 6px; padding: 4px 8px 8px 12px; overflow-y: auto; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: rgba(5, 9, 20, .55); max-height: 280px; }
+html:not(.phone) .lab .m-ed-h { margin: 10px 0 2px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-dim); }
+html:not(.phone) .lab .m-ed-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 25px 25px 25px; align-items: center; min-height: 24px; border-bottom: 1px solid var(--line); font-size: 14px; }
+html:not(.phone) .lab .m-ed-row.one .m-ed-name { grid-column: 2 / 5; }
+html:not(.phone) .lab .m-ed-row:hover { background: rgba(255, 255, 255, .04); }
+html:not(.phone) .lab .m-ed-n { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); }
+html:not(.phone) .lab .m-ed-name { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 4px; }
+html:not(.phone) .lab .m-ed-name .card-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; text-decoration: none; }
+html:not(.phone) .lab .m-ed-pr { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px; border: 0; background: none; color: var(--ink-dim); font: 11.5px/1 var(--font); cursor: pointer; opacity: .45; }
+html:not(.phone) .lab .m-ed-row:is(:hover, :focus-within) .m-ed-pr { opacity: 1; }
+html:not(.phone) .lab .m-ed-pr:hover { color: var(--accent); }
+html:not(.phone) .lab .m-ed-rows { container: edrows / inline-size; }
+@container edrows (max-width: 370px) { html:not(.phone) .lab .m-ed-pr { font-size: 0; gap: 0; } html:not(.phone) .lab .m-ed-pr svg { width: 15px; height: 15px; } html:not(.phone) .lab .m-ed-row { grid-template-columns: 20px minmax(0, 1fr) 24px 24px 24px; } html:not(.phone) .lab .m-ed-b { width: 24px; } html:not(.phone) .lab .m-ed-name { gap: 2px; } }   /* a narrow list: the names whole, the set only on hover */
+html:not(.phone) .lab .m-ed-row.bad .m-ed-name { color: #ffb4ab; }
+html:not(.phone) .lab .m-ed-b { width: 25px; height: 23px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: 600 18px/1 var(--font); cursor: pointer; }
+html:not(.phone) .lab .m-ed-b:hover { background: rgba(255, 255, 255, .1); }
+html:not(.phone) .lab .m-ed-b:disabled { opacity: .28; cursor: default; background: none; }
+html:not(.phone) .lab .m-ed-b.rm { color: var(--ink-dim); }
+html:not(.phone) .lab .m-ed-empty { padding: 8px 2px; margin: 0; }
+html:not(.phone) .lab .editor .ed-line { order: 1; margin: 8px 0 0; }
+html:not(.phone) .lab .editor:not(.m-text) .ed-line { display: none; }
+html:not(.phone) .lab .editor > textarea { order: 2; }
+@container labview (min-width: 901px) {
+  html:not(.phone) .lab .left #editor:not(.m-text) > .m-ed { flex: 1 1 0; min-height: 240px; }
+  html:not(.phone) .lab .m-ed-rows { flex: 1 1 0; min-height: 0; max-height: none; }
+}
 /* R17 lab: a narrow analysis panel keeps the five tabs on one row */
 @container labpanel (max-width: 720px) { .lab .tabs button { padding: 10px 9px; gap: 6px; } }
 /* R17 lab: Overview's bracket and recent-games boxes are the same height */

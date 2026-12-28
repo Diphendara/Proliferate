@@ -90,6 +90,9 @@ export function createWatch(ctx, { root, signal, send, exit, addLog }) {
     const old = [...capBox.querySelectorAll('.tw-wcap-old')];
     old.forEach(e => e.classList.remove('tw-wcap-off'));
     capBox.classList.remove('tw-wcap-t2', 'tw-wcap-t1');
+    // what the newest play needs, with the one before it: the dock's height follows this (table.js fitDock), never the room there is
+    const cs = getComputedStyle(capBox), kids = [...capBox.children].slice(0, 3);
+    capBox._need = kids.reduce((n, e) => n + e.offsetHeight, 0) + (parseFloat(cs.rowGap) || 0) * (kids.length - 1) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
     for (const e of old.reverse()) { if (!over()) break; e.classList.add('tw-wcap-off'); }
     if (over()) capBox.classList.add('tw-wcap-t2');
     if (over()) { capBox.classList.remove('tw-wcap-t2'); capBox.classList.add('tw-wcap-t1'); }
@@ -101,7 +104,7 @@ export function createWatch(ctx, { root, signal, send, exit, addLog }) {
     // the game log gets the decision and its reason, under the turn it happened in
     const plain = `${m.player || ctx.me}: ${m.caption}${m.targets?.length ? ' → ' + m.targets.join(', ') : ''}${m.why ? ` (${m.why})` : ''}`;
     caps.unshift({ html: `${esc(m.caption || '')}${targets}`, why: m.why || '', kind: m.kind, plain });   // R18 finish: plain = the tooltip
-    caps.length = Math.min(caps.length, 2);
+    caps.length = Math.min(caps.length, 5);   // as many of the earlier ones as fit (fitCaps)
     drawCaps();
     try { addLog([{ text: plain, quiet: m.kind === 'trigger' || m.kind === 'land' }], m.turn); } catch { /* log not ready */ }
     if (m.card != null) {   // the card it is about glows a moment

@@ -4,6 +4,7 @@ import { foilName } from './printfacts.js';
 import { api, get } from './api.js';
 import { esc, icon, glyph, debounce, capFirst, toast } from './ui.js';
 import { legalInFor, legalInBody } from './legalin.js';   // fb-0024
+import { readJson, writeJson } from './store.js';
 
 /** Said quietly wherever a list is pasted: what a plain name gets, and how to name one exact printing. */
 export const ART_HINT = 'Want exact card art? Add the set and number: <code>1 Sol Ring (LEA) 269</code>. A plain name gets its normal picture.';
@@ -40,9 +41,10 @@ export function makeDeckEditor(root, opts = {}) {
     <div class="problems"></div>`;
   const ta = root.querySelector('textarea');
   const view = opts.view || '';
-  const line = document.createElement('div');   // "Change printing" for the card on the line the cursor is in (common/printings.js)
+  const line = document.createElement('div');   // "Change art" for the card on the line the cursor is in (common/printings.js)
   line.className = 'ed-line';
   let atLine = null;
+  const rowsOn = () => root.classList.contains('has-m-ed') && !root.classList.contains('m-text');   // the list shows as card rows (touchRows)
   if (!view) ta.before(line);
   if (view) { ta.hidden = true; root.classList.add('ed-view'); if (view === 'notes') root.querySelector('.status').hidden = true; }
   const statusEl = root.querySelector('.status');
@@ -138,17 +140,17 @@ export function makeDeckEditor(root, opts = {}) {
     statusEl.innerHTML = s;
   }
 
-  const change = l => import('./printings.js').then(m => m.changePrinting(ed, { name: l.name, set: l.set, number: l.number, finish: l.finish }, opts.saved)).catch(e => toast(e.message, 'bad'));
+  const change = l => import('./printings.js').then(m => m.changePrinting(ed, l && { name: l.name, set: l.set, number: l.number, finish: l.finish }, opts.saved)).catch(e => toast(e.message, 'bad'));
   ed.changePrinting = change;
   function drawLine() {
     if (view) return;
     const n = ta.value.slice(0, ta.selectionStart).split('\n').length;
-    atLine = ed.fresh() ? ed.result.lines.find(l => l.line === n && l.ok && l.set) || null : null;
-    const html = atLine ? `<button type="button" class="btn sm">${glyph('cards', 'sm')} Change printing</button><span class="small"><b>${esc(atLine.name)}</b> <span class="dim">${esc(`${atLine.set} ${atLine.number}${foilName(atLine) ? ' · ' + foilName(atLine) : ''}`)}</span></span>`
-      : opts.saved && ed.fresh() && ed.result.lines.some(l => l.set) ? '<span class="small dim">Click a card in the list to change its printing.</span>' : '';
+    atLine = ed.fresh() && !rowsOn() ? ed.result.lines.find(l => l.line === n && l.ok && l.set) || null : null;
+    const html = atLine ? `<button type="button" class="btn sm">${glyph('art', 'sm')} Change art</button><span class="small"><b>${esc(atLine.name)}</b> <span class="dim">${esc(`${atLine.set} ${atLine.number}${foilName(atLine) ? ' · ' + foilName(atLine) : ''}`)}</span></span>`
+      : opts.saved && ed.fresh() && ed.result.lines.some(l => l.set) ? `<button type="button" class="btn sm">${glyph('art', 'sm')} Choose art</button><span class="small dim">Card by card, or click a card in the list.</span>` : '';
     if (line.innerHTML !== html) line.innerHTML = html;
   }
-  line.addEventListener('click', e => { if (atLine && e.target.closest('button')) change(atLine); });
+  line.addEventListener('click', e => { if (e.target.closest('button')) change(atLine); });
   for (const e of ['click', 'keyup', 'focus']) ta.addEventListener(e, () => drawLine());
 
   function render() {
@@ -271,7 +273,7 @@ export function makeDeckEditor(root, opts = {}) {
   cmdRow.querySelector('.cmd1').addEventListener('change', pick);
   cmdRow.querySelector('.cmd2').addEventListener('change', pick);
 
-  if (opts.touchRows) touchRows(root, ed, ta);   // R29 screens: card rows on a phone
+  if (opts.touchRows) touchRows(root, ed, ta, format);   // R29 screens: card rows on a phone
   root.addEventListener('click', e => {   // R30 screens: "Legality note" (folded list, phone) opens the full note
     const b = e.target.closest('.m-note-btn');
     if (!b) return;
@@ -283,12 +285,13 @@ export function makeDeckEditor(root, opts = {}) {
   return ed;
 }
 
-// ------------------------------------------------------------------ R29 screens: a touch deck editor for phones
+// ------------------------------------------------------------------ R29 screens: a touch deck editor for phones; since Dec 27, 2026 on the PC too
 // The list as card rows (count, name, − / + / remove; a tap on the name shows the card), a search box with suggestions
 // from the server's card names (GET /api/practice/cards, the sandbox's own list) and "Edit as text" for the plain
 // textarea. Every change is made to the TEXT of the list (the textarea stays the one source of truth) and is announced
-// with an "input" event, so the live check, the Deck Lab's draft and Save work exactly as when typing. Hidden on every
-// layout but a phone (mobile.css .m-ed).
+// with an "input" event, so the live check, the Deck Lab's draft and Save work exactly as when typing. A phone's look is
+// in mobile.css (.m-ed), the PC's in views/lab.js. On a PC the search stays above the text box too, and whoever picked
+// "Edit as text" finds the text the next time.
 const HEADER = /^\s*(\/\/\s*)?(commander|commanders|oathbreakers?|signature\s+spells?|deck|main ?deck|mainboard|main|sideboard|side|companion|maybeboard|maybe|considering|tokens?)\s*:?\s*(\(\d+\))?\s*$/i;
 const LINE = /^\s*(\d+)\s*[xX]?\s+(.+?)\s*$/;
 // 0.3.3 (D-18): the importer's other headings: a second commander's, sections the game doesn't use (Attractions ...) and a
@@ -528,7 +531,8 @@ function setCount(line, n) {
   return m ? line.replace(/^(\s*)\d+/, `$1${n}`) : `${n} ${line.trim()}`;
 }
 
-function touchRows(root, ed, ta) {
+const ROWS_KEY = 'stackwise.labRows';   // 'text' = the PC's Deck Lab opens on the text box
+function touchRows(root, ed, ta, format = () => 'commander') {
   root.classList.add('has-m-ed');
   const box = document.createElement('div');
   box.className = 'm-ed';
@@ -538,18 +542,23 @@ function touchRows(root, ed, ta) {
     <div class="m-ed-rows" aria-live="off"></div>`;
   ta.before(box);
   const q = box.querySelector('input'), sug = box.querySelector('.m-ed-sug'), rows = box.querySelector('.m-ed-rows'), mode = box.querySelector('.m-ed-mode');
+  const phone = () => document.documentElement.classList.contains('phone');
   const setMode = text => {
     root.classList.toggle('m-text', text);
+    if (!phone()) ta.dispatchEvent(new Event('keyup'));   // "Change art" above the box: for a line of the text only
     mode.textContent = text ? 'Card rows' : 'Edit as text';
     mode.setAttribute('aria-pressed', String(text));
     if (!text) draw();
   };
   // an empty list starts as the paste box (pasting a whole export is the usual first step); a list opens as card rows
   let chosen = false;
-  setMode(!ta.value.trim());
+  const startText = () => !ta.value.trim() || (!phone() && readJson(ROWS_KEY, '') === 'text');
+  setMode(startText());
   const setText = ed.setText;
-  ed.setText = (t, c) => { setText(t, c); if (!chosen) setMode(!ta.value.trim()); };
-  mode.onclick = () => { chosen = true; setMode(!root.classList.contains('m-text')); };
+  ed.setText = (t, c) => { setText(t, c); if (!chosen) setMode(startText()); };
+  mode.onclick = () => { chosen = true; const text = !root.classList.contains('m-text'); if (!phone()) writeJson(ROWS_KEY, text ? 'text' : 'rows'); setMode(text); };
+  const focusText = ed.focus;
+  ed.focus = () => (!phone() && !root.classList.contains('m-text') ? q.focus({ preventScroll: true }) : focusText());
 
   const commit = text => {
     ta.value = text;
@@ -574,35 +583,47 @@ function touchRows(root, ed, ta) {
     }
     commit(lines.join('\n'));
   }
+  // what the last check said about a line: between an edit and its check (0.65 s) the row keeps its set and its buttons
+  let of = null;
+  const known = new Map(), bare = s => s.trim().replace(/^\d+\s*[xX]?\s+/, '');
   function draw() {
     if (root.classList.contains('m-text')) return;
     const lines = ta.value.split('\n');
     const r = ed.fresh() ? ed.result : null;
     const byLine = new Map();
     if (r) for (const l of r.lines || []) byLine.set(l.line - 1, l);
+    if (r && of !== r) { of = r; known.clear(); for (const [i, l] of byLine) if (l.ok && lines[i] != null) known.set(bare(lines[i]), l); }
     let html = '', total = 0;
     lines.forEach((s, i) => {
       const p = parseLine(s);
       if (!p) return;
       if (p.header) { html += `<div class="m-ed-h">${esc(capFirst(p.header))}</div>`; return; }
-      const chk = byLine.get(i);
+      const chk = byLine.get(i) || (r ? null : known.get(bare(s)));
       const name = chk && chk.ok && chk.name ? chk.name : p.name;
       const bad = chk && !chk.ok;
       total += p.count;
-      html += `<div class="m-ed-row${bad ? ' bad' : ''}" data-i="${i}">
+      // a PC shows plus and minus only where they make sense: every card in Constructed, else basic lands and the like, and what is there twice
+      const some = phone() || format() === 'constructed' || p.count > 1 || !!(chk && chk.many);
+      html += `<div class="m-ed-row${bad ? ' bad' : ''}${some ? '' : ' one'}" data-i="${i}">
         <span class="m-ed-n">${p.count}</span>
-        <span class="m-ed-name">${bad ? `${icon('warn', 'sm')} ${esc(name)}` : `<span class="card-name" data-card="${esc(name)}"${chk && chk.set ? ` data-set="${esc(chk.set)}" data-number="${esc(chk.number)}" data-art="${esc(chk.art)}"` : ''}>${esc(name)}</span>${chk && chk.set ? `<button type="button" class="m-ed-pr" data-act="print" aria-label="Change printing of ${esc(name)}">${glyph('cards', 'sm')} ${esc(chk.set)} ${esc(chk.number)}</button>` : ''}`}</span>
-        <button type="button" class="m-ed-b" data-act="dec" aria-label="One less ${esc(name)}" ${p.count <= 1 ? 'disabled' : ''}>−</button>
+        <span class="m-ed-name">${bad ? `${icon('warn', 'sm')} ${esc(name)}` : `<span class="card-name" data-card="${esc(name)}"${chk && chk.set ? ` data-set="${esc(chk.set)}" data-number="${esc(chk.number)}" data-art="${esc(chk.art)}"` : ''}>${esc(name)}</span>${chk && chk.set ? `<button type="button" class="m-ed-pr" data-act="print" title="Change art (${esc(chk.set)} ${esc(chk.number)})" aria-label="Change art of ${esc(name)}">${glyph('art', 'sm')} ${esc(chk.set)} ${esc(chk.number)}</button>` : ''}`}</span>
+        ${some ? `<button type="button" class="m-ed-b" data-act="dec" aria-label="One less ${esc(name)}" ${p.count <= 1 ? 'disabled' : ''}>−</button>
         <button type="button" class="m-ed-b" data-act="inc" aria-label="One more ${esc(name)}">+</button>
-        <button type="button" class="m-ed-b rm" data-act="rm" aria-label="Remove ${esc(name)}">${icon('trash', 'sm')}</button></div>`;
+        ` : ''}<button type="button" class="m-ed-b rm" data-act="rm" aria-label="Remove ${esc(name)}">${icon('trash', 'sm')}</button></div>`;
     });
+    const had = rows.contains(document.activeElement) && document.activeElement.closest('.m-ed-row'), at = had && [had.dataset.i, document.activeElement.dataset.act];
     rows.innerHTML = html || `<p class="small dim m-ed-empty">No cards yet. Search above to add cards, or use <b>Edit as text</b> to paste a whole list.</p>`;
+    if (at) {   // the keyboard stays on the button it pressed
+      const b = rows.querySelector(`[data-i="${at[0]}"] [data-act="${at[1]}"]`);
+      const to = b ? b.disabled ? b.nextElementSibling : b : rows.querySelector(`[data-i="${at[0]}"] button`);   // its button is gone (one copy left): the row's first
+      if (to) to.focus({ preventScroll: true });
+    }
   }
   rows.addEventListener('click', e => {
     const b = e.target.closest('button[data-act]');
     if (!b) return;
     const i = +b.closest('.m-ed-row').dataset.i;
-    if (b.dataset.act === 'print') { const l = ed.fresh() && ed.result.lines.find(x => x.line === i + 1); if (l) ed.changePrinting(l); return; }
+    if (b.dataset.act === 'print') { const open = () => { const l = ed.fresh() && ed.result.lines.find(x => x.line === i + 1); if (l && l.ok) ed.changePrinting(l); }; if (ed.fresh()) open(); else ed.check().then(open); return; }
     const lines = ta.value.split('\n');
     const p = parseLine(lines[i]);
     if (!p || p.header) return;
@@ -619,8 +640,8 @@ function touchRows(root, ed, ta) {
   });
 
   // search: names from the server (prefix first), one tap adds the card (or one more of it)
-  let seq = 0, timer = 0, items = [];
-  const close = () => { sug.hidden = true; sug.innerHTML = ''; items = []; };
+  let seq = 0, timer = 0, items = [], found = null, enter = false;   // found: what items answers; enter: Enter came before the answer for what is typed
+  const close = () => { sug.hidden = true; sug.innerHTML = ''; items = []; found = null; enter = false; clearTimeout(timer); seq++; };
   const paintSug = note => {
     sug.innerHTML = note ? `<div class="small dim m-ed-note">${esc(note)}</div>`
       : items.map((n, k) => `<button type="button" class="m-ed-s" role="option" data-k="${k}">${icon('plus', 'sm')} ${esc(n)}</button>`).join('');
@@ -628,6 +649,7 @@ function touchRows(root, ed, ta) {
   };
   q.addEventListener('input', () => {
     clearTimeout(timer);
+    enter = false;
     const t = q.value.trim();
     if (t.length < 2) { close(); return; }
     timer = setTimeout(async () => {
@@ -636,11 +658,21 @@ function touchRows(root, ed, ta) {
         const r = await get(`/api/practice/cards?q=${encodeURIComponent(t)}&limit=8`);
         if (my !== seq || !q.isConnected) return;
         items = (r && r.ok && Array.isArray(r.names)) ? r.names : [];
+        found = t;
+        if (enter && items[0]) { add(items[0]); return; }
         paintSug(r && r.ok === false ? (r.error || 'Card search is not ready yet.') : items.length ? '' : `No card name matches “${t}”.`);
       } catch (e) { if (my === seq) { items = []; paintSug(e.message); } }
     }, 160);
   });
-  q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (items[0]) add(items[0]); } else if (e.key === 'Escape') close(); });
+  // on a PC the arrow keys go through the names; Enter takes the first one, or the one they stand on
+  q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (found !== q.value.trim()) enter = true; else if (items[0]) add(items[0]); } else if (e.key === 'Escape') close(); else if (e.key === 'ArrowDown' && items.length) { e.preventDefault(); sug.querySelector('[data-k]').focus(); } });
+  sug.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { close(); q.focus(); return; }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    ((e.key === 'ArrowDown' ? e.target.nextElementSibling : e.target.previousElementSibling) || q).focus();
+  });
+  q.addEventListener('blur', () => setTimeout(() => { if (!phone() && !box.contains(document.activeElement)) close(); }, 150));
   sug.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) add(items[+b.dataset.k]); });
   function add(name) {
     const lines = ta.value.split('\n');
@@ -656,6 +688,10 @@ function touchRows(root, ed, ta) {
     q.value = '';
     close();
     commit(lines.join('\n'));
+    if (!phone()) {   // the PC's list scrolls by itself: show the card that was added
+      const i = ta.value.split('\n').findIndex(s => { const p = parseLine(s); return p && !p.header && p.name.toLowerCase() === name.toLowerCase(); }), r = rows.querySelector(`[data-i="${i}"]`);
+      if (r) rows.scrollTop += r.getBoundingClientRect().top - rows.getBoundingClientRect().top - rows.clientHeight / 2;
+    }
     toast(at >= 0 ? `One more ${name}` : `Added ${name}`, 'good', 2200);
     q.focus({ preventScroll: true });
   }

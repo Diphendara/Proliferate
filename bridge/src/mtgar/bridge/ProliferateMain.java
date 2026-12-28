@@ -91,7 +91,8 @@ public final class ProliferateMain {
             launch();
         } catch (Throwable e) {
             e.printStackTrace();
-            fail("Proliferate could not start: " + (e.getMessage() == null ? e.toString() : e.getMessage()), lastLog);
+            String plain = installRoot == null ? null : StartTrouble.fromError(e, installRoot, serverJava(installRoot), StartTrouble.copy());   // 0.3.8
+            fail(plain != null ? plain : "Proliferate could not start: " + (e.getMessage() == null ? e.toString() : e.getMessage()), lastLog);
             System.exit(1);
         }
     }
@@ -112,12 +113,21 @@ public final class ProliferateMain {
 
     /** The server's log of this start (for the error message); null until it is known. */
     private static volatile Path lastLog;
+    /** This install's folder; null until it is known. */
+    private static volatile Path installRoot;
+
+    /** The Java program that runs the server. */
+    static Path serverJava(Path root) {
+        Path java = root.resolve("runtime").resolve("bin").resolve(isWindows() ? "java.exe" : "java");
+        return Files.exists(java) ? java : Path.of(System.getProperty("java.home"), "bin", isWindows() ? "java.exe" : "java");
+    }
 
     static void launch() throws Exception {
         Path jar = Path.of(ProliferateMain.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         Path appDir = jar.getParent();
         Path root = appDir.getParent();
         Path home = root.resolve("home");
+        installRoot = root;
         int port = PORT, wsPort = WS_PORT;
         String url = "http://127.0.0.1:" + port + "/app/";
         // 0.3.3: the icon clicked while an update is about to swap (or swaps) the program's folders: this launcher runs from
@@ -199,8 +209,12 @@ public final class ProliferateMain {
             throw new IOException(cannotWrite(docs, e), e);   // 0.3.3: the message was only the folder's name
         }
 
-        Path java = root.resolve("runtime").resolve("bin").resolve(isWindows() ? "java.exe" : "java");
-        if (!Files.exists(java)) java = Path.of(System.getProperty("java.home"), "bin", isWindows() ? "java.exe" : "java");
+        Path java = serverJava(root);
+        String gone = StartTrouble.missing(root, java, StartTrouble.copy());   // 0.3.8: said at once, in plain words
+        if (gone != null) {
+            fail(gone, null);
+            System.exit(1);
+        }
         String cp = appDir.resolve("bridge.jar") + File.pathSeparator + appDir.resolve("forge.jar");
         // R14 release: the heap follows the PC (40% of the memory, 1.5 to 2.5 GB; PROLIFERATE_HEAP_MB overrides) instead
         // of a fixed 4 GB that a 4 GB laptop cannot back; an out-of-memory error ends the server (and says so) instead of
@@ -272,7 +286,8 @@ public final class ProliferateMain {
         if (!up) {
             boolean alive = server.isAlive();
             if (alive) server.destroy();
-            fail(isWindows() && loopbackInLog(log) ? loopbackHelp(null) : alive ? "Proliferate's server did not answer after " + START_WAIT_MS / 60000 + " minutes, so it was stopped."
+            String plain = alive ? null : StartTrouble.fromLog(tail(log, 400), server.exitValue(), root, java, StartTrouble.copy());   // 0.3.8
+            fail(isWindows() && loopbackInLog(log) ? loopbackHelp(null) : plain != null ? plain : alive ? "Proliferate's server did not answer after " + START_WAIT_MS / 60000 + " minutes, so it was stopped."
                     : "Proliferate's server stopped while starting (exit code " + server.exitValue() + ").", log);
             System.exit(1);
         }
@@ -287,12 +302,17 @@ public final class ProliferateMain {
         everUp = true;
         holdRunLock(root);
         if (joinCode != null) JoinLink.claim(root, joinCode, STARTED);
+        else JoinLink.registerOnce(root);   // a friend's first link opens the app too, not only after Play with friends was opened once
         releaseStartLock();   // 0.3.3: a second click waiting for this start finds the server now
         if (!noWindow()) {   // env var: tests
             Process window = Launcherless.openAppWindow(joinCode == null ? url : url + place(port), prefs);
             windowProcess = window;
             int serverPort = port;
-            Thread w = new Thread(() -> watchWindow(window, "http://127.0.0.1:" + serverPort, false), "window-watch");
+            Thread w = new Thread(() -> {
+                String base = "http://127.0.0.1:" + serverPort;
+                watchWindow(window, base, false);
+                if (window != null) endIfStuck(base, current::get, Launcherless.ownProfileLock());
+            }, "window-watch");
             w.setDaemon(true);
             w.start();
             String openUrl = url;
@@ -347,7 +367,7 @@ public final class ProliferateMain {
         Process window = windowProcess;
         if (isMac() && window != null && window.isAlive()) window.destroy();
         // Quit, idle exit and "restart to update" end with 0; anything else is a crash (or out of memory)
-        if (code != 0 && !shuttingDown) fail("Proliferate's server stopped unexpectedly (exit code " + code + ")."
+        if (code != 0 && !shuttingDown && !endedStuck) fail("Proliferate's server stopped unexpectedly (exit code " + code + ")."
                 + (code == 3 ? " It ran out of memory." : ""), log);
         System.exit(code);
     }
@@ -970,7 +990,7 @@ public final class ProliferateMain {
             String tail = tail(log, 12);
             if (!tail.isBlank()) msg.append("\n\nIts last lines:\n").append(tail);
         }
-        msg.append("\n\nIf this keeps happening, please report it (with the log file) on the project's GitHub Issues page.");
+        msg.append("\n\nIf this keeps happening, please report it" + (log != null ? " (with the log file)" : "") + " on the project's GitHub Issues page.");
         System.err.println(msg);
         // 0.3.3: started by the updater (Updater.launchAndWait) and never came up: end now, so it puts the previous version
         // back and says why. This message kept the launcher alive, and the failed version counted as installed.
@@ -1136,11 +1156,46 @@ public final class ProliferateMain {
         } catch (InterruptedException e) {
             return;
         }
+        Thread guard = Launcherless.guard;   // fb-0505: another browser may be opening it right now
+        try {
+            if (guard != null) guard.join(30_000);
+        } catch (InterruptedException e) {
+            return;
+        }
         if (Launcherless.macFellBack) return;   // 2026-12-20 Mac app: the default browser shows the app now (see macWindowGuard)
         post(base + "/api/app/window-gone");
     }
 
     static long goneMillis = 12_000;   // not final: tests
+    static long stuckMillis = 60_000;  // not final: tests
+    static volatile boolean endedStuck;
+
+    /**
+     * 0.3.8 (Thor: "closed the tab, restarted the program and it's still there"): the window is closed, and the server this
+     * launcher started has not answered once for stuckMillis (its memory was full, for example): it can't hear that the window
+     * is gone and would stay until the PC restarts, so it is ended here. One that answers ends by itself (startIdleExit).
+     */
+    static void endIfStuck(String base, java.util.function.Supplier<Process> server, Path lock) {
+        if (lock == null || Launcherless.macFellBack) return;   // the default browser shows the app: its window may be open
+        long since = System.currentTimeMillis();
+        try {
+            for (Process p = server.get(); p != null && p.isAlive(); p = server.get()) {
+                if (answers(base + "/app/")) {
+                    if (!profileInUse(lock)) post(base + "/api/app/window-gone");   // the first one may not have arrived
+                    return;
+                }
+                if (System.currentTimeMillis() - since >= stuckMillis) {
+                    System.out.println("The window is closed and the server has not answered for " + stuckMillis / 1000 + " s; ending it.");
+                    endedStuck = true;
+                    p.destroyForcibly();
+                    return;
+                }
+                Thread.sleep(1000);
+            }
+        } catch (InterruptedException e) {
+            // the launcher is ending
+        }
+    }
 
     /** True once nothing has listened on base's port for goneMillis (asked every 2 s at most; lastUp[0] = last seen). */
     static boolean gone(String base, long[] lastUp) {
@@ -1330,12 +1385,22 @@ public final class ProliferateMain {
                     browsers.add(System.getProperty("user.home") + "/Applications/" + app);
                 }
             }
+            if (testBrowsers != null) {
+                browsers.clear();
+                browsers.addAll(testBrowsers);
+            }
             List<String> flags = windowFlags(url, prefsFile);
             int page = url.indexOf('#');
             if (page >= 0) System.out.println("Going back to " + url.substring(page));
             // 0.3.3: the app is in Safari since the app window failed: the game's seat is known only there, not in Chrome
             Path own = ownProfileLock();
-            if (macFellBack && own != null && !profileInUse(own)) browsers.clear();
+            if (macFellBack && own != null && !profileInUse(own)) {
+                browsers.clear();
+                if (isWindows()) {   // fb-0505: in the browser that has it already
+                    elsewhere.accept(url, failedBrowser);
+                    return null;
+                }
+            }
             for (String b : browsers) {
                 if (new File(b).exists()) {
                     try {
@@ -1357,8 +1422,10 @@ public final class ProliferateMain {
                             }
                             System.out.println("App window: " + b);
                         }
+                        int loads = isWindows() ? Math.max(0, pageLoads(URI.create(url).getPort())) : 0;
                         Process p = pb.start();
                         if (isMac()) macWindowGuard(p, url);
+                        else if (isWindows()) windowGuard(p, url, b, loads);
                         return p;
                     } catch (IOException ignored) {
                         // try the next one
@@ -1373,12 +1440,102 @@ public final class ProliferateMain {
                 }
                 return null;
             }
+            browse(url);
+            return null;
+        }
+
+        /** @return false: no browser took it (Windows: said in a message) */
+        private static boolean browse(String url) {
             try {
                 java.awt.Desktop.getDesktop().browse(URI.create(url));
+                return true;
             } catch (Exception e) {
                 System.err.println("Open " + url + " in your browser.");
+                if (isWindows()) sayNoBrowser(url);   // 0.3.8: nothing showed at all
+                return false;
             }
-            return null;
+        }
+
+        /** Beside the app, which goes on. */
+        private static void sayNoBrowser(String url) {
+            Thread t = new Thread(() -> fail(StartTrouble.noBrowser(url), null), "no-browser");
+            t.setDaemon(true);
+            t.start();
+        }
+
+        static volatile List<String> testBrowsers;   // tests: these programs instead of Edge and Chrome
+        static volatile java.util.function.BiConsumer<String, String> elsewhere = Launcherless::openElsewhere;   // not final: tests
+        /** The browser that gave no window (fb-0505). */
+        private static volatile String failedBrowser = "";
+        /** Looks whether the app window comes up (watchWindow waits for its answer before it reports the window gone). */
+        static volatile Thread guard;
+        static long windowMillis = 60_000;   // not final: tests
+
+        /**
+         * fb-0505 (Microsoft Edge switched off on the PC, its program still there): the process started and ended at once, no
+         * window came, and the app ended again without a word. When the browser ends without taking the app's profile, or has not
+         * taken it after 60 s, and no page was loaded, the app opens in Chrome, else in the default browser.
+         */
+        private static void windowGuard(Process window, String url, String browser, int loads) {
+            Path lock = ownProfileLock();
+            if (lock == null) return;
+            int port = URI.create(url).getPort();
+            Thread t = new Thread(() -> {
+                try {
+                    long start = System.currentTimeMillis(), ended = 0;
+                    while (true) {
+                        if (profileInUse(lock)) return;
+                        long now = System.currentTimeMillis();
+                        if (ended == 0 && !window.isAlive()) ended = now;
+                        if (ended != 0 ? now - ended >= 4000 : now - start >= windowMillis) break;   // it may hand over to a process of its own
+                        Thread.sleep(250);
+                    }
+                    if (portFree(port)) return;   // the app has ended meanwhile
+                    macFellBack = true;
+                    if (pageLoads(port) > loads) return;   // it is open in a window of the browser's usual profile
+                    failedBrowser = browser;
+                    System.out.println("The app window did not come up (" + browser + (ended != 0 ? " ended with " + window.exitValue() : " shows nothing")
+                            + "); opening Proliferate in another browser.");
+                    elsewhere.accept(url, browser);
+                } catch (InterruptedException e) {
+                    // the launcher is ending
+                }
+            }, "window-guard");
+            t.setDaemon(true);
+            guard = t;
+            t.start();
+        }
+
+        /** Chrome with its usual profile, unless Chrome is what failed; else the default browser. Says so when no page loads in 30 s. */
+        private static void openElsewhere(String url, String failed) {
+            int port = URI.create(url).getPort(), loads = Math.max(0, pageLoads(port));
+            boolean opened = false;
+            for (String env : failed.endsWith("chrome.exe") ? List.<String>of() : List.of("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")) {
+                String chrome = System.getenv(env) + "/Google/Chrome/Application/chrome.exe";
+                if (opened || !new File(chrome).exists()) continue;
+                try {
+                    new ProcessBuilder(chrome, "--app=" + url, "--window-size=1440,900").redirectErrorStream(true)
+                            .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+                    opened = true;
+                } catch (IOException e) {
+                    // the default browser then
+                }
+            }
+            if (!opened && !browse(url)) return;
+            Thread t = new Thread(() -> {
+                try {
+                    for (int i = 0; i < 60; i++) {
+                        Thread.sleep(500);
+                        int now = pageLoads(port);
+                        if (now > loads || now < 0 && portFree(port)) return;   // it is there, or the app has ended
+                    }
+                    sayNoBrowser(url);
+                } catch (InterruptedException e) {
+                    // the launcher is ending
+                }
+            }, "page-watch");
+            t.setDaemon(true);
+            t.start();
         }
 
         /**

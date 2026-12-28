@@ -1,9 +1,11 @@
 package forge.ai.ability;
 
 import forge.ai.AiAbilityDecision;
+import forge.ai.AiAttackController;
 import forge.ai.AiPlayDecision;
 import forge.ai.ComputerUtil;
 import forge.ai.ComputerUtilCost;
+import forge.ai.SmartAi;
 import forge.ai.SpellAbilityAi;
 import forge.game.ability.AbilityUtils;
 import forge.game.card.Card;
@@ -286,7 +288,15 @@ public class LifeLoseAi extends SpellAbilityAi {
         sa.resetTargets();
         PlayerCollection opps = ai.getOpponents().filter(PlayerPredicates.isTargetableBy(sa));
         // try first to find Opponent that can lose life and lose the game
-        if (!opps.isEmpty()) {
+        if (SmartAi.on(ai, SmartAi.WHO)) {
+            final PlayerCollection lose = opps.filter(p -> p.canLoseLife() && !p.cantLoseForZeroOrLessLife());
+            if (!lose.isEmpty()) {
+                final int n = AbilityUtils.calculateAmount(sa.getHostCard(), sa.getParamOrDefault("LifeAmount", "0"), sa);
+                final PlayerCollection die = lose.filter(p -> p.getLife() <= n);
+                sa.getTargets().add(AiAttackController.choosePreferredDefenderPlayer(ai, false, die.isEmpty() ? lose : die));
+                return true;
+            }
+        } else if (!opps.isEmpty()) {
             for (Player opp : opps) {
                 if (opp.canLoseLife() && !opp.cantLoseForZeroOrLessLife()) {
                     sa.getTargets().add(opp);

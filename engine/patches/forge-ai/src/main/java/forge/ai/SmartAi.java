@@ -69,6 +69,40 @@ public final class SmartAi {
     /** Cards marked "not for the AI" that it plays well enough: {@link SmartCasts}. */
     public static final String CASTS = "casts";
 
+    /** Firebending's mana is spent before combat ends: {@link SmartBending}. */
+    public static final String BENDING = "bending";
+
+    /** "Should I play this now?": a play against its own next turn: {@link SmartTwoTurns}. */
+    public static final String TWO_TURNS = "twoturns";
+
+    /** The strongest player's blockers stop the attack: it goes where it gets through (see AiAttackController.chooseOpen). */
+    public static final String OPEN = "open";
+    /** Damage to each creature counts what every rival loses, and a sweep comes before a card's other modes when the AI is about to die. */
+    public static final String SWEEP = "sweep";
+
+    /** Burn looks at what every rival has, and a planeswalker is one target among the others (see DamageDealAi.bestToKill). */
+    public static final String BURN = "burn";
+    /** An attack goes at a planeswalker only when that is the bigger problem than its controller (see AiAttackController.worthAttacking). */
+    public static final String WALKER = "walker";
+    /** What a permanent does counts when a removal chooses: card draw, tokens, mana, doublers, anthems (see ComputerUtilCard.engineBonus). */
+    public static final String VALUE = "value";
+    /** "Target player loses life, sacrifices, discards": one rule for whom (strongest board, or who dies; by chance among nearly equal ones). */
+    public static final String WHO = "who";
+    /** "Pay or lose it" every upkeep: not when the bill eats most of the turn (see SacrificeAi.billEatsTheTurn). */
+    public static final String UPKEEP = "upkeep";
+    /** Damage that has to hit something hits a rival himself before anything of its own (see DamageDealAi.damageChoosingTargets). */
+    public static final String RIVAL_FIRST = "rivalfirst";
+    /** Somebody another rival already attacked this round is left alone, unless he dies or leads (see AiAttackController.chooseCalm). */
+    public static final String CALM = "calm";
+    /** A rival who surely dies in combat this turn is attacked, before every other thought (see AiAttackController.chooseSureKill). */
+    public static final String SURE_KILL = "surekill";
+    /** The last blocker stays in front of a trampling commander whose 21st damage it prevents (see AiBlockController.stopsCommander). */
+    public static final String COMMANDER_21 = "commander21";
+    /** A rival's Aura that shuts off the AI's own creature is worth what that creature would be (see ComputerUtilCard.holdsOwnCreature). */
+    public static final String FREE_OWN = "freeown";
+    /** OPEN attacks a player far behind only for a reason, not every second time (see AiAttackController.worthHitting). */
+    public static final String OPEN_STRICT = "openstrict";
+
     /** Built and tested, but not better in games of the new AI against the old one: off in the app. */
     private static final java.util.Set<String> OFF = java.util.Set.of(TARGET, BLOCK_TRADE);
 

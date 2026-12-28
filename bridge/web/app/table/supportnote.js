@@ -1,33 +1,39 @@
-// Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
-// Proliferate: the quiet "support" line on the game-over card. Every rule lives in common/supportnudge.js: after a win or a games milestone (25th,
-// 50th, 100th...), only for regular players, at most once a week, x = later / x twice = never, never for supporters,
-// never in practice games. Nothing here ever shows while a game is running.
+// Proliferate: the quiet support line, on the result screen after a win and under the win rate of a deck test.  Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
+// When it may be there, and that any of its buttons ends it for good: common/supportnudge.js.
 import * as nudge from '../common/supportnudge.js';
 import { iWon } from './util.js';
 
-const ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th'));
+const ASK = "Proliferate is free and staying free. If you ever feel like buying me a coffee, it goes right back into the app. No pressure at all.";
+const line = lead => `<div class="support-note" role="note" aria-label="Support Proliferate"><p>${lead} ${ASK}</p>
+  <div class="support-note-btns"><a href="${String(nudge.donateLink()).replace(/"/g, '%22')}" target="_blank" rel="noopener" data-support="yes"><span class="dollar" aria-hidden="true">$</span> Support Proliferate</a><button type="button" data-support="no">No thanks</button><button type="button" data-support="already">I already do</button></div></div>`;
 
-export function supportNote(m, me) {
+/** On the result screen. quiet: a friend's table, or one with friends at it (the game still counts). */
+export function supportNote(m, me, { quiet = false } = {}) {
   try {
     if (!m || !me) return '';
-    const r = nudge.gameOver({ id: `${m.turns}|${m.winner}|${m.durationMs || ''}`, won: iWon(m, me), practice: !!m.practiceGame });
-    const url = r.show && nudge.donateLink();
-    if (!url) return '';
-    // 2026-12-17: a few honest wordings in turn, so a regular never reads the same line twice in a row
-    const wins = ['Enjoyed that?', 'Good game!', 'Nice win.'];
-    const lead = r.milestone ? `That was your ${ord(r.n)} game in Proliferate.` : wins[r.n % wins.length];
-    const ask = r.milestone ? 'It is free for everyone; players keep it going.' : 'Proliferate is free; players keep it going.';
-    return `<p class="tw-over-support">${lead} ${ask} <a href="${String(url).replace(/"/g, '%22')}" target="_blank" rel="noopener" data-support><span class="dollar" aria-hidden="true">$</span> Support Proliferate</a>`
-      + ` <button type="button" class="tw-over-support-already" title="You already support it: this won't come back">I already do</button>`
-      + ` <button type="button" class="tw-over-support-x" title="${nudge.dismissLabel()}" aria-label="${nudge.dismissLabel()}">×</button></p>`;
+    const r = nudge.gameOver({ id: `${m.turns}|${m.winner}|${m.durationMs || ''}`, won: iWon(m, me), practice: !!m.practiceGame, stuck: !!m.stuck, friends: quiet });
+    return r.show ? line(r.time > 1 ? `Nice win, and thank you for playing ${r.games} games.` : 'Nice win!') : '';
   } catch { return ''; }
 }
+/** Under the win rate of a test that just finished. */
+export function supportTestNote(id, good) {
+  try { return nudge.testFinished(id, good).show ? line('Your numbers are in.') : ''; } catch { return ''; }
+}
 
+const AFTER = {
+  yes: "Thank you! Ko-fi opens in your browser. You won't see this again.",
+  no: "All good. You won't see this again. Have fun!",
+  already: "Thank you so much! You won't see this again.",
+};
 export function bindSupportNote(root) {
-  const line = root && root.querySelector('.tw-over-support');
-  if (!line) return;
-  const done = text => { line.textContent = text; line.classList.add('tw-over-support-done'); };
-  line.querySelector('[data-support]').addEventListener('click', () => nudge.clicked());
-  line.querySelector('.tw-over-support-already').onclick = () => { nudge.markSupporter(true); done('Thank you so much! ♥ You won’t see this again.'); };
-  line.querySelector('.tw-over-support-x').onclick = () => done(nudge.dismiss());
+  const box = root && root.querySelector('.support-note');
+  if (box) box.addEventListener('click', e => {
+    const k = e.target.closest('[data-support]')?.dataset.support;
+    if (!k) return;
+    if (k === 'already') nudge.markSupporter(true); else nudge.end();
+    setTimeout(() => {   // (after the link has opened)
+      const p = document.createElement('p'); p.textContent = AFTER[k]; p.setAttribute('role', 'status'); p.tabIndex = -1; p.style.outline = 'none';
+      box.replaceChildren(p); p.focus({ preventScroll: true });
+    }, 0);
+  });
 }
