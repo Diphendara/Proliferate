@@ -52,6 +52,7 @@ final class GameTape implements GameClock.Tape {
     /** Somebody is about to see something new: how far the game is goes to the copies first, on the same line. So nothing anybody has seen is ever undone. */
     volatile Runnable onShow = () -> {};
     private volatile long shown = -1;
+    volatile long seen = -1;   // the last position any friend was sent something at (for the tests)
     private void show() {
         long n = tick;
         if (reading || n == shown) return;
@@ -421,7 +422,7 @@ final class GameTape implements GameClock.Tape {
 
         GameTape tape() { return GameTape.this; }
 
-        @Override public void send(JsonObject m) { show(); inner.send(turned(m, seqPlus)); }
+        @Override public void send(JsonObject m) { show(); if (!reading && friend()) seen = tick; inner.send(turned(m, seqPlus)); }
         @Override public boolean aiPlays() { return ai; }
         @Override public boolean friend() { return friend != null ? friend : inner.friend(); }
         @Override public void wake() { if (!reading) inner.wake(); }
