@@ -78,7 +78,7 @@ export async function render(view, params = {}) {
     if (retry) retry.onclick = () => window.dispatchEvent(new HashChangeEvent('hashchange'));   // the router draws this screen again
     return () => {};
   }
-  takeBack(info, post);   // 0.3.8: a table of mine that may have gone on elsewhere
+  takeBack(info);   // 0.3.8: a table of mine that may have gone on elsewhere
   // R15 live-friends: a failed deck list (busy server) left an empty picker with no word why; now it says so + Try again
   let deckLoadFailed = false;
   try { deckList = await api.decks(); } catch { deckLoadFailed = true; }
@@ -181,7 +181,7 @@ export async function render(view, params = {}) {
   }
   function leaveRoom() {
     if (lobby) lobby.leave();
-    if (gState && !(gState.lobby && gState.lobby.started)) { forgetRoom(gState.url, gState.lobby?.key || 'none'); if (info.copies) post('/api/online/heir', { stop: true }).catch(() => {}); }   // (in a running game the seat waits)
+    if (gState && !(gState.lobby && gState.lobby.started)) { forgetRoom(gState.url, gState.lobby?.key || 'none'); if (info.copies) post('/api/online/heir', { stop: true, back: true }).catch(() => {}); }   // (in a running game the seat waits)
     lobby = null; gState = null;
     try { sessionStorage.removeItem(SESSION); } catch { /* ignore */ }
     if (F?.view?.knock) F.call('unknock');
@@ -1104,7 +1104,7 @@ export async function render(view, params = {}) {
         const own = key || back ? '' : seatInstead(url, name, why);
         if (own && alive) { startGuest(url, code, name, own); return; }
         try { sessionStorage.removeItem(SESSION); } catch { /* ignore */ }
-        if (seatGone(why) && info.copies) post('/api/online/heir', { stop: true }).catch(() => {});
+        if (seatGone(why) && info.copies) post('/api/online/heir', { stop: true, back: true }).catch(() => {});
         if (seatGone(why)) forgetRoom(url, gState?.lobby?.key || key || 'none');
         if (F.view?.knock) F.call('unknock');
         if (!alive) return;

@@ -847,21 +847,26 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     onMessage({ ...st.lastResult, type: 'gameOver', state: st.lastResult.state || ctx.state });
   }
 
-  /** 0.3.8 host switching: a game that moved is over. Nobody can start the next one from here (its room was the first host's): what to do instead. False = an ordinary game. */
-  function movedOver() {
+  /**
+   * 0.3.8 host switching: a game that moved is over. Whoever's app runs it now starts the next one, as the first host did ("waiting" says when it can);
+   * with the line closed only a new table helps. False = an ordinary game.
+   */
+  function movedOver(closed) {
     if (!isRemote || !friends.moved) return false;
-    const again = againBtn(), note = $('.tw-over .tw-over-note'), app = location.hash.startsWith('#/');
-    if (note) note.textContent = 'This game is over. To play again, one of you hosts a new table.';
+    const again = againBtn(), note = $('.tw-over .tw-over-note'), mine = friends.moved === ctx.me, app = location.hash.startsWith('#/');
+    if (note) note.textContent = closed ? 'This table is closed. To play again, one of you hosts a new table.' : '';
     if (!again) return true;
-    again.hidden = !app; again.disabled = false; again.classList.remove('tw-over-wait'); again.title = ''; again.textContent = 'Play with friends';   // (a browser can't host: only the words)
-    again.onclick = () => { exit(); setTimeout(() => { location.hash = '#/online'; }, 50); };
+    again.hidden = !!closed && !app; again.title = ''; again.classList.toggle('tw-over-wait', !closed && !mine);   // (a browser can't host: only the words)
+    again.disabled = !closed && !(mine && waitingNewGame);
+    again.textContent = closed ? 'Play with friends' : !mine ? `Waiting for ${friends.moved}` : waitingNewGame ? againText() : 'One moment…';
+    if (closed) again.onclick = () => { exit(); setTimeout(() => { location.hash = '#/online'; }, 50); };
     return true;
   }
   /** After game over the socket closed: the result stays, but Rematch cannot work any more. */
   function serverGone(text) {
     ended = true;
     clearTimeout(reconnectTimer); reconnectTimer = 0;
-    if (movedOver()) return;
+    if (movedOver(true)) return;
     const again = againBtn();
     // a phone's big button is never a dead one: a new game, or back to the friend's room page
     if (again && device.phone && again.matches('.tw-over-again')) {
@@ -1153,7 +1158,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       // soak B7 (0.2.4 audit): Forge's own notes ("Carol picked You", die rolls, votes, error dialogs): log + feed, no toast
       case 'message': if (m.chance) showChance(m); if (m.text) { addLog([{ text: m.text, hidden: true }], ctx.state); pushFeed(m.text); } break;
       case 'reveal': showReveal(m); break;               // R3: cards shown to you that need no answer
-      case 'waiting': waitingNewGame = true; if (!gameOver) overOnArrival(); else if (resultPending) overBack(); break;   // 0.3.3: the result is saved now: a page that came in just before it shows it, or offers Rematch again
+      case 'waiting': waitingNewGame = true; if (!gameOver) overOnArrival(); else if (!movedOver() && resultPending) overBack(); break;   // 0.3.3: the result is saved now: a page that came in just before it shows it, or offers Rematch again
       // the answer to {"type":"resend"} when nothing is open for this seat: the game is simply busy elsewhere
       case 'noDecision': break;
       case 'card': { const r = lookups.get(m.ref); if (r) { lookups.delete(m.ref); r(m); } break; }

@@ -18,7 +18,7 @@ const list = n => n.length < 2 ? n.join('') : n.slice(0, -1).join(', ') + ' and 
  */
 export function waitLine(m, s, { host = false, keep = 0, paused = false, safe = '' } = {}) {   // (safe = whose app goes on when this PC stays offline, 0.3.8)
   if (m.disconnected) {
-    if (m.link) return { text: `The online connection is down. It comes back by itself, and everybody keeps their seat.${safe ? ` If it takes longer than about 3 minutes, the game goes on in ${safe} Proliferate.` : ''}`, buttons: host && m.ai ? ['ai'] : [] };
+    if (m.link) return { text: `The online connection is down. It comes back by itself, and everybody keeps their seat.${safe ? ` If it takes longer than about 3 minutes, the game goes on in ${safe} Proliferate.` : ''}`, buttons: host && m.ai && !safe ? ['ai'] : [] };   // (an AI set now would be gone after the change)
     const text = `Waiting for ${m.name} to reconnect (${clock(s)})…${m.ai ? ' After that the AI plays for them.' : ''}`;
     return { text, buttons: host ? [...(m.ai ? ['ai'] : []), 'device'] : [] };
   }
@@ -412,8 +412,8 @@ export function createFriends(o) {
     /** A new connection: who the AI plays for now, who is here. */
     welcome(m) { canLeave = !!m.aiPlay; const moved = talkIs(m.talk, true); sitting(m.people); ais.clear(); mine = null; asked = false; root.querySelector('.tw-aiseat')?.remove(); for (const a of m.seatAi || []) seatAi(a, true); return moved; },
     passed(m) { o.dropQuestion?.(); toast(m.text || 'Your host passed for you this once.', '', 5000); },
-    /** Does the game run in somebody else's app than the first host's? */
-    get moved() { return !!runs; },
+    /** In whose app the game runs, when it isn't the first host's any more; else ''. */
+    get moved() { return runs; },
     playedByAi: name => [...ais.values()].includes(name),
     get away() { return !!mine; },
     get othersFirst() { return !!now && !now.disconnected; },   // the game is there, somebody else is asked
