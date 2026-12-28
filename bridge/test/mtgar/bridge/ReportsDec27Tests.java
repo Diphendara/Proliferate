@@ -116,6 +116,12 @@ final class ReportsDec27Tests {
         f.check(taxed.has("X=1 paid with 3") && count(taxed, 1, "Pest") == 2, "a Chancellor: X is 1, the tax is paid, two Pests: " + taxed.log);
         AiChoiceTests.Seat free = AiChoiceTests.board(2, 3, null, "p0battlefield=" + targets, hand, library, lands);
         f.check(free.has("X=2 paid with 5") && count(free, 1, "Pest") == 4, "no Chancellor: X is 2 as before: " + free.log);
+        // the same rule at other amounts of mana, and the other two cards that ask for more: {name, lands, X, Pests}
+        for (String[] t : new String[][] { { "Chancellor of the Annex", "3", "", "0" }, { "Chancellor of the Annex", "4", "X=1 paid with 3", "2" }, { "Nether Void", "7", "X=1 paid with 3", "2" },
+                { "Nether Void", "8", "X=2 paid with 5", "4" }, { "Spelltithe Enforcer", "5", "X=1 paid with 3", "2" }, { "Spelltithe Enforcer", "6", "X=2 paid with 5", "4" } }) {
+            AiChoiceTests.Seat s = AiChoiceTests.board(2, 3, null, "p0battlefield=" + t[0] + ";" + targets, hand, library, "p1battlefield=" + BoardsQaTests.many("Forest", Integer.parseInt(t[1])));
+            f.check((t[2].isEmpty() ? s.cast("Opponent", "Pest Infestation").isEmpty() : s.has(t[2])) && count(s, 1, "Pest") == Integer.parseInt(t[3]), t[0] + ", " + t[1] + " lands: " + (t[2].isEmpty() ? "waits" : t[2]) + ": " + s.log);
+        }
     }
 
     /** fb-0491: at 2 life the AI let its own Enchanter's Bane kill it instead of sacrificing it. */
