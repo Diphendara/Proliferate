@@ -28,6 +28,7 @@ import forge.game.ability.AbilityFactory;
 import forge.game.ability.AbilityUtils;
 import forge.game.ability.ApiType;
 import forge.game.ability.SpellAbilityEffect;
+import forge.game.ability.effects.CharmEffect;
 import forge.game.ability.effects.DetachedCardEffect;
 import forge.game.card.*;
 import forge.game.card.CardPlayOption.PayManaCost;
@@ -1032,6 +1033,7 @@ public final class GameActionUtil {
         }
 
         if (ability.getApi() == ApiType.Charm) {
+            CharmEffect.takeBackDilemma(ability); // Proliferate (The Caretaker)
             // reset chain
             ability.setSubAbility(null);
             ability.setChosenList(null);

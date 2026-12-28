@@ -1663,6 +1663,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 @keyframes tw-nudge { 50% { box-shadow: 0 0 0 3px rgba(244, 184, 96, .85), 0 0 26px rgba(244, 184, 96, .55); } }
 @media (prefers-reduced-motion: reduce) { .tw-nudged .tw-actions { animation: none; box-shadow: 0 0 0 3px rgba(244, 184, 96, .85); } }
 .tw-conceding { top: 92px; }   /* 0.3.3 (hunt): a concession waiting for the connection, under "Waiting for Bob" */
+.tw-touch .tw-hostaway { width: max-content; max-width: min(calc(100% - 16px), 720px); box-sizing: border-box; padding: 8px 14px; border-radius: 16px; text-align: center; }   /* 0.3.8: two to eight lines: in a round pill the first and last words touched the outline */
 /* R11 "Playable now": cards you may play from exile, a graveyard or the top of a library. The tray shares the hand's
    grid cell (left side); the hand gets that much more left padding, so the tray never covers a hand card, the action
    panel or the battlefield's attachment strips. Table cards inside: the usual glow (tw-playable / tw-unaff), click,

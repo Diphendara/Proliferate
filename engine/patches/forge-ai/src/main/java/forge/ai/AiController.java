@@ -3292,7 +3292,7 @@ public class AiController {
             return null;
         }
         // Proliferate: also when the time is up: the first play in the AI's own order. Comparing would lose them all
-        if (cfg == null || AITimeoutTracker.remainingNanos() <= 0) { // out of budget
+        if (cfg == null || forge.util.GameClock.passed(AITimeoutTracker.remainingNanos() <= 0)) { // out of budget
             return approved.isEmpty() ? null : approved.get(0); // out of budget
         }
         if (mode == FlatMonteCarloPicker.Mode.MAIN && extras.isEmpty() && approved.size() < 2
@@ -3770,7 +3770,7 @@ public class AiController {
                     AITimeoutTracker.check();
                     // Proliferate: with a play in hand, don't spend the second half of the time looking for more to compare it
                     // with: when time runs out in here the AI passes and the plays already found are lost
-                    if (!approvedPlays.isEmpty() && AITimeoutTracker.remainingNanos() < timeoutNanos / 2) {
+                    if (!approvedPlays.isEmpty() && forge.util.GameClock.passed(AITimeoutTracker.remainingNanos() < timeoutNanos / 2)) {
                         break;
                     }
 
@@ -3880,14 +3880,17 @@ public class AiController {
         t.start();
         try {
             // wait only for what is left of the shared deadline (not a fresh full timeout per call)
-            final List<SpellAbility> found = future.get(Math.max(0, deadlineNanos - System.nanoTime()), TimeUnit.NANOSECONDS);
-            if (!found.isEmpty() && System.nanoTime() - deadlineNanos >= 0) {
+            final List<SpellAbility> found = future.get(forge.util.GameClock.patience(Math.max(0, deadlineNanos - System.nanoTime())), TimeUnit.NANOSECONDS);
+            if (!found.isEmpty() && forge.util.GameClock.passed(System.nanoTime() - deadlineNanos >= 0)) {
                 found.removeIf(sa -> !loopApproved(sa)); // Proliferate: it stopped at the deadline by itself: the same look as when it came late
             }
             return found;
         } catch (InterruptedException | ExecutionException | TimeoutException e) {
             e.printStackTrace();
             if (e instanceof TimeoutException) {
+                if (forge.util.GameClock.tape() != null) {
+                    forge.util.GameClock.tape().broken("the AI's thought took too long");
+                }
                 // log where the eval thread currently is - each timeout doubles as a
                 // profiler sample for diagnosing remaining AI slowdowns from user logs
                 StringBuilder sb = new StringBuilder("AI eval thread at timeout:");

@@ -1211,7 +1211,7 @@ public final class TesterServer {
                 if (!cfg.houseRules && d != null) {
                     List<String> banned = HouseRules.banned(fmt, d);
                     if (!banned.isEmpty()) {
-                        out.addProperty("error", HouseRules.refusal(who, banned));
+                        out.addProperty("error", HouseRules.refusal(who, banned, fmt));
                         out.addProperty("banned", true);
                         if (i > 0 && !event) out.addProperty("seat", i + 1);
                         return out;

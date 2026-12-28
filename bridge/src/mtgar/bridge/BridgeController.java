@@ -587,7 +587,12 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
         for (int i = 0; ; i++) {
             int asked = decider.decisionsAsked;
             if (super.playSaFromPlayEffect(tgtSA)) return true;
-            if (once || i >= FREE_CAST_AGAIN || decider.decisionsAsked == asked || decider.hasConceded() || game.isGameOver()) return false;
+            if (decider.decisionsAsked == asked && !once && !decider.hasConceded() && !game.isGameOver()) {
+                // The Caretaker finds a Counterspell: "Yes" did nothing, without a word
+                decider.note("notice", host.getName() + " can't be cast right now" + (tgtSA.usesTargeting() && !tgtSA.getTargetRestrictions().hasCandidates(tgtSA) ? ": there is nothing it can target" : "") + ".");
+                return false;
+            }
+            if (once || i >= FREE_CAST_AGAIN || decider.hasConceded() || game.isGameOver()) return false;
             Card now = game.getCardState(host, null);
             // known no. 6 (Mizzix's Mastery, Isochron Scepter): the copy of a card is in no zone's list, only the taken-back cast knows it
             if (now == null && host.isToken() && host.getCopiedPermanent() != null) now = tgtSA.getHostCard();
@@ -2424,6 +2429,7 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
                         continue;
                     if (!(s.usesTargeting() && s.getTargetRestrictions() != null && s.getTargetRestrictions().getZone().contains(ZoneType.Stack)
                             && (s.canTargetSpellAbility(top) || targetsWithItself(sa, s, top)))) continue;
+                    if (s.getApi() == forge.game.ability.ApiType.Counter && s.getParamOrDefault("ConditionPresent", "").contains("ManaSpent EQ0") && top.getTotalManaSpent() > 0) continue;   // fb-0487: Nix does nothing to a spell that was paid for
                     // 0.3.3 (hunt batch 1 #9: Deflecting Swat / Spellskite asked about every spell and trigger): a redirect
                     // answers only an item with chosen targets, and Spellskite only one that could target Spellskite
                     if (s.getApi() == forge.game.ability.ApiType.ChangeTargets && !redirectable(top, s.hasParam("DefinedMagnet") ? sa.getHostCard() : null)) continue;
@@ -2908,6 +2914,8 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
         if (fb != null) return fb;
         String last = lastUseBeforeOwnTrigger(game, playable);
         if (last != null) return last;
+        String again = useBeforeItUntaps(game, playable);
+        if (again != null) return again;
         String win = emptiesBeforeOwnWin(game, playable);
         if (win != null) return win;
         String round = sacrificeBeforeOwnReturn(game, playable);
@@ -3191,6 +3199,25 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
             // fb-0340: nothing but its mana can be used (Urza's Saga, one Forest and Grizzly Bears): it lasts for the rest of this main phase
             if (game.getPhaseHandler().isPlayerTurn(player) && game.getPhaseHandler().getPhase().isMain() && manaStillOfUse(host, playable))
                 return "Last chance to tap " + host.getName() + " for mana: its " + topName(top) + " is about to remove it";
+        } catch (RuntimeException e) {
+            // no stop
+        }
+        return null;
+    }
+
+    /**
+     * fb-0443 (Ragost: "not given priority at end of each player's turn"): its own untap at the end step is on the stack while it is still
+     * untapped, so a use of its {T} ability is lost unless you use it now. Once it is tapped, or has untapped, this no longer asks.
+     */
+    private String useBeforeItUntaps(Game game, List<Playable> playable) {
+        try {
+            if (game.getStack().isEmpty() || !decider.stops.beforeMyTurn()) return null;
+            SpellAbility top = game.getStack().peekAbility();
+            Card host = top == null || !top.isTrigger() || top.getActivatingPlayer() != player ? null : top.getHostCard();
+            if (host == null || !host.isInPlay() || host.isTapped() || host.getController() != player || !SmartStops.untapsItself(top.getTrigger())) return null;
+            for (Playable p : playable)
+                if (p.affordable() && p.sa().getHostCard() == host && SmartStops.tapsForMore(p.sa()))
+                    return host.getName() + " is about to untap: use it now and you can use it again";
         } catch (RuntimeException e) {
             // no stop
         }

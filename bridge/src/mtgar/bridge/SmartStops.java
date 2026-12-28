@@ -36,6 +36,7 @@ import forge.game.spellability.TargetChoices;
  *   - you (or one of your planeswalkers/battles) are being attacked, in the declare-attackers step
  *   - the end step of the player right before you (last instant-speed window before your turn)
  *   - an opponent's upkeep or end step that brings you a free action you haven't been asked about yet (see newChance)
+ *   - an end step in which a card of yours is about to untap by itself while you could still use it (Ragost: BridgeController.useBeforeItUntaps)
  *   - any extra steps you chose for opponents' turns
  *   - "hold priority" is on (you want to respond to your own spell, or combo)
  * Pass otherwise. Your own spell/ability on top of the stack passes (let it resolve) unless you hold.
@@ -356,6 +357,7 @@ public final class SmartStops {
                                        boolean couldPay, String answerTop, Held held) {
         this.held = held;
         chancesUsed(game, player);
+        noteHit(game, player);
         Verdict v = decideNow(game, player, hasActions, worthResponding, otherZone, idle, couldPay, answerTop);
         // 0.3.3 (combos audit #6: an AI's Vito + Exquisite Blood loop stopped you at every trigger): count the stops for the same
         // opponent trigger in a row in this step (repeatedStop: the table then offers Resolve all with one item on the stack)
@@ -421,8 +423,7 @@ public final class SmartStops {
                 boolean itself = !again && game.getPhaseHandler().getPhase() == PhaseType.UPKEEP && !c.isTapped() && !untappedSeen.contains(c.getId()) && untapsItself(c);
                 if (fodder.isEmpty() && !again && !itself) continue;
                 for (SpellAbility sa : c.getSpellAbilities()) {
-                    if (itself && sa.isActivatedAbility() && !sa.isManaAbility() && !FIGHT.contains(sa.getApi()) && sa.getPayCosts() != null
-                            && sa.getPayCosts().hasTapCost() && usable(sa, player) && manaFor(sa, player)) return "you can use " + c.getName();
+                    if (itself && tapsForMore(sa) && usable(sa, player) && manaFor(sa, player)) return "you can use " + c.getName();
                     if (!sa.isActivatedAbility() || sa.getPayCosts() == null || sa.getPayCosts().getCostParts().size() != 1) continue;
                     forge.game.cost.CostPart cost = sa.getPayCosts().getCostParts().get(0);
                     if (cost instanceof forge.game.cost.CostSacrifice && !cost.payCostFromSource() && !fodder.isEmpty()) {
@@ -444,13 +445,23 @@ public final class SmartStops {
 
     /** A trigger of its own untaps it at each end step, not only yours (Ragost, Deft Gastronaut). */
     private static boolean untapsItself(Card c) {
-        for (forge.game.trigger.Trigger t : c.getTriggers()) {
-            if (t.getMode() != forge.game.trigger.TriggerType.Phase || !"End of Turn".equals(t.getParam("Phase")) || t.hasParam("ValidPlayer")) continue;
-            SpellAbility does = t.ensureAbility();
-            if (does != null && does.getApi() == forge.game.ability.ApiType.Untap && "Self".equals(does.getParam("Defined"))) return true;
-        }
+        for (forge.game.trigger.Trigger t : c.getTriggers()) if (untapsItself(t)) return true;
         return false;
     }
+
+    static boolean untapsItself(forge.game.trigger.Trigger t) {
+        if (t == null || t.getMode() != forge.game.trigger.TriggerType.Phase || !"End of Turn".equals(t.getParam("Phase")) || t.hasParam("ValidPlayer")) return false;
+        SpellAbility does = t.ensureAbility();
+        return does != null && does.getApi() == forge.game.ability.ApiType.Untap && "Self".equals(does.getParam("Defined"));
+    }
+
+    /** A {T} ability that does something at any time: no mana, and nothing that only counts in a fight. */
+    static boolean tapsForMore(SpellAbility sa) {
+        return sa.isActivatedAbility() && !sa.isManaAbility() && !FIGHT.contains(sa.getApi()) && sa.getPayCosts() != null && sa.getPayCosts().hasTapCost();
+    }
+
+    /** Whether you want to be asked for what would be lost before your next turn (the setting for the last end step before it). */
+    boolean beforeMyTurn() { return enabled && stopBeforeMyTurn; }
 
     private static boolean manaFor(SpellAbility sa, Player player) {
         return !sa.getPayCosts().hasManaCost() || forge.ai.ComputerUtilMana.canPayManaCost(sa, player, 0, false)
@@ -656,10 +667,11 @@ public final class SmartStops {
             if (myTurn) {
                 if (stopOnEveryOpponentSpell && !ally && top.isSpell()) return Verdict.stop(caster.getName() + " put " + topName(top) + " on the stack");
                 noteIfTargeted(top, player);
+                if (hitTop) return Verdict.pass(STOP_OFF);
                 return Verdict.pass((ally ? "Your ally's " : "An opponent's ") + (top.isSpell() ? "spell" : "trigger") + " on your turn that doesn't involve you");
             }
             if (stopOnEveryOpponentSpell && !ally) return Verdict.stop(caster.getName() + " put " + topName(top) + " on the stack");
-            return Verdict.pass("Doesn't involve you");
+            return Verdict.pass(hitTop ? STOP_OFF : "Doesn't involve you");
         }
 
         // Empty stack
@@ -724,7 +736,24 @@ public final class SmartStops {
         }
         if (theirStops.contains(phase)) return Verdict.stop(stepName(phase) + " (" + ph.getPlayerTurn().getName() + "'s turn)");
         if (otherZone != null) return Verdict.stop(otherZone);
-        return Verdict.pass("Nothing that involves you");
+        return Verdict.pass(hitTurn == ph.getTurn() ? NOTHING_MORE : "Nothing that involves you");
+    }
+
+    // fb-0472: right below "Essence Pulse resolves, Skrelv dies" the log said "Auto-passed: Nothing that involves you". That line was about
+    // the empty stack afterwards, but it read as if the spell had not concerned you: in a turn in which something hit you it isn't said
+    static final String NOTHING_MORE = "Nothing more to respond to", STOP_OFF = "Your stop for this is switched off";
+    private SpellAbility hitLooked = null;   // the opponent's stack item looked at last
+    private boolean hitTop = false;          // it targets you or yours, or is an effect that reaches your side
+    private int hitTurn = -1;                // the last turn with one that does
+
+    private void noteHit(Game game, Player player) {
+        SpellAbility top = game.getStack().isEmpty() ? null : game.getStack().peekAbility();
+        if (top == null || top.getActivatingPlayer() == player) { hitLooked = null; hitTop = false; return; }
+        if (top != hitLooked) {
+            hitLooked = top;
+            hitTop = targetsMine(top, player) != null || massReason(top, player) != null;
+        }
+        if (hitTop) hitTurn = game.getPhaseHandler().getTurn();
     }
 
     /** What interrupts "End turn": only being targeted or attacked (what the setting promises). */

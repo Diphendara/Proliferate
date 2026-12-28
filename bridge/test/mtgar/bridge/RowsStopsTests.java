@@ -17,7 +17,7 @@ final class RowsStopsTests {
     static final String[][] TESTS = {
         {"rowsSacrificeYou", "always"}, {"rowsItems", "always"}, {"rowsSmall", "always"}, {"rowsQuiet", "always"}, {"rowsOwnItems", "always"}, {"rowsCanPay", "always"},
         {"rowsCombat", "always"}, {"rowsLethal", "always"}, {"rowsExiled", "always"}, {"rowsOutletTeam", "always"},
-        {"rowsXZero", "always"}, {"rowsLivingDeath", "always"}, {"rowsLethalSure", "always"}, {"rowsAllyCreatures", "always"}, {"rowsMaySacrifice", "always"}, {"rowsNamesAnswer", "always"}, {"rowsTheirUpkeep", "always"}, {"rowsFlashAura", "always"}, {"rowsFirebending", "always"},
+        {"rowsXZero", "always"}, {"rowsLivingDeath", "always"}, {"rowsLethalSure", "always"}, {"rowsAllyCreatures", "always"}, {"rowsMaySacrifice", "always"}, {"rowsNamesAnswer", "always"}, {"rowsTheirUpkeep", "always"}, {"rowsUntapsAtEnd", "always"}, {"rowsFlashAura", "always"}, {"rowsFirebending", "always"},
     };
 
     static void run(String name) throws Exception {
@@ -25,6 +25,7 @@ final class RowsStopsTests {
             case "rowsSacrificeYou" -> sacrificeYou();
             case "rowsItems" -> items();
             case "rowsTheirUpkeep" -> theirUpkeep();
+            case "rowsUntapsAtEnd" -> untapsAtEnd();
             case "rowsFlashAura" -> flashAura();
             case "rowsFirebending" -> firebending();
             case "rowsSmall" -> small();
@@ -746,7 +747,7 @@ final class RowsStopsTests {
         String foods = "p0battlefield=Ragost, Deft Gastronaut;Sun Droplet|Counters:CHARGE=9;" + "Mountain;".repeat(4) + "T:c_a_food_sac;".repeat(4).replaceAll(";$", "");
         theirTurns("Ragost used each turn", "Ragost", true, "{}", false, foods);
         List<String> ragost = theirTurns("Ragost kept", "Ragost", false, "{}", false, foods);
-        LiveTests.check(ragost.stream().filter(x -> x.contains("Ragost")).count() == 1 && ragost.get(0).startsWith("T2 UPKEEP"), "Ragost: passed once, not asked again until he was used: " + ragost);
+        LiveTests.check(ragost.stream().filter(x -> x.contains("you can use Ragost")).count() == 1 && ragost.stream().allMatch(x -> x.contains("you can use Ragost") || x.contains(" END_OF_TURN ") && x.contains("about to untap")) && ragost.get(0).startsWith("T2 UPKEEP"), "Ragost: passed once, not asked again until he was used: " + ragost);
         String[][] quiet = {   // title, your battlefield, extra settings
             { "a Seer and a creature worth keeping", "Viscera Seer;Grizzly Bears", "{}" },
             { "a Seer and Pests you had in your own turn", "Viscera Seer;T:bg_1_1_pest_lifegain;T:bg_1_1_pest_lifegain", "{}" },
@@ -763,6 +764,62 @@ final class RowsStopsTests {
             List<String> a = theirTurns("quiet: " + w[0], "", false, w[2], w[0].equals("End turn"), "p0battlefield=" + w[1]);
             LiveTests.check(a.isEmpty(), w[0] + ": no question: " + a);
         }
+    }
+
+    /** Five turns at a table of four (yours is the first and the fifth): the end steps you were asked in for Ragost's untap, and how often he was used there. */
+    private static int[] endSteps(String title, boolean use, String extra, boolean endTurn, String field) throws Exception {
+        int[] used = { 0 };
+        HuntStopsTests.Seat you = new HuntStopsTests.Seat(extra, d -> {
+            if (BoardsQaTests.turn(d) > 5) return BoardsQaTests.concede();
+            if (endTurn && BoardsQaTests.is(d, "priority") && (BoardsQaTests.turn(d) == 1 || BoardsQaTests.turn(d) == 5)) {
+                JsonObject r = BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Pass"));
+                r.add("smartStops", BoardsQaTests.j("{'enabled':true,'oppPace':'off','endTurn':true}"));
+                return r;
+            }
+            if (use && BoardsQaTests.is(d, "priority") && ScriptPolicy.str(d, "stop").contains("about to untap") && BoardsQaTests.opt(d, "Ragost") >= 0) {
+                used[0]++;
+                return BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Ragost"));
+            }
+            if ((BoardsQaTests.is(d, "target") || BoardsQaTests.is(d, "choose") || BoardsQaTests.is(d, "select")) && BoardsQaTests.opt(d, "Food") >= 0) return BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Food"));
+            return null;
+        });
+        HuntStopsTests.go(HuntStopsTests.board(4, "p0life=20", "p0battlefield=" + field)   /* (30 would count as life gained in turn 1) */, null, forge.game.GameType.Constructed, 6, you, HuntStopsTests.bot(), HuntStopsTests.bot(), HuntStopsTests.bot());
+        you.show(title);
+        int[] asked = new int[7];   // by turn; [6] = used
+        for (String a : you.asks) if (a.contains("about to untap")) {
+            LiveTests.check(a.contains(" END_OF_TURN ") && a.contains("Ragost"), title + ": only in an end step, and it names him: " + a);
+            asked[a.charAt(1) - '0']++;
+        }
+        asked[6] = used[0];
+        return asked;
+    }
+
+    /**
+     * fb-0443 ("not given priority at end of each player's turn": Ragost): an untapped Ragost whose own untap is on the stack loses a use, so you
+     * are asked there, once in each end step, yours too, and only while he can be used.
+     */
+    static void untapsAtEnd() throws Exception {
+        String ragost = "Ragost, Deft Gastronaut;", droplet = "Sun Droplet|Counters:CHARGE=9;", rest = "Mountain;".repeat(4) + "T:c_a_food_sac;".repeat(6).replaceAll(";$", "");
+        for (boolean use : new boolean[] { true, false }) {
+            int[] a = endSteps("Ragost at each end step, used " + use, use, "{}", false, ragost + droplet + rest);
+            for (int t = 2; t <= 5; t++) expect(a[t] == 1, "used " + use + ": asked once in the end step of turn " + t + ", was " + a[t]);
+            expect(a[1] == 0, "no life gained in turn 1, he doesn't untap: not asked");
+            if (use) expect(a[6] == 4, "used in all four end steps, was " + a[6]);
+        }
+        String[][] quiet = {   // title, your battlefield, extra settings
+            { "no life gained", ragost + rest, "{}" },
+            { "no mana", ragost + droplet + "T:c_a_food_sac;T:c_a_food_sac", "{}" },
+            { "a card that untaps and has nothing to use (Slumbering Cerberus)", "Slumbering Cerberus;" + droplet + rest, "{}" },
+            { "the stop before your turn switched off", ragost + droplet + rest, "{'stopBeforeMyTurn':false}" },
+            { "End turn", ragost + droplet + rest, "{}" },
+        };
+        for (String[] w : quiet) {
+            int[] a = endSteps("quiet: " + w[0], false, w[2], w[0].equals("End turn"), w[1]);
+            expect(java.util.Arrays.stream(a).sum() == 0, w[0] + ": no question: " + java.util.Arrays.toString(a));
+        }
+        int[] tapped = endSteps("he is tapped already", false, "{}", false, ragost.replace(";", "|Tapped;") + droplet + rest);
+        expect(tapped[2] == 0 && tapped[3] == 1, "tapped in turn 2 nothing is lost; from turn 3 on he is untapped: " + java.util.Arrays.toString(tapped));
+        done();
     }
 
     /**

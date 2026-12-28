@@ -86,7 +86,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: engine/forge
-          key: forge-${{ env.FORGE_COMMIT }}-${{ hashFiles('engine/patches/**') }}-v2
+          key: forge-${{ env.FORGE_COMMIT }}-${{ hashFiles('engine/patches/**', 'engine/FixedOrder.java') }}-v2
 
       - name: Cache Maven downloads
         if: steps.forge-cache.outputs.cache-hit != 'true'
@@ -110,6 +110,8 @@ jobs:
         shell: pwsh
         run: |
           Copy-Item -Path engine/patches/* -Destination engine/forge -Recurse -Force -Exclude README.md
+          java engine/FixedOrder.java engine/forge
+          if ($LASTEXITCODE) { exit 1 }
           Write-Host "Applied engine/patches over Forge $env:FORGE_COMMIT"
 
       - name: Build Forge (Maven; first run 10-20 min)
