@@ -683,3 +683,4 @@ run don't have the script patches, so those tests put the patched script in plac
   Vessel) names no AI logic, so the AI never chose a target. Now: charge counters where they do something, else +1/+1 on a creature. Test: `LiveTests r28Inspirit`. Plain Java.
 - `forge-ai/.../ability/PlayAi.java` (0.3.8): `Valid$` without `ValidZone$` means the hand, as in PlayEffect; it was null, and the AI's whole decision ended with an error.
   `cardsfolder/t/the_face_of_boe.txt`: `+YouCtrl` added; it offered the suspend spells of every player's hand. Test: `LiveTests r28FaceOfBoe`. Plain Java.
+- `forge-game/.../card/Card.java` (`getChosenSector`, 0.3.8): "" instead of null before a sector is chosen (the AI with Space Beleren). Test: `LiveTests halvesGone`. Plain Java.

@@ -2360,7 +2360,7 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         return sector != null;
     }
     public String getChosenSector() {
-        return chosenSector;
+        return chosenSector == null ? "" : chosenSector;   // Proliferate: the AI asks before one is chosen (Space Beleren), and its decision ended with an error
     }
     public final void setChosenSector(final String s) {
         chosenSector = s;

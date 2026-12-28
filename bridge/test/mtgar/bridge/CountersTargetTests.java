@@ -106,6 +106,8 @@ final class CountersTargetTests {
         room.addCloneState(forge.game.card.CardFactory.getCloneStates(bear, room, sa), g.getNextTimestamp());
         room.updateStateForView();
         LiveTests.check(!room.isSplitCard() && room.getCMC() == 2, "a Room that is a copy of a bear now has the bear's cost: " + room.getCMC());
+        Card space = put("Space Beleren", a, ZoneType.Battlefield);   // the AI asks about "the chosen sector" before one is chosen (found by an automatic game)
+        LiveTests.check(!bear.isValid("Creature.ChosenSector", a, space, null) || space.getChosenSector().isEmpty(), "no sector chosen yet: an answer, not an error");
     }
 
     /** What "for as long as you control ..." does when that ends (ControlGainEffect.getLoseControlCommand). */
