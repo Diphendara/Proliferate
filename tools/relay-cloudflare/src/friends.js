@@ -303,6 +303,12 @@ export class People {
     if (h !== c.p.told) { c.p.told = h; this.save(c); this.relay.send(c, now); }
   }
 
+  /** This room has another host now (relay.js, takeOver): it is no longer the table of the one who opened it. */
+  moved(code) {
+    for (const q of [...this.by.values()]) if (q.p.table && q.p.table.code === code) { this.relay.seeking.stop(q.p.id, 'closed'); this.held.delete(q.p.id); q.p.table = null; this.save(q); }
+    for (const [id, x] of this.held) if (x.table && x.table.code === code) this.held.delete(id);
+  }
+
   /** Something about the tables or their rooms changed: whoever looks at the list gets the new one, whoever waits at a door that is gone hears it. */
   changed() {
     if (this.timer) return;

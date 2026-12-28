@@ -22,6 +22,12 @@ export class Relay extends Real {
     if (p === '/test/storage') return Response.json([...this.ctx.storage.kv.list()]);
     if (p === '/test/put') { this.ctx.storage.kv.put(...JSON.parse(decodeURIComponent(new URL(q.url).search.slice(1)))); return new Response('ok'); }
     if (p === '/test/broken') { this.counts.kv = null; this.counts.plus = null; return new Response('ok'); }   // whatever goes wrong while counting
+    if (p === '/test/alarm') return this.alarm().then(() => new Response('ok'));
+    if (p === '/test/age') {   // as if this room's host had been gone (or silent) for so many ms more
+      const u = new URL(q.url).searchParams, r = this.rooms.get(u.get('code')), ms = Number(u.get('ms'));
+      if (r.host) { const c = r.host, at = c.seen - ms; this.ctx.getWebSocketAutoResponseTimestamp = () => new Date(at); c.seen = at; } else { r.gone -= ms; if (r.since) r.since -= ms; this.store(r); }
+      return new Response('ok');
+    }
     if (p === '/test/abort') this.ctx.abort('moved');
     return super.fetch(q);
   }
@@ -37,7 +43,7 @@ export function start({ port, state, roomMb, ipMbDay, roomsPerIp, header, probe,
     durableObjects: { RELAY: { className: 'Relay', useSQLite: true } },
     ...(state ? { resourcePersistencePath: state } : {}),   // ("durableObjectsPersist" is silently ignored by this Miniflare: a relay started again had forgotten everything)
     ...(pages ? { assets: { directory: join(root, 'public'), binding: 'ASSETS', routerConfig: { has_user_worker: true }, assetConfig: { html_handling: 'none', not_found_handling: 'none' } } } : {}),
-    bindings: { ROOM_MB: roomMb || '3072', IP_MB_DAY: ipMbDay || '6144', ROOMS_PER_IP: roomsPerIp || '3', CLIENT_IP_HEADER: header || '', TALK_LINKS: talk || '', TALK_REST_MS: talkRest || '', COUNT_DAYS: process.env.COUNT_DAYS || '', ...more },
+    bindings: { ROOM_MB: roomMb || '3072', IP_MB_DAY: ipMbDay || '6144', ROOMS_PER_IP: roomsPerIp || '3', CLIENT_IP_HEADER: header || '', TALK_LINKS: talk || '', TALK_REST_MS: talkRest || '', COUNT_DAYS: process.env.COUNT_DAYS || '', HOST_SWITCH: 'on', ...more },
   }));
 }
 
@@ -55,7 +61,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const o = {};
   for (let i = 2; i + 1 < process.argv.length; i += 2) o[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
   const mf = start({ port: Number(o.port || 7874), state: o.state, roomMb: o['room-mb'], ipMbDay: o['ip-mb-day'], roomsPerIp: o['rooms-per-ip'], header: o['trust-proxy'] === 'true' ? 'X-Forwarded-For' : '', probe: o.probe === 'true', talk: o.talk,
-    more: { ...(o.discord ? { DISCORD_TABLES_WEBHOOK: o.discord } : {}), ...(o['seek-minute'] ? { SEEK_MINUTE_MS: o['seek-minute'] } : {}), ...(o['seek-rest'] ? { SEEK_REST_MS: o['seek-rest'] } : {}), ...(o['seek-away'] ? { SEEK_AWAY_MS: o['seek-away'] } : {}) } });
+    more: { ...(o['host-switch'] ? { HOST_SWITCH: o['host-switch'] } : {}), ...(o['heir-wait'] ? { HEIR_WAIT_MS: o['heir-wait'] } : {}), ...(o.discord ? { DISCORD_TABLES_WEBHOOK: o.discord } : {}), ...(o['seek-minute'] ? { SEEK_MINUTE_MS: o['seek-minute'] } : {}), ...(o['seek-rest'] ? { SEEK_REST_MS: o['seek-rest'] } : {}), ...(o['seek-away'] ? { SEEK_AWAY_MS: o['seek-away'] } : {}) } });
   await ready(mf, Number(o.port || 7874));
   console.log('Proliferate relay (Cloudflare version) on 127.0.0.1:' + (o.port || 7874));
 }
