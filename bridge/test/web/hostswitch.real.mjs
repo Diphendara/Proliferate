@@ -163,7 +163,7 @@ cases.waits = async () => {
 // the host's app is gone in the first seconds of a game, before anybody's copy may be ready
 cases.first = async () => {
   const A = await app('hana', HP, LINE); await app('ben', GP, RELAY); b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--disable-gpu'] }); const { h, g, k } = await table(); await sleep(1500); say('at the end: heirs', lastHeirs(k), 'coming', k.got.filter(m => m.type === 'heirs').map(m => m.coming), await get(GP, '/api/online/heir'), 'turn', await turnOf(k));
-  A.kill('SIGKILL'); await gone(A); const f = await follow([g, k], WAIT + 90000, 'f'); is('it goes on at Ben\'s (ms)', f.Ben && f.Cara, f); const t = await turnOf(k), u = await play([g, k], t + 5); is('and is played', u >= t + 5, `${t} to ${u}`); for (const p of [g, k]) { say(p.who, await see(p), await board(p)); await shot(p, 'f-' + p.who); }
+  A.kill('SIGKILL'); await gone(A); const d = Date.now(), on = p => p.got.some(m => m.type === 'welcome' && m.runs === 'Ben'), f = await until(async () => on(g) && on(k), WAIT + 90000) && Date.now() - d; is('it goes on at Ben\'s (ms)', f, f); await sleep(4000); for (const p of [g, k]) { say(p.who, 'before anybody did anything', await see(p), await board(p)); await shot(p, 'f-start-' + p.who); } const t = await turnOf(k), u = await play([g, k], t + 5); is('and is played', u >= t + 5, `${t} to ${u}`); for (const p of [g, k]) { say(p.who, await see(p), await board(p)); await shot(p, 'f-' + p.who); }
 };
 const names = process.argv.slice(2).filter(n => cases[n]);
 if (!await until(() => free() >= MIN, +(process.env.PATIENCE || 1200000), 2000)) { say('only', free(), 'MB free'); process.exit(3); }
