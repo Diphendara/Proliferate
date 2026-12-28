@@ -123,9 +123,11 @@ export function createFriends(o) {
   /** They are here: what the host read about them goes. */
   function isBack(name) { const b = root.querySelector('.tw-wantsback'); if (b && b.dataset.who === name) b.remove(); }
   /** 0.3.8 (host): somebody who was away opened the link on another device, and needs the code for it. */
+  const notNow = new Set();   // (their absence the host said "Not now" to: not asked about again)
   function wantsBack(m) {
-    if (isRemote || !m.name) return;
-    root.querySelector('.tw-wantsback')?.remove();
+    const which = `${m.since}|${m.name}`, old = root.querySelector('.tw-wantsback');
+    if (isRemote || !m.name || notNow.has(which) || old?.dataset.who === m.name) return;   // (it is on the screen already, perhaps with the code)
+    old?.remove();
     const b = root.appendChild(el('div', 'tw-wantsback')); b.setAttribute('role', 'status'); b.dataset.who = m.name;
     b.appendChild(el('span', '', '')).textContent = `${m.name} wants the seat back, from another device or browser.`;
     const add = (text, f) => { const k = b.appendChild(el('button', 'tw-btn', text)); k.type = 'button'; k.onclick = f; return k; };
@@ -133,7 +135,7 @@ export function createFriends(o) {
       yes.disabled = true;
       try { const t = await (await import('../common/backcode.js')).returnCode({ name: m.name }); b.querySelector('span').textContent = t; yes.remove(); no.textContent = 'Done'; } catch (e) { toast(e.message, 'bad'); yes.disabled = false; }
     });
-    const no = add('Not now', () => b.remove());
+    const no = add('Not now', () => { if (no.textContent === 'Not now') notNow.add(which); b.remove(); });
     o.chime?.();
   }
 

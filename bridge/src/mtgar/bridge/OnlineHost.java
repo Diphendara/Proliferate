@@ -277,6 +277,8 @@ final class OnlineHost {
         final long joinedAt = System.currentTimeMillis();
         /** Since when nobody is at this seat's page in the room (0 = somebody is). */
         long awaySince;
+        /** 0.3.8: when the host was last told that they want their seat back from another device. */
+        long askedBackAt;
         /** R15 live-friends: the friend's app version (from its hello; "" = unknown, e.g. a plain browser). */
         String app = "";
         /** Their friend code, if they play from their own app ("" = a browser, or an older app): signed with their key (Friends.proven), or known from the relay. proven = a stranger, let in at an open table. */
@@ -296,7 +298,7 @@ final class OnlineHost {
     /** A seat promised to somebody who was let in and is on the way. */
     private record Pass(String id, String code, long until, int bracket) {}
     /** Before the game: an empty seat is given to somebody new when the room is full and its owner has been away this long, or to the same name after the shorter time. */
-    static long GIVE_UP_SEAT_MS = 60_000, SAME_NAME_MS = 4_000;
+    static long GIVE_UP_SEAT_MS = 60_000, SAME_NAME_MS = 4_000, ASK_BACK_MS = 60_000;
     /** So long a promised seat is kept. */
     static long PASS_MS = 60_000;
 
@@ -2013,10 +2015,15 @@ final class OnlineHost {
             String n = cleanName(str(msg, "name"), "Friend");
             for (Guest g : r.guests.values()) {
                 if (!g.inGame || g.lobby != null || !g.name.equalsIgnoreCase(n)) continue;
+                long now = System.currentTimeMillis();
+                if (now - g.askedBackAt < ASK_BACK_MS) return;   // (anybody with the link can type that name again and again)
+                g.askedBackAt = now;
+                if (g.awaySince == 0) g.awaySince = now;
                 JsonObject m = new JsonObject();
                 m.addProperty("type", "wantsBack");
                 m.addProperty("name", g.name);
                 m.addProperty("seat", g.seat);
+                m.addProperty("since", g.awaySince);   // which absence: "Not now" counts for this one
                 app.tellHost(m);
                 return;
             }
