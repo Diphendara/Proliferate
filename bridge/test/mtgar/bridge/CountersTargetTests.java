@@ -75,6 +75,29 @@ final class CountersTargetTests {
         }
     }
 
+    /** 0.3.8: a Room lies face down (manifest dread) and gets a token copy, or it becomes a copy of a bear: the halves are gone, and the game ended with an error (PreconSoak, seed 2833421). */
+    static void halvesGone() throws Exception {
+        Game g = game(3, PhaseType.MAIN1, 0);
+        Player a = g.getPlayers().get(0), b = g.getPlayers().get(1);
+        Card down = put("Bottomless Pool", b, ZoneType.Battlefield), bear = put("Runeclaw Bear", a, ZoneType.Battlefield), room = put("Bottomless Pool", a, ZoneType.Battlefield);
+        Card counterpart = put("Cackling Counterpart", a, ZoneType.Hand);
+        settle(g);
+        LiveTests.check(down.isSplitCard() && room.isSplitCard(), "a Room has two halves");
+        down.turnFaceDown(true);
+        down.updateStateForView();
+        var sa = counterpart.getFirstSpellAbility();
+        sa.setActivatingPlayer(a);
+        Card copy = forge.game.ability.effects.CopyPermanentEffect.getProtoType(sa, down, a);
+        copy.updateStateForView();
+        LiveTests.check(copy.isToken() && !copy.isSplitCard() && copy.getNetPower() == 2 && copy.getCMC() == 0, "the copy of the face-down card is a 2/2 without halves: " + copy + " " + copy.getNetPower() + ", " + copy.getCMC());
+        LiveTests.check(forge.game.card.CardCopyService.getLKICopy(copy).getCMC() == 0, "and so is what the game remembers of it");
+        Card both = forge.game.ability.effects.CopyPermanentEffect.getProtoType(sa, room, a);
+        LiveTests.check(both.isSplitCard(), "the copy of an open Room keeps its halves");
+        room.addCloneState(forge.game.card.CardFactory.getCloneStates(bear, room, sa), g.getNextTimestamp());
+        room.updateStateForView();
+        LiveTests.check(!room.isSplitCard() && room.getCMC() == 2, "a Room that is a copy of a bear now has the bear's cost: " + room.getCMC());
+    }
+
     /** What "for as long as you control ..." does when that ends (ControlGainEffect.getLoseControlCommand). */
     private static forge.GameCommand back(Card held, long since) {
         return new forge.GameCommand() {

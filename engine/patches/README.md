@@ -677,3 +677,5 @@ run don't have the script patches, so those tests put the patched script in plac
   block, no untap) is worth what that creature would be, a commander more, when removal chooses. Test: `LiveTests aiFreesOwn aiBrightPalm`. Plain Java.
 - `forge-game/.../card/Card.java` (`runChangeControllerCommands`), `GameAction.java` (`controllerChangeZoneCorrection`; 0.3.8): two permanents that hold control of each
   other ("for as long as you control ..."), and one of them goes to a third player: the game ended with a stack overflow. Test: `LiveTests controlCircle`. Plain Java.
+- `forge-game/.../card/Card.java` (`isSplitCard`, 0.3.8): a token copy of a face-down split card or Room, or one that became a copy of something else, has no halves:
+  the game ended with an error. Test: `LiveTests halvesGone`. Plain Java.

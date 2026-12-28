@@ -1115,11 +1115,8 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
     }
 
     public final boolean isSplitCard() {
-        // Normal Split Cards, these need to return true before Split States are added
-        if (getRules() != null && getRules().getSplitType() == CardSplitType.Split) {
-            return true;
-        }
-        // in case or clones or copies
+        // Proliferate: only what is there counts, not what is printed on it (CardFactory.readCard adds both halves at once). A token copy of a face-down split card
+        // or Room, or one that is a copy of something else now, has no halves: whoever asked for them ended the game with an error
         return hasState(CardStateName.LeftSplit);
     }
 
