@@ -1,9 +1,10 @@
 // Play with friends > Friends, Find a game and what the host sees when somebody asks to join, against a made-up server: every click does what it says, and it fits every screen.  Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 //   node bridge/test/web/browser/friendslist.browser.mjs [case ...]      WEB=<another copy's bridge/web>; SHOTS=<folder> keeps pictures
+//   ... --parts 4      four browsers at the same time, each takes the next case nobody has (one browser for all of them crashes after minutes). About 3 minutes; --parts 8: half of it. TIMES=1 says how long each case takes
 // exit code 0 = every case passed. Not part of run.mjs: it needs Playwright and an Edge or Chrome.
-import fs from 'node:fs'; import path from 'node:path';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process';
 import { browser, fakeServer, seatChange, sleep, go, toasts, press, root, ORIGIN } from './fake.mjs';
-const WEB = process.env.WEB || path.join(root, 'bridge/web'), only = process.argv.slice(2), SHOTS = process.env.SHOTS;
+const WEB = process.env.WEB || path.join(root, 'bridge/web'), args = process.argv.slice(2), at = args.indexOf('--parts'), PARTS = at < 0 ? 0 : +args.splice(at, 2)[1] || 4, only = args, TAKEN = process.env.PROLIFERATE_CASES_TAKEN, SHOTS = process.env.SHOTS;
 let passed = 0, failed = 0;
 const eq = (name, got, want) => { if (JSON.stringify(got) === JSON.stringify(want)) { passed++; return; } failed++; console.log(`FAIL ${name}\n     got:  ${JSON.stringify(got)}\n     want: ${JSON.stringify(want)}`); };
 const ROOM = 'K7QP4M', RELAY = ORIGIN.replace('http', 'ws'), id = c => c.repeat(22), code = c => c.repeat(12), DECK = 'Goblins at home.txt';
@@ -139,6 +140,16 @@ cases['join at an invite'] = async b => {
   x.clear(); await unfold(p, '.ol-rowmore'); await p.locator('#olGList [data-act="block"]').click(); await press(p, 'Block'); await sleep(500);
   eq('blocking the host: out of the room', [x.did('block')[0]?.[1].code, got.at(-1).type, await p.locator('#olGList').count()], [code('A'), 'leave', 0]);
   await x.close();
+};
+cases['the host is gone before the game, and invites again'] = async b => {
+  const x = await app(b, { w: 1366, h: 768 }), { s, p, did } = x, L = (...a) => { const l = x.lobby(...a), me = l.seats.find(y => y.you); if (me) Object.assign(me, { deck: 'Goblins at home', ready: true }); return l; };
+  x.answers((ws, m) => { if (m.type === 'hello') ws.send(JSON.stringify(L())); }); await act(p, 'join').click(); await p.waitForSelector('#olGList .ol-row'); await sleep(300); const step = () => p.locator('#olGWhy').innerText();
+  eq('ready: the host starts', await step(), 'You are ready. Ben starts the game.'); x.answers(ws => ws.close()); x.socks.at(-1).close(); await sleep(400);
+  eq('the line to the host is gone: nobody "starts the game"', await step(), 'Connecting to Ben again…'); await sleep(7500);
+  eq('... the title beside the long reason stays on one line', await p.evaluate(() => { const h = document.querySelector('#h-olg'); return h.getBoundingClientRect().height < 1.6 * parseFloat(getComputedStyle(h).fontSize); }), true);
+  s.people = { playing: false, invites: [{ id: id('A'), name: 'Ben', code: 'W3XZ9U', free: 1, format: 'commander', at: 9 }], asks: [], knocks: [] }; s.F = { ...s.F, invites: s.people.invites }; const join = p.locator('#toasts .toast button', { hasText: 'Join' }); await join.waitFor({ timeout: 8000 }).catch(() => {});
+  eq('Ben opens a new table and invites again: said here too', await join.count(), 1); x.clear(); x.answers((ws, m) => { if (m.type === 'hello') ws.send(JSON.stringify(L())); }); await join.click({ timeout: 2000 }); await sleep(1500);
+  eq('one click, no question, and in', [await p.locator('dialog[open]').count(), did('answer').length, x.got.filter(m => m.type === 'hello').at(-1).room], [0, 1, 'W3XZ9U']); await x.close();
 };
 cases['all open tables, and let in'] = async b => {
   const x = await app(b, { F: { ...FULL(), invites: [], asks: [], tables: TABLES, looked: true } }), { s, p, got, did } = x; await to(p, 'find'); await sleep(300);
@@ -347,6 +358,11 @@ cases['when the line is not there'] = async b => {
   const x = await app(b, { relay: '' }); eq('no online rooms: Set up a table first, the first page says why', await x.p.locator('#olSeats').count(), 1);
   await to(x.p, 'friends'); eq('why', /needs the online rooms/.test(await x.p.locator('#olBody').textContent()), true); eq('nothing asked', x.did('open', 'look').length, 0); await x.close();
 };
+cases['the menu leads to the first page'] = async b => {
+  const x = await app(b), { p } = x; await to(p, 'people'); await p.waitForSelector('#frCode'); await p.click('.nav-item[data-route="online"]'); await sleep(300);
+  eq('Friends list, then Play with friends in the menu: its first page', [await p.locator('#frStage').count(), await p.locator('.ol-head-back').count()], [1, 0]);
+  await p.click('.nav-item[data-route="online"]'); await sleep(300); eq('... and there it stays', await p.locator('#frStage').count(), 1); await go(p, '#/home'); await p.click('.nav-item[data-route="online"]'); await p.waitForSelector('#frStage'); await x.close();
+};
 cases['on the other pages'] = async b => {
   const x = await app(b, { hash: '' }), { s, p, did } = x; s.people = { playing: false, invites: [{ id: id('A'), name: 'Ben', code: 'W3XZ9T', free: 1, format: 'commander', at: 5 }], asks: [], knocks: [] }; await sleep(5600);
   eq('an invite is said once, with a button, and stands at the menu', [(await toasts(p)).filter(t => /invites you/.test(t)), await p.locator('.nav-item[data-route="online"] .fr-badge').textContent()], [['Ben invites you: Commander, 1 seat free'], '1']);
@@ -355,6 +371,15 @@ cases['on the other pages'] = async b => {
   x.answers((ws, m) => { if (m.type === 'hello') ws.send(JSON.stringify(x.lobby())); }); await p.locator('.toast button', { hasText: 'Join' }).click(); await p.waitForSelector('#olGList .ol-row', { timeout: 8000 });
   eq('Join goes straight to the table', x.got.find(m => m.type === 'hello').room, 'W3XZ9T');
   s.people = { playing: false, invites: [], asks: [], knocks: [] }; await sleep(5200); eq('nothing new: no number', await p.locator('.nav-item .fr-badge').count(), 0); await x.close();
+};
+cases['an invite while another window is in front'] = async b => {
+  // the app is open behind another window: an invite is heard once and stands in the window's title; a friend request only there; nobody misses the message, however long they are away
+  const y = await app(b, { hash: '' }), q = y.p, away = on => q.evaluate(on => { window.__away = on; Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.__away }); document.dispatchEvent(new Event('visibilitychange')); }, on), title = () => q.title(), inv = at => ({ playing: false, invites: [{ id: id('A'), name: 'Ben', code: 'W3XZ9T', free: 1, format: 'commander', at }], asks: [], knocks: [] });
+  const heard = await q.evaluateHandle(async () => { const { parts } = await import('./common/awaynote.js'), h = []; parts.play = () => h.push(document.title); return h; }), sounds = () => heard.evaluate(h => h.length), clean = await title();
+  y.s.people = { playing: false, invites: [], asks: [], knocks: [] }; await sleep(5200); await away(true); y.s.people = { ...y.s.people, asks: [{ id: id('F'), name: 'Kim' }] }; await sleep(5200); eq('away, a friend request: the title, no sound', [await title(), await sounds()], ['Kim wants to be your friend · Proliferate', 0]);
+  y.s.people = inv(5); await sleep(5200); eq('away, an invite: the title and one sound', [await title(), await sounds()], ['Ben invites you to a game · Proliferate', 1]);
+  y.s.people = { ...inv(5), invites: [] }; await sleep(5200); y.s.people = inv(6); await sleep(22000); eq('invited again right away: no second sound', await sounds(), 1);
+  await away(false); await sleep(300); eq('back after a while: the title is its own again, and the invite is still there to press', [await title(), await q.locator('#toasts .toast button', { hasText: 'Join' }).count() > 0], [clean, true]); await y.close();
 };
 cases['the browser page at an open table'] = async b => {
   const { ctx, page: p, close } = await b.open(fakeServer(), { web: WEB, phone: true }); let ws0;
@@ -366,7 +391,8 @@ cases['the browser page at an open table'] = async b => {
   eq('waits, with words', [await p.locator('#lobby').isVisible(), /host is asked/.test(await p.locator('#door').textContent())], [false, true]);
   ws0.send('{"type":"waiting","text":"Every seat is taken right now."}'); await sleep(150); eq('somebody else got the seat: said', await p.locator('#doorWhat').textContent(), 'Every seat is taken right now.');
   ws0.send(JSON.stringify({ type: 'lobby', room: ROOM, format: 'commander', host: 'Hana', name: 'Gus', key: 'KEY', protocol: 1, app: '0.3.6', chat: [], quick: true, seats: [{ seat: 1, kind: 'host', name: 'Hana' }, { seat: 2, kind: 'friend', name: 'Gus', you: true }] })); await p.waitForSelector('#seats .ol-row');
-  eq('let in', [await p.locator('#door').isVisible(), await p.locator('#lobby').isVisible()], [false, true]); await close();
+  eq('let in', [await p.locator('#door').isVisible(), await p.locator('#lobby').isVisible()], [false, true]);
+  ws0.close(); await sleep(400); eq('the host is gone: nobody "starts the game"', await p.locator('#readyNote').innerText(), 'Connecting to Hana again…'); await close();
 };
 /** Another window in front (or this one again), a Notification that only writes down, and how often the soft sound was asked for (nothing is heard: --mute-audio). */
 const watchAway = p => p.evaluate(() => {
@@ -376,6 +402,13 @@ const watchAway = p => p.evaluate(() => {
 });
 const away = (p, on) => p.evaluate(v => { window.__away = v; document.dispatchEvent(new Event('visibilitychange')); }, on);
 const told = p => p.evaluate(() => ({ title: document.title, notes: window.__notes, sounds: window.__sfxLog.filter(x => x.bus === 'away' && !x.dropped).length, silent: window.__sfxLog.some(x => x.bus === 'away' && x.silent) }));
+cases['a message of the computer for an invite'] = async b => {
+  const x = await app(b, { hash: '' }), { s, p } = x; await watchAway(p); await go(p, '#/online'); await to(p, 'people'); await p.waitForSelector('#frCode'); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'friends list, the choice.png') });
+  const box = p.locator('#olBody .ol-tell', { hasText: 'Tell me when a friend invites me' }).locator('input'); eq('Friends list has the choice, off', [await box.count(), await box.count() && await box.isChecked()], [1, false]);
+  await box.check(); await sleep(200); eq('one click, and the browser is asked', await p.evaluate(() => [window.__asked, localStorage.getItem('app.joinNote')]), [1, '1']);
+  s.people = { playing: false, invites: [], asks: [], knocks: [] }; await sleep(5200); await away(p, true); s.people = { ...s.people, invites: [{ id: id('A'), name: 'Ben', code: 'W3XZ9T', free: 1, format: 'commander', at: 5 }] }; await sleep(5400);
+  eq('an invite is a message of the computer', (await told(p)).notes, [['Ben invites you to a game', 'Ben invites you: Commander, 1 seat free']]); await x.close();
+};
 cases['another window is in front'] = async b => {
   const T = { title: 'Play with friends · Proliferate', notes: [], sounds: 0, silent: false };
   const { s, p, socks, answers, lobby, close } = await app(b, { w: 1366, h: 768, F: { ...EMPTY(), tables: TABLES }, room: { format: 'commander', open: true, seats: [{ kind: 'friend' }, { kind: 'friend' }] } });
@@ -582,9 +615,33 @@ for (const [w, h, phone] of [[1920, 1080], [1366, 700], [390, 844, true]]) cases
   await shot(z, 'table, second player asks', !phone); z.s.set({ knocks: [] }); z.s.set({ friends: PALS }); await sleep(news); await shot(z, 'table, invite a friend', false); z.s.guests = [SAT, { ...SAT, id: 'g2', name: 'Test player 2', commander: 'Leonardo, the Balance & Michelangelo, the Heart' }, { ...SAT, id: 'g3', name: 'Kim', deck: 'Mutant Menace', commander: 'The Wise Mothman', bracket: 4, over: true, said: 2, why: '5 Game Changers.' }]; await sleep(news); await shot(z, 'table full', !phone); await z.close();
 };
 
-const b = await browser();
-for (const [name, run] of Object.entries(cases)) if (!only.length || only.some(o => name.startsWith(o))) try { await run(b); } catch (e) { failed++; console.log(`FAIL ${name} stopped: ${String(e.message || e).slice(0, 500)}`); }
+if (PARTS) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'friendslist-')), all = Object.keys(cases).filter(n => !only.length || only.some(o => n.startsWith(o))).length; let ran = 0, broken = 0;
+  await Promise.all(Array.from({ length: PARTS }, () => new Promise(done => {
+    let out = ''; const c = spawn(process.execPath, [process.argv[1], ...only], { env: { ...process.env, PROLIFERATE_CASES_TAKEN: dir }, stdio: ['ignore', 'pipe', 'inherit'] });
+    c.stdout.on('data', d => { out += d; });
+    c.on('close', code => { const r = /(\d+) passed, (\d+) failed, (\d+) cases/.exec(out); if (r) { passed += +r[1]; failed += +r[2]; ran += +r[3]; } if (!r || code) broken++; process.stdout.write(out.replace(/^\d+ passed, .*\r?\n/m, '')); done(); });
+  })));
+  fs.rmSync(dir, { recursive: true, force: true });
+  if (ran !== all) { failed++; console.log(`FAIL only ${ran} of ${all} cases ran to their end`); }
+  console.log(`${passed} passed, ${failed} failed, ${ran} cases in ${PARTS} parts`);
+  process.exit(failed || broken || !passed ? 1 : 0);
+}
+/** Mine to run? In parts: whoever makes the folder first. */
+const mine = i => { if (!TAKEN) return true; try { fs.mkdirSync(path.join(TAKEN, String(i))); return true; } catch { return false; } };
+let ran = 0;
+let b = await browser(), crashed = 0;
+for (const [i, [name, run]] of Object.entries(cases).entries()) if ((!only.length || only.some(o => name.startsWith(o))) && mine(i) && ++ran) {
+  const was = [passed, failed], t = Date.now();
+  try { await run(b); } catch (e) {
+    if (/crashed|has been closed/i.test(e.message) && ++crashed < 3) {   // (Chrome itself fell over, c0000005: this case once more, in a new browser)
+      console.log(`(${name}: once more, the browser crashed)`); [passed, failed] = was; eq('no page error', b.errors, []); await b.close().catch(() => {}); b = await browser();
+      try { await run(b); } catch (e2) { failed++; console.log(`FAIL ${name} stopped: ${String(e2.message || e2).slice(0, 500)}`); }
+    } else { failed++; console.log(`FAIL ${name} stopped: ${String(e.message || e).slice(0, 500)}`); }
+  }
+  if (process.env.TIMES) console.log(`(${Math.round((Date.now() - t) / 1000)} s ${name})`);
+}
 eq('no page error', b.errors, []);
 await b.close();
-console.log(`${passed} passed, ${failed} failed`);
-process.exit(failed || !passed ? 1 : 0);
+console.log(`${passed} passed, ${failed} failed${TAKEN ? `, ${ran} cases` : ''}`);
+process.exit(failed || !passed && !TAKEN ? 1 : 0);
