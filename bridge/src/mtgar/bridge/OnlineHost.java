@@ -1707,7 +1707,13 @@ final class OnlineHost {
         o.addProperty("ok", true);
         Room r = room;
         o.addProperty("hosting", r != null);
-        if (r != null && r.moved) { o.addProperty("hosting", false); o.addProperty("runs", !app.gameFinished()); return o; }   // (their page is a friend's)
+        if (r != null && r.moved) { o.addProperty("hosting", false); o.addProperty("runs", !app.gameFinished());
+            JsonObject heirs = r.sender.heirs();
+            JsonArray safe = new JsonArray();
+            if (heirs != null) for (JsonElement e : heirs.getAsJsonArray("names")) if (!e.getAsString().equals(r.me.name)) safe.add(e);
+            o.add("safe", safe);
+            return o;
+        }   // (their page is a friend's)
         if (r == null) return o;
         o.addProperty("code", r.code);
         o.addProperty("format", r.commander ? "commander" : "constructed");
@@ -1772,11 +1778,16 @@ final class OnlineHost {
     boolean hosting() { return room != null; }
 
     /** 0.3.6: friends who are in the room or at its table now (the host is asked before the window closes on them). */
-    int friendsHere() {
+    int friendsHere() { return here(false); }
+    /** ... without whoever sits at this very PC (a table that moved here: they are one of the friends). */
+    int othersHere() { return here(true); }
+
+    private int here(boolean others) {
         Room r = room;
         if (r == null) return 0;
         java.util.Set<Guest> here = new java.util.HashSet<>();
         synchronized (r.sessions) { for (Session s : r.sessions) if (s.guest != null) here.add(s.guest); }
+        if (others && r.moved) here.remove(r.me);
         return here.size();
     }
 
@@ -3179,6 +3190,7 @@ final class OnlineHost {
 
         boolean say(String word) {
             if (!hands || ws == null || !"ready".equals(status)) return false;
+            if (word.equals("V")) refused = true;   // (never back by itself: the room is somebody else's from now on)
             send(word);
             return true;
         }
@@ -3224,7 +3236,7 @@ final class OnlineHost {
                     if (HostSwitch.on()) { r.relayKey = hands ? r.key : r.key + ":w"; r.sender.again(); }
                     binary = rest.endsWith(":b"); say("ready", null); backoff = 1; linkDown(false); System.err.println("Online: room " + code + " is open on the relay"); }
                 case 'E' -> {
-                    if (ticket != null) { int s = 0; if (rest.startsWith("wait:")) try { s = Integer.parseInt(rest.substring(5).replaceAll("\\D.*", "")); } catch (NumberFormatException e) { s = 30; } no(s); return; }
+                    if (ticket != null) { System.err.println("[copy] the relay says no: " + rest); int s = 0; if (rest.startsWith("wait:")) try { s = Integer.parseInt(rest.substring(5).replaceAll("\\D.*", "")); } catch (NumberFormatException e) { s = 30; } no(s); return; }
                     if (rest.startsWith("moved")) { refused = true; linkDown(false); later(0, "room-moved", () -> movedAway(r)); return; }
                     if (rest.startsWith("taken")) {
                         synchronized (OnlineHost.this) {

@@ -1454,7 +1454,7 @@ public final class AppServer {
         JsonObject o = new JsonObject();
         o.addProperty("ready", LiveGame.forgeReady());
         OnlineHost room = online;
-        if (room != null && room.friendsHere() > 0) o.addProperty("friends", room.friendsHere());   // 0.3.6: common/leaveguard.js asks before the window closes
+        if (room != null && room.othersHere() > 0) o.addProperty("friends", room.othersHere());   // 0.3.6: common/leaveguard.js asks before the window closes
         GameSession s = game;
         if (s != null && s.moved) s = null;   // 0.3.8: a table that moved here: its people, also this PC's own, come in as friends
         // QA #10/#25: "running" = a game is in progress (waiting for you to join, or being played). A finished game
