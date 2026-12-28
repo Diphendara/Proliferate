@@ -225,6 +225,8 @@ final class AiTargetsTests {
         f.check(a.contains("Rhystic"), "the engine that draws every turn before a plain 3/3 (" + a + ")");
         a = aims("Vindicate", hand, lands, "p0battlefield=Rhystic Study", "p2battlefield=Hill Giant", "p3battlefield=Wastes");
         f.check(a.contains("Rhystic"), "the same with the seats changed (" + a + ")");
+        a = aims("Vindicate", hand, lands, "p0battlefield=Wavebreak Hippocamp", "p2battlefield=Panharmonicon", "p3battlefield=Wastes");
+        f.check(a.contains("Panharmonicon"), "what doubles triggers before a creature that draws a card now and then (" + a + ")");
         a = aims("Vindicate", hand, lands, "p0battlefield=Colossal Dreadmaw", "p2battlefield=Rhystic Study", "p3battlefield=Wastes");
         f.check(a.contains("Dreadmaw"), "a 6/6 stays above it (" + a + ")");
         a = aims("Vindicate", hand, lands, "p0battlefield=Hill Giant", "p2battlefield=Bonesplitter", "p3battlefield=Howling Mine");
