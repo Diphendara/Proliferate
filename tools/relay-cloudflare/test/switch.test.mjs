@@ -99,6 +99,13 @@ test('races: many heirs and the old host in the same moment, 25 times: always ex
   assert.ok(won.old && won.heir, 'both happened: ' + JSON.stringify(won));
 });
 
+test('friends in one home who look for their host do not use up the lines of the app that goes on', async () => {
+  const h = await first('HMEA23', '10.9.0.1'); await tickets(h, 1); await lose(h); await age('HMEA23', WAIT);
+  for (let i = 0; i < 130; i++) assert.equal(await open(WS, '/g/HMEA23', '10.9.0.2'), null);
+  const [n, k] = await heir('HMEA23', 1, '10.9.0.2'); assert.equal(k, 'KHMEA23:w2:b');
+  n.ws.close(1000, 'closed');
+});
+
 test('the same ticket twice in one moment, and an answer that got lost', async () => {
   const h = await first('TWCE23', '10.1.3.1'); await tickets(h, 1); h.send('V'); await h.closed();
   const [a, b] = await Promise.all([open(WS, '/host', '10.1.3.2'), open(WS, '/host', '10.1.3.3')]);

@@ -129,7 +129,7 @@ export class Relay extends DurableObject {
     const now = Date.now(), ip = request.headers.get('x-relay-ip'), path = new URL(request.url).pathname;
     if (path === '/health') return new Response('ok\n');   // (?rooms: worker.js)
     if (path === '/numbers') return Response.json(this.counts.answer() || {}, { headers: { 'Cache-Control': 'no-store' } });   // (worker.js asked for the key)
-    if (this.blocked.get(ip) > now || this.blocked.get((path === '/host' ? 'host' : path.startsWith('/g/') ? 'guest' : '') + ip) > now || !rate(this.news, ip, MAX_NEW_PER_MIN, MIN, now)) {
+    if (this.blocked.get(ip) > now || this.blocked.get((path === '/host' ? 'host' : path.startsWith('/g/') ? 'guest' : '') + ip) > now || !rate(this.news, (path === '/host' ? 'host ' : '') + ip, MAX_NEW_PER_MIN, MIN, now)) {   // (a room's host counts for itself: friends in the same home who look for it must not keep it out)
       this.turnedAway(path, ip, 'limit');
       return refuse(429, 'slow down');
     }

@@ -1947,6 +1947,7 @@ final class OnlineHost {
         o.add("said", chatJson(r));
         JsonObject heirs = r.sender.heirs();   // 0.3.8
         if (heirs != null) o.add("heirs", heirs.get("names"));
+        if (heirs != null && heirs.has("coming")) o.add("coming", heirs.get("coming"));
         if (r.moved) o.addProperty("runs", r.hostName);
         return o;
     }

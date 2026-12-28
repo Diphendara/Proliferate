@@ -163,11 +163,13 @@ public final class SwitchTry {
 
         Page(String name, long seed) { this.name = name; mind = new FriendsSoak.Mind(seed); r = new Random(seed); }
 
+        private long rest, pause;
         void lobby() {
             Thread t = new Thread(() -> {
                 while (!stop && !SwitchTry.over) try {
                     OnlineTests.Ws w = OnlineTests.Ws.tryOpen(url);
-                    if (w == null) { Thread.sleep(700); continue; }
+                    if (w == null) { Thread.sleep(rest = Math.min(8000, Math.max(1000, rest * 2))); continue; }
+                    rest = 0;
                     w.send(obj("{'type':'hello','room':'" + url.substring(url.length() - 6) + "','name':'" + name + "','v':1,'app':'" + Release.current() + "'" + (key.isEmpty() ? ",'ask':'" + ask + "'" : ",'key':'" + key + "'") + "}"));
                     while (w.closeCode < 0 && !stop) {
                         String s = w.next(500);
@@ -200,7 +202,8 @@ public final class SwitchTry {
             table = new Thread(() -> {
                 while (!stop && !SwitchTry.over) try {
                     OnlineTests.Ws w = OnlineTests.Ws.tryOpen(seat1 > 0 ? "ws://127.0.0.1:" + seat1 + "/" : url);
-                    if (w == null) { here = false; Thread.sleep(700); continue; }
+                    if (w == null) { here = false; Thread.sleep(pause = Math.min(8000, Math.max(1000, pause * 2))); continue; }   // (as the real page: the relay counts tries)
+                    pause = 0;
                     w.send(seat1 > 0 ? obj("{'type':'join','seat':1}") : obj("{'type':'join','token':'" + ticket + "'}"));
                     play(w);
                     here = false;

@@ -522,7 +522,6 @@ final class HostSwitch {
                 warmed = true;
                 Thread c = new Thread(() -> { try { LiveGame.initForge(); } catch (RuntimeException e) { System.err.println("[copy] the cards: " + e); } }, "copy-cards");
                 c.setDaemon(true);
-                c.setPriority(Thread.MIN_PRIORITY + 1);
                 c.start();
             }
             GameTape t = tape;
