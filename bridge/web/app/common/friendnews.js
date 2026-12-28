@@ -12,6 +12,8 @@ const invites = i => `${i.name} invites you: ${i.bracket ? `Bracket ${i.bracket}
 
 const said = new Set();
 let playing = null, first = true;
+/** Play with friends is open: it takes the invite itself, without being drawn anew (its room and what it knows stay). */
+export const taker = { take: null };
 
 /** p = status.people (undefined while the friends list isn't used). */
 export function friendNews(p) {
@@ -36,8 +38,9 @@ export function friendNews(p) {
     said.add(key);
     if (key[0] === 'i') awayNote(key.split(' ')[0], 'invite', `${plainName(p.invites.find(i => key.startsWith('i' + i.id + ' ')).name, 'A friend')} invites you to a game`, text, toTable);
     if (key[0] === 'a' && !first) awayNote(key, 'friend', `${plainName(p.asks.find(a => key === 'a' + a.id).name)} wants to be your friend`);
-    if (here || first && key[0] === 'a') continue;   // (old requests: the number on the menu is enough)
-    toast(text, '', 15000, { label, run: () => { location.hash = to; }, other });
+    if (here && !(key[0] === 'i' && !document.querySelector('#frMain')) || first && key[0] === 'a') continue;   // (in a room the list isn't on the screen)
+      // (old requests: the number on the menu is enough)
+    toast(text, '', 15000, { label, run: () => { if (key[0] === 'i' && here && taker.take) taker.take(key.slice(1).split(' ')[0]); else location.hash = to; }, other });
   }
   first = false;
 }

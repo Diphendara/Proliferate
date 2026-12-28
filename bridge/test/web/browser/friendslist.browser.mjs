@@ -140,6 +140,16 @@ cases['join at an invite'] = async b => {
   eq('blocking the host: out of the room', [x.did('block')[0]?.[1].code, got.at(-1).type, await p.locator('#olGList').count()], [code('A'), 'leave', 0]);
   await x.close();
 };
+cases['the host is gone before the game, and invites again'] = async b => {
+  const x = await app(b, { w: 1366, h: 768 }), { s, p, did } = x, L = (...a) => { const l = x.lobby(...a), me = l.seats.find(y => y.you); if (me) Object.assign(me, { deck: 'Goblins at home', ready: true }); return l; };
+  x.answers((ws, m) => { if (m.type === 'hello') ws.send(JSON.stringify(L())); }); await act(p, 'join').click(); await p.waitForSelector('#olGList .ol-row'); await sleep(300); const step = () => p.locator('#olGWhy').innerText();
+  eq('ready: the host starts', await step(), 'You are ready. Ben starts the game.'); x.answers(ws => ws.close()); x.socks.at(-1).close(); await sleep(400);
+  eq('the line to the host is gone: nobody "starts the game"', await step(), 'Connecting to Ben again…'); await sleep(7500);
+  eq('... the title beside the long reason stays on one line', await p.evaluate(() => { const h = document.querySelector('#h-olg'); return h.getBoundingClientRect().height < 1.6 * parseFloat(getComputedStyle(h).fontSize); }), true);
+  s.people = { playing: false, invites: [{ id: id('A'), name: 'Ben', code: 'W3XZ9U', free: 1, format: 'commander', at: 9 }], asks: [], knocks: [] }; s.F = { ...s.F, invites: s.people.invites }; const join = p.locator('#toasts .toast button', { hasText: 'Join' }); await join.waitFor({ timeout: 8000 }).catch(() => {});
+  eq('Ben opens a new table and invites again: said here too', await join.count(), 1); x.clear(); x.answers((ws, m) => { if (m.type === 'hello') ws.send(JSON.stringify(L())); }); await join.click({ timeout: 2000 }); await sleep(1500);
+  eq('one click, no question, and in', [await p.locator('dialog[open]').count(), did('answer').length, x.got.filter(m => m.type === 'hello').at(-1).room], [0, 1, 'W3XZ9U']); await x.close();
+};
 cases['all open tables, and let in'] = async b => {
   const x = await app(b, { F: { ...FULL(), invites: [], asks: [], tables: TABLES, looked: true } }), { s, p, got, did } = x; await to(p, 'find'); await sleep(300);
   eq('looks while the page is open', did('look').at(-1)[1], { on: true });
@@ -378,7 +388,8 @@ cases['the browser page at an open table'] = async b => {
   eq('waits, with words', [await p.locator('#lobby').isVisible(), /host is asked/.test(await p.locator('#door').textContent())], [false, true]);
   ws0.send('{"type":"waiting","text":"Every seat is taken right now."}'); await sleep(150); eq('somebody else got the seat: said', await p.locator('#doorWhat').textContent(), 'Every seat is taken right now.');
   ws0.send(JSON.stringify({ type: 'lobby', room: ROOM, format: 'commander', host: 'Hana', name: 'Gus', key: 'KEY', protocol: 1, app: '0.3.6', chat: [], quick: true, seats: [{ seat: 1, kind: 'host', name: 'Hana' }, { seat: 2, kind: 'friend', name: 'Gus', you: true }] })); await p.waitForSelector('#seats .ol-row');
-  eq('let in', [await p.locator('#door').isVisible(), await p.locator('#lobby').isVisible()], [false, true]); await close();
+  eq('let in', [await p.locator('#door').isVisible(), await p.locator('#lobby').isVisible()], [false, true]);
+  ws0.close(); await sleep(400); eq('the host is gone: nobody "starts the game"', await p.locator('#readyNote').innerText(), 'Connecting to Hana again…'); await close();
 };
 /** Another window in front (or this one again), a Notification that only writes down, and how often the soft sound was asked for (nothing is heard: --mute-audio). */
 const watchAway = p => p.evaluate(() => {
