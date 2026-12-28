@@ -192,8 +192,8 @@ export default async ({ eq, page, root }) => {
       eq('manifested, then turned face up', say({}, [1, 'battlefield', { name: 'Grizzly Bears' }], mid(blank)), left);
       eq('manifested, then died', say({}, [0, 'graveyard', { name: 'Grizzly Bears' }], mid(back)), left);
       eq('your face-down creature stolen, then turned face up', say({ faceDown: true }, [1, 'battlefield', { name: 'Grizzly Bears' }], mid(blank)), ['Grizzly Bears is now controlled by Hana', 'Now controlled by an opponent: Grizzly Bears (Hana)']);
-      // the set: filled from every board, emptied with a new snapshot and a new game
-      eq('hidden numbers are kept from every board', [src.includes('ctx.me = s.you || ctx.me; veil(veiled, s);'), src.split('veiled.clear();').length - 1], [true, 2]);
+      // the set: filled from every board, emptied with a new snapshot, a new game and another host
+      eq('hidden numbers are kept from every board', [src.includes('ctx.me = s.you || ctx.me; veil(veiled, s);'), src.split('veiled.clear();').length - 1], [true, 3]);
       eq('a death is forgotten with the snapshot; turned face down on your side counts', [src.includes('veiled.clear(); diedIds.clear();'), src.includes('if (b) b.faceDown = true;')], [true, true]);
       eq('exiled face down', say({}, [0, 'exile', back]), left);
       eq('exiled face down, and you may look', say({}, [0, 'exile', { name: 'Grizzly Bears', faceDown: true }]), ['Grizzly Bears was exiled', 'Exiled: Grizzly Bears']);
