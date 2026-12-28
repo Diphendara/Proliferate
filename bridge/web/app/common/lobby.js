@@ -85,10 +85,17 @@ export function connectLobby(url, { room, name, key = '', app = '', back = '', p
   const call = (f, ...a) => { try { if (typeof on[f] === 'function') on[f](...a); } catch (e) { console.warn(e); } };
   const packs = canUnpack();
   const pulse = createPulse({ answer: text => { if (ws && ws.readyState === 1) ws.send(text); }, limit: 90000 });   // (the host asks here every 20 s)
-  const watch = setInterval(() => { if (closed) clearInterval(watch); else pulse.check(); }, 2000);
+  const watch = setInterval(() => { if (closed) { clearInterval(watch); stopLooking(); } else pulse.check(); }, 2000);
   // (made before the line is there, so the hello is not late; without an answer in 4 seconds we go in as anybody)
   const proof = prove && !key ? Promise.race([Promise.resolve().then(() => prove(room, ask)).catch(() => ''), new Promise(r => setTimeout(r, 4000, ''))]) : null;
+  const holds = seatHolder(url, () => !closed && opened && lobbyKey);
+  // the network is back, or they look at this page again: try now, not at the end of a wait that grew to 10 s (the table does the same)
+  const tryNow = () => { if (closed) { stopLooking(); return; } if (document.hidden || !timer || ws && ws.readyState < 2) return; clearTimeout(timer); retry = 0; open(true); };
+  const PAGE = typeof document !== 'undefined' && typeof addEventListener === 'function';   // (the checks run without one)
+  const stopLooking = () => { if (PAGE) { removeEventListener('online', tryNow); document.removeEventListener('visibilitychange', tryNow); } holds(); };
+  if (PAGE) { addEventListener('online', tryNow); document.addEventListener('visibilitychange', tryNow); }
   function open(quiet) {
+    timer = 0;
     if (closed) return;
     if (quiet !== true) call('onStatus', opened ? 'reconnecting' : 'connecting');
     let okAt = 0;
@@ -272,6 +279,32 @@ export function seatInstead(url, name, why) {
   const n = String(name || '').trim().toLowerCase();
   return ['back', 'refused'].includes(why) && n && n !== 'friend' && savedSeats(url).find(s => s.name.toLowerCase() === n)?.key || '';
 }
+/**
+ * 0.3.8: does another open tab of this browser sit on this seat right now? Then nobody goes back to it without a click (two people at one PC).
+ * A tab that was closed, or a phone put to sleep, doesn't answer: the seat is free to go back to. Without BroadcastChannel we can't tell: true.
+ */
+const SEATS = 'online.seats';
+export function seatHeld(url, key, ms = 400) {
+  if (typeof BroadcastChannel !== 'function') return Promise.resolve(true);
+  return new Promise(done => {
+    const c = new BroadcastChannel(SEATS), end = held => { clearTimeout(t); c.close(); done(held); }, t = setTimeout(end, ms, false);
+    c.onmessage = e => { if (e.data && e.data.held === url + '#' + key) end(true); };
+    c.postMessage({ who: url + '#' + key });
+  });
+}
+/** The other side: this tab answers for the seat it has. Returns what ends it. */
+function seatHolder(url, key) {
+  if (typeof BroadcastChannel !== 'function' || typeof document === 'undefined') return () => {};
+  const c = new BroadcastChannel(SEATS);
+  c.onmessage = e => { const k = key(); if (k && e.data && e.data.who === url + '#' + k) c.postMessage({ held: e.data.who }); };
+  return () => c.close();
+}
+/** The one seat this browser has in this room, if no open tab has it: whoever opens the link again is back without a click. Else null. */
+export async function seatToGoBack(url) {
+  const l = savedSeats(url);
+  return l.length === 1 && !await seatHeld(url, l[0].key) ? l[0] : null;
+}
+
 /** One seat (its key), or all of a room. */
 export function forgetRoom(url, key) { keepRooms(Object.fromEntries(Object.entries(rooms()).filter(([, r]) => r.url !== url || key && r.key !== key))); }
 /** Is the seat gone for good (not only open in another window, or the room out of reach)? Then the browser forgets it. */

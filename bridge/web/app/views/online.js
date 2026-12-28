@@ -7,7 +7,7 @@ import { preconOptions, preconTitle } from '../common/precons.js';
 import { chooseDeck, pasteDeck } from '../common/deckchoose.js';
 import { audioWithFriends } from '../common/audio.js';
 import { mountGame, unmountGame, gameMounted, gameState, lastWs } from '../common/game.js';
-import { QUICK_CHAT, guestTarget, cleanRelay, connectLobby, rememberSeat, seatLine, styleWord, saveRoom, savedSeats, seatInstead, forgetRoom, seatGone, muted, muteButton, talk } from '../common/lobby.js';
+import { QUICK_CHAT, guestTarget, cleanRelay, connectLobby, rememberSeat, seatLine, styleWord, saveRoom, savedSeats, seatInstead, seatToGoBack, forgetRoom, seatGone, muted, muteButton, talk } from '../common/lobby.js';
 import { returnCode } from '../common/backcode.js';
 import { qrSvg } from '../common/qr.js';            // R21 connect: the invite as a QR code (made here, no outside service)
 import { androidApp } from '../common/platform.js';   // R21 connect: "this phone" wording when the phone app hosts
@@ -1255,6 +1255,11 @@ export async function render(view, params = {}) {
   if (params?.invite) F.call('seen').then(() => { const i = F.view?.invites.find(x => x.id === params.invite); history.replaceState(history.state, '', '#/online'); if (i && alive) F.accept(i); else if (alive) toast('That invite is over.'); });
   // a reload while in a friend's room: back into it (and to the table, if the game is on)
   if (!lobby && saved && saved.url && !info.hosting) startGuest(saved.url, saved.code, saved.name || opts.name || 'Friend', saved.key || '');
+  // 0.3.8: the link of a room where this app has a seat (Proliferate was closed in the middle): back to it. A room that is new to us waits for "Join"
+  if (params?.join && !lobby && !linkWaits && !info.hosting) {
+    let at = null; try { at = guestTarget(opts.join, relay()); } catch { /* said when they press Join */ }
+    if (at) seatToGoBack(at.url).then(s => { if (s && alive && !lobby && tab === 'join') startGuest(s.url, s.code, s.name, s.key); });
+  }
   if (seekLink && tab !== 'friends') leaveFirst('ask at the other one').then(yes => { if (yes && alive) { show('friends'); F.peek(seekLink); } });
   if (linkWaits) {
     history.replaceState(history.state, '', '#/online');

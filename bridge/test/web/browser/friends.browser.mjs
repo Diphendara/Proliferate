@@ -55,7 +55,7 @@ const err = p => p.waitForFunction(() => document.querySelector('#err').textCont
 const cases = {};
 /* 0.3.8: "Go back as Gus" into a room that was closed meanwhile said "The room doesn't answer yet. Trying again…" for ten minutes and nothing else */
 cases['back to a room that is gone'] = async b => {
-  const { p, host, open, close } = await joinPage(b); await join(p); await p.waitForSelector('#seats .ol-row'); await p.evaluate(() => sessionStorage.clear()); host.open = false; await open(); await p.locator('[data-back]').click();
+  const { p, host, open, close } = await joinPage(b); await join(p); await p.waitForSelector('#seats .ol-row'); await p.evaluate(() => sessionStorage.clear()); host.open = false; await open();
   const says = await p.waitForFunction(() => /new link/.test(document.querySelector('#finding').textContent) && document.querySelector('#finding').innerText.replace(/\s+/g, ' ').trim(), null, { timeout: 15000 }).then(x => x.jsonValue(), () => p.locator('#finding').innerText());
   eq('what may have happened and what to do', says.replace(/\d+ s/, 'N s'), "Your host's PC doesn't answer. If it only sleeps, your seat is kept. If Proliferate was closed there, ask your host for a new link. Reconnecting in N s… Stop"); await close();
 };
@@ -63,10 +63,20 @@ cases['back to a room that is gone'] = async b => {
 cases['Join with the old name while the game runs'] = async b => {
   const { p, host, open, close } = await joinPage(b, {}, { onHello: (h, m) => m.key === 'KEY' ? h.lobby({ started: true }) : h.closed ? h.say({ type: 'refused', back: true, text: 'The game is already running. If you were in it, ask your host for a return code and type it here. If not, press Join again when it is over.' }) : h.lobby() });
   await join(p); await p.waitForSelector('#seats .ol-row'); host.closed = true; await p.evaluate(() => sessionStorage.clear()); await open();
-  eq('the page offers the seat', await p.locator('[data-back]').allTextContents(), ['Go back as Gus']);
-  await join(p); const inside = await p.waitForSelector('#seats .ol-row', { timeout: 6000 }).then(() => true, () => false);
-  eq('Join goes back to it', [inside, host.got.filter(m => m.type === 'hello').map(m => m.key)], [true, ['', '', 'KEY']]);
-  await p.evaluate(() => sessionStorage.clear()); await open(); await p.fill('#name', 'Zed'); await p.click('#go'); eq('somebody else reads why not', /already running/.test(await err(p)), true);
+  await join(p).catch(() => {}); const inside = await p.waitForSelector('#seats .ol-row', { timeout: 6000 }).then(() => true, () => false);
+  eq('Join goes back to it', [inside, host.got.filter(m => m.type === 'hello').at(-1).key], [true, 'KEY']);
+  await p.evaluate(() => { sessionStorage.clear(); localStorage.removeItem('online.rooms'); }); await open(); await p.fill('#name', 'Zed'); await p.click('#go'); eq('somebody else reads why not', /already running/.test(await err(p)), true);
+  await close();
+};
+/* 0.3.8: "everything should just automatically work": the link opened again after the browser was closed: no button, no name, no code */
+cases['closed and opened again: back by itself'] = async b => {
+  const { p, host, open, ctx, close } = await joinPage(b, {}, { onHello: (h, m) => m.key === 'KEY' || !h.closed ? h.lobby({ started: !!h.closed }) : h.say({ type: 'refused', back: true, text: 'The game is already running. If you were in it, ask your host for a return code and type it here. If not, press Join again when it is over.' }) });
+  await join(p); await p.waitForSelector('#seats .ol-row'); host.closed = true;
+  const second = await ctx.newPage(); await second.goto(`${ORIGIN}/r/${CODE}`); await sleep(1200);
+  eq('the seat is in use in another tab: this one asks, and takes nothing', [await second.locator('[data-back]').allTextContents(), await second.locator('#lobby').isVisible(), host.got.filter(m => m.type === 'hello').length], [['Go back as Gus'], false, 1]); await second.close();
+  await p.evaluate(() => sessionStorage.clear()); await open(); const inside = await p.waitForSelector('#seats .ol-row', { timeout: 5000 }).then(() => true, () => false);
+  eq('back without a click', [inside, host.got.filter(m => m.type === 'hello').map(m => m.key)], [true, ['', 'KEY']]);
+  await p.click('#leave'); await p.click('#leave'); await open(); await sleep(900); eq('who left for good is not brought back', [await p.locator('#lobby').isVisible(), await p.locator('#go').isVisible()], [false, true]);
   await close();
 };
 /* Android's keyboard offers the copied list and puts it in without a "paste"; and a list that was never sent is still the deck they mean */
