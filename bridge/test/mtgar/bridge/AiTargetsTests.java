@@ -212,4 +212,43 @@ final class AiTargetsTests {
         f.check(a.contains("Giant"), "about to die to creatures: an attacker, not the engine or the rock beside it (" + a + ")");
         f.done();
     }
+
+    static void who() throws Exception {
+        AiChoiceTests.Findings f = new AiChoiceTests.Findings();
+        String[] edict = { "p1hand=Diabolic Edict", "p1battlefield=Swamp;Swamp", "p0life=90", "p0battlefield=Wastes", "p2battlefield=Colossal Dreadmaw", "p3battlefield=Wastes" };
+        without(SmartAi.WHO, () -> { String o = AiChoiceTests.board(4, 6, null, edict).cast("Opponent", "Diabolic Edict").toString(); f.check(!o.contains("@ turn 1 ") && !o.contains("@ turn 2 "), "0.3.7: the one with the most life has no creature, so nobody is asked: " + o); });
+        String a = aims("Diabolic Edict", edict);
+        f.check(a.contains("Third"), "the one who has a creature to lose (" + a + ")");
+        a = AiChoiceTests.board(4, 6, null, edict).cast("Opponent", "Diabolic Edict").toString();
+        f.check(a.contains("@ turn 1 ") || a.contains("@ turn 2 "), "and at once: " + a);
+        a = aims("Diabolic Edict", "p1hand=Diabolic Edict", "p1battlefield=Swamp;Swamp", "p0battlefield=Colossal Dreadmaw;" + many("Memnite", 3), "p2battlefield=Vampire Nighthawk", "p3battlefield=Wastes");
+        f.check(a.contains("Third"), "a lone Nighthawk, not the player who gives up a Memnite (" + a + ")");
+        int[] old = new int[4], now = new int[4], even = new int[4], hold = new int[4], cards = new int[4];
+        long before = BoardsQaTests.seed;
+        String[] names = { "You", "Opponent", "Third", "Fourth" };
+        String lose = "Sovereign's Bite";
+        String[] last = { "p1hand=" + lose, "p1battlefield=Swamp;Swamp", "p0battlefield=Wastes", "p2battlefield=Wastes", "p3battlefield=" + many("Colossal Dreadmaw", 4) };
+        String[] same = { "p1hand=" + lose, "p1battlefield=Swamp;Swamp", "p0battlefield=Hill Giant", "p2battlefield=Hill Giant", "p3battlefield=Hill Giant" };
+        String[] dead = { "p1hand=" + lose, "p1battlefield=Swamp;Swamp", "p0battlefield=Wastes", "p2battlefield=Wastes", "p2life=3", "p3battlefield=" + many("Hill Giant", 4) };
+        String[] mind = { "p1hand=Mind Rot", "p1battlefield=Swamp;Swamp;Swamp", "p0battlefield=Wastes", "p2battlefield=Wastes", "p3battlefield=" + many("Colossal Dreadmaw", 4), "p0hand=Plains;Plains", "p2hand=Plains;Plains", "p3hand=Plains;Plains" };
+        try {
+            for (int seed = 1; seed <= 12; seed++) {
+                BoardsQaTests.seed = seed;
+                if (seed <= 3) {
+                    without(SmartAi.WHO, () -> { String o = aims(lose, last); for (int j = 0; j < 4; j++) if (o.contains(names[j])) old[j]++; });
+                    String l = aims(lose, last), d = aims(lose, dead), m = aims("Mind Rot", mind);
+                    for (int j = 0; j < 4; j++) { if (l.contains(names[j])) now[j]++; if (d.contains(names[j])) hold[j]++; if (m.contains(names[j])) cards[j]++; }
+                }
+                String e = aims(lose, same);
+                for (int j = 0; j < 4; j++) if (e.contains(names[j])) even[j]++;
+            }
+        } finally { BoardsQaTests.seed = before; }
+        String show = "You/Third/Fourth: ";
+        f.check(old[3] == 0, "0.3.7: life loss goes to the next in turn order, not to the leader; " + show + old[0] + "/" + old[2] + "/" + old[3]);
+        f.check(now[3] == 3, "life loss at the leader, who sits last; " + show + now[0] + "/" + now[2] + "/" + now[3]);
+        f.check(hold[2] == 3, "somebody it kills first; " + show + hold[0] + "/" + hold[2] + "/" + hold[3]);
+        f.check(cards[3] == 3, "discard at the leader; " + show + cards[0] + "/" + cards[2] + "/" + cards[3]);
+        f.check(even[0] <= 7 && even[2] <= 7 && even[3] <= 7 && even[0] + even[2] + even[3] == 12, "three equal boards: by chance; " + show + even[0] + "/" + even[2] + "/" + even[3]);
+        f.done();
+    }
 }

@@ -474,7 +474,7 @@ public class AiAttackController {
     public static Player choosePreferredDefenderPlayer(Player ai, boolean forCombatDmg) {
         return choosePreferredDefenderPlayer(ai, forCombatDmg, ai.getOpponents());
     }
-    private static Player choosePreferredDefenderPlayer(Player ai, boolean forCombatDmg, PlayerCollection opponents) {
+    public static Player choosePreferredDefenderPlayer(Player ai, boolean forCombatDmg, PlayerCollection opponents) {
         if (opponents.size() < 2) {
             return opponents.getFirst();
         }

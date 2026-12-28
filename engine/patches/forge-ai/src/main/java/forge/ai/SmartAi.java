@@ -86,6 +86,8 @@ public final class SmartAi {
     public static final String WALKER = "walker";
     /** What a permanent does counts when a removal chooses: card draw, tokens, mana, doublers, anthems (see ComputerUtilCard.engineBonus). */
     public static final String VALUE = "value";
+    /** "Target player loses life, sacrifices, discards": one rule for whom (strongest board, or who dies; by chance among nearly equal ones). */
+    public static final String WHO = "who";
 
     /** Built and tested, but not better in games of the new AI against the old one: off in the app. */
     private static final java.util.Set<String> OFF = java.util.Set.of(TARGET, BLOCK_TRADE);
