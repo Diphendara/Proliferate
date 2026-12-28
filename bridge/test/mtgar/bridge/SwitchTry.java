@@ -346,9 +346,9 @@ public final class SwitchTry {
         ben.ask("heir", heir(b));
         if (Boolean.getBoolean("try.hands")) {   // only: when does everybody see their hand, and when does turn 1 begin?
             if (!until(120_000, () -> turnNow >= 1)) end("FAILED: no turn 1 " + where(all));
-            StringBuilder h = new StringBuilder();
-            for (Page p : all) h.append(' ').append(p.name).append(' ').append(p.handAt - go);
-            end("OK: hands seen after (ms):" + h + "; turn 1 after " + (System.currentTimeMillis() - go) + " ms");
+            StringBuilder seen = new StringBuilder();
+            for (Page p : all) seen.append(' ').append(p.name).append(' ').append(p.handAt - go);
+            end("OK: hands seen after (ms):" + seen + "; turn 1 after " + (System.currentTimeMillis() - go) + " ms");
         }
         if (ann != null) { Thread.sleep(1500); ann.ask("heir", heir(all.get(2))); }
         OUT.println("seed " + seed + ": " + people + " people, " + ais + " AIs, room " + code + ": started");
