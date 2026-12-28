@@ -82,7 +82,7 @@ public final class SwitchTry {
         volatile boolean cut;
         Line(int from, int to) throws Exception {
             java.net.ServerSocket s = new java.net.ServerSocket(from, 50, java.net.InetAddress.getByName("127.0.0.1"));
-            go(() -> { while (true) { java.net.Socket a = s.accept(); if (cut) { a.close(); continue; } java.net.Socket b = new java.net.Socket("127.0.0.1", to); open.add(a); open.add(b); pipe(a, b); pipe(b, a); } });
+            go(() -> { while (true) { java.net.Socket a = s.accept(); if (cut) { a.close(); continue; } java.net.Socket b; try { b = new java.net.Socket("127.0.0.1", to); } catch (java.io.IOException e) { a.close(); continue; }   /* (no relay right now: only this attempt fails) */ open.add(a); open.add(b); pipe(a, b); pipe(b, a); } });
         }
         void cut(boolean on) throws Exception { cut = on; if (on) { for (java.net.Socket x : open) x.close(); open.clear(); } }
         /** try.lag = milliseconds there and back; try.hiccup = every 12 seconds nothing comes through for so long. */
@@ -171,9 +171,11 @@ public final class SwitchTry {
                     if (w == null) { Thread.sleep(rest = Math.min(8000, Math.max(1000, rest * 2))); continue; }
                     rest = 0;
                     w.send(obj("{'type':'hello','room':'" + url.substring(url.length() - 6) + "','name':'" + name + "','v':1,'app':'" + Release.current() + "'" + (key.isEmpty() ? ",'ask':'" + ask + "'" : ",'key':'" + key + "'") + "}"));
+                    int quiet = 0;   // half seconds
                     while (w.closeCode < 0 && !stop) {
                         String s = w.next(500);
-                        if (s == null) continue;
+                        if (s == null) { if (++quiet > 90) { w.ws.abort(); break; } continue; }
+                        quiet = 0;
                         JsonObject m = JsonParser.parseString(s).getAsJsonObject();
                         switch (str(m, "type")) {
                             case "lobby" -> { key = str(m, "key"); last = m; }
@@ -217,9 +219,14 @@ public final class SwitchTry {
         private void play(OnlineTests.Ws w) throws InterruptedException {
             JsonObject lastQ = null;
             boolean told = false;
+            int quiet = 0;   // half seconds
             while (w.closeCode < 0 && !stop && !SwitchTry.over) {
                 String s = w.next(500);
-                if (s == null) continue;
+                if (s == null) {   // as the real page: nothing at all for 45 seconds means that the line is dead
+                    if (seat1 == 0 && ++quiet > 90) { OUT.println(java.time.LocalTime.now() + " " + name + "'s line to the table is silent: connects again"); w.ws.abort(); return; }
+                    continue;
+                }
+                quiet = 0;
                 JsonObject m = JsonParser.parseString(s).getAsJsonObject();
                 String type = str(m, "type");
                 if (type.equals("hb")) { w.send(s); continue; }
@@ -359,6 +366,8 @@ public final class SwitchTry {
         OUT.println("turn " + turnNow + " after " + (System.currentTimeMillis() - began) / 1000 + " s; Ben's copy: " + c + "; the table reads: " + all.get(all.size() - 1).heirs + "; memory: hana " + hana.ask("memory", null).get("mb") + " MB, ben " + ben.ask("memory", null).get("mb") + " MB");
         if (ann != null) OUT.println("Ann's copy: " + ann.ask("copy", null));
         if (cut > 0) {
+            Thread.sleep(Integer.getInteger("try.cutWait", 0) * 1000L);   // (the relay is changed in the meantime)
+            long held0 = hana.ask("board", null).get("heldMs").getAsLong();
             line.cut(true);
             int e0 = hana.ask("board", null).get("entries").getAsInt(), a0 = me.answers;
             for (int i = 0; i < cut; i++) Thread.sleep(1000);
@@ -367,6 +376,7 @@ public final class SwitchTry {
             line.cut(false);
             int from = turnNow;
             if (!until(90_000, () -> turnNow >= from + 4 || finished(all))) end("FAILED: stands still after the cut " + where(all));
+            OUT.println("answers held while it was down: " + (hana.ask("board", null).get("heldMs").getAsLong() - held0) + " ms");
             end((me.runs.isEmpty() && b.runs.isEmpty() ? "OK" : "FAILED: it moved") + ": goes on at Hana's to turn " + turnNow + where(all));
         }
         if (Boolean.getBoolean("try.watch")) {

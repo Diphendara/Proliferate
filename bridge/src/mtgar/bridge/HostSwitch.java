@@ -365,7 +365,7 @@ final class HostSwitch {
             boolean may = t != null && t.broken() == null && people != null;
             if (host.handsOff(room)) {   // the relay doesn't do it any more (switched off there): the game goes on as ever, nobody plays along
                 for (Heir h : heirs) if (h.begun) { tellOver(h); h.begun = false; h.sent = h.read = h.has = 0; h.horizon = -1; h.roster = ""; }
-                if (!said.isEmpty()) { said = ""; safe = List.of(); host.keepReturn(room, false); }
+                if (!said.isEmpty() || !safe.isEmpty()) { said = ""; safe = List.of(); host.keepReturn(room, false); }   // (safe: a new link has emptied "said" already; an answer would go on waiting for the line)
                 order = List.of();
                 tellTable(false, List.of(), List.of(), t != null);
                 return;
