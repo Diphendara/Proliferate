@@ -97,25 +97,75 @@ final class HostSwitch {
     static String cannot() {
         if (Platform.ANDROID) return "phone";
         if (Runtime.getRuntime().maxMemory() < HEAP) return "memory";
-        try {
-            if (java.lang.management.ManagementFactory.getOperatingSystemMXBean() instanceof com.sun.management.OperatingSystemMXBean os && os.getFreeMemorySize() < FREE) return "memory";
-        } catch (RuntimeException | LinkageError e) {
-            return "memory";
-        }
-        return null;
+        long mb = availableMb();
+        if (mb >= FREE >> 20) return null;
+        System.err.println("[copy] memory: " + mb + " MB available, " + (FREE >> 20) + " wanted");
+        return "memory";
     }
 
-    private static final long LOW = Long.getLong("proliferate.hostSwitch.lowMb", 700) << 20;
+    private static final long LOW = Long.getLong("proliferate.hostSwitch.lowMb", 700);
 
     /** While a copy plays along: the PC or this app runs out of memory. */
     private static boolean tight() {
         Runtime r = Runtime.getRuntime();
-        if (r.totalMemory() - r.freeMemory() > r.maxMemory() / 100 * 88) return true;
+        return r.totalMemory() - r.freeMemory() > r.maxMemory() / 100 * 88 || availableMb() < LOW;
+    }
+
+    private static volatile long available, readAt;
+
+    /**
+     * What a program can have right now. On a Mac and on Linux "free" is nearly nothing on a healthy computer too: they keep files in memory that they give
+     * up at once. Not to be read there: half of what is built in.
+     */
+    static synchronized long availableMb() {
+        long now = System.currentTimeMillis();
+        if (readAt != 0 && now - readAt < 3_000) return available;
+        long mb = -1, all = 0;
         try {
-            return java.lang.management.ManagementFactory.getOperatingSystemMXBean() instanceof com.sun.management.OperatingSystemMXBean os && os.getFreeMemorySize() < LOW;
+            if (java.lang.management.ManagementFactory.getOperatingSystemMXBean() instanceof com.sun.management.OperatingSystemMXBean os) {
+                mb = os.getFreeMemorySize() >> 20;
+                all = os.getTotalMemorySize() >> 20;
+            }
         } catch (RuntimeException | LinkageError e) {
-            return false;
+            // (stays unknown)
         }
+        String on = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
+        if (!on.startsWith("windows")) {
+            long really = -1;
+            try { really = on.startsWith("mac") ? macMb(run("/usr/bin/vm_stat")) : linuxMb(java.nio.file.Files.readString(java.nio.file.Path.of("/proc/meminfo"))); } catch (java.io.IOException | RuntimeException e) { /* unknown */ }
+            mb = really >= 0 ? really : Math.max(mb, all / 2);
+        }
+        available = mb;
+        readAt = now;
+        return mb;
+    }
+
+    private static String run(String program) throws java.io.IOException {
+        Process p = new ProcessBuilder(program).redirectErrorStream(true).start();
+        try {
+            if (!p.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) return "";   // (its few lines fit into the pipe)
+            return new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return "";
+        } finally {
+            p.destroy();
+        }
+    }
+
+    /** vm_stat's pages that are free or given up at once; -1 = not to be read. */
+    static long macMb(String t) {
+        java.util.regex.Matcher size = java.util.regex.Pattern.compile("page size of (\\d+) bytes").matcher(t);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?m)^Pages (free|inactive|speculative):\\s+(\\d+)\\.").matcher(t);
+        long pages = 0;
+        boolean any = false;
+        while (m.find()) { any |= m.group(1).equals("free"); pages += Long.parseLong(m.group(2)); }
+        return any && size.find() ? pages * Long.parseLong(size.group(1)) >> 20 : -1;
+    }
+
+    static long linuxMb(String t) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?m)^MemAvailable:\\s+(\\d+) kB").matcher(t);
+        return m.find() ? Long.parseLong(m.group(1)) >> 10 : -1;
     }
 
     // ------------------------------------------------------------------ the decks, as text and back
