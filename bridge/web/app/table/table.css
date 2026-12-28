@@ -1656,8 +1656,8 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-wait-b:hover:not(:disabled) { background: rgba(244, 184, 96, .3); }
 .tw-wait-b:disabled { opacity: .6; cursor: default; }
 .tw-touch .tw-wait-b { min-height: 38px; }
-.tw-m .tw-aiseat { top: 56%; }   /* the short messages stand above it */
-.tw-aiseat { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); z-index: 45; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; width: max-content; max-width: calc(100% - 16px); box-sizing: border-box;
+.tw-m :is(.tw-aiseat, .tw-wantsback) { top: 56%; }   /* the short messages stand above it */
+:is(.tw-aiseat, .tw-wantsback) { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); z-index: 45; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; width: max-content; max-width: calc(100% - 16px); box-sizing: border-box;
   padding: 12px 18px; border-radius: 14px; font-size: 15px; color: #e9dcc0; background: rgba(12, 18, 34, .94); border: 1px solid rgba(244, 184, 96, .5); box-shadow: 0 8px 30px rgba(0, 0, 0, .5); }
 .tw-nudged .tw-actions { animation: tw-nudge 1s ease-in-out 5; border-radius: 12px; }
 @keyframes tw-nudge { 50% { box-shadow: 0 0 0 3px rgba(244, 184, 96, .85), 0 0 26px rgba(244, 184, 96, .55); } }

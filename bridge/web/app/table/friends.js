@@ -120,9 +120,27 @@ export function createFriends(o) {
     }
   }
 
+  /** They are here: what the host read about them goes. */
+  function isBack(name) { const b = root.querySelector('.tw-wantsback'); if (b && b.dataset.who === name) b.remove(); }
+  /** 0.3.8 (host): somebody who was away opened the link on another device, and needs the code for it. */
+  function wantsBack(m) {
+    if (isRemote || !m.name) return;
+    root.querySelector('.tw-wantsback')?.remove();
+    const b = root.appendChild(el('div', 'tw-wantsback')); b.setAttribute('role', 'status'); b.dataset.who = m.name;
+    b.appendChild(el('span', '', '')).textContent = `${m.name} wants the seat back, from another device or browser.`;
+    const add = (text, f) => { const k = b.appendChild(el('button', 'tw-btn', text)); k.type = 'button'; k.onclick = f; return k; };
+    const yes = add('Get their code', async () => {
+      yes.disabled = true;
+      try { const t = await (await import('../common/backcode.js')).returnCode({ name: m.name }); b.querySelector('span').textContent = t; yes.remove(); no.textContent = 'Done'; } catch (e) { toast(e.message, 'bad'); yes.disabled = false; }
+    });
+    const no = add('Not now', () => b.remove());
+    o.chime?.();
+  }
+
   /** The AI plays a seat, or its player does again. first = read in the welcome: no word about it. */
   function seatAi(m, first = false) {
     if (m.ai) ais.set(m.seat, m.name); else ais.delete(m.seat);
+    if (!m.ai) isBack(m.name);
     if (m.name === ctx.me) return own(m, first);
     if (!first) toast(m.ai ? `The AI plays for ${m.name} now. They can come back at any time.` : `${m.name} is back and plays again.`, '', 5000);
     o.redraw?.();
@@ -341,7 +359,7 @@ export function createFriends(o) {
   }
 
   return {
-    waiting, nudged, seatAi, chat,
+    waiting, nudged, seatAi, wantsBack, chat,
     /** {"type":"talk"}: somebody from the open list sat down (only the ready phrases now), or the last one left. */
     talk: m => talkIs(m),
     /** The game is over: the box makes room for the result, unless you are writing. */
