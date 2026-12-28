@@ -70,6 +70,23 @@ cases.empty = async (b, eq) => {
   eq('and so has the page, when the notice is long gone', [s.calls[1], await p.locator('.view h1').innerText()], [['undo', { confirm: true, last: true }], '2,431 cards']);
   await close();
 };
+cases.compare = async (b, eq) => {
+  const s = server(), base = s.answer, asked = [];
+  Object.assign(s.decks, { 'Krenko 2.txt': KRENKO.replace('Skullclamp', 'Goblin King'), 'Atraxa.txt': KRENKO });
+  s.answer = r => {
+    if (new URL(r.request().url()).pathname !== '/api/deck/compare') return base(r);
+    const q = JSON.parse(r.request().postData()); asked.push(q);
+    const same = q.text === KRENKO, c = n => [{ name: n, count: 1 }];
+    return r.fulfill({ json: { ok: true, file: q.file, format: 'commander', before: 100, after: 100, commandersBefore: ['Krenko, Mob Boss'], commandersAfter: ['Krenko, Mob Boss'], added: same ? [] : c('Goblin King'), removed: same ? [] : c('Skullclamp') } });
+  };
+  const { page: p, close } = await b.open(s, { web: WEB, hash: '#/decks' });
+  await p.locator('.dtile[data-key="file:Krenko.txt"]').click({ button: 'right' }); await p.locator('[data-m="compare"]').click(); await sleep(600);
+  eq('the other version of it is offered first', [await dialogs(p), await p.locator('[data-with]').inputValue()], [['Compare “Krenko”'], 'Krenko 2.txt']);
+  eq('what only one of them has', (await p.locator('.pl-cols').innerText()).split('\n').filter(Boolean), ['1 card only in “Krenko”', '1 Skullclamp', '1 card only in “Krenko 2”', '1 Goblin King']);
+  await p.locator('[data-with]').selectOption('Atraxa.txt'); await sleep(500);
+  eq('the same cards', [await p.locator('.pl-diff').innerText(), asked.every(q => q.file === 'Krenko.txt')], ['Both decks have the same cards.', true]);
+  await close();
+};
 cases.tour = async (b, eq) => {
   const { page: p, close } = await b.open(server(), { web: WEB, hash: '#/settings' });
   await p.locator('.main [data-tour-replay]').first().click();
