@@ -165,6 +165,7 @@ html.online-off .nav-item[data-route="online"] .label::after { content: "Soon"; 
 @media (max-width: 760px) { .fr-stage { grid-template-columns: minmax(0, 1fr); } }
 .fr-dl { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .fr-br { display: flex; margin-top: 10px; } .fr-br button { flex: 1 1 0; padding-inline: 0; }
+#olBracket .fr-br { flex: 0 1 300px; margin-top: 0; }   /* in a row with words beside it the six buttons shrank to their digits */
 .fr-card > .fr-says { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 14px; margin-top: 8px; font-size: 14px; color: var(--ink); }
 .fr-over { color: var(--warn); }
 .fr-size { display: flex; align-items: center; gap: 12px; margin-top: 12px; color: var(--ink-dim); } .fr-size .seg button { min-width: 42px; }
