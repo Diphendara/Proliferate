@@ -195,7 +195,7 @@ export function safeLine(names, { host = '', me = '' } = {}) {
   if (!Array.isArray(names)) return '';
   const who = whoseApp(names, me);
   if (!host) return who ? `If you close Proliferate or your computer goes off, the game goes on in ${who} Proliferate within about 3 minutes.` : "The game runs on your computer. Nobody else here can run it right now, so keep Proliferate open until the game ends.";
-  return who ? `If ${host}'s PC goes off, the game goes on in ${who} Proliferate within about 3 minutes${names.includes(me) ? ', so keep yours open' : ''}.` : `The game runs on ${host}'s PC. Nobody else here can run it right now, so it ends if Proliferate is closed there.`;
+  return who ? `If ${host}'s PC goes off, the game goes on in ${who} Proliferate within about 3 minutes${names.includes(me) ? `, so keep ${names.length > 1 ? 'yours' : 'it'} open` : ''}.` : `The game runs on ${host}'s PC. Nobody else here can run it right now, so it ends if Proliferate is closed there.`;
 }
 /** A table hosted here that may have gone on elsewhere while this app was closed (GET /api/online/info "back"): kept like any other seat, with a word about it. */
 export function takeBack(info, post) {

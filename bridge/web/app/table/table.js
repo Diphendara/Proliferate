@@ -1046,7 +1046,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         send({ type: 'settings', smartStops: { packStack: true, packCards: true } });   // 0.3.3 (A-143): this page reads a short stack; asked again at every join (and with every answer, decide.js)
         if (!ctx.state) $('.tw-turn-who').textContent = 'Shuffling…';
         pace.onWelcome(m);   // R19 pause: paused right now? (before the state, which may be older)
-        friends.welcome(m);   // 0.3.6: the AI may play this seat
+        const moved = friends.welcome(m);   // 0.3.6: the AI may play this seat; 0.3.8: true = the game runs in somebody else's app now
+        if (moved) otherHost();
         if ((m.people || []).some(x => x.name !== m.name)) withFriends = true;   // ("waitingFor" comes seconds late: friends who answer fast never made it known, and "Back to the room" was missing)
         seatToken = m.token;
         if (concedeLater && concedeLater.token !== m.token) dropConcede(true);
@@ -1057,7 +1058,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
         if (m.state) { restoreLog(m.state); applyState(m.state); if ((m.state.turn || 0) > 0) completeLog().then(overOnArrival); }
         // R2-25: plain start-of-game copy
         showAway(false);
-        if (blip && !outage) blip = false; else toast(m.rejoined || outage ? 'Reconnected' : `Shuffling… you're seat ${m.seat || 1}`);
+        if (moved || blip && !outage) blip = false; else toast(m.rejoined || outage ? 'Reconnected' : `Shuffling… you're seat ${m.seat || 1}`);
         if ((m.rejoined || outage) && !ctx.decision) setTimeout(quietResend, 1200);
         outage = false;
         if (ctx.state) renderTop(ctx.state);
@@ -1168,6 +1169,27 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   }
 
   /** A new game at the same table (Rematch): forget every per-game thing (QA #3, #8). */
+  /** 0.3.8 host switching: the same game, but every card has a new number: the board is drawn anew (nothing "left the battlefield"), the open question is asked again. */
+  function otherHost() {
+    ctx.decision = null; incoming = null;
+    decide.reset(); dialogs.close(); arrows.stopAim(); inspect.hide(); inspect.closePin(); inspect.closeZone();
+    ctx.hideCasting();
+    for (const e of cards.cardEls.values()) e.remove();
+    for (const e of phasedEls.values()) e.remove(); phasedEls.clear();
+    cards.cardEls.clear(); stackEls.clear(); stackRuns.clear(); expanded.clear(); aimSplit = null;
+    pileMembers = new Map(); pileRep = new Map();
+    root.querySelectorAll('.tw-opp').forEach(x => x.remove());
+    $('.tw-me').innerHTML = '';
+    root.querySelectorAll('.tw-myfield .tw-row').forEach(r => r.replaceChildren());
+    $('.tw-hand').replaceChildren(); $('.tw-stack-list').replaceChildren(); $('.tw-pz-cards').replaceChildren(); pzTurn = null;
+    look.reset();
+    ctx.state = null; ctx.prevState = null; ctx.lastSource = null; ctx.lastSourceCard = null; lastSeq = 0;
+    awayBase = null; veiled.clear(); hits.length = 0; diedIds.clear(); $('.tw-away').hidden = true;
+    revealQueue.length = 0; nextReveal();
+    lookQueue.length = 0; nextLook();
+    capStack.clear(); midCap.clear(); capLeft = [];
+    for (const t of [...$('.tw-toasts').children]) if (t.classList.contains('bad')) t.remove();   // ("Connection lost" is over)
+  }
   function newGameReset() {
     pageAt = Date.now();   // 0.3.3 (J-38): "longer than usual" counts from here
     gameOver = false; waitingNewGame = false; resultPending = false; ctx.gameIsOver = false; idleSaid = 0;

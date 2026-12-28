@@ -516,7 +516,7 @@ export async function render(view, params = {}) {
             <span class="small dim" id="olStartNote"></span>
             <span class="spacer"></span>
             <button type="button" class="btn danger" id="olClose">${icon('close', 'sm')} <span>Close<span class="ol-long"> the table</span></span></button></div>
-          <p class="small dim" id="olSafe" hidden></p>
+          <p class="small dim" id="olSafe" style="margin-top:10px" hidden></p>
           <div id="olStartErr" style="margin-top:12px"></div>
           <div id="olTell">${tellChoice('Tell me when someone joins')}</div>
         </section>
@@ -1066,12 +1066,14 @@ export async function render(view, params = {}) {
     let autoDeck = tab === 'join' && !key && !back && specOf(opts.guestDeck || (opts.guestDeck = opts.deck) || '')
       ? m => { if (!m.seats.find(s => s.you)?.deck && body.querySelector('#olGSend')) body.querySelector('#olGSend').click(); } : null;
     let door = false;   // the host is being asked about us
+    let again;
     lobby = connectLobby(url, {
       room: code, name, key, back, pass, prove: (room, ask) => post('/api/online/friends/proof', { room, ask }).then(r => (r && r.proof) || ''), app: info.appVersion || '',   // R15 live-friends (M3)
       onStatus: (st, text) => { if (st === 'waiting') door = true; gState.status = st; gState.statusText = text || ''; if (alive && tab === 'join') paintGuest(); },
       onLobby: m => {
         if (door) { door = false; awayNote('', 'answer', 'The host lets you in', `${plainName(m.host, 'The host')} lets you in. Come back to the table.`); }
         // 0.3.6: the host went back to the room after the game: so does this window (it stayed at the result, also when the next game began)
+        again ??= !!key && !!m.started;   // (came back to a running game with a kept seat)
         if (gState.playing && !m.started && gameMounted()) { unmountGame(); history.replaceState(history.state, '', '#/online'); toast('Back in the room. Keep your deck or take another one.'); }
         gState.playing = !!m.started;
         if (m.copies && m.key) post('/api/online/heir', { url, key: m.key }).catch(() => {});   // 0.3.8: this app plays the host's game along, and runs it on if the host is gone
@@ -1091,7 +1093,7 @@ export async function render(view, params = {}) {
         guardStatus();
         if (!gameMounted()) awayNote('', 'start', 'The game is starting', `${plainName(gState?.lobby?.host, 'The host')} starts the game.`);
         if (gameMounted()) return;   // the lobby reconnected during the game: the table is already up
-        if (!document.documentElement.classList.contains('phone')) toast(`The game is starting: you're seat ${m.seat}`, 'good');   // (on a phone it lay over Keep and Mulligan; the table says it too)
+        if (!document.documentElement.classList.contains('phone')) toast(again ? 'You are back at the table.' : `The game is starting: you're seat ${m.seat}`, 'good');   // (on a phone it lay over Keep and Mulligan; the table says it too)
         mountGame(url);
       },
       onGone: (text, why) => {
