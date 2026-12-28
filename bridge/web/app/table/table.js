@@ -13,7 +13,7 @@ import { chatting, questionKey } from './util.js';   // 0.3.3 (J-32)
 import { createFriends } from './friends.js';   // 0.3.6
 import { canUnpack, harmless, readPacked } from '../common/packed.js';   // 0.3.6
 import { createPulse } from '../common/pulse.js';   // 0.3.6
-import { hostIsBack, roomOver, saveRoom } from '../common/lobby.js';   // 0.3.6
+import { hostIsBack, roomOver, returnTo } from '../common/lobby.js';   // 0.3.6
 import { createOpenWatch, createJoinKey, longWait } from './openwatch.js';   // 0.3.3 (J-38)
 import { layField, countField, bestShare } from './phonefield.js';   // phone: the boards as square tiles
 import { createRowGuide } from './rowguide.js';   // 0.3.3 (J-36)
@@ -874,13 +874,13 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (note) note.textContent = isRemote ? text + ' Exit takes you back to the room page.' : text + ' Start a new game from Home.';
   }
   /** R2-12: {"type":"ended"} from the server, or a stopped game found after reconnect attempts. */
-  /** 0.3.8 host switching (the host's own table): the game went on at a friend's while this PC was away. The seat is kept there; Play with friends goes back to it. */
+  /** 0.3.8 host switching (the host's own table): the game went on at a friend's while this PC was away. The seat is kept there, and this page goes back to it. */
   let wentOn = false;   // (a name of its own: the messages' switch has a "moved")
   function movedAway(m) {
     wentOn = true;
-    const room = { url: String(m.url), code: String(m.code), name: String(m.name), key: String(m.key) };
-    saveRoom(room.url, { ...room, ran: true });
-    showEnded({ text: "This computer was offline or asleep, so the game went on in a friend's Proliferate. Your seat is kept there.", moved: room });
+    returnTo({ url: String(m.url), code: String(m.code), name: String(m.name), key: String(m.key) }, 'away');
+    ended = true; clearTimeout(reconnectTimer); reconnectTimer = 0;
+    exit(); setTimeout(() => { location.hash = '#/online'; }, 50);   // straight back to the seat, now as a friend: nobody has to click
   }
   function showEnded(m = {}) {
     if (gameOver) { serverGone(m.text || m.reason || 'The game was ended on the server.'); return; }   // R15 live-friends: the server sends "reason" (e.g. "The host closed the room.")
@@ -905,16 +905,11 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       over.querySelector('p').textContent = /\bask\b/i.test(why) ? why : `${why} If you want to play on, ask your host to open a new room and send you its link.`;
     }
     over.querySelector('.tw-over-exit').onclick = () => exit();
-    if (m.moved) {   // 0.3.8 host switching: straight back to the seat, now as a friend
-      over.querySelector('h2').textContent = 'The game went on';
-      const b = over.querySelector('.tw-over-new'); b.textContent = 'Go back to the game';
-      b.onclick = () => { try { sessionStorage.setItem('online.guest', JSON.stringify(m.moved)); } catch { /* the page there offers it */ } exit(); setTimeout(() => { location.hash = '#/online'; }, 50); };
-    }
     if (isRemote && m.toFriends && location.hash.startsWith('#/')) {   // 0.3.8: in the app: straight to where the new link goes (a browser goes back to the room's page)
       over.querySelector('.tw-over-exit').textContent = 'Play with friends';
       over.querySelector('.tw-over-exit').onclick = () => { exit(); setTimeout(() => { location.hash = '#/online?tab=join'; }, 50); };
     }
-    if (!isRemote && !m.moved) over.querySelector('.tw-over-new').onclick = () => { exit(); setTimeout(() => { if (location.hash.startsWith('#/home') || !location.hash) location.hash = '#/play'; }, 50); };
+    if (!isRemote) over.querySelector('.tw-over-new').onclick = () => { exit(); setTimeout(() => { if (location.hash.startsWith('#/home') || !location.hash) location.hash = '#/play'; }, 50); };
     over.querySelector('.tw-over-board').onclick = () => {
       const peek = over.classList.toggle('tw-peek');
       over.querySelector('.tw-over-board').innerHTML = peek ? `${icon('eye')} Show message` : `${icon('eye')} View board`;

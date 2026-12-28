@@ -7,7 +7,7 @@ import { preconOptions, preconTitle } from '../common/precons.js';
 import { chooseDeck, pasteDeck } from '../common/deckchoose.js';
 import { audioWithFriends } from '../common/audio.js';
 import { mountGame, unmountGame, gameMounted, gameState, lastWs } from '../common/game.js';
-import { QUICK_CHAT, guestTarget, cleanRelay, connectLobby, rememberSeat, seatLine, styleWord, saveRoom, savedSeats, seatInstead, forgetRoom, seatGone, muted, muteButton, talk, takeBack, whoseApp } from '../common/lobby.js';
+import { QUICK_CHAT, guestTarget, cleanRelay, connectLobby, rememberSeat, seatLine, styleWord, saveRoom, savedSeats, seatInstead, forgetRoom, seatGone, muted, muteButton, talk, takeBack, returned, whoseApp } from '../common/lobby.js';
 import { returnCode } from '../common/backcode.js';
 import { qrSvg } from '../common/qr.js';            // R21 connect: the invite as a QR code (made here, no outside service)
 import { androidApp } from '../common/platform.js';   // R21 connect: "this phone" wording when the phone app hosts
@@ -1093,7 +1093,9 @@ export async function render(view, params = {}) {
         guardStatus();
         if (!gameMounted()) awayNote('', 'start', 'The game is starting', `${plainName(gState?.lobby?.host, 'The host')} starts the game.`);
         if (gameMounted()) return;   // the lobby reconnected during the game: the table is already up
-        if (!document.documentElement.classList.contains('phone')) toast(again ? 'You are back at the table.' : `The game is starting: you're seat ${m.seat}`, 'good');   // (on a phone it lay over Keep and Mulligan; the table says it too)
+        const word = returned();
+        if (word) toast(word, '', 9000);
+        else if (!document.documentElement.classList.contains('phone')) toast(again ? 'You are back at the table.' : `The game is starting: you're seat ${m.seat}`, 'good');   // (on a phone it lay over Keep and Mulligan; the table says it too)
         mountGame(url);
       },
       onGone: (text, why) => {

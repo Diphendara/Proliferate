@@ -202,11 +202,21 @@ export function safeLine(names, { host = '', me = '' } = {}) {
   if (!host) return who ? `If you close Proliferate or your computer goes off, the game goes on in ${who} Proliferate within about 3 minutes.` : "The game runs on your computer. Nobody else here can run it right now, so keep Proliferate open until the game ends.";
   return who ? `If ${host}'s PC goes off, the game goes on in ${who} Proliferate within about 3 minutes${names.includes(me) ? `, so keep ${names.length > 1 ? 'yours' : 'it'} open` : ''}.` : `The game runs on ${host}'s PC. Nobody else here can run it right now, so it ends if Proliferate is closed there.`;
 }
-/** A table hosted here that may have gone on elsewhere while this app was closed (GET /api/online/info "back"): kept like any other seat, with a word about it. */
+/** A game that ran here goes on elsewhere: Play with friends goes back to the seat there by itself, as after a reload. why = 'away' (this PC was silent) or 'closed' (Proliferate was). */
+export function returnTo(room, why) {
+  saveRoom(room.url, { ...room, ran: true });
+  try { sessionStorage.setItem('online.guest', JSON.stringify(room)); sessionStorage.setItem('online.returns', why); } catch { /* the page there offers the seat */ }
+}
+/** What to say when the seat is there again (once); '' = an ordinary return. */
+export function returned() {
+  let why = ''; try { why = sessionStorage.getItem('online.returns') || ''; sessionStorage.removeItem('online.returns'); } catch { /* private mode */ }
+  return why === 'away' ? "This computer was offline or asleep, so the game went on in a friend's Proliferate. You are back in your seat." : why ? "The game went on in a friend's Proliferate. You are back in your seat." : '';
+}
+/** A table hosted here that may have gone on elsewhere while this app was closed (GET /api/online/info "back"). */
 export function takeBack(info, post) {
   const b = info?.back;
   if (!b || !b.url || !b.key) return false;
-  saveRoom(String(b.url), { code: String(b.code), name: String(b.name), key: String(b.key), ran: true });
+  returnTo({ url: String(b.url), code: String(b.code), name: String(b.name), key: String(b.key) }, 'closed');
   post('/api/online/heir', { back: true }).catch(() => {});
   return true;
 }
