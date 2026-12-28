@@ -681,7 +681,8 @@ public class ComputerUtilCard {
                 continue; // Bonesplitter, Rancor: one creature, not the board
             }
             final String valid = st.getParamOrDefault("ValidCard", st.getParamOrDefault("Affected", ""));
-            if (!valid.startsWith("Creature") || valid.contains("Self")) {
+            if (!valid.startsWith("Creature") || valid.contains("Self") || valid.contains("EnchantedBy") || valid.contains("AttachedBy")
+                    || valid.contains("EquippedBy")) { // Pacifism: one creature
                 continue;
             }
             if (valid.contains("YouCtrl")) {
