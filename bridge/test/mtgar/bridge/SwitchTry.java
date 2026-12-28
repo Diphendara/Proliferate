@@ -339,7 +339,8 @@ public final class SwitchTry {
     static boolean finished(List<Page> all) { for (Page p : all) if (p.over != null) return true; return false; }
     static String where(List<Page> all) { StringBuilder b = new StringBuilder(); for (Page p : all) b.append("\n  ").append(p.name).append(p.here ? " here" : " away").append(", ").append(p.answers).append(" answers, ").append(p.ended).append(' ').append(board(p.state)); return b.toString(); }
 
-    static void finish(List<Page> all, int turn) throws Exception {
+    static void finish(List<Page> all, int t) throws Exception {
+        int turn = Math.max(t, turnNow + 4);   // (always some turns after the last switch)
         int from = turnNow;
         if (!until(Math.max(90_000L, (turn - from + 4) * 30_000L), () -> turnNow >= turn || finished(all))) end("FAILED: stands still at turn " + turnNow + " after the switch " + where(all));
         int answers = 0;
