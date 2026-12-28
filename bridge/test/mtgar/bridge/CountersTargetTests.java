@@ -53,6 +53,38 @@ final class CountersTargetTests {
 
     private static void settle(Game g) { g.getAction().checkStateEffects(true); }
 
+    /** 0.3.8: two creatures hold control of each other, and one goes to a third player: the game ended with a stack overflow (a game of the host-switch tests, seed 711). */
+    static void controlCircle() throws Exception {
+        Game g = game(3, PhaseType.MAIN1, 0);
+        Player a = g.getPlayers().get(0), b = g.getPlayers().get(1), c = g.getPlayers().get(2);
+        Card one = put("Runeclaw Bear", b, ZoneType.Battlefield), two = put("Grizzly Bears", c, ZoneType.Battlefield);
+        settle(g);
+        long t1 = g.getNextTimestamp(), t2 = g.getNextTimestamp();
+        one.addTempController(a, t1);   // as long as two stays where it is
+        two.addTempController(a, t2);   // as long as one stays where it is
+        g.getAction().controllerChangeZoneCorrection(one);
+        g.getAction().controllerChangeZoneCorrection(two);
+        LiveTests.check(one.getController() == a && two.getController() == a, "both are the first player's");
+        one.addChangeControllerCommand(back(two, t2));
+        two.addChangeControllerCommand(back(one, t1));
+        one.addTempController(c, g.getNextTimestamp());
+        try { g.getAction().controllerChangeZoneCorrection(one); } catch (StackOverflowError e) { throw new AssertionError("the two hand each other back without end"); }
+        for (Card x : List.of(one, two)) {
+            long there = g.getPlayers().stream().mapToLong(p -> p.getZone(ZoneType.Battlefield).getCards().stream().filter(y -> y == x).count()).sum();
+            LiveTests.check(x.getController() == c && there == 1 && g.getZoneOf(x) == c.getZone(ZoneType.Battlefield), x + ": " + x.getController() + ", on the battlefield " + there + " times, " + g.getZoneOf(x));
+        }
+    }
+
+    /** What "for as long as you control ..." does when that ends (ControlGainEffect.getLoseControlCommand). */
+    private static forge.GameCommand back(Card held, long since) {
+        return new forge.GameCommand() {
+            @Override public void run() {
+                held.removeTempController(since);
+                held.getGame().getAction().controllerChangeZoneCorrection(held);
+            }
+        };
+    }
+
     static void countersWithoutPlayer() throws Exception {
         for (boolean target : new boolean[] { true, false }) {
             Game g = game(3, PhaseType.COMBAT_BEGIN, 0);

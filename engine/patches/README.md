@@ -675,3 +675,5 @@ run don't have the script patches, so those tests put the patched script in plac
   trampling commander below 21 damage. Test: `LiveTests aiBlocksTrampler21`. Plain Java.
 - `forge-ai/.../ComputerUtilCard.java` (`holdsOwnCreature`, `SmartAi.FREE_OWN`, 0.3.8): a rival's Aura that shuts off the AI's own creature (no abilities, no attack and
   block, no untap) is worth what that creature would be, a commander more, when removal chooses. Test: `LiveTests aiFreesOwn aiBrightPalm`. Plain Java.
+- `forge-game/.../card/Card.java` (`runChangeControllerCommands`), `GameAction.java` (`controllerChangeZoneCorrection`; 0.3.8): two permanents that hold control of each
+  other ("for as long as you control ..."), and one of them goes to a third player: the game ended with a stack overflow. Test: `LiveTests controlCircle`. Plain Java.
