@@ -43,6 +43,19 @@ cases.tournament = async (b, eq) => {
   eq('it opens the tournament', await p.locator('.view h1').innerText(), 'Simulate a tournament');
   await close();
 };
+cases.owned = async (b, eq) => {
+  const none = server(), a = await lab(b, none, 'optimize');
+  eq('nobody without a collection sees the switch', [await a.page.locator('#opLands').count(), await a.page.locator('#opMine').count(), none.plans.pop().mine], [1, 0, undefined]);
+  await a.close();
+  const s = server(2431), { page: p, close } = await lab(b, s, 'optimize'), side = () => p.locator('.op-col.in .op-card summary').evaluateAll(l => l.map(x => x.querySelector('.nm').textContent.trim() + ': ' + x.querySelector('.pr').textContent.trim()));
+  eq('off to begin with', [await p.locator('#opMine').isChecked(), s.plans.pop().mine, await side()], [false, undefined, ['Goblin Recruiter: about $2.50 Buy', 'Impact Tremors: about $2.50 Buy']]);
+  await p.locator('label:has(#opMine)').click(); await sleep(700);
+  eq('on: asked for, and the owned card has no price and no shop', [s.plans.pop().mine, await side()], [true, ['Goblin Matron: You own it', 'Impact Tremors: about $2.50 Buy']]);
+  eq('the plan and its cost say so', [/Cards I own first/.test(await p.locator('[aria-label="Plan"] h3').first().innerText()), (await p.locator('.op-proj .big').locator('xpath=..').innerText()).trim()], [true, '$2.50 for the new cards, you own 1 of them']);
+  await p.reload(); await sleep(900); await p.locator('[data-tab="optimize"]').click(); await sleep(900);
+  eq('remembered', [await p.locator('#opMine').isChecked(), s.plans.pop().mine], [true, true]);
+  await close();
+};
 
 let passed = 0, failed = 0;
 const b = await browser();

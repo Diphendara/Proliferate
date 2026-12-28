@@ -289,6 +289,74 @@ final class OptimizerTests {
         }
     }
 
+    static java.util.List<String> names(JsonObject plan, String what) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (JsonElement e : plan.getAsJsonArray(what)) out.add(e.getAsJsonObject().get("name").getAsString());
+        return out;
+    }
+
+    /** "Cards I own first" (fb-0181, fb-0496): what the player owns comes in before what they would buy, by the same rules for coming in; off = the plan it always was. */
+    static void ownedFirst() throws Exception {
+        stubPrices();
+        try {
+            forge.deck.Deck deck = forge.deck.io.DeckSerializer.fromFile(LiveGame.precon("Token Triumph"));
+            BracketAnalyzer.Data data = data();
+            java.util.List<String> none = java.util.List.of();
+            OptimizerPrices.fetchMissing(OptimizerPlan.priceNames(deck, data, null));
+            JsonObject off = OptimizerPlan.plan(deck, data, null, null, null, none, none, false);
+            java.util.List<String> buys = names(off, "adds");
+            printPlan("Token Triumph", off);
+            LiveTests.check(buys.size() >= 3 && !off.getAsJsonObject("goal").has("mine") && !off.getAsJsonObject("cost").has("owned"), "without the switch: " + off.get("goal"));
+
+            JsonObject nothing = OptimizerPlan.plan(deck, data, null, null, null, none, none, false, n -> false);
+            LiveTests.check(names(nothing, "adds").equals(buys) && nothing.get("text").equals(off.get("text")) && nothing.getAsJsonObject("cost").get("owned").getAsInt() == 0, "an empty collection changes nothing: " + names(nothing, "adds"));
+
+            // everything is owned but the cards the plan would buy
+            JsonObject all = OptimizerPlan.plan(deck, data, null, null, null, none, none, false, n -> !buys.contains(n));
+            printPlan("Token Triumph, owned first", all);
+            java.util.List<String> mine = names(all, "adds");
+            for (JsonElement e : all.getAsJsonArray("adds")) LiveTests.check(e.getAsJsonObject().has("owned") && !buys.contains(e.getAsJsonObject().get("name").getAsString()), "only owned cards when there are enough: " + e.getAsJsonObject().get("name"));
+            LiveTests.check(all.getAsJsonObject("cost").get("total").getAsDouble() == 0 && all.getAsJsonObject("cost").get("owned").getAsInt() == mine.size() && all.getAsJsonObject("cost").get("unknown").getAsInt() == 0, "they cost nothing: " + all.get("cost"));
+            LiveTests.check(mine.size() == names(all, "cuts").size() && cards(all.get("text").getAsString()) == cards(OptimizerPlan.text(deck)), "the deck keeps its size");
+            LiveTests.check(all.getAsJsonObject("after").getAsJsonObject("bracket").get("bracket").getAsInt() <= all.getAsJsonObject("goal").get("bracket").getAsInt(), "and its bracket: " + all.getAsJsonObject("after").get("bracket"));
+
+            // one owned card that fits: it is in, the others are still bought
+            String one = mine.get(0);
+            JsonObject few = OptimizerPlan.plan(deck, data, null, null, null, none, none, false, one::equals);
+            LiveTests.check(names(few, "adds").contains(one) && few.getAsJsonObject("cost").get("owned").getAsInt() == 1 && names(few, "adds").size() > 1, one + " is owned, so it comes in: " + names(few, "adds"));
+
+            // owning a card is no reason by itself
+            JsonObject odd = OptimizerPlan.plan(deck, data, null, null, null, none, none, false, n -> n.equals("Kudzu") || n.equals("Lifetap") || n.equals("Farmstead"));
+            LiveTests.check(names(odd, "adds").equals(buys), "a card with no reason to be here stays out: " + names(odd, "adds"));
+
+            // an owned card takes nothing of the budget (the stub asks $30 for names from A to F)
+            String dear = mine.stream().filter(n -> n.charAt(0) <= 'F').findFirst().orElse(null);
+            LiveTests.check(dear != null, "a dear card among " + mine);
+            JsonObject cheap = OptimizerPlan.plan(deck, data, null, null, 5.0, none, none, false, dear::equals);
+            LiveTests.check(names(cheap, "adds").contains(dear) && cheap.getAsJsonObject("cost").get("total").getAsDouble() <= 5 && cheap.getAsJsonObject("cost").get("within").getAsBoolean(), dear + " with $5: " + cheap.get("cost") + " " + names(cheap, "adds"));
+
+            // the goals that go up a bracket, and lands only
+            for (int b : new int[] { 3, 4 }) {
+                JsonObject up = OptimizerPlan.plan(deck, data, null, b, null, none, none, false, n -> true);
+                LiveTests.check(up.getAsJsonObject("cost").get("owned").getAsInt() == names(up, "adds").size() && names(up, "adds").size() == names(up, "cuts").size(), "Bracket " + b + ": " + up.get("cost"));
+            }
+            JsonObject lands = OptimizerPlan.plan(deck, data, null, null, null, none, none, true, n -> true);
+            LiveTests.check(names(lands, "adds").size() == names(lands, "cuts").size(), "lands only: " + names(lands, "adds"));
+
+            // which copies count: free ones, not those in a deck the player keeps together; both ways to write a two-faced card
+            CollectionState s = new CollectionState();
+            CollectionState.Card ring = new CollectionState.Card("Sol Ring", "", "", "", "", "", "", true, ""), bolt = new CollectionState.Card("Lightning Bolt", "", "", "", "", "", "", true, ""), fire = new CollectionState.Card("Fire // Ice", "", "", "", "", "", "", true, "");
+            s.add(new CollectionState.Pile(ring, "Trade", 0, CollectionState.LIST), 1);
+            s.add(new CollectionState.Pile(bolt, "", 3, CollectionState.LIST), 4);
+            s.add(new CollectionState.Pile(fire, "", 0, CollectionState.LIST), 1);
+            var has = OptimizerApi.owned(s);
+            LiveTests.check(has.test("Sol Ring") && has.test("sol ring") && !has.test("Lightning Bolt") && has.test("Fire") && has.test("Fire // Ice") && !has.test("Ice Storm"), "free copies count");
+        } finally {
+            OptimizerPrices.resetForTests();
+            OptimizerPrices.fetcher = OptimizerPrices.HTTP_FETCHER;
+        }
+    }
+
     // ------------------------------------------------------------------ R13 online deck insights (network stubbed)
 
     /** Every network door of the insights, counted: Scryfall prices, Commander Spellbook, Scryfall bulk. */

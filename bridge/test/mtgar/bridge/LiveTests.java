@@ -439,6 +439,7 @@ public class LiveTests {
         run("optimizerInsights", only, OptimizerTests::insights);
         run("optimizerStyles", only, OptimizerTests::styles);   // R12 optimizer: scores relative to a play style, no bias
         run("optimizerCommanderStyles", only, OptimizerTests::commanderStyles);   // R12 optimizer: styles that suit the commander
+        run("optimizerOwnedFirst", only, OptimizerTests::ownedFirst);   // fb-0181, fb-0496
         run("optimizerPlan", only, OptimizerTests::plan);   // R12 optimizer: plan, bracket ladder, prices (network stubbed)
         run("paperPrices", only, OptimizerTests::paperPrices);   // 2026-12-18: an MTGO-only printing falls back to the cheapest paper one
         // R13 online deck insights (OptimizerTests.java, network stubbed): switch off = no requests, caching, combos, synergy v2

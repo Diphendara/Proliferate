@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -132,6 +133,7 @@ final class OptimizerPlan {
         Set<String> pairMissing = Set.of();       // lower-case names that would complete a two-card Spellbook combo
         Set<String> comboKeep = new HashSet<>();  // lower-case pieces of the two-card combos already in the deck
         Set<String> keep = Set.of();              // 0.3.3 (fb-0066): lower-case names the player keeps: never cut, whatever the reason
+        Predicate<String> owned = n -> false;     // "Cards I own first" (fb-0181, fb-0496): a free copy lies in My Collection
         Set<String> added = Set.of();             // 0.3.6 (fb-0229): lower-case names an earlier plan put in: not cut again as "off plan" or to make room
     }
 
@@ -151,7 +153,18 @@ final class OptimizerPlan {
 
     /** 0.3.6 (fb-0229, "it cuts the card it just added"): added = the cards an earlier plan for the same goal put in. Only a rule of the bracket or the colours takes one out again. */
     static JsonObject plan(Deck deck, BracketAnalyzer.Data data, String styleId, Integer bracket, Double budget, List<String> keep, List<String> added, boolean landsOnly) {
+        return plan(deck, data, styleId, bracket, budget, keep, added, landsOnly, null);
+    }
+
+    /**
+     * "Cards I own first" (fb-0181, fb-0496): owned = does the player have a free copy (null = the switch is off, the plan is the one
+     * it always was). The rules for a card to come in stay the same: it does the job, fits the bracket and has a reason to be in this
+     * deck. Among the cards that pass, the owned ones are asked first, the best of them by the same score; one to buy comes only where
+     * no owned card passes. A card the player owns costs nothing, so it takes nothing of the budget.
+     */
+    static JsonObject plan(Deck deck, BracketAnalyzer.Data data, String styleId, Integer bracket, Double budget, List<String> keep, List<String> added, boolean landsOnly, Predicate<String> owned) {
         Ctx c = setup(deck, data, styleId, landsOnly ? null : bracket, budget);
+        if (owned != null) c.owned = owned;
         c.added = new HashSet<>();
         for (String k : added) c.added.add(BracketAnalyzer.norm(k));
         c.keep = new HashSet<>();
@@ -165,6 +178,7 @@ final class OptimizerPlan {
         goal.addProperty("bracket", c.target);
         if (budget == null) goal.add("budget", com.google.gson.JsonNull.INSTANCE); else goal.addProperty("budget", budget);
         if (landsOnly) goal.addProperty("lands", true);
+        if (owned != null) goal.addProperty("mine", true);
         out.add("goal", goal);
         JsonObject ds = new JsonObject();
         ds.addProperty("source", OptimizerPool.source());
@@ -195,9 +209,11 @@ final class OptimizerPlan {
         JsonObject cost = new JsonObject();
         cost.addProperty("total", round2(c.spent));
         cost.addProperty("unknown", c.unknownPrices);
+        int mine = (int) c.picked.stream().filter(c.owned).count();
+        if (owned != null) cost.addProperty("owned", mine);
         if (budget != null) {
             // 0.3.3 (optimize audit): with no known price among the picks the budget chose nothing: "applied" false, and no "within"
-            boolean applied = c.picked.isEmpty() ? anyPrice(c) : c.unknownPrices < c.picked.size();
+            boolean applied = c.picked.size() == mine ? mine > 0 || anyPrice(c) : c.unknownPrices < c.picked.size() - mine;
             cost.addProperty("budget", budget);
             cost.addProperty("applied", applied);
             if (applied) cost.addProperty("within", c.spent <= budget + 0.001);
@@ -373,7 +389,7 @@ final class OptimizerPlan {
         d.bands = c.bands; d.bracketNow = c.bracketNow; d.target = target; d.gcInDeck = c.gcInDeck; d.gcAfter = c.gcInDeck.size();
         JsonObject cb = c.base.getAsJsonObject("bracket");
         d.fastAfter = cb.has("fastMana") ? cb.getAsJsonArray("fastMana").size() : 0;
-        d.style2 = c.style2; d.pairMissing = c.pairMissing; d.comboKeep = c.comboKeep; d.keep = c.keep; d.added = c.added;
+        d.style2 = c.style2; d.pairMissing = c.pairMissing; d.comboKeep = c.comboKeep; d.keep = c.keep; d.added = c.added; d.owned = c.owned;
         d.scores = c.scores; d.plans = c.plans; d.comboRel = c.comboRel; d.start = c.start; d.costs = c.costs;
         for (JsonElement e : c.base.getAsJsonArray("rings")) {
             JsonObject r = e.getAsJsonObject();
@@ -438,6 +454,11 @@ final class OptimizerPlan {
         return s;
     }
 
+    /** The order cards are asked in: the ones the player owns (only with "Cards I own first"), then by score. */
+    private static Comparator<OptimizerPool.Cand> best(Ctx c) {
+        return Comparator.comparing((OptimizerPool.Cand x) -> !c.owned.test(x.name())).thenComparingDouble(x -> -score(c, x));
+    }
+
     private static boolean onPlan(Ctx c, OptimizerPool.Cand x) {
         return c.plans.computeIfAbsent(x.name(), k -> onPlan(c, x.info(), x.card().getRules(), x.hay()));
     }
@@ -485,7 +506,7 @@ final class OptimizerPlan {
         if (c.target < 4 && BracketAnalyzer.isExtraTurn(Optimizer.oracle(x.card().getRules()))) return false;
         if (!comboOk && c.target < 4 && completes(c, x.name()) != null) return false;
         if (c.target < 4 && named(c.pairMissing, x.name())) return false;   // 0.3.3 (both audits): nor a two-card combo only Spellbook knows
-        if (c.budget != null) {
+        if (c.budget != null && !c.owned.test(x.name())) {
             Double p = OptimizerPrices.cached(x.name());
             // 0.3.3 (optimize audit): + a card Scryfall has no USD price for (Mox Diamond in a $1 plan) can't be promised to fit a budget
             if (p != null && (p.isNaN() || c.spent + p > c.budget + 0.001)) return false;
@@ -764,7 +785,7 @@ final class OptimizerPlan {
         int wantGc = target == 3 ? Math.max(1, Math.min(3, gc + 2)) : target == 4 ? Math.max(4, Math.min(6, gc)) : 7;
         int fastNow = commit ? c.fastAfter : (c.base.getAsJsonObject("bracket").has("fastMana") ? c.base.getAsJsonObject("bracket").getAsJsonArray("fastMana").size() : 0);
         List<OptimizerPool.Cand> sorted = new ArrayList<>(pool);
-        sorted.sort(Comparator.comparingDouble((OptimizerPool.Cand x) -> -score(c, x)));
+        sorted.sort(best(c));
         int saveTarget = c.target;
         c.target = target;
         // R15 lab-advice: pass 0 takes only Game Changers with evidence for THIS deck (played with the commander, its text,
@@ -812,7 +833,9 @@ final class OptimizerPlan {
             if (!hasCombo) {
                 Map<String, OptimizerPool.Cand> byName = new HashMap<>();
                 for (OptimizerPool.Cand x : pool) byName.put(BracketAnalyzer.norm(x.name()), x);
-                for (BracketAnalyzer.Combo combo : c.data.combos) {
+                List<BracketAnalyzer.Combo> combos = new ArrayList<>(c.data.combos);
+                combos.sort(Comparator.comparing((BracketAnalyzer.Combo k) -> k.cards().stream().noneMatch(p -> !inDeckAfter(c, p) && c.owned.test(p))));   // (a stable sort: the switch off changes nothing)
+                for (BracketAnalyzer.Combo combo : combos) {
                     List<OptimizerPool.Cand> missing = new ArrayList<>();
                     boolean ok = true;
                     for (String p : combo.cards()) {
@@ -903,7 +926,7 @@ final class OptimizerPlan {
     private static boolean allowedLoose(Ctx c, OptimizerPool.Cand x, boolean commit) {
         if (!commit) {
             if (c.deckInfo.containsKey(x.name())) return false;
-            if (c.budget != null) {
+            if (c.budget != null && !c.owned.test(x.name())) {
                 Double p = OptimizerPrices.cached(x.name());
                 if (p != null && !p.isNaN() && p > c.budget + 0.001) return false;
             }
@@ -917,7 +940,7 @@ final class OptimizerPlan {
         // biggest gap (relative to the target) first
         rings.sort(Comparator.comparingDouble((String r) -> c.ringCount.getOrDefault(r, 0) / Math.max(1, c.bands.get(r)[1])));
         List<OptimizerPool.Cand> sorted = new ArrayList<>(pool);
-        sorted.sort(Comparator.comparingDouble((OptimizerPool.Cand x) -> -score(c, x)));
+        sorted.sort(best(c));
         boolean progress = true;
         while (progress && c.adds.size() < MAX_SWAPS) {
             progress = false;
@@ -929,6 +952,7 @@ final class OptimizerPlan {
                 for (OptimizerPool.Cand x : sorted) {
                     // R15 lab-advice: + evidence (2% of the commander's sample decks, its text or a combo): no Dawn's Truce /
                     // Courageous Resolve "protection" that no deck with this commander plays, just to fill a ring
+                    if (best != null && c.owned.test(best.name()) && !c.owned.test(x.name())) break;   // the best owned card stays, on plan or not
                     if (!doesJob(x, r) || x.info().land() || score(c, x) < 0.03 || !allowed(c, x, false) || !evidence(c, x, 0.02)) continue;
                     if (!onPlan(c, x) && best == null) { best = x; continue; }   // remember the best, but prefer an on-plan one of the next few
                     if (onPlan(c, x)) { if (best == null || score(c, x) > score(c, best) - 0.08) best = x; break; }
@@ -973,7 +997,7 @@ final class OptimizerPlan {
     /** Adds = cuts: fill the room the cuts made with on-plan cards, or cut the weakest cards to make room. */
     private static void balance(Ctx c, List<OptimizerPool.Cand> pool) {
         List<OptimizerPool.Cand> sorted = new ArrayList<>(pool);
-        sorted.sort(Comparator.comparingDouble((OptimizerPool.Cand x) -> -score(c, x)));
+        sorted.sort(best(c));
         while (c.adds.size() < c.cuts.size()) {
             OptimizerPool.Cand best = null;
             // a cut card's ring first (a like-for-like swap), else the best on-plan card
@@ -984,6 +1008,11 @@ final class OptimizerPlan {
                 ring = cutO.has("ring") && !cutO.get("ring").isJsonNull() ? cutO.get("ring").getAsString() : null;
             }
             for (OptimizerPool.Cand x : sorted) {
+                if (!c.owned.test(x.name())) break;   // they stand first. With a reason to be in this deck, not only because it lies there
+                if (x.info().land() || score(c, x) < 0.03 || !allowed(c, x, false) || !evidence(c, x, 0.02)) continue;
+                if (ring != null ? doesJob(x, ring) : onPlan(c, x)) { best = x; break; }
+            }
+            if (best == null) for (OptimizerPool.Cand x : sorted) {
                 if (x.info().land() || !allowed(c, x, false)) continue;
                 if (ring != null ? doesJob(x, ring) && onPlan(c, x) : onPlan(c, x)) { best = x; break; }
             }
@@ -1010,7 +1039,7 @@ final class OptimizerPlan {
         String n = o.get("name").getAsString();
         if (o.has("basicFor")) { c.basics.remove(n); return; }   // a basic land in place of a cut Game Changer land
         c.picked.remove(n);
-        if (o.has("price") && !o.get("price").isJsonNull()) c.spent -= o.get("price").getAsDouble(); else c.unknownPrices--;
+        if (c.owned.test(n)) { /* cost nothing */ } else if (o.has("price") && !o.get("price").isJsonNull()) c.spent -= o.get("price").getAsDouble(); else c.unknownPrices--;
         if (o.has("ring") && !o.get("ring").isJsonNull()) c.ringCount.merge(o.get("ring").getAsString(), -1, Integer::sum);
         if (o.get("gameChanger").getAsBoolean()) c.gcAfter--;
         if (c.data.isFastMana(n)) c.fastAfter--;
@@ -1053,8 +1082,9 @@ final class OptimizerPlan {
             if (x.gameChanger()) c.gcAfter++;
             if (c.data.isFastMana(x.name())) c.fastAfter++;
             Double p = OptimizerPrices.cached(x.name());
-            if (p != null && !p.isNaN()) c.spent += p; else c.unknownPrices++;
+            if (c.owned.test(x.name())) { /* costs nothing */ } else if (p != null && !p.isNaN()) c.spent += p; else c.unknownPrices++;
         }
+        if (c.owned.test(x.name())) o.addProperty("owned", true);
         return o;
     }
 
@@ -1163,7 +1193,7 @@ final class OptimizerPlan {
             known.put(x.name(), x);
             if (!c.deckInfo.containsKey(x.name()) && !x.gameChanger() && landShare(x) >= LAND_PLAYED) in.add(x);
         }
-        in.sort(Comparator.comparingDouble((OptimizerPool.Cand x) -> -landShare(x)).thenComparing(OptimizerPool.Cand::name));
+        in.sort(Comparator.comparing((OptimizerPool.Cand x) -> !c.owned.test(x.name())).thenComparingDouble(x -> -landShare(x)).thenComparing(OptimizerPool.Cand::name));
         Lands l = lands(c);
         // 1. special lands that decks like this one play
         for (OptimizerPool.Cand x : in) {
@@ -1383,7 +1413,7 @@ final class OptimizerPlan {
                 Ctx d = fork(c, t);
                 bracketCuts(d, pool);
                 List<OptimizerPool.Cand> sorted = new ArrayList<>(pool);
-                sorted.sort(Comparator.comparingDouble((OptimizerPool.Cand x) -> -score(d, x)));
+                sorted.sort(best(d));
                 List<JsonElement> cutList = new ArrayList<>();
                 d.cuts.forEach(cutList::add);
                 for (JsonElement ce : cutList) {
@@ -1398,6 +1428,7 @@ final class OptimizerPlan {
                         if (x.info().land() || !allowed(d, x, false) || ring != null && !doesJob(x, ring)) continue;
                         JsonObject a = addCard(d, x, "a replacement that keeps Bracket " + t + (ring != null ? " and your " + RING_LABEL.get(ring).toLowerCase(Locale.ROOT) : ""), true);
                         items.add(a);
+                        if (a.has("owned")) break;
                         if (a.get("price").isJsonNull()) unknown++; else cost += a.get("price").getAsDouble();
                         break;
                     }
@@ -1414,7 +1445,7 @@ final class OptimizerPlan {
                 for (JsonObject a : stepUp(u, pool, t, true)) {
                     Room w = room(u, true);   // R15 lab-advice: a transparent fallback before "you choose the cut"
                     items.add(a);
-                    if (a.get("price").isJsonNull()) unknown++; else cost += a.get("price").getAsDouble();
+                    if (a.has("owned")) { /* costs nothing */ } else if (a.get("price").isJsonNull()) unknown++; else cost += a.get("price").getAsDouble();
                     if (w == null) { a.addProperty("cutYourself", true); yourCut++; continue; }   // nothing qualifies: the player picks
                     cutCard(u, w.name(), w.why());
                     items.add(u.cuts.get(u.cuts.size() - 1));
