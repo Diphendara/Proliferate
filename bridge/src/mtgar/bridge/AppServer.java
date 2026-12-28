@@ -1702,6 +1702,7 @@ public final class AppServer {
         HostSwitch.Copy c = copy;
         var at = java.util.regex.Pattern.compile("(?i)(wss?://.+)/g/([A-Z0-9]{4,12})/?").matcher(HostSwitch.str(b, "url"));
         String key = HostSwitch.str(b, "key"), base = at.matches() ? OnlineHost.cleanRelay(at.group(1)) : null;
+        if (base != null && online().runs(at.group(2))) return o;   // (this very app is its host by now)
         boolean same = c != null && base != null && c.serves(base, at.group(2), key);
         if (c != null && !same && (b.has("stop") || base != null)) { copy = null; c.stop(); }
         if (same && b.has("stop")) { copy = null; c.stop(); }

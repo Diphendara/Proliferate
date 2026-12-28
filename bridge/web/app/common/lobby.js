@@ -179,6 +179,17 @@ export async function roomOver(url, ask = typeof fetch === 'function' ? fetch : 
   } catch { return ''; } finally { clearTimeout(t); }
 }
 
+/**
+ * 0.3.8 host switching: whose Proliferate could run the game on without the host's (names = the friends whose app plays along; null = this host doesn't do that).
+ * device = the host's own, who = whose app stops. '' = nothing to say.
+ */
+export function safeLine(names, { device = 'PC', host = '' } = {}) {
+  if (!Array.isArray(names)) return '';
+  const l = names.map(String), who = l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} or ${l.at(-1)}`;
+  if (l.length) return host ? `If ${host}'s ${device} goes off, the game goes on in ${who}'s Proliferate.` : `If your ${device} goes off, the game goes on in ${who}'s Proliferate.`;
+  return host ? `Nobody else here has the Proliferate app ready, so the game ends if ${host}'s ${device} goes off.` : `Nobody else here has the Proliferate app ready, so the game ends if your ${device} goes off.`;
+}
+
 /** 0.3.6: the relay kept our line while the host's was broken, and says that the host is there again: connect at once. */
 export const hostIsBack = ev => ev?.code === 1012 && ev.reason === 'host is back';
 

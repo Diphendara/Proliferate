@@ -703,6 +703,7 @@ final class OnlineHost {
         o.addProperty("ready", LiveGame.forgeReady());
         o.addProperty("hosting", room != null && !room.moved);
         JsonObject back = wayBack();
+        if (HostSwitch.on()) o.addProperty("copies", true);
         if (back != null) o.add("back", back);   // 0.3.8: a table of yours that may go on at a friend's
         o.addProperty("graceSeconds", GRACE_SECONDS);
         // R15 live-friends: version check (M3), idle warning (M4), Tailscale addresses (S8)
@@ -1399,6 +1400,11 @@ final class OnlineHost {
         return x;
     }
 
+    boolean runs(String code) { Room r = room; return r != null && r.code.equalsIgnoreCase(code); }
+
+    /** Only for a room that could be handed over. */
+    static boolean goesOn(Room r) { return HostSwitch.on() && r.relay != null && r.relay.hands && !r.open && !r.strongAi && !strangers(r); }
+
     boolean relaySays(Room r, String word) { RelayLink l = r.relay; return l != null && l.say(word); }
 
     void tellAll(Room r, JsonObject m) {
@@ -1714,6 +1720,8 @@ final class OnlineHost {
         if (!kept.isEmpty()) { JsonArray k = new JsonArray(); kept.forEach(k::add); o.add("kept", k); }
         if (r.turnedAway != null && seatsFree(r) < 1 && System.currentTimeMillis() - r.turnedAwayAt < 120_000) o.addProperty("turnedAway", r.turnedAway);
         if (strangers(r)) o.addProperty("quick", true);
+        JsonArray safe = r.sender.ready(r);
+        if (safe != null) o.add("safe", safe);
         o.addProperty("started", r.started && anyInGame(r));
         if (talk(r) != null) o.addProperty("talk", talk(r));
         JsonObject lan = new JsonObject();

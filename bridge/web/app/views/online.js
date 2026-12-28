@@ -180,7 +180,7 @@ export async function render(view, params = {}) {
   }
   function leaveRoom() {
     if (lobby) lobby.leave();
-    if (gState && !(gState.lobby && gState.lobby.started)) forgetRoom(gState.url, gState.lobby?.key || 'none');   // (in a running game the seat waits)
+    if (gState && !(gState.lobby && gState.lobby.started)) { forgetRoom(gState.url, gState.lobby?.key || 'none'); if (info.copies) post('/api/online/heir', { stop: true }).catch(() => {}); }   // (in a running game the seat waits)
     lobby = null; gState = null;
     try { sessionStorage.removeItem(SESSION); } catch { /* ignore */ }
     if (F?.view?.knock) F.call('unknock');
@@ -229,7 +229,7 @@ export async function render(view, params = {}) {
   const IN = 'online.letin';   // the pass we went in with (a page drawn again doesn't go in twice)
   F = createFriends({
     body, opts, save: () => saveOpts(opts), relay, deckOptions, deckNote: deckRetryNote, show, leaveFirst,
-    hosting: () => !!info.hosting, seated: () => !!lobby, device: onAndroid() ? 'phone' : DEV,
+    goesOn: () => !!info.copies, hosting: () => !!info.hosting, seated: () => !!lobby, device: onAndroid() ? 'phone' : DEV,
     /** The link or code of the first page: the Join page does the rest, and says what is wrong there. */
     async joinWith(text) {
       const seek = seekOf(text);
@@ -395,7 +395,7 @@ export async function render(view, params = {}) {
           <label class="ol-check"><input type="checkbox" id="olHouse" ${hostHouse ? 'checked' : ''}><span><b>House rules: Allow banned cards</b> · everyone's own deck may use cards from the banned list (Rule 0). Everybody sees it in the lobby before they ready up. AI seats keep legal decks. Off again for every new room.</span></label><!-- 2026-12-17: only the host sets it; never saved -->
           <div class="row" style="margin-top:12px"><span class="small dim">AI difficulty</span>
             <div class="seg" role="group" aria-label="AI difficulty"><button type="button" data-ai="std">Standard</button><button type="button" data-ai="strong" title="Forge's look-ahead AI: finds better lines, takes longer to act">Strong</button></div></div><!-- R19 screens: same tooltip as Play setup -->
-          <p class="small dim" style="margin-top:14px">Your ${onAndroid() ? 'phone' : DEV} runs the game, so keep Proliferate open until it ends. A <span data-guests="1"></span> whose connection drops has ${Math.round((info.graceSeconds || 180) / 60)} minutes to come back before their seat concedes.</p></details>
+          <p class="small dim" style="margin-top:14px">Your ${onAndroid() ? 'phone' : DEV} runs the game${info.copies ? ". If it goes off, the game goes on in a friend's Proliferate, if somebody at your table plays in the app. If nobody does, keep Proliferate open until it ends. A " : ', so keep Proliferate open until it ends. A '}<span data-guests="1"></span> whose connection drops has ${Math.round((info.graceSeconds || 180) / 60)} minutes to come back before their seat concedes.</p></details>
         </section>
       </div>`;
     const fmtBtns = body.querySelectorAll('[data-fmt]');
@@ -1068,6 +1068,7 @@ export async function render(view, params = {}) {
         // 0.3.6: the host went back to the room after the game: so does this window (it stayed at the result, also when the next game began)
         if (gState.playing && !m.started && gameMounted()) { unmountGame(); history.replaceState(history.state, '', '#/online'); toast('Back in the room. Keep your deck or take another one.'); }
         gState.playing = !!m.started;
+        if (m.copies && m.key) post('/api/online/heir', { url, key: m.key }).catch(() => {});   // 0.3.8: this app plays the host's game along, and runs it on if the host is gone
         gState.lobby = m; gState.chat = m.chat || []; gState.code = m.room || code;
         try { sessionStorage.setItem(SESSION, JSON.stringify({ url, code, name, key: m.key })); } catch { /* ignore */ }
         saveRoom(url, { code, name: m.name, key: m.key });
@@ -1093,6 +1094,7 @@ export async function render(view, params = {}) {
         const own = key || back ? '' : seatInstead(url, name, why);
         if (own && alive) { startGuest(url, code, name, own); return; }
         try { sessionStorage.removeItem(SESSION); } catch { /* ignore */ }
+        if (seatGone(why) && info.copies) post('/api/online/heir', { stop: true }).catch(() => {});
         if (seatGone(why)) forgetRoom(url, gState?.lobby?.key || key || 'none');
         if (F.view?.knock) F.call('unknock');
         if (!alive) return;

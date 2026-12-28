@@ -185,6 +185,7 @@ final class HostSwitch {
             // the copy it has is one of this very game, up to an entry both know: it goes on from there
             if (now != null && t != null && h.has > 0 && str(m, "g").equals(str(now, "g")) && t.hash(h.has).equals(str(m, "h"))) { h.begun = true; h.sent = h.read = h.has; }
             heirs.add(h);
+            count();
             System.err.println("[copy] " + g.name + "'s app " + (why.isEmpty() ? "can play along" + (h.begun ? " (goes on at " + h.sent + ")" : "") : "can't play along: " + why));
             if (!why.isEmpty()) { JsonObject o = new JsonObject(); o.addProperty("type", "copyNo"); o.addProperty("why", why); s.sendJson(o); }
             start();
@@ -203,7 +204,7 @@ final class HostSwitch {
             }
         }
 
-        synchronized void left(OnlineHost.Session s) { heirs.removeIf(h -> h.s == s); }
+        synchronized void left(OnlineHost.Session s) { heirs.removeIf(h -> h.s == s); count(); }
 
         /** A game begins: its tape, or null when nobody could play along. what: everything a copy needs besides the tape. */
         synchronized GameTape begin(JsonObject what) {
@@ -319,6 +320,16 @@ final class HostSwitch {
             told = m.toString();
             host.tellAll(room, m);
         }
+
+        /** For the host's room, before the game: whose app can play along. Null = nobody may at this table. (Waits for no lock: the room holds its own.) */
+        JsonArray ready(OnlineHost.Room r) {
+            if (!OnlineHost.goesOn(r)) return null;
+            JsonArray a = new JsonArray();
+            for (String n : able) a.add(n);
+            return a;
+        }
+        private volatile List<String> able = List.of();
+        private void count() { able = heirs.stream().filter(h -> h.why.isEmpty() && !h.bad).map(h -> h.guest.name).collect(Collectors.toList()); }
 
         /** What a table that is just opened is told. */
         JsonObject heirs() { String t = told; return t == null ? null : JsonParser.parseString(t).getAsJsonObject(); }

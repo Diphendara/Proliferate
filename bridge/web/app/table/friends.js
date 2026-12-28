@@ -2,7 +2,7 @@
 // the AI on a friend's seat. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 // Nobody ever loses by time: everything here is said or offered, and only a click does something.
 
-import { QUICK_CHAT, muted, talk } from '../common/lobby.js';
+import { QUICK_CHAT, muted, talk, safeLine } from '../common/lobby.js';
 import { icon } from './util.js';
 
 const sound = () => import('../common/audio.js');   // (when it is needed: the page's checks run without a browser)
@@ -162,14 +162,23 @@ export function createFriends(o) {
     t = setTimeout(() => end(false), 4000);
     send({ type: 'aiPlay' });
   });
-  const ago = isRemote ? 'Your seat waits 3 minutes. After that the AI plays until you are back.' : 'Your seat waits 3 minutes, then the AI plays until you\'re back. Keep Proliferate open on this computer: it runs the game for everyone.';
+  // 0.3.8 host switching: whose Proliferate runs the game when it isn't the first host's any more, and whose could go on with it (null = not said)
+  let runs = '', safe = null;
+  const here = () => !isRemote || !!runs && runs === ctx.me;   // the game runs in this very app
+  const hold = () => safe?.length ? ` ${safeLine(safe)}` : ' Keep Proliferate open on this computer: it runs the game for everyone.';
+  const ago = () => here() ? `Your seat waits 3 minutes, then the AI plays until you're back.${hold()}` : 'Your seat waits 3 minutes. After that the AI plays until you are back.';
+  function runsIn(name) {
+    if (!name || name === runs) return;
+    runs = name;
+    toast(name === ctx.me ? 'Your Proliferate runs the game now. Everybody keeps their seat.' : `${name}'s Proliferate runs the game now. Everybody keeps their seat.`, '', 7000);
+  }
   /** The leave button in a game with other people: how do you want to go? box = the table's small question window. */
   function askLeave(box, { exit, refocus }) {
     const row = (cls, name, text) => `<button type="button" class="tw-btn tw-leave-b ${cls}"><b>${name}</b><span>${text}</span></button>`;
     box.innerHTML = `<div class="tw-ask-box tw-leave" role="dialog" aria-label="Leave the table"><h3>${icon('exit')} Leave the table?</h3>
-      ${row('tw-leave-ai', 'Let the AI play for me', isRemote ? 'It takes over right away, so nobody waits. Come back any time and play on yourself.'
-        : 'It takes over right away, so nobody waits. Proliferate has to stay open on this computer, or the game ends for everyone.')}
-      ${row('tw-leave-soon', "I'll be right back", ago)}
+      ${row('tw-leave-ai', 'Let the AI play for me', !here() ? 'It takes over right away, so nobody waits. Come back any time and play on yourself.'
+        : `It takes over right away, so nobody waits.${safe?.length ? hold() : ' Proliferate has to stay open on this computer, or the game ends for everyone.'}`)}
+      ${row('tw-leave-soon', "I'll be right back", ago())}
       ${row('tw-leave-lose', 'Concede', 'You lose this game. The others can play on.')}
       <div class="tw-ask-btns"><button type="button" class="tw-btn tw-ask-no">Keep playing <kbd>Esc</kbd></button></div></div>`;
     box.hidden = false;
@@ -217,9 +226,10 @@ export function createFriends(o) {
     (root.querySelector('.tw-saids') || root.appendChild(el('div', 'tw-saids'))).replaceChildren(t);
   }
   /** What the host's game knows about talking here: at every new connection, so that a line said while you were away is there too. */
-  function talkIs(t) {
+  function talkIs(t, first = false) {
     const was = free;
     free = t && typeof t === 'object' ? t.free === true : isRemote && talk.free;   // (an older host doesn't say it: what the room said)
+    if (t && typeof t === 'object') { if ('heirs' in t || first) safe = Array.isArray(t.heirs) ? t.heirs : null; runsIn(t.runs); }
     if (t && Array.isArray(t.said)) {
       lines = t.said.filter(l => l && l.text).map(l => ({ from: String(l.from || 'Friend'), text: String(l.text), at: Number(l.at) || 0 }));
       const newest = Math.max(0, ...lines.filter(others).map(l => l.at));
@@ -333,6 +343,8 @@ export function createFriends(o) {
         } catch (e) { toast(e.message, 'bad'); out.disabled = false; }
       };
     }
+    const safeWords = safeLine(safe, here() ? {} : { host: runs || 'the host' });
+    if (safeWords) list.appendChild(el('p', 'tw-sound-note', '')).textContent = safeWords;
     if (talk.link) { const v = list.appendChild(el('button', 'tw-fr-talk', 'Talk on Discord')); v.type = 'button'; v.title = talk.tip; v.onclick = () => { talk.open(); closePanel(); }; }
     paintLines();
     const type = () => { if (field?.isConnected && !root.classList.contains('tw-touch')) field.focus({ preventScroll: true }); };   // (a finger opens the keyboard itself)
@@ -344,6 +356,8 @@ export function createFriends(o) {
     waiting, nudged, seatAi, chat,
     /** {"type":"talk"}: somebody from the open list sat down (only the ready phrases now), or the last one left. */
     talk: m => talkIs(m),
+    /** {"type":"heirs"}: whose app could run the game on. Read in the friends' box and when somebody leaves; no message pops up. */
+    heirs(m) { safe = Array.isArray(m.names) ? m.names : null; },
     /** The game is over: the box makes room for the result, unless you are writing. */
     over() { if (!(draft && talking())) closePanel(); },
     /** You don't want to read what this person says. */
@@ -359,7 +373,7 @@ export function createFriends(o) {
     /** Does the leave button ask how? (An older host's game doesn't know it; and nothing to ask when the AI has the seat already.) */
     get asksToLeave() { return canLeave && !mine; },
     /** A new connection: who the AI plays for now, who is here. */
-    welcome(m) { canLeave = !!m.aiPlay; talkIs(m.talk); sitting(m.people); ais.clear(); mine = null; asked = false; root.querySelector('.tw-aiseat')?.remove(); for (const a of m.seatAi || []) seatAi(a, true); },
+    welcome(m) { canLeave = !!m.aiPlay; talkIs(m.talk, true); sitting(m.people); ais.clear(); mine = null; asked = false; root.querySelector('.tw-aiseat')?.remove(); for (const a of m.seatAi || []) seatAi(a, true); },
     passed(m) { o.dropQuestion?.(); toast(m.text || 'Your host passed for you this once.', '', 5000); },
     playedByAi: name => [...ais.values()].includes(name),
     get away() { return !!mine; },

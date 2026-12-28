@@ -860,6 +860,11 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (note) note.textContent = isRemote ? text + ' Exit takes you back to the room page.' : text + ' Start a new game from Home.';
   }
   /** R2-12: {"type":"ended"} from the server, or a stopped game found after reconnect attempts. */
+  /** 0.3.8 host switching (the host's own table): the game went on at a friend's while this PC was away. The seat is kept there; Play with friends goes back to it. */
+  async function movedAway(m) {
+    try { const { saveRoom } = await import('../common/lobby.js'); saveRoom(String(m.url), { code: String(m.code), name: String(m.name), key: String(m.key) }); } catch { return; }
+    showEnded({ text: 'Your PC was away, so the game went on in a friend\'s Proliferate. Your seat is kept: open Play with friends to go back to it.', toFriends: true });
+  }
   function showEnded(m = {}) {
     if (gameOver) { serverGone(m.text || m.reason || 'The game was ended on the server.'); return; }   // R15 live-friends: the server sends "reason" (e.g. "The host closed the room.")
     ended = true; dropConcede(); joinKey.done(); showAway(false); showWaiting(null);
@@ -1120,6 +1125,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       case 'passedFor': friends.passed(m); break;        // ... the host passed for you, this once
       case 'waitingFor': withFriends = true; showWaiting(m); break;          // R10 online: another human is deciding (or reconnecting)
       case 'chat': if (m.text && !friends.mutes?.(m.from)) { addLog([{ text: `${m.from || 'Friend'}: ${m.text}`, hidden: true }], ctx.state); friends.chat(m); } break;
+      case 'heirs': friends.heirs(m); break;             // 0.3.8: whose Proliferate could run the game on
+      case 'moved': movedAway(m); break;                 // ... and it does: this PC was away for too long
       case 'talk': friends.talk(m); break;               // ... only the ready phrases from now on, or typing again
       case 'notice': showNotice(m); break;               // a targeted spell you could not answer (server, Dec 10)
       // R19 rules (#11): a calm note only you get ("Timely Ward is on top of your library: you'll draw it next turn")
