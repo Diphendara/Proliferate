@@ -359,6 +359,7 @@ final class HostSwitch {
 
         /** people = who sits where (null: this table can't be handed over). Asked for before this lock is taken: the room has its own. */
         synchronized void step(JsonObject people) {
+            if (over) return;   // (handed over in the meantime: "nobody" now would take the way back away again)
             GameTape t = tape;
             JsonObject g = game;
             boolean may = t != null && t.broken() == null && people != null;
