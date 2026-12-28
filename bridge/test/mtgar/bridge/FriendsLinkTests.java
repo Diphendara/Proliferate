@@ -102,6 +102,7 @@ public class FriendsLinkTests {
             }
         }
 
+        long hostSawTimes(String what) { synchronized (hana.received()) { return hana.received().stream().filter(m -> m.toString().contains(what)).count(); } }
         boolean hostSaw(String what) {
             synchronized (hana.received()) { for (JsonObject m : hana.received()) if (m.toString().contains(what)) return true; }
             return false;
@@ -450,6 +451,10 @@ public class FriendsLinkTests {
             check(!p.hostSaw("\"type\":\"wantsBack\""), "nobody of that name is missing: nothing is said");
             check(on(new Friend("gus", p.url(false)).hello(""), "back"), "Gus from his phone: a return code would help");
             OnlineTests.waitFor(() -> p.hostSaw("\"type\":\"wantsBack\",\"name\":\"Gus\",\"seat\":2"), 5000, "the host's table says so");
+            long told = p.hostSawTimes("\"type\":\"wantsBack\"");
+            for (int i = 0; i < 3; i++) check(on(new Friend("Gus", p.url(false)).hello(""), "back"), "again and again");
+            Thread.sleep(700);
+            check(told == 1 && p.hostSawTimes("\"type\":\"wantsBack\"") == 1, "said once in a minute");
         }
     }
 
