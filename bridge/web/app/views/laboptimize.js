@@ -448,7 +448,7 @@ export function renderOptimize(body, ctx) {
     if (planErr) return `<div class="notice bad">${icon('warn')}<div>${esc(planErr)}</div></div>`;
     if (!plan) return `<section class="op-panel"><div class="row small dim"><span class="spinner"></span> Building a plan for this goal…</div></section>`;
     const p = plan, cost = p.cost || {}, pr = p.prices || {};
-    const goalName = `${esc(p.style ? p.style.label : '')}${p.goal.lands ? ' · Lands only' : ''}${p.goal.mine ? ' · Cards I own first' : ''} · ${bracketFull(p.goal.bracket)} · ${p.goal.budget == null ? 'no budget limit' : budgetApplied(p) ? 'up to $' + p.goal.budget : 'budget not applied'}`;   // 0.3.3 (optimize audit): a "$25" plan cost $588 with no prices
+    const goalName = `${esc(p.style ? p.style.label : '')}${p.goal.lands ? ' · Lands only' : ''} · ${bracketFull(p.goal.bracket)} · ${p.goal.budget == null ? 'no budget limit' : budgetApplied(p) ? 'up to $' + p.goal.budget : 'budget not applied'}`;   // 0.3.3 (optimize audit): a "$25" plan cost $588 with no prices
     const before = p.before || {}, after = p.after || {};
     const n = (p.adds || []).length;
     const ringRows = RING_IDS.map(id => {

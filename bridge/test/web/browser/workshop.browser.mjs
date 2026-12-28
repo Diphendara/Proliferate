@@ -51,7 +51,7 @@ cases.owned = async (b, eq) => {
   eq('off to begin with', [await p.locator('#opMine').isChecked(), s.plans.pop().mine, await side()], [false, undefined, ['Goblin Recruiter: about $2.50 Buy', 'Impact Tremors: about $2.50 Buy']]);
   await p.locator('label:has(#opMine)').click(); await sleep(700);
   eq('on: asked for, and the owned card has no price and no shop', [s.plans.pop().mine, await side()], [true, ['Goblin Matron: You own it', 'Impact Tremors: about $2.50 Buy']]);
-  eq('the plan and its cost say so', [/Cards I own first/.test(await p.locator('[aria-label="Plan"] h3').first().innerText()), (await p.locator('.op-proj .big').locator('xpath=..').innerText()).trim()], [true, '$2.50 for the new cards, you own 1 of them']);
+  eq('the cost says so', (await p.locator('.op-proj .big').locator('xpath=..').innerText()).trim(), '$2.50 for the new cards, you own 1 of them');
   await p.reload(); await sleep(900); await p.locator('[data-tab="optimize"]').click(); await sleep(900);
   eq('remembered', [await p.locator('#opMine').isChecked(), s.plans.pop().mine], [true, true]);
   await close();

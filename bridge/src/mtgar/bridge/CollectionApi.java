@@ -369,7 +369,7 @@ final class CollectionApi {
         int n = store.state().total(p -> true);
         store.keepNow();
         CollectionState s = store.change("Emptied the collection", false, x -> { x.cards.clear(); x.decks.clear(); x.imports.clear(); x.problems.clear(); });
-        return done(s, n == 0 ? "Your collection is empty." : "Your collection is empty. " + n + (n == 1 ? " card" : " cards") + " removed.");
+        return done(s, n == 0 ? "Your collection is empty." : "Your collection is empty. " + CollectionImport.cards(n) + " removed.");
     }
 
     private JsonObject backups() throws IOException {

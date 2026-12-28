@@ -31,6 +31,7 @@ html.phone.m-kbd dialog.modal.m-full.pl-dlg:has(textarea:focus) .pl-ed > :not(te
 .pl-diff p { margin: 0 0 8px; }
 .pl-diff p b { color: var(--ink); }
 html:not(.phone) .pl-dlg:has([data-with]) .pl-cols ul { max-height: 46vh; }
+html:not(.phone) .pl-dlg:has([data-with]) .m-foot { position: static; background: none; border-top: 0; }
 html.phone .pl-cols ul { max-height: none; }`;
 
 const count = list => list.reduce((n, c) => n + c.count, 0);
