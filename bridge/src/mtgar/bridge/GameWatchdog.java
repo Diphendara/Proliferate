@@ -119,7 +119,7 @@ final class GameWatchdog {
             boolean repeating = stepStates.size() * 4L <= stepResolutions;
             long stepMs = now - stepStart - (pausedMs() - stepPausedMs);   // R19 pause: time held paused does not count
             boolean longPast = stepResolutions > LOOP_RESOLUTIONS * 10L && stepMs > LOOP_MS * 5;
-            if (stepResolutions > LOOP_RESOLUTIONS && stepMs > LOOP_MS && (repeating || longPast) && endedBecause == null) {
+            if (stepResolutions > LOOP_RESOLUTIONS && forge.util.GameClock.passed(stepMs > LOOP_MS && (repeating || longPast)) && endedBecause == null) {
                 end("An endless loop that no one can stop (" + stepResolutions + " stack resolutions in one step): the game is a draw (rule 104.4b)");
             }
         }

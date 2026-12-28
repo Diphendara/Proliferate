@@ -177,7 +177,9 @@ public class LiveGame {
         initForge();
         // 0.3.6: with friends nobody can work out the next shuffle from the dice and draws they saw (java.util.Random can be)
         boolean friends = seats.stream().anyMatch(s -> s.channel() != null && s.channel().friend());
-        MyRandom.setRandom(friends ? new java.security.SecureRandom() : new Random(seed));
+        GameTape tape = GameTape.take();   // 0.3.8: another player's Proliferate plays this game along, or this is such a copy
+        MyRandom.setRandom(tape != null ? tape.dice() : friends ? new java.security.SecureRandom() : new Random(seed));
+        forge.util.GameClock.use(tape);
 
         Map<String, Decider> deciders = new HashMap<>();
         GamePause pause = new GamePause();   // R19 pause: Pause / Play; the first person's seat (the host) may pause
@@ -216,16 +218,24 @@ public class LiveGame {
                         : AiStyles.lobbyPlayer(seat.name(), index, setup.style(seat.name()), !setup.aiMulligans());
                 rp.setPlayer(WatchMode.lobbyPlayer(ai, decider));
             } else {
-                Decider decider = new Decider(seat.channel());
+                GameTape.Seat taped = tape == null ? null : tape.seat(index, seat.channel());
+                Decider decider = new Decider(taped != null ? taped : seat.channel());
+                if (taped != null) taped.decider = decider;
                 deciders.put(seat.name(), decider);
                 // R15 table-polish (LO-14): settings sent while waiting apply at once ("endTurn" needs the game thread: not here)
                 pause.add(decider, seat.channel());   // R19 pause
                 seat.channel().onSettings(s -> {
                     pause.apply(decider, s);   // R19 pause: {"pause":true|false} (host only)
+                    if (taped != null) { JsonObject c = s.deepCopy(); c.remove("pause"); c.remove("step"); taped.settings(c); return; }   // 0.3.8: with the game's next step
                     // 0.3.3 (a Mac player "couldn't get back out of End turn"): stopping End turn needs no game thread, and no
                     // question comes while it runs, so {"endTurn":false} applies at once (starting it still waits for a question)
                     if (s.has("endTurn") && s.get("endTurn").isJsonPrimitive() && !s.get("endTurn").getAsBoolean()) decider.stops.stopPassing();
                     JsonObject c = s.deepCopy(); c.remove("endTurn"); c.remove("pause"); c.remove("step"); decider.stops.apply(decider.realIds(c), null);
+                });
+                if (taped != null) taped.applies(s -> {
+                    if (s.has("endTurn") && s.get("endTurn").isJsonPrimitive() && !s.get("endTurn").getAsBoolean()) decider.stops.stopPassing();
+                    s.remove("endTurn");
+                    decider.stops.apply(decider.realIds(s), null);
                 });
                 rp.setPlayer(new BridgeLobbyPlayer(seat.name(), decider));
             }
@@ -238,9 +248,11 @@ public class LiveGame {
         rules.setAppliedVariants(spec != null ? spec.variants() : EnumSet.of(format));   // R10 formats: + Planechase/Archenemy/2HG
         if (setup.freeMulligan() && seats.size() == 2) rules.setFirstMulliganFree(true);   // 0.3.6 (fb-0242): Play setup's "Free first mulligan"
         Match match = new Match(rules, players, "mtg-ar live game");
-        if (!friends) match.setCardNumbers(cardNumbers(seed));   // 0.3.6: card numbers in random order, the same for the same seed
+        if (tape != null) match.setCardNumbers(tape.cardNumbers());
+        else if (!friends) match.setCardNumbers(cardNumbers(seed));   // 0.3.6: card numbers in random order, the same for the same seed
         Game game = match.createGame();
         made[0] = game;
+        if (tape != null) tape.game = game;
         if (!deciders.isEmpty()) UndoSupport.openJournals(game);   // before anything registers a journal
         if (spec != null) Formats.watch(game);   // R10 formats: planar die / planeswalk / scheme log lines (before the seats)
         SandboxSupport.attach(game);   // R10 goldfish: a practice game (a dummy seat) counts damage etc.; before the seats' updates
@@ -251,7 +263,9 @@ public class LiveGame {
         inOrder.sort(Decider.BY_SEAT);
         if (friends && inOrder.size() > 1) game.handsTogether = new OpeningHands(game, inOrder);   // everybody chooses their opening hand at the same time
         LoopStop[] way = { null };
+        if (tape != null) tape.onLive = () -> { for (Decider d : inOrder) d.live(); };
         game.getPhaseHandler().beforePriority = () -> {
+            if (tape != null) tape.poll();   // 0.3.8
             for (Decider d : inOrder) d.leaveSubgame(game, null);   // 0.3.3 (SG-1): a subgame that broke off half-way
             Decider.takeOut(inOrder);   // 0.3.3 (J-2)
             if (way[0] != null) way[0].beforePriority();   // fb-0390
@@ -259,6 +273,7 @@ public class LiveGame {
         pause.bind(game);   // R19 pause
         GameWatchdog watchdog = new GameWatchdog(game, deciders.values());   // R14 engine: AI stalls / endless loops never freeze a game
         game.subscribeToEvents(watchdog);
+        if (tape != null && tape.reading()) { Runnable all = tape.onLive; tape.onLive = () -> { all.run(); watchdog.start(); }; }   // (a copy that becomes the game)
         if (!inOrder.isEmpty()) way[0] = new LoopStop(game, inOrder, watchdog);   // fb-0390: a loop always has a way out
         match.subscribeToEvents(new Subgames(inOrder, watchdog));   // 0.3.3 (SG-1)
         Watcher watcher = new Watcher(game, maxTurns);
@@ -274,6 +289,7 @@ public class LiveGame {
         Shortcuts shortcuts = new Shortcuts(game, options);
         if (options.earlyEnd() || options.concede()) game.subscribeToEvents(shortcuts);
         if (options.aiThinkSeconds() > 0) game.AI_TIMEOUT = options.aiThinkSeconds();   // Forge's own setting (default 5 s)
+        if (options.strongAi() && tape != null) tape.broken("the strong AI plays");   // (its thinking goes by the clock everywhere)
         if (options.strongAi()) {   // what a normal Forge desktop match turns on (HostedMatch.startGame); match.createGame() does not
             game.AI_FLAT_MONTE_CARLO = true;
             game.AI_FLAT_MONTE_CARLO_MAX = true;
@@ -319,7 +335,7 @@ public class LiveGame {
             timedOut = new TestGameLimit(game, done, gameThread).await(maxSeconds);
         } else {
             // R14 engine: wait for the game, but stop waiting if the watchdog ended a game whose thread no longer moves
-            watchdog.start();
+            if (tape == null || !tape.reading()) watchdog.start();   // (a copy waits for its host as long as it takes)
             long overSince = 0;
             while (true) {
                 try {
@@ -349,6 +365,7 @@ public class LiveGame {
             // R14 engine: an internal Forge error ended the game: say so to every bridge seat (never a silent stop)
             watchdog.stop();
             Throwable cause = e.getCause() == null ? e : e.getCause();
+            if (tape != null && tape.reading()) throw e;   // 0.3.8: a copy that was stopped; nobody looks on
             System.err.println("[game] the game engine failed: " + cause);
             cause.printStackTrace();
             for (Decider d : deciders.values()) {
@@ -483,6 +500,7 @@ public class LiveGame {
             Game sub = e.subgame();
             List<Decider> here = seats.stream().filter(d -> d.game() == sub).toList();   // the others are out of the main game, or only watch
             sub.getPhaseHandler().beforePriority = () -> {
+                for (Decider d : here) if (d.tape() != null) { d.tape().poll(); break; }   // 0.3.8
                 for (Game g = sub.getMaingame(); g != null; g = g.getMaingame()) {
                     if (g.getAge() == forge.game.GameStage.GameOver) sub.setGameOver(forge.game.GameEndReason.Draw);   // nobody waits for it any more
                 }

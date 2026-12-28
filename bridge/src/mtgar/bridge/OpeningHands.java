@@ -45,10 +45,58 @@ final class OpeningHands implements MulliganService.Table {
         final LondonMulligan of;
         final Decider seat;
         boolean woken;
+        boolean holds;   // 0.3.8: the one hand something happens for (with a tape)
+        boolean first;   // its first question is on the way (run() holds then)
 
         Hand(LondonMulligan of, Decider seat) { this.of = of; this.seat = seat; }
     }
     private final List<Hand> open = new ArrayList<>();
+
+    /**
+     * 0.3.8, host switching: a copy of this game must do everything here in the same order. So with a tape one answer is worked through to
+     * its end (the next question of that person, or their hand is kept) before the next one counts. Held by a hand (holds) or by run().
+     */
+    private final java.util.concurrent.Semaphore one = new java.util.concurrent.Semaphore(1, true);
+    private final java.util.Map<Decider, Hand> hands = new java.util.concurrent.ConcurrentHashMap<>();
+    private GameTape tape;
+
+    /** Holding the lock ("turn"), which is given back while it waits. */
+    private void hold(Hand h) {
+        if (tape == null || h != null && (h.holds || h.first)) return;
+        turn.unlock();
+        try { one.acquireUninterruptibly(); } finally { turn.lock(); }
+        if (h != null) h.holds = true;
+    }
+
+    private void done(Hand h) {
+        if (h != null) h.first = false;
+        if (tape == null || h != null && !h.holds) return;
+        if (h != null) h.holds = false;
+        one.release();
+    }
+
+    /** With a tape, in place of receive() and goOn(): the lock was given back (pause), and is taken again with the answer. */
+    com.google.gson.JsonObject answer(Decider d, GameTape.Seat seat) {
+        Hand h = hands.get(d);
+        if (!tape.reading()) {
+            com.google.gson.JsonObject m = seat.waitFor();
+            one.acquireUninterruptibly();
+            turn.lock();
+            h.holds = true;
+            return seat.handAnswer(m);
+        }
+        while (true) {
+            one.acquireUninterruptibly();
+            turn.lock();
+            com.google.gson.JsonObject[] m = null;
+            boolean ok = false;
+            try { m = seat.handAnswer(); ok = true; } finally { if (!ok) one.release(); }
+            if (m != null) { h.holds = true; return m[0]; }
+            turn.unlock();
+            one.release();
+            try { Thread.sleep(15); } catch (InterruptedException e) { turn.lock(); throw new GameTape.Stopped("stopped"); }
+        }
+    }
 
     @Override
     public boolean run(Player firstPlayer, List<AbstractMulligan> mulligans) {
@@ -62,26 +110,37 @@ final class OpeningHands implements MulliganService.Table {
             if (d == null) others.add(m); else open.add(new Hand(london, d));
         }
         if (open.size() < 2) return false;
+        tape = open.get(0).seat.tape();
+        hands.clear();
+        for (Hand h : open) hands.put(h.seat, h);
+        if (tape != null) tape.loose = true;
         List<Decider> done = new ArrayList<>();
         turn.lock();
         try {
-            for (Hand h : List.copyOf(open)) { h.seat.hands = this; ask(h); }
+            hold(null);
+            for (Hand h : List.copyOf(open)) { h.seat.hands = this; h.first = tape != null; ask(h); }
             for (AbstractMulligan m : others) {   // the AI players: nobody waits for them, and they wait for nobody
                 while (!m.hasKept()) {
                     if (!m.canMulligan() || m.getPlayer().hasLost() || m.getPlayer().getController().mulliganKeepHand(first, m.cardsToBottomIfKept())) m.keep();
                     else m.mulligan();
                 }
             }
+            while (tape != null && open.stream().anyMatch(h -> h.first)) {   // everybody is asked before the first answer counts
+                turn.unlock();
+                try { Thread.sleep(2); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return true; } finally { turn.lock(); }
+            }
+            done(null);
             long overSince = 0;
             while (!open.isEmpty()) {
                 Runnable next = null;
                 turn.unlock();
-                try { next = answers.poll(200, TimeUnit.MILLISECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return true; } finally { turn.lock(); }
+                try { next = answers.poll(tape != null && tape.reading() ? 20 : 200, TimeUnit.MILLISECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return true; } finally { turn.lock(); }
                 if (next != null) next.run();
                 // who has kept already and leaves: known at once, not only at the first turn (the last one left may still be choosing)
                 done.clear();
                 for (Decider d : seats) if (open.stream().noneMatch(h -> h.seat == d)) done.add(d);
-                Decider.takeOut(done);
+                if (tape == null) Decider.takeOut(done);
+                else if (one.tryAcquire()) { try { Decider.takeOut(done); } finally { one.release(); } }
                 if (game.getAge() != forge.game.GameStage.GameOver) continue;
                 // over: nobody needs to answer any more. The threads come back before the result goes out
                 if (overSince == 0) overSince = System.currentTimeMillis();
@@ -89,6 +148,7 @@ final class OpeningHands implements MulliganService.Table {
                 if (System.currentTimeMillis() - overSince > 5000) break;
             }
         } finally {
+            if (tape != null) tape.loose = false;
             turn.unlock();
         }
         return true;
@@ -111,6 +171,7 @@ final class OpeningHands implements MulliganService.Table {
     private void kept(Hand h) {
         h.of.keep();
         open.remove(h);
+        done(h);
     }
 
     private void another(Hand h) {
@@ -126,6 +187,7 @@ final class OpeningHands implements MulliganService.Table {
 
     /** Asks on a thread of its own; what it returns runs on the game's thread. */
     private void beside(Hand h, Callable<Runnable> question) {
+        hold(h);
         Thread t = new Thread(null, () -> {
             Runnable next;
             turn.lock();
@@ -134,6 +196,7 @@ final class OpeningHands implements MulliganService.Table {
             } catch (Throwable e) {   // as if the game's thread had met it
                 next = () -> { if (e instanceof Error x) throw x; throw e instanceof RuntimeException x ? x : new IllegalStateException(e); };
             } finally {
+                h.first = false;
                 turn.unlock();
             }
             answers.add(next);
@@ -143,8 +206,9 @@ final class OpeningHands implements MulliganService.Table {
     }
 
     /** Before waiting for the person: the others may go on. True = take it back afterwards (goOn). */
-    boolean pause() {
+    boolean pause(Decider d) {
         if (!turn.isHeldByCurrentThread()) return false;
+        if (tape != null && hands.get(d) != null) done(hands.get(d));
         turn.unlock();
         return true;
     }
