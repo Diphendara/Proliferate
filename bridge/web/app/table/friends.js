@@ -16,9 +16,9 @@ const list = n => n.length < 2 ? n.join('') : n.slice(0, -1).join(', ') + ' and 
  * What the line says now, and its buttons. m = the host PC's "waitingFor"; s = seconds waited (away: seconds left to come back);
  * host = this is the host's own table; keep = "keep waiting" was pressed, ask again at this second; paused = the game stands still on purpose.
  */
-export function waitLine(m, s, { host = false, keep = 0, paused = false } = {}) {
+export function waitLine(m, s, { host = false, keep = 0, paused = false, safe = '' } = {}) {   // (safe = whose app goes on when this PC stays offline, 0.3.8)
   if (m.disconnected) {
-    if (m.link) return { text: 'The online connection is down. It comes back by itself, and everybody keeps their seat.', buttons: host && m.ai ? ['ai'] : [] };
+    if (m.link) return { text: `The online connection is down. It comes back by itself, and everybody keeps their seat.${safe ? ` If it takes longer than about 3 minutes, the game goes on in ${safe} Proliferate.` : ''}`, buttons: host && m.ai ? ['ai'] : [] };
     const text = `Waiting for ${m.name} to reconnect (${clock(s)})…${m.ai ? ' After that the AI plays for them.' : ''}`;
     return { text, buttons: host ? [...(m.ai ? ['ai'] : []), 'device'] : [] };
   }
@@ -78,7 +78,7 @@ export function createFriends(o) {
     let shown = '';
     const paint = () => {
       const s = m.disconnected ? Math.max(0, Math.round((until - Date.now()) / 1000)) : Math.floor((Date.now() - t0) / 1000);
-      const line = waitLine(m, s, { host: !isRemote, keep, paused: ctx.paused });
+      const line = waitLine(m, s, { host: !isRemote, keep, paused: ctx.paused, safe: whoseApp(others2()) });
       if (says.textContent !== line.text) says.textContent = line.text;
       const key = line.buttons.join();
       if (key !== shown) { shown = key; btns.textContent = ''; for (const b of line.buttons) btns.appendChild(button(b, m, () => { keep = Math.floor((Date.now() - t0) / 1000) + 120; paint(); })); }
@@ -365,12 +365,12 @@ export function createFriends(o) {
     /** {"type":"heirs"}: whose app could run the game on. Read in the friends' box and when somebody leaves; no message pops up. */
     heirs(m) { safe = Array.isArray(m.names) ? m.names : null; paintSafe?.(); },
     /** The host's PC is silent (table.js showAway): what happens next when somebody here can run the game on; '' = nobody can, as far as we know. late = nobody has by now. */
-    goesOnLine(late) {
+    goesOnLine(late, sure = true) {
       const l = (safe || []).filter(n => n !== runs);
       if (!l.length) return '';
-      const pc = `${runs ? runs + "'s" : "Your host's"} PC`;
-      return late ? `${pc} doesn't answer, and nobody else runs the game yet. Your seat is kept; this page keeps trying. If nothing happens in the next minutes, open a new table together.`
-        : `${pc} doesn't answer. If it isn't back within about 3 minutes, the game goes on in ${whoseApp(l, ctx.me)} Proliferate. Your seat is kept; just leave this page open.`;
+      const pc = sure ? `${runs ? runs + "'s" : "Your host's"} PC doesn't answer` : `The connection to ${runs || 'your host'} is down`;   // (not sure: it may be our own line)
+      return late ? `${pc}, and nobody else runs the game yet. Your seat is kept; this page keeps trying. If nothing happens in the next minutes, open a new table together.`
+        : `${pc}. If ${sure ? 'it' : 'their PC'} isn't back within about 3 minutes, the game goes on in ${whoseApp(l, ctx.me)} Proliferate. Your seat is kept; just leave this page open.`;
     },
     /** The game is over: the box makes room for the result, unless you are writing. */
     over() { if (!(draft && talking())) closePanel(); },
