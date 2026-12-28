@@ -573,7 +573,17 @@ public class WebSocketServer {
         w.addProperty("disconnected", true);
         if (aiSteps) w.addProperty("ai", true);   // the AI plays when the time is up, or as soon as the host says so
         if (linkHolds()) w.addProperty("link", true);   // not their fault: their time stands still
-        w.addProperty("graceLeft", Math.max(0, (seat.disconnectedAt + graceMillis - System.currentTimeMillis()) / 1000));
+        long since = seat.disconnectedAt;
+        com.google.gson.JsonArray all = new com.google.gson.JsonArray();   // 0.3.8: more than one is gone: everybody is named (an older page reads only "name")
+        for (Seat s : seats.values()) if (s == seat || "away".equals(s.line) && s.connection == null && s.disconnectedAt > 0) {
+            JsonObject o = new JsonObject();
+            o.addProperty("name", s.name);
+            o.addProperty("seat", s.number);
+            all.add(o);
+            since = Math.min(since, s.disconnectedAt);
+        }
+        if (all.size() > 1) w.add("all", all);
+        w.addProperty("graceLeft", Math.max(0, (since + graceMillis - System.currentTimeMillis()) / 1000));
         return w;
     }
 
