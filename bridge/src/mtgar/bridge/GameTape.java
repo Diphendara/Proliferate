@@ -129,6 +129,12 @@ final class GameTape implements GameClock.Tape {
     String differs() { return differs; }
     long tick() { return tick; }
     synchronized int size() { return log.size(); }
+    /** How many entries a copy has played. */
+    synchronized int read() { return read; }
+    /** Says whether two tapes are the same up to entry number n (the entry itself: it has the board's fingerprint, or the tick). */
+    synchronized String hash(int n) { return n < 1 || n > log.size() ? "" : HostSwitch.sha(n + " " + log.get(n - 1)); }
+    /** Does the AI play this seat (0 = the first) at this moment of the tape? */
+    boolean aiPlays(int seat) { Seat s = seats.get(seat); return s != null && s.ai; }
     /** How far a copy is behind, in entries. */
     synchronized int behind() { return log.size() - read; }
 
@@ -353,10 +359,14 @@ final class GameTape implements GameClock.Tape {
 
     // ------------------------------------------------------------------ the seats
 
+    /** The seat of the first host: it was the only one of nobody's friend, and stays that in every copy. */
+    volatile int localSeat = -1;
+
     /** Puts itself between a person's seat (0 = the first) and the game. */
     Seat seat(int number, Channel inner) {
         Seat s = new Seat(number, inner);
         seats.put(number, s);
+        if (number == localSeat) s.friend = false;
         return s;
     }
 

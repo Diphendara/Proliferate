@@ -1,0 +1,551 @@
+// Copyright (C) 2026 Smiles. GPL-3.0-or-later (see bridge/LICENSE).
+package mtgar.bridge;
+
+import java.io.IOException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import forge.deck.Deck;
+import forge.deck.io.DeckSerializer;
+import forge.util.FileSection;
+
+/**
+ * 0.3.8 play with friends: the host is gone and the game goes on, in a friend's own Proliferate (docs/MULTIPLAYER.md "Host switching").
+ *
+ * Sender, in the host's app: writes the game down (GameTape) and sends it to at most HEIRS friends' apps as it grows. Copy, in a friend's
+ * app: plays the same game along, unseen, and says whether it is still the same one (the tape has a fingerprint of the board at every answer
+ * and every turn). The host tells the relay who may take over (hashes of tickets); the relay decides who does.
+ *
+ * What a copy knows (every hand and library) stays in memory: nothing of it is shown, logged or saved.
+ *
+ * A copy never slows the game down: the sender has its own thread, and a copy that is too slow or not the same any more is dropped.
+ */
+final class HostSwitch {
+    /** Off = no game is written down and none is played along. Also off: a relay that doesn't say ":w" (HOST_SWITCH=off there). */
+    static boolean on() { return !"off".equals(System.getProperty("proliferate.hostSwitch", DEFAULT)); }
+    static final String DEFAULT = "off";
+    static final int HEIRS = 2, VERSION = 1;
+    /** Without a word from the host for so long, a friend's app may ask the relay for the room (the relay counts too). */
+    static long GONE_MS = Long.getLong("proliferate.hostSwitch.gone", 180_000);
+    /** The next heir waits that much longer. */
+    static long NEXT_MS = 15_000;
+    /** A copy needs memory: this much heap at most allowed and this much free on the PC. */
+    static final long HEAP = 2_000L << 20, FREE = Long.getLong("proliferate.hostSwitch.freeMb", 2_000) << 20;
+
+    private HostSwitch() {}
+
+    // ------------------------------------------------------------------ the same rules on both PCs
+
+    private static volatile String build;
+
+    /** Same version, same card files (their names and checksums), same Java: only then two PCs play the same game. Null = can't be said. */
+    static String build() {
+        String b = build;
+        if (b != null) return b;
+        try {
+            MessageDigest d = MessageDigest.getInstance("SHA-256");
+            d.update((VERSION + "|" + Release.current() + "|" + Runtime.version().feature() + "\n").getBytes(StandardCharsets.UTF_8));
+            for (String what : List.of("cardsfolder", "tokenscripts", "editions", "blockdata", "ai", "lists", "languages/en-US.properties")) {
+                Path p = Path.of(Platform.forgeRes(what));
+                List<Path> files;
+                try (var all = Files.walk(p)) { files = all.filter(Files::isRegularFile).sorted(java.util.Comparator.comparing(f -> p.relativize(f).toString().replace('\\', '/'))).collect(Collectors.toList()); }
+                for (Path f : files) {
+                    String name = what + "/" + p.relativize(f).toString().replace('\\', '/');
+                    if (name.endsWith(".zip")) {
+                        List<String> in = new ArrayList<>();
+                        try (var z = new java.util.zip.ZipFile(f.toFile())) { z.stream().filter(e -> !e.isDirectory()).forEach(e -> in.add(e.getName() + " " + e.getCrc())); }
+                        java.util.Collections.sort(in);
+                        for (String s : in) d.update((name + " " + s + "\n").getBytes(StandardCharsets.UTF_8));
+                    } else {
+                        d.update((name + "\n").getBytes(StandardCharsets.UTF_8));
+                        d.update(new String(Files.readAllBytes(f), StandardCharsets.ISO_8859_1).replace("\r\n", "\n").getBytes(StandardCharsets.ISO_8859_1));
+                    }
+                }
+            }
+            return build = hex(d.digest()).substring(0, 32);
+        } catch (IOException | java.security.NoSuchAlgorithmException | RuntimeException e) {
+            System.err.println("[copy] the card files can't be compared: " + e);
+            return null;
+        }
+    }
+
+    static String hex(byte[] b) {
+        StringBuilder s = new StringBuilder();
+        for (byte x : b) s.append(String.format("%02x", x));
+        return s.toString();
+    }
+
+    static String sha(String text) {
+        try { return hex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8))); }
+        catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+    }
+
+    /** Why this PC can't hold a copy; null = it can. */
+    static String cannot() {
+        if (Platform.ANDROID) return "phone";
+        if (Runtime.getRuntime().maxMemory() < HEAP) return "memory";
+        try {
+            if (java.lang.management.ManagementFactory.getOperatingSystemMXBean() instanceof com.sun.management.OperatingSystemMXBean os && os.getFreeMemorySize() < FREE) return "memory";
+        } catch (RuntimeException | LinkageError e) {
+            return "memory";
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------------ the decks, as text and back
+
+    static String text(Deck d) { return String.join("\n", DeckSerializer.serializeDeck(d)); }
+    static Deck deck(String text) { return DeckSerializer.fromSections(FileSection.parseSections(java.util.Arrays.asList(text.split("\n")))); }
+
+    /** The same decks read again from their text, as the copies get them (then all play with the very same ones); null = one doesn't come back whole. */
+    static List<Deck> again(List<Deck> decks) {
+        List<Deck> out = new ArrayList<>();
+        for (Deck d : decks) {
+            try {
+                Deck r = deck(text(d));
+                if (r == null || !text(r).equals(text(d)) || r.getMain().countAll() != d.getMain().countAll()) return null;
+                out.add(r);
+            } catch (RuntimeException e) {
+                return null;
+            }
+        }
+        return out;
+    }
+
+    static JsonObject setup(AiStyles.Setup s) {
+        JsonObject o = new JsonObject(), st = new JsonObject();
+        s.styles().forEach(st::addProperty);
+        o.add("styles", st);
+        o.addProperty("life", s.startingLife());
+        o.addProperty("aiMulligans", s.aiMulligans());
+        o.addProperty("houseRules", s.houseRules());
+        o.addProperty("spread", s.spreadAttacks());
+        o.addProperty("freeMulligan", s.freeMulligan());
+        return o;
+    }
+
+    static AiStyles.Setup setup(JsonObject o) {
+        Map<String, String> st = new java.util.LinkedHashMap<>();
+        for (var e : o.getAsJsonObject("styles").entrySet()) st.put(e.getKey(), e.getValue().getAsString());
+        return new AiStyles.Setup(st, o.get("life").getAsInt(), o.get("aiMulligans").getAsBoolean(), o.get("houseRules").getAsBoolean(), o.get("spread").getAsBoolean(), o.get("freeMulligan").getAsBoolean());
+    }
+
+    static String str(JsonObject o, String k) { return o.has(k) && o.get(k).isJsonPrimitive() ? o.get(k).getAsString() : ""; }
+    static int num(JsonObject o, String k) { try { return o.has(k) ? o.get(k).getAsInt() : 0; } catch (RuntimeException e) { return 0; } }
+
+    // ------------------------------------------------------------------ the host's side
+
+    /** One room's. Lives as long as the room. */
+    static final class Sender {
+        final OnlineHost host;
+        final OnlineHost.Room room;
+        /** The game that is written down now (null = none), and what a copy needs to begin it. */
+        private volatile GameTape tape;
+        private volatile JsonObject game;
+        private final List<Heir> heirs = new ArrayList<>();   // guarded by this
+        private volatile boolean over;
+        private String said = "";
+        private volatile String told;
+        private Thread thread;
+
+        static final class Heir {
+            final OnlineHost.Session s;
+            final OnlineHost.Guest guest;
+            final String ticket, why;
+            boolean begun, bad;
+            int sent, has, read, turn, tries;
+            long horizon = -1, sentAt, heardAt = System.currentTimeMillis();
+            String roster = "";
+            Heir(OnlineHost.Session s, OnlineHost.Guest g, String ticket, String why) { this.s = s; guest = g; this.ticket = ticket; this.why = why; }
+        }
+
+        Sender(OnlineHost host, OnlineHost.Room room) { this.host = host; this.room = room; }
+
+        /** A friend's own app offers to play along. */
+        synchronized void offer(OnlineHost.Session s, OnlineHost.Guest g, JsonObject m) {
+            String mine = build(), why = !on() ? "off" : num(m, "v") != VERSION || mine == null || !mine.equals(str(m, "build")) ? "version" : str(m, "cannot");
+            heirs.removeIf(h -> { boolean same = h.guest == g; if (same && h.s != s) h.s.conn.close(4000, "replaced"); return same; });
+            Heir h = new Heir(s, g, host.randomId(24), why);
+            h.has = num(m, "n");
+            JsonObject now = game;
+            GameTape t = tape;
+            // the copy it has is one of this very game, up to an entry both know: it goes on from there
+            if (now != null && t != null && h.has > 0 && str(m, "g").equals(str(now, "g")) && t.hash(h.has).equals(str(m, "h"))) { h.begun = true; h.sent = h.read = h.has; }
+            heirs.add(h);
+            System.err.println("[copy] " + g.name + "'s app " + (why.isEmpty() ? "can play along" + (h.begun ? " (goes on at " + h.sent + ")" : "") : "can't play along: " + why));
+            if (!why.isEmpty()) { JsonObject o = new JsonObject(); o.addProperty("type", "copyNo"); o.addProperty("why", why); s.sendJson(o); }
+            start();
+        }
+
+        synchronized void at(OnlineHost.Session s, JsonObject m) {
+            for (Heir h : heirs) if (h.s == s && str(m, "g").equals(game == null ? "" : str(game, "g"))) {
+                h.read = num(m, "n");
+                h.turn = num(m, "turn");
+                h.heardAt = System.currentTimeMillis();
+                if (m.has("bad") && !h.bad && h.begun) {
+                    boolean again = h.tries++ < 1;   // once more from the start, then this app is no heir in this game
+                    System.err.println("[copy] " + h.guest.name + "'s copy " + (again ? "begins anew: " : "is dropped: ") + str(m, "bad"));
+                    if (again) { h.begun = false; h.read = h.sent = 0; } else h.bad = true;
+                }
+            }
+        }
+
+        synchronized void left(OnlineHost.Session s) { heirs.removeIf(h -> h.s == s); }
+
+        /** A game begins: its tape, or null when nobody could play along. what: everything a copy needs besides the tape. */
+        synchronized GameTape begin(JsonObject what) {
+            end();
+            GameTape t = GameTape.record();
+            what.addProperty("type", "copyGame");
+            what.addProperty("g", host.randomId(12));
+            what.addProperty("secret", java.util.Base64.getEncoder().encodeToString(t.secret));
+            game = what;
+            tape = t;
+            start();
+            return t;
+        }
+
+        /** This app has taken the game over: it goes on writing the same tape. */
+        synchronized void goOn(GameTape t, JsonObject what) { game = what; tape = t; start(); }
+
+        synchronized void end() {
+            if (tape != null) tape.close();
+            tape = null;
+            game = null;
+            for (Heir h : heirs) { if (h.begun) tellOver(h); h.begun = h.bad = false; h.tries = 0; h.sent = h.read = h.has = 0; h.horizon = -1; h.roster = ""; }
+        }
+
+        private static void tellOver(Heir h) { h.s.sendJson(OnlineHost.simple("copyOver", "")); }
+
+        synchronized void close() { over = true; end(); heirs.clear(); }
+
+        private void start() {
+            if (thread != null || over) return;
+            thread = new Thread(this::run, "copy-sender");
+            thread.setDaemon(true);
+            thread.setPriority(Thread.MIN_PRIORITY + 1);
+            thread.start();
+        }
+
+        private void run() {
+            while (!over) {
+                try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
+                try { step(tape == null ? null : host.roster(room)); } catch (RuntimeException e) { System.err.println("[copy] sending failed: " + e); }
+            }
+        }
+
+        private List<Heir> active() {
+            List<Heir> l = heirs.stream().filter(h -> h.why.isEmpty() && !h.bad).collect(Collectors.toList());
+            return l.size() > HEIRS ? l.subList(0, HEIRS) : l;
+        }
+
+        private static final int PART = 200, AHEAD = 1500;
+
+        /** people = who sits where (null: this table can't be handed over). Asked for before this lock is taken: the room has its own. */
+        synchronized void step(JsonObject people) {
+            GameTape t = tape;
+            JsonObject g = game;
+            boolean may = t != null && t.broken() == null && people != null;
+            List<Heir> good = new ArrayList<>();
+            if (may) for (Heir h : active()) {
+                if (!h.begun) {
+                    JsonObject o = g.deepCopy();
+                    h.s.sendJson(o);
+                    h.begun = true;
+                    h.sent = h.read = 0;
+                    h.horizon = -1;
+                }
+                JsonObject r = people.deepCopy();
+                r.addProperty("ticket", h.ticket);
+                r.addProperty("rank", active().indexOf(h));
+                r.addProperty("me", h.guest.id);
+                String text = r.toString();
+                if (!text.equals(h.roster)) { h.roster = text; h.s.sendJson(r); }
+                send(h, t, false);
+                if (h.read > 0 && t.size() - h.read < 400 && System.currentTimeMillis() - h.heardAt < 60_000) good.add(h);
+            }
+            good.sort(java.util.Comparator.comparingInt(h -> h.guest.friend.isEmpty() ? 1 : 0));   // (stable: who offered first)
+            tellRelay(good);
+            tellTable(t != null && may, good, t != null);
+        }
+
+        private void send(Heir h, GameTape t, boolean last) {
+            for (int parts = 0; parts < 3 && (last || h.sent - h.read < AHEAD); parts++) {
+                JsonObject p = t.since(h.sent, PART);
+                int n = p.getAsJsonArray("e").size();
+                long z = p.get("h").getAsLong(), now = System.currentTimeMillis();
+                if (n == 0 && (z == h.horizon || now - h.sentAt < 3000 && !last)) return;   // (nothing came in: how far the game is can wait a little)
+                p.addProperty("type", "tape");
+                p.addProperty("g", str(game, "g"));
+                h.s.sendJson(p);
+                h.sent += n;
+                h.horizon = z;
+                h.sentAt = now;
+                if (n < PART) return;
+            }
+        }
+
+        private void tellRelay(List<Heir> good) {
+            String w = "W" + good.stream().map(h -> sha(h.ticket)).collect(Collectors.joining(","));
+            if (w.equals(said) || said.isEmpty() && good.isEmpty()) return;
+            if (host.relaySays(room, w)) { said = w; host.keepReturn(room, !good.isEmpty()); }
+        }
+
+        /** The relay's link is new: it may not know the list any more. */
+        synchronized void again() { said = ""; }
+
+        /** Everybody reads whose Proliferate could run the game on, or that nobody's can. */
+        private void tellTable(boolean may, List<Heir> good, boolean game) {
+            if (!game) { told = null; return; }
+            JsonObject m = new JsonObject();
+            m.addProperty("type", "heirs");
+            JsonArray a = new JsonArray();
+            if (may) for (Heir h : good) a.add(h.guest.name);
+            m.add("names", a);
+            if (told != null && told.equals(m.toString())) return;
+            told = m.toString();
+            host.tellAll(room, m);
+        }
+
+        /** What a table that is just opened is told. */
+        JsonObject heirs() { String t = told; return t == null ? null : JsonParser.parseString(t).getAsJsonObject(); }
+
+        /** The host leaves for good: everything goes out, the heirs know, the relay too. False = there is nobody. */
+        synchronized boolean handOver() {
+            GameTape t = tape;
+            if (t == null || said.length() < 10) return false;
+            t.close();
+            JsonObject bye = OnlineHost.simple("copyBye", "");
+            for (Heir h : active()) if (h.begun) { send(h, t, true); h.s.sendJson(bye); }
+            over = true;
+            tape = null;
+            return host.relaySays(room, "V");
+        }
+    }
+
+    // ------------------------------------------------------------------ the friend's side
+
+    /** The app's one copy, of the table its owner sits at as a friend. */
+    static final class Copy implements Net.WsListener {
+        final AppServer app;
+        final String base, code, key, url;
+        private final Net.Client http = Net.client(Duration.ofSeconds(8), false);
+        private volatile Net.WebSocket ws;
+        private volatile boolean closed, bye, refused, claiming;
+        private volatile long lostAt;   // since when the host's side is silent; 0 = it is there
+        volatile AppServer.Heirloom game;   // the copy itself
+        private volatile GameTape tape;
+        private volatile JsonObject what, roster;
+        private volatile String bad;
+        private int tries, saidAt = -1;
+        private long saidWhen;
+        final String newKey;
+
+        Copy(AppServer app, String base, String code, String key) {
+            this.app = app;
+            this.base = base;
+            this.code = code;
+            this.key = key;
+            url = base + "/r/" + code;
+            newKey = app.online().randomId(18);
+            Thread t = new Thread(this::run, "copy");
+            t.setDaemon(true);
+            t.start();
+        }
+
+        /** For the tests and the log: how the copy is doing. */
+        JsonObject state() {
+            JsonObject o = new JsonObject();
+            GameTape t = tape;
+            o.addProperty("room", code);
+            o.addProperty("linked", ws != null);
+            o.addProperty("copy", t != null);
+            if (t != null) { o.addProperty("entries", t.size()); o.addProperty("behind", t.behind()); o.addProperty("turn", t.turnReached); }
+            if (bad != null) o.addProperty("bad", bad);
+            if (lostAt != 0) o.addProperty("lostFor", (System.currentTimeMillis() - lostAt) / 1000);
+            return o;
+        }
+
+        void stop() {
+            closed = true;
+            Net.WebSocket w = ws;
+            ws = null;
+            if (w != null) w.sendClose(Net.WebSocket.NORMAL_CLOSURE, "left");
+            drop();
+        }
+
+        private void drop() {
+            GameTape t = tape;
+            tape = null;
+            what = null;
+            if (t != null && !t.isLive()) t.close();
+            AppServer.Heirloom g = game;
+            game = null;
+            if (g != null) g.drop();
+        }
+
+        private void run() {
+            while (!closed) {
+                try {
+                    if (ws == null && !refused) connect();
+                    report();
+                    if (lostAt != 0 && !claiming && (ws == null)) maybeClaim();
+                    Thread.sleep(ws == null ? 2000 + (int) (Math.random() * 1000) : 1000);
+                } catch (InterruptedException e) {
+                    return;
+                } catch (RuntimeException e) {
+                    System.err.println("[copy] " + e);
+                    try { Thread.sleep(2000); } catch (InterruptedException x) { return; }
+                }
+                if (lostAt != 0 && System.currentTimeMillis() - lostAt > 20 * 60_000L) stop();   // nobody came
+            }
+        }
+
+        private void connect() throws InterruptedException {
+            try {
+                http.webSocket(URI.create(url), Duration.ofSeconds(8), this).get(12, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
+                if (lostAt == 0) lostAt = System.currentTimeMillis();
+            }
+        }
+
+        @Override public void onOpen(Net.WebSocket w) {
+            ws = w;
+            JsonObject m = new JsonObject();
+            m.addProperty("type", "copy");
+            m.addProperty("room", code);
+            m.addProperty("key", key);
+            m.addProperty("v", VERSION);
+            m.addProperty("build", String.valueOf(build()));
+            String no = cannot();
+            if (no != null) m.addProperty("cannot", no);
+            GameTape t = tape;
+            JsonObject g = what;
+            if (t != null && g != null && bad == null) {
+                int n = t.read();
+                m.addProperty("g", str(g, "g"));
+                m.addProperty("n", n);
+                m.addProperty("h", t.hash(n));
+            }
+            w.sendText(m.toString());
+        }
+
+        @Override public void onText(Net.WebSocket w, String text) {
+            if (w != ws || closed) return;
+            if (text.equals(FriendPulse.BEAT)) { w.sendText(FriendPulse.BEAT); return; }
+            try {
+                JsonObject m = JsonParser.parseString(text).getAsJsonObject();
+                switch (str(m, "type")) {
+                    case "copyGame" -> begin(m);
+                    case "tape" -> {
+                        lostAt = 0;
+                        GameTape t = tape;
+                        if (t != null && what != null && str(m, "g").equals(str(what, "g")) && !t.add(m)) { w.abort(); gone(w); }
+                    }
+                    case "copyPeople" -> { lostAt = 0; roster = m; }
+                    case "copyOver" -> { drop(); bad = null; }
+                    case "copyBye" -> bye = true;
+                    case "copyNo" -> { System.err.println("[copy] this app can't play along: " + str(m, "why")); if (!str(m, "why").equals("memory")) refused = true; else drop(); }
+                    case "refused", "closed", "error" -> { refused = true; System.err.println("[copy] the host says no"); }
+                    default -> { }
+                }
+            } catch (RuntimeException e) {
+                System.err.println("[copy] a message from the host failed: " + e);
+            }
+        }
+
+        @Override public void onClose(Net.WebSocket w, int c, String reason) {
+            if (c == 4001 && w == ws) { ws = null; stop(); return; }   // the host closed the room
+            gone(w);
+        }
+        @Override public void onError(Net.WebSocket w, Throwable e) { gone(w); }
+        private void gone(Net.WebSocket w) {
+            if (w != ws) return;
+            ws = null;
+            if (lostAt == 0) lostAt = System.currentTimeMillis();
+        }
+
+        private void begin(JsonObject m) {
+            drop();
+            bad = null;
+            bye = false;
+            saidAt = -1;
+            lostAt = 0;
+            if (tries++ > 30) return;
+            try {
+                what = m;
+                tape = GameTape.copy(java.util.Base64.getDecoder().decode(str(m, "secret")));
+                game = app.heirloom(m, tape);
+            } catch (RuntimeException e) {
+                bad = "it doesn't begin";
+                System.err.println("[copy] doesn't begin: " + e);
+            }
+        }
+
+        /** Every few seconds, when there is something new: how far the copy is, or that it isn't the same game any more. */
+        private void report() {
+            GameTape t = tape;
+            JsonObject g = what;
+            if (g == null) return;
+            if (bad == null && t != null) {
+                if (t.differs() != null) bad = "another board";
+                else if (game != null && game.died()) bad = "it stopped";
+            }
+            if (bad != null && t != null) { t.close(); tape = null; AppServer.Heirloom x = game; game = null; if (x != null) x.drop(); t = null; }
+            Net.WebSocket w = ws;
+            int at = bad != null ? -2 : t == null ? -1 : t.read();
+            long now = System.currentTimeMillis();
+            if (w == null || at == -1 || at == saidAt && now - saidWhen < 20_000 || now - saidWhen < 3_000 && at != -2) return;
+            JsonObject m = new JsonObject();
+            m.addProperty("type", "copyAt");
+            m.addProperty("g", str(g, "g"));
+            m.addProperty("n", Math.max(0, at));
+            if (t != null) m.addProperty("turn", t.turnReached);
+            if (bad != null) m.addProperty("bad", bad);
+            w.sendText(m.toString());
+            saidAt = at;
+            saidWhen = now;
+        }
+
+        // ------------------------------------------------------------------ taking over
+
+        private void maybeClaim() {
+            GameTape t = tape;
+            JsonObject r = roster;
+            if (t == null || r == null || bad != null || t.behind() > 0 || app.busy()) return;
+            long wait = (bye ? 0 : GONE_MS) + num(r, "rank") * NEXT_MS;
+            if (System.currentTimeMillis() - lostAt < wait) return;
+            claiming = true;
+            System.err.println("[copy] the host is gone: asking the relay for room " + code);
+            app.online().takeOver(this, base, code, str(r, "ticket"), r, what, t);
+        }
+
+        /** The relay said no: another one runs it, the host is there again, or it is too early (seconds > 0). */
+        void notYet(int seconds) {
+            if (seconds > 0) lostAt = Math.max(lostAt, System.currentTimeMillis() - GONE_MS + seconds * 1000L);
+            else lostAt = System.currentTimeMillis();
+            bye = false;
+            claiming = false;
+        }
+
+        /** This app is the host now: the copy belongs to the room. */
+        void done() {
+            closed = true;
+            tape = null;
+            game = null;
+        }
+    }
+}

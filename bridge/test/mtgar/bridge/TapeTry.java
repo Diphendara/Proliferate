@@ -206,6 +206,13 @@ public final class TapeTry {
                 for (Channel p : next) asked += ((Person) p).answers;
                 OUT.println("LIVE seed " + seed + " people " + people + (wild ? " wild" : "") + ": " + (c.differs() != null ? "DIFFERS " + c.differs() : died[0] != null ? "DIED " + died[0] : end[0] == null ? "HANGS" : "OK")
                         + ", switched at turn " + change + " (copy at " + was + ") in " + took + " ms, then " + asked + " answers to turn " + (end[0] == null ? "?" : end[0].get("turns")) + "; " + packets + " packets, " + bytes + " bytes in " + (now - at) / 1_000_000_000 + " s, at most " + most + " entries behind");
+                if (c.differs() == null && end[0] != null) {   // the next heir plays the whole game from the second host's tape
+                    GameTape c2 = GameTape.copy(secret(seed));
+                    c2.add(c.since(0, Integer.MAX_VALUE));
+                    List<Channel> nobody = new ArrayList<>();
+                    for (int k = 0; k < people; k++) nobody.add(new Nobody());
+                    OUT.println("CHAIN seed " + seed + ": " + follow(c2, seats(seed, nobody), () -> true) + ", " + (c2.size() - c2.behind()) + " of " + c2.size() + " entries, turn " + c2.turnReached);
+                }
             }
         }
         System.exit(0);
