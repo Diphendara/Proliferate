@@ -131,7 +131,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: engine/forge
-          key: forge-mac-${{ env.FORGE_COMMIT }}-${{ hashFiles('engine/patches/**') }}-v1
+          key: forge-mac-${{ env.FORGE_COMMIT }}-${{ hashFiles('engine/patches/**', 'engine/FixedOrder.java') }}-v1
 
       - name: Cache Maven downloads
         if: steps.forge-cache.outputs.cache-hit != 'true'
@@ -152,6 +152,7 @@ jobs:
       - name: Apply Proliferate's engine patches (engine/patches, see its README)
         run: |
           rsync -a --exclude README.md engine/patches/ engine/forge/
+          java engine/FixedOrder.java engine/forge
           echo "Applied engine/patches over Forge $FORGE_COMMIT"
 
       - name: Build Forge (Maven; first run 10-20 min)
@@ -255,7 +256,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: engine/forge
-          key: forge-mac-${{ env.FORGE_COMMIT }}-${{ hashFiles('engine/patches/**') }}-v1
+          key: forge-mac-${{ env.FORGE_COMMIT }}-${{ hashFiles('engine/patches/**', 'engine/FixedOrder.java') }}-v1
 
       - name: Or built now, with Proliferate's engine patches
         if: steps.forge-cache.outputs.cache-hit != 'true'
@@ -265,6 +266,7 @@ jobs:
           git -C engine/forge fetch -q --depth 1 origin "$FORGE_COMMIT"
           git -C engine/forge -c advice.detachedHead=false checkout -q FETCH_HEAD
           rsync -a --exclude README.md engine/patches/ engine/forge/
+          java engine/FixedOrder.java engine/forge
           command -v mvn >/dev/null || brew install maven
           cd engine/forge
           mvn -B -q -pl forge-gui-desktop -am -DskipTests package
@@ -484,7 +486,7 @@ jobs:
       - name: Pinned Forge commit
         id: key
         env:
-          PATCHES: ${{ hashFiles('engine/patches/**') }}
+          PATCHES: ${{ hashFiles('engine/patches/**', 'engine/FixedOrder.java') }}
         run: |
           forge="$(tr -d '[:space:]' < engine/FORGE_COMMIT)"
           [[ "$forge" =~ ^[0-9a-f]{40}$ ]] || { echo "engine/FORGE_COMMIT must hold one full commit id"; exit 1; }
@@ -515,6 +517,7 @@ jobs:
           git -C engine/forge -c advice.detachedHead=false checkout -q FETCH_HEAD
           cp -r engine/patches/. engine/forge/
           git -C engine/forge checkout -q -- README.md   # the patches' own README isn't Forge's
+          java engine/FixedOrder.java engine/forge
           cd engine/forge
           mvn -B -q -pl forge-gui-desktop -am -DskipTests package
 
@@ -770,7 +773,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: old/engine/forge
-          key: forge-win-old-${{ hashFiles('old/engine/FORGE_COMMIT', 'old/engine/patches/**') }}-v1
+          key: forge-win-old-${{ hashFiles('old/engine/FORGE_COMMIT', 'old/engine/patches/**', 'old/engine/FixedOrder.java') }}-v1
 
       - name: Or built now
         if: steps.forge-cache.outputs.cache-hit != 'true'
@@ -784,6 +787,7 @@ jobs:
           git -C engine/forge -c advice.detachedHead=false checkout -q FETCH_HEAD
           cp -r engine/patches/. engine/forge/
           git -C engine/forge checkout -q -- README.md
+          if [ -f engine/FixedOrder.java ]; then java engine/FixedOrder.java engine/forge; fi   # (a version before 0.3.8 has none)
           cd engine/forge
           mvn -B -q -pl forge-gui-desktop -am -DskipTests package
 

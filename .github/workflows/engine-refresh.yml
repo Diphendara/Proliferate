@@ -66,6 +66,7 @@ jobs:
           if ($LASTEXITCODE) { throw "fetch failed" }
           git -C engine/forge -c advice.detachedHead=false checkout -q FETCH_HEAD
           Copy-Item -Path engine/patches/* -Destination engine/forge -Recurse -Force -Exclude README.md   # Proliferate's AI fixes and card scripts
+          java engine/FixedOrder.java engine/forge
           Push-Location engine/forge
           mvn -B -q -pl forge-gui-desktop -am -DskipTests package
           $code = $LASTEXITCODE

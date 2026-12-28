@@ -207,8 +207,9 @@ public class Launcher {
         List<Path> files;
         try (Stream<Path> s = Files.walk(patches)) {
             files = s.filter(f -> Files.isRegularFile(f) && f.toString().endsWith(".java")).sorted(
-                    java.util.Comparator.comparing(f -> patches.relativize(f).toString().replace('\\', '/'))).toList();
+                    java.util.Comparator.comparing(f -> patches.relativize(f).toString().replace('\\', '/'))).collect(java.util.stream.Collectors.toList());
         }
+        if (Files.isRegularFile(root.resolve("engine/FixedOrder.java"))) files.add(root.resolve("engine/FixedOrder.java"));   // 0.3.8
         StringBuilder all = new StringBuilder();
         try {
             java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
@@ -464,12 +465,26 @@ public class Launcher {
      * null when a file could not be copied.
      */
     static int[] applyEnginePatches() {
-        Path patches = root.resolve("engine/patches");
+        Path patches = root.resolve("engine/patches"), ordered = root.resolve("engine/ordered-patches");
         int[] changed = {0, 0};
         if (!Files.isDirectory(patches)) return changed;
+        try {   // 0.3.8: as they are after engine/FixedOrder.java, or each setup would take them all for changed
+            deleteTree(ordered);
+            try (Stream<Path> s = Files.walk(patches)) {
+                for (Path p : (Iterable<Path>) s.filter(f -> f.toString().endsWith(".java"))::iterator) {
+                    Path to = ordered.resolve(patches.relativize(p).toString());
+                    Files.createDirectories(to.getParent());
+                    Files.copy(p, to);
+                }
+            }
+            if (fixedOrder(ordered) != 0) return null;
+        } catch (Exception e) {
+            System.out.println("Applying engine/patches failed: " + e);
+            return null;
+        }
         try (Stream<Path> s = Files.walk(patches)) {
-            for (Path p : (Iterable<Path>) s.filter(Files::isRegularFile)::iterator) {
-                Path rel = patches.relativize(p);
+            for (Path from : (Iterable<Path>) s.filter(Files::isRegularFile)::iterator) {
+                Path rel = patches.relativize(from), p = rel.toString().endsWith(".java") ? ordered.resolve(rel.toString()) : from;
                 if (rel.getNameCount() == 1 && rel.toString().equalsIgnoreCase("README.md")) continue;
                 Path to = forge.resolve(rel.toString());
                 if (Files.isRegularFile(to) && java.util.Arrays.equals(Files.readAllBytes(to), Files.readAllBytes(p))) continue;
@@ -478,13 +493,24 @@ public class Launcher {
                 Files.copy(p, to, StandardCopyOption.REPLACE_EXISTING);
                 changed[rel.toString().endsWith(".java") ? 0 : 1]++;
             }
-        } catch (IOException e) {
+            deleteTree(ordered);
+            if (fixedOrder(forge) != 0) return null;   // Forge's own files (none twice)
+        } catch (Exception e) {
             System.out.println("Applying engine/patches failed: " + e);
             return null;
         }
         if (changed[0] + changed[1] > 0) System.out.println("\n== Applied engine/patches: " + changed[0] + " Java file(s), "
                 + changed[1] + " other file(s) (Proliferate's AI fixes and card scripts)");
         return changed;
+    }
+
+    private static void deleteTree(Path dir) throws IOException {
+        if (!Files.exists(dir)) return;
+        try (Stream<Path> s = Files.walk(dir)) { for (Path p : s.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(p); }
+    }
+
+    private static int fixedOrder(Path tree) throws Exception {
+        return run(List.of(Path.of(System.getProperty("java.home"), "bin", WINDOWS ? "java.exe" : "java").toString(), root.resolve("engine/FixedOrder.java").toString(), tree.toString()), root, false);
     }
 
     static int git(String... args) throws Exception {
