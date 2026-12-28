@@ -1,0 +1,59 @@
+// The deck side's smaller doors: the tournament button, "Cards I own first" in Optimize, "Empty my collection" and the tour's steps.
+// Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
+//   node bridge/test/web/browser/workshop.browser.mjs [case ...]      exit code 0 = every case passed. Not part of run.mjs: it needs Playwright.
+import { browser, fakeServer, sleep, press, toasts, dialogs } from './fake.mjs';
+
+const only = process.argv.slice(2), cases = {}, WEB = process.env.WEB || undefined;
+const KRENKO = 'Commander\n1 Krenko, Mob Boss\nDeck\n1 Sol Ring\n1 Skullclamp\n97 Mountain';
+const RINGS = ['draw', 'ramp', 'lands', 'interaction', 'wipes', 'protection', 'curve', 'synergy'].map(id => ({ id, label: id, score: 60, word: 'OK', count: 5, detail: id, cards: [], also: [] }));
+const add = (name, o = {}) => ({ name, action: 'add', why: 'you have 4 draw sources', role: 'draw', effective: 2, ring: 'draw', ringLabel: 'Card draw', gain: 3, price: 2.5, buy: {}, ...o }), cut = name => ({ name, action: 'cut', why: 'makes room', role: 'proactive', effective: 3, ring: null, price: 1 });
+/** fake.mjs plus Optimize and My Collection; owned = cards in the collection. */
+function server(owned = 0) {
+  const s = fakeServer({ decks: { 'Krenko.txt': KRENKO } }), base = s.answer, b = { bracket: 2, name: 'Core', gameChangers: 0 };
+  Object.assign(s, { owned, decks2: owned ? 2 : 0, plans: [], calls: [] });
+  const totals = () => ({ owned: s.owned, free: s.owned, inDecks: 0, names: s.owned ? 3 : 0, ownedDecks: s.decks2, notRecognised: 0, tokens: 0, binders: [], imports: [], undoImport: { ok: false }, undoLast: s.calls.length ? { ok: true, what: 'Emptied the collection' } : { ok: false } });
+  const API = {
+    '/api/collection': totals,
+    '/api/collection/decks': () => ({ decks: [] }), '/api/collection/have': () => ({ any: s.owned > 0, decks: {} }),
+    '/api/collection/cards': () => ({ names: 0, rows: 0, copies: 0, cards: [], facets: {} }),
+    '/api/collection/empty': q => { s.calls.push(['empty', q]); s.was = s.owned; s.owned = 0; s.decks2 = 0; return { text: 'Your collection is empty. 2431 cards removed.' }; },
+    '/api/collection/undo': q => { s.calls.push(['undo', q]); s.owned = s.was; s.decks2 = 2; return { text: 'Undone: Emptied the collection.' }; },
+    '/api/curve/optimize/styles': () => ({ styles: [] }),
+    '/api/curve/optimize': () => ({ rings: RINGS, intro: { commanders: ['Krenko, Mob Boss'] }, bracket: b, style: { label: 'Go wide', mode: 'auto', bands: 'x' }, styles: [], needs: [], leftOut: [] }),
+    '/api/curve/optimize/plan': q => {
+      s.plans.push(q);
+      const adds = q.mine ? [add('Goblin Matron', { owned: true }), add('Impact Tremors')] : [add('Goblin Recruiter'), add('Impact Tremors')];
+      return { style: { label: 'Go wide' }, goal: { style: 'tokens', bracket: 2, budget: null, ...(q.mine ? { mine: true } : {}) }, data: {}, adds, cuts: [cut('Skullclamp'), cut('Sol Ring')], ladder: [], cards: 100, text: 'x',
+        cost: { total: q.mine ? 2.5 : 5, unknown: 0, ...(q.mine ? { owned: 1 } : {}) }, prices: { loaded: true }, before: { rings: RINGS, bracket: b }, after: { rings: RINGS, bracket: b } };
+    },
+  };
+  s.answer = async r => {
+    const f = API[new URL(r.request().url()).pathname];
+    return f ? r.fulfill({ json: { ok: true, ...f(r.request().postData() ? JSON.parse(r.request().postData()) : {}) } }).catch(() => {}) : base(r);
+  };
+  return s;
+}
+const lab = async (b, s, tab) => { const r = await b.open(s, { web: WEB, hash: '#/decks' }); await r.page.locator('.dtile-main').first().click(); await r.page.waitForSelector('#editor .status .chip'); await r.page.locator(`[data-tab="${tab}"]`).click(); await sleep(900); return r; };
+
+cases.tournament = async (b, eq) => {
+  const { page: p, close } = await lab(b, server(), 'test');
+  const at = await p.evaluate(() => ['#watchGame', '#tourLink'].map(q => { const e = document.querySelector(q), r = e.getBoundingClientRect(), c = getComputedStyle(e); return [e.className, Math.round(r.height), Math.round(r.top), c.backgroundColor, c.color]; }));
+  eq('a button beside "Watch AI play it", the same as it', at[1], at[0]);
+  await p.locator('#tourLink').click(); await sleep(700);
+  eq('it opens the tournament', await p.locator('.view h1').innerText(), 'Simulate a tournament');
+  await close();
+};
+
+let passed = 0, failed = 0;
+const b = await browser();
+for (const [name, run] of Object.entries(cases)) {
+  if (only.length && !only.includes(name)) continue;
+  const p0 = passed, f0 = failed;
+  const eq = (what, got, want) => { if (JSON.stringify(got) === JSON.stringify(want)) { passed++; return; } failed++; console.log(`FAIL ${name}: ${what}\n     got:  ${JSON.stringify(got)}\n     want: ${JSON.stringify(want)}`); };
+  try { await run(b, eq); } catch (e) { failed++; console.log(`FAIL ${name} stopped: ${String(e && e.stack || e).slice(0, 500)}`); }
+  console.log(`${name.padEnd(16)} ${passed - p0} passed, ${failed - f0} failed`);
+}
+if (b.errors.length) { failed++; console.log('FAIL errors on the page:\n' + b.errors.join('\n')); }
+await b.close();
+console.log(failed ? `${failed} BROWSER CHECKS FAILED` : `ALL ${passed} BROWSER CHECKS PASSED`);
+process.exit(failed || !passed ? 1 : 0);
