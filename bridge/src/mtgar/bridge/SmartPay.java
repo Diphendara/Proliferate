@@ -39,7 +39,8 @@ import forge.gamemodes.match.input.InputPayMana;
  *     floating mana in the pool, spells that track the mana spent) is left to Forge;
  *   - sources: your untapped permanents whose mana abilities cost only {T} (and maybe life) and make exactly one mana of
  *     ONE colour each (basics, duals, pain lands...). Sources that make any colour (Command Tower, City of Brass, Birds)
- *     are never spent by this plan: flexible sources stay untapped, unless they are ready again before your next turn (see Source.back);
+ *     are never spent by this plan: flexible sources stay untapped, unless they are ready again before your next turn (see Source.back)
+ *     or have to pay the rest beside one that is (see plan);
  * and it prefers, in this order: lands that make only the needed colour; keeping colours the cards in your hand need
  * (scarce colours are protected); no life payment (pain lands last); no creatures (mana dorks last, attackers even later).
  * If no such plan pays the whole cost, Forge's plan stands. The preview ("plannedTaps") shows whichever plan Auto will use,
@@ -90,6 +91,7 @@ final class SmartPay {
          * also for any colour, as long as what else you can cast now stays castable (Payment.later).
          */
         boolean back;
+        final Map<String, SpellAbility> any = new HashMap<>();   // for any colour and not back soon: only beside one that is (fb-0501)
         double cost;
         Source(Card card) { this.card = card; }
     }
@@ -222,11 +224,12 @@ final class SmartPay {
                     (painOf(ma) || hurtsYou(ma) ? s.hurts : painless).addAll(made);
                 }
                 if (made.isEmpty() && canProduce(ma, "C")) made.add("C");   // {C}: pays generic only (a pain land's free ability)
-                if (made.isEmpty() || made.size() != 1 && !s.back || !plain(ma)) continue;   // any-colour / combo abilities: only of a card that is back soon
+                if (made.isEmpty() || !plain(ma)) continue;
                 boolean life = painOf(ma);
+                Map<String, SpellAbility> into = made.size() == 1 || s.back ? s.byColor : s.any;   // any-colour / combo abilities: only of a card that is back soon
                 for (String col : made) {
-                    SpellAbility prev = s.byColor.get(col);
-                    if (prev == null || (painOf(prev) && !life)) s.byColor.put(col, ma);   // the painless one for a colour
+                    SpellAbility prev = into.get(col);
+                    if (prev == null || (painOf(prev) && !life)) into.put(col, ma);   // the painless one for a colour
                 }
             }
             s.hurts.removeAll(painless);
@@ -342,7 +345,32 @@ final class SmartPay {
         return switch (col) { case "W" -> ManaAtom.WHITE; case "U" -> ManaAtom.BLUE; case "B" -> ManaAtom.BLACK; case "R" -> ManaAtom.RED; case "G" -> ManaAtom.GREEN; default -> ManaAtom.COLORLESS; };
     }
 
+    /**
+     * fb-0501 (Bender's Waterskin beside four sources for any colour: no plan, and Forge's left it untapped): when the plain sources and
+     * those that are back soon can't pay it all, the any-colour ones pay the rest, last of all.
+     */
     private static List<Pick> plan(Payment p) {
+        List<Pick> first = planned(p);
+        if (first != null || p.sources.stream().noneMatch(s -> s.back)) return first;
+        List<Hold> kept = p.kept;
+        for (Source s : p.sources) {
+            if (s.any.isEmpty()) continue;
+            if (s.byColor.isEmpty()) s.cost += 1_000 + (hurtsWhenTapped(s.card) ? 100 : 0);
+            s.any.forEach(s.byColor::putIfAbsent);
+        }
+        List<Pick> wide = planned(p);
+        if (wide != null && wide.stream().anyMatch(k -> p.sources.stream().anyMatch(s -> s.back && s.card == k.card()))) return wide;
+        p.kept = kept;
+        return null;
+    }
+
+    /** City of Brass and the like: a trigger for each tap. */
+    private static boolean hurtsWhenTapped(Card c) {
+        for (forge.game.trigger.Trigger t : c.getTriggers()) if (t.getMode() == forge.game.trigger.TriggerType.Taps) return true;
+        return false;
+    }
+
+    private static List<Pick> planned(Payment p) {
         List<Source> sources = p.sources;
         // the cost as units: coloured pips first, scarcest colour first; then generic
         List<String> order = new ArrayList<>(p.pips.keySet());
