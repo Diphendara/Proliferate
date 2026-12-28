@@ -388,6 +388,13 @@ const watchAway = p => p.evaluate(() => {
 });
 const away = (p, on) => p.evaluate(v => { window.__away = v; document.dispatchEvent(new Event('visibilitychange')); }, on);
 const told = p => p.evaluate(() => ({ title: document.title, notes: window.__notes, sounds: window.__sfxLog.filter(x => x.bus === 'away' && !x.dropped).length, silent: window.__sfxLog.some(x => x.bus === 'away' && x.silent) }));
+cases['a message of the computer for an invite'] = async b => {
+  const x = await app(b, { hash: '' }), { s, p } = x; await watchAway(p); await go(p, '#/online'); await to(p, 'people'); await p.waitForSelector('#frCode'); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'friends list, the choice.png') });
+  const box = p.locator('#olBody .ol-tell', { hasText: 'Tell me when a friend invites me' }).locator('input'); eq('Friends list has the choice, off', [await box.count(), await box.count() && await box.isChecked()], [1, false]);
+  await box.check(); await sleep(200); eq('one click, and the browser is asked', await p.evaluate(() => [window.__asked, localStorage.getItem('app.joinNote')]), [1, '1']);
+  s.people = { playing: false, invites: [], asks: [], knocks: [] }; await sleep(5200); await away(p, true); s.people = { ...s.people, invites: [{ id: id('A'), name: 'Ben', code: 'W3XZ9T', free: 1, format: 'commander', at: 5 }] }; await sleep(5400);
+  eq('an invite is a message of the computer', (await told(p)).notes, [['Ben invites you to a game', 'Ben invites you: Commander, 1 seat free']]); await x.close();
+};
 cases['another window is in front'] = async b => {
   const T = { title: 'Play with friends · Proliferate', notes: [], sounds: 0, silent: false };
   const { s, p, socks, answers, lobby, close } = await app(b, { w: 1366, h: 768, F: { ...EMPTY(), tables: TABLES }, room: { format: 'commander', open: true, seats: [{ kind: 'friend' }, { kind: 'friend' }] } });

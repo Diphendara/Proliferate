@@ -119,7 +119,7 @@ export function createFriends(o) {
   /** More options > Friends list. */
   function peopleTab() {
     tab = 'people'; html = '';
-    body.innerHTML = o.relay() ? `<div class="ol-grid fr-grid"><section class="panel" aria-labelledby="h-fr"><div id="frMain"></div></section>
+    body.innerHTML = o.relay() ? `<div class="ol-grid fr-grid"><section class="panel" aria-labelledby="h-fr"><div id="frMain"></div>${tellChoice('Tell me when a friend invites me')}</section>
       <section class="panel" id="frAddBox" aria-labelledby="h-fra"><div class="panel-title"><h2 id="h-fra">Add a friend</h2></div>
         <div class="fr-codes"><form id="frAdd"><label class="field">Your friend's code<span class="row"><input type="text" id="frAddCode" placeholder="K7QP-4MXA-W2TB" maxlength="40" spellcheck="false" autocomplete="off" autocapitalize="characters"><button type="submit" class="btn">${icon('plus', 'sm')} Add</button></span></label></form>
           <div><div class="ol-code-label">Your friend code</div><div class="row fr-mycode"><code id="frCode">${F && F.code ? showCode(F.code) : '····-····-····'}</code>${btn('copy', 'Copy', 'aria-label="Copy your friend code"')}</div></div></div>
