@@ -142,8 +142,11 @@ public class FriendsFinishTests {
             p.hostPasses = true;
             for (var f : List.of(gus, pia)) f.stopAt = m -> "priority".equals(str(m, "kind"));
             p.start();
-            for (var f : List.of(gus, pia)) {
-                OnlineTests.waitFor(() -> f.quiet || f.over, 90000, () -> f.name + " is asked");
+            var left = new ArrayList<>(List.of(gus, pia));
+            while (!left.isEmpty()) {   // (whoever is asked first: the coin toss says who that is)
+                OnlineTests.waitFor(() -> left.stream().anyMatch(f -> f.quiet), 90000, () -> left.get(0).name + " is asked");
+                var f = left.stream().filter(x -> x.quiet).findFirst().get();
+                left.remove(f);
                 f.answer(OnlineTests.obj("{'concede':true}"));
             }
             OnlineTests.waitFor(() -> gus.over && pia.over && p.hostSaw("\"type\":\"waiting\""), 90000, "the game is over");
