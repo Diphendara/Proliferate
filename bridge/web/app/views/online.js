@@ -7,7 +7,7 @@ import { preconOptions, preconTitle } from '../common/precons.js';
 import { chooseDeck, pasteDeck } from '../common/deckchoose.js';
 import { audioWithFriends } from '../common/audio.js';
 import { mountGame, unmountGame, gameMounted, gameState, lastWs } from '../common/game.js';
-import { QUICK_CHAT, guestTarget, cleanRelay, connectLobby, rememberSeat, seatLine, styleWord, saveRoom, savedSeats, seatInstead, forgetRoom, seatGone, muted, muteButton, talk } from '../common/lobby.js';
+import { QUICK_CHAT, guestTarget, cleanRelay, connectLobby, rememberSeat, seatLine, styleWord, saveRoom, savedSeats, seatInstead, forgetRoom, seatGone, muted, muteButton, talk, takeBack, whoseApp } from '../common/lobby.js';
 import { returnCode } from '../common/backcode.js';
 import { qrSvg } from '../common/qr.js';            // R21 connect: the invite as a QR code (made here, no outside service)
 import { androidApp } from '../common/platform.js';   // R21 connect: "this phone" wording when the phone app hosts
@@ -78,6 +78,7 @@ export async function render(view, params = {}) {
     if (retry) retry.onclick = () => window.dispatchEvent(new HashChangeEvent('hashchange'));   // the router draws this screen again
     return () => {};
   }
+  takeBack(info, post);   // 0.3.8: a table of mine that may have gone on elsewhere
   // R15 live-friends: a failed deck list (busy server) left an empty picker with no word why; now it says so + Try again
   let deckLoadFailed = false;
   try { deckList = await api.decks(); } catch { deckLoadFailed = true; }
@@ -395,7 +396,7 @@ export async function render(view, params = {}) {
           <label class="ol-check"><input type="checkbox" id="olHouse" ${hostHouse ? 'checked' : ''}><span><b>House rules: Allow banned cards</b> · everyone's own deck may use cards from the banned list (Rule 0). Everybody sees it in the lobby before they ready up. AI seats keep legal decks. Off again for every new room.</span></label><!-- 2026-12-17: only the host sets it; never saved -->
           <div class="row" style="margin-top:12px"><span class="small dim">AI difficulty</span>
             <div class="seg" role="group" aria-label="AI difficulty"><button type="button" data-ai="std">Standard</button><button type="button" data-ai="strong" title="Forge's look-ahead AI: finds better lines, takes longer to act">Strong</button></div></div><!-- R19 screens: same tooltip as Play setup -->
-          <p class="small dim" style="margin-top:14px">Your ${onAndroid() ? 'phone' : DEV} runs the game${info.copies ? ". If it goes off, the game goes on in a friend's Proliferate, if somebody at your table plays in the app. If nobody does, keep Proliferate open until it ends. A " : ', so keep Proliferate open until it ends. A '}<span data-guests="1"></span> whose connection drops has ${Math.round((info.graceSeconds || 180) / 60)} minutes to come back before their seat concedes.</p></details>
+          <p class="small dim" style="margin-top:14px">Your ${onAndroid() ? 'phone' : DEV} runs the game${info.copies ? ". When a friend plays in the Proliferate app too, the game can go on there without you. If everybody else plays in a browser, keep Proliferate open until it ends. A " : ', so keep Proliferate open until it ends. A '}<span data-guests="1"></span> whose connection drops has ${Math.round((info.graceSeconds || 180) / 60)} minutes to come back before their seat concedes.</p></details>
         </section>
       </div>`;
     const fmtBtns = body.querySelectorAll('[data-fmt]');
@@ -515,6 +516,7 @@ export async function render(view, params = {}) {
             <span class="small dim" id="olStartNote"></span>
             <span class="spacer"></span>
             <button type="button" class="btn danger" id="olClose">${icon('close', 'sm')} <span>Close<span class="ol-long"> the table</span></span></button></div>
+          <p class="small dim" id="olSafe" hidden></p>
           <div id="olStartErr" style="margin-top:12px"></div>
           <div id="olTell">${tellChoice('Tell me when someone joins')}</div>
         </section>
@@ -797,6 +799,10 @@ export async function render(view, params = {}) {
         more.onclick = async () => { if (await seatAct(want && ai && !full ? { sid: ai.sid, kind: 'friend' } : { add: true, kind: full ? 'ai' : 'friend' }, more) && want && !full) toast(`There is a seat now. Tell ${want} to press Join again.`, 'good', 8000); };
       }
       body.querySelector('#olFindRow').hidden = !!v.open || !!v.started || !v.free || !(v.online && v.online.enabled && v.online.status === 'ready');
+      { // 0.3.8: whose app could run the game on without this one (missing = this table can't be handed over)
+        const s = body.querySelector('#olSafe'), l = Array.isArray(v.safe) ? v.safe : [];
+        s.hidden = !l.length; s.textContent = l.length ? `If you have to go, the game can go on in ${whoseApp(l)} Proliferate.` : '';
+      }
       body.querySelector('#olAiHard').hidden = !!v.started;
       body.querySelector('#olChatBox').hidden = !(v.chat || []).length && !v.seats.some(s => s.kind === 'friend') && !(v.open && v.talk);
       body.querySelector('#olStart').hidden = body.querySelector('#olTell').hidden = !!v.started;

@@ -106,6 +106,7 @@ export function connectLobby(url, { room, name, key = '', app = '', back = '', p
         case 'lobby': {
           // R15 live-friends (M3): a host with another protocol can't play with us: say so plainly, no reconnects
           const problem = versionProblem(m.protocol, m.app);
+          goesOn = !!(m.copies && m.started);
           if (problem) { closed = true; clearTimeout(timer); try { my.close(); } catch { /* gone */ } call('onGone', problem, 'version'); break; }
           if (app && m.app && m.app !== app && !warned) { warned = true; call('onNotice', `Your host has Proliferate ${m.app}, you have ${app}. You can play together; if anything looks odd, both update.`); }
           opened = true; lastOk = Date.now(); okAt ||= lastOk; retry = 0; if (m.key) { lobbyKey = m.key; joined(url); } talk.link = m.talk; talk.free = !m.quick; call('onStatus', 'open'); call('onLobby', m); if (deckWish && send({ type: 'deck', ...deckWish })) deckWish = null; break;
@@ -140,12 +141,13 @@ export function connectLobby(url, { room, name, key = '', app = '', back = '', p
     };
     if (packs) readPacked(my, { onText: take, onClose: my.onclose, onBad: () => { my.close(); my.onclose?.({ code: 1006 }); my.onclose = null; } });
   }
+  let goesOn = false;   // 0.3.8: a running game that a friend's app may go on with
   function schedule() {
     if (closed) return;
     clearTimeout(timer);
     const delay = Math.min(10000, 1000 * 2 ** retry);
     retry = Math.min(retry + 1, 5);
-    call('onStatus', 'reconnecting', `${offline() ? `You are offline. Check your Wi-Fi. ${opened ? 'Your seat is kept. ' : ''}` : opened && retry > 2 ? "Your host's PC doesn't answer. If it only sleeps, your seat is kept. If Proliferate was closed there, ask your host for a new link. " : ''}Reconnecting in ${Math.round(delay / 1000)} s…`);
+    call('onStatus', 'reconnecting', `${offline() ? `You are offline. Check your Wi-Fi. ${opened ? 'Your seat is kept. ' : ''}` : opened && retry > 2 ? goesOn ? "Your host's PC doesn't answer. Your seat is kept. If a friend here can run the game, it goes on there within about 3 minutes. " : "Your host's PC doesn't answer. If it only sleeps, your seat is kept. If Proliferate was closed there, ask your host for a new link. " : ''}Reconnecting in ${Math.round(delay / 1000)} s…`);
     timer = setTimeout(open, delay);
     if (opened && retry > 1) roomOver(url).then(t => { if (!t || closed || ws && ws.readyState === 1) return; closed = true; clearTimeout(timer); call('onGone', t + NEXT.closed, 'closed'); });
   }
@@ -179,15 +181,29 @@ export async function roomOver(url, ask = typeof fetch === 'function' ? fetch : 
   } catch { return ''; } finally { clearTimeout(t); }
 }
 
+/** 0.3.8 host switching: "Ben's", "Ben's or Cara's", "your". */
+export function whoseApp(names, me = '') {
+  const l = names.map(String).sort((a, b) => (b === me) - (a === me)).map(n => n === me ? 'your' : `${n}'s`);
+  return l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} or ${l.at(-1)}`;
+}
 /**
- * 0.3.8 host switching: whose Proliferate could run the game on without the host's (names = the friends whose app plays along; null = this host doesn't do that).
- * device = the host's own, who = whose app stops. '' = nothing to say.
+ * 0.3.8 host switching: what happens to the game when the PC that runs it goes off. names = the people whose Proliferate could go on with it right now
+ * (they sit here in the app and keep up; it changes during a game), null = not said (an older host, a home game): '' then.
+ * host = whose PC runs it ('' = this one), me = who reads it.
  */
-export function safeLine(names, { device = 'PC', host = '' } = {}) {
+export function safeLine(names, { host = '', me = '' } = {}) {
   if (!Array.isArray(names)) return '';
-  const l = names.map(String), who = l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} or ${l.at(-1)}`;
-  if (l.length) return host ? `If ${host}'s ${device} goes off, the game goes on in ${who}'s Proliferate.` : `If your ${device} goes off, the game goes on in ${who}'s Proliferate.`;
-  return host ? `Nobody else here has the Proliferate app ready, so the game ends if ${host}'s ${device} goes off.` : `Nobody else here has the Proliferate app ready, so the game ends if your ${device} goes off.`;
+  const who = whoseApp(names, me);
+  if (!host) return who ? `If you close Proliferate or your computer goes off, the game goes on in ${who} Proliferate within about 3 minutes.` : "The game runs on your computer. Nobody else here can run it right now, so keep Proliferate open until the game ends.";
+  return who ? `If ${host}'s PC goes off, the game goes on in ${who} Proliferate within about 3 minutes${names.includes(me) ? ', so keep yours open' : ''}.` : `The game runs on ${host}'s PC. Nobody else here can run it right now, so it ends if Proliferate is closed there.`;
+}
+/** A table hosted here that may have gone on elsewhere while this app was closed (GET /api/online/info "back"): kept like any other seat, with a word about it. */
+export function takeBack(info, post) {
+  const b = info?.back;
+  if (!b || !b.url || !b.key) return false;
+  saveRoom(String(b.url), { code: String(b.code), name: String(b.name), key: String(b.key), ran: true });
+  post('/api/online/heir', { back: true }).catch(() => {});
+  return true;
 }
 
 /** 0.3.6: the relay kept our line while the host's was broken, and says that the host is there again: connect at once. */
@@ -272,7 +288,7 @@ function rooms() {
   return Object.fromEntries(Object.entries(all).filter(([, r]) => r && r.key && Date.now() - r.at < ROOM_MS).sort((a, b) => b[1].at - a[1].at).slice(0, 8));
 }
 const keepRooms = all => { try { localStorage.setItem(ROOMS, JSON.stringify(all)); } catch { /* private mode: only while the tab is open */ } };
-export function saveRoom(url, { code, name, key }) { keepRooms({ ...rooms(), [url + '#' + name]: { url, code, name, key, at: Date.now() } }); }
+export function saveRoom(url, { code, name, key, ran }) { keepRooms({ ...rooms(), [url + '#' + name]: { url, code, name, key, at: Date.now(), ...(ran ? { ran: true } : {}) } }); }   // ran: this PC ran that game (0.3.8)
 /** The seats in this room, or in the newest one (no url): [{url, code, name, key}]. */
 export function savedSeats(url) { const all = Object.values(rooms()); return all.filter(r => r.url === (url || all[0].url)); }
 /**

@@ -704,14 +704,17 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     clearTimeout(awayTimer);
     let w = root.querySelector('.tw-hostaway');
     if (!on) { if (w) w.remove(); hostGone = false; return; }
-    awayTimer = setTimeout(() => {   // (a short blip needs no words)
+    const words = late => {
       if (signal.aborted || ended || gameOver) return;
       w = w || root.appendChild(el('div', 'tw-conceding tw-hostaway'));
       w.setAttribute('role', 'status');
       w.textContent = navigator.onLine === false ? 'You are offline. Check your Wi-Fi. Your seat is kept; this page goes back by itself.'
+        : hostGone && friends.goesOnLine() ? friends.goesOnLine(late)
         : hostGone ? "Your host's PC doesn't answer. If it only sleeps, the game goes on when it wakes up; this page keeps trying. If Proliferate was closed there, this game is over: ask your host for a new link."
         : "The connection to your host is down. Your seat is kept; this page keeps trying. If it takes long, ask your host whether their PC is on.";
-    }, 4000);
+      if (!late && hostGone) awayTimer = setTimeout(() => words(true), 240000);   // (0.3.8: a friend's app has had its three minutes and more)
+    };
+    awayTimer = setTimeout(words, 4000);   // (a short blip needs no words)
   }
   let failedTries = 0, everWelcomed = false, firstTries = 0;
   function scheduleReconnect() {
@@ -863,7 +866,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   /** 0.3.8 host switching (the host's own table): the game went on at a friend's while this PC was away. The seat is kept there; Play with friends goes back to it. */
   async function movedAway(m) {
     try { const { saveRoom } = await import('../common/lobby.js'); saveRoom(String(m.url), { code: String(m.code), name: String(m.name), key: String(m.key) }); } catch { return; }
-    showEnded({ text: 'Your PC was away, so the game went on in a friend\'s Proliferate. Your seat is kept: open Play with friends to go back to it.', toFriends: true });
+    showEnded({ text: 'This computer was offline or asleep, so the game went on in a friend\'s Proliferate. Your seat is kept: press Play with friends, then Go back.', toFriends: true });
   }
   function showEnded(m = {}) {
     if (gameOver) { serverGone(m.text || m.reason || 'The game was ended on the server.'); return; }   // R15 live-friends: the server sends "reason" (e.g. "The host closed the room.")

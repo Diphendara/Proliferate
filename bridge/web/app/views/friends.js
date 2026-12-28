@@ -272,7 +272,7 @@ export function createFriends(o) {
     body.innerHTML = `${o.relay() ? `<div id="frMain"></div><div class="fr-you" role="group" aria-label="You">${who()}</div><div id="frErr" role="status"></div><div class="fr-stage" id="frStage"></div>
       <section class="panel fr-paste" aria-label="A link somebody sent you"><form id="frUse"><label for="frLink">Got a link?</label><input type="text" id="frLink" placeholder="Paste it here" spellcheck="false" autocomplete="off" autocapitalize="characters" autocorrect="off"><button type="submit" class="btn" data-act="useLink">Join</button></form><div id="frLinkErr" role="status"></div></section>` : offline()}
       <details class="fr-fold" id="frMore" ${more.has('page') ? 'open' : ''}><summary>More options</summary><div class="fr-more-l">${MORE().filter(x => o.relay() || x[0] === 'host' || x[0] === 'join').map(([to, name, what]) => `<button type="button" class="btn" data-tab="${to}"><b>${name}</b><span>${what}</span></button>`).join('')}</div>
-        <ul class="fr-how small dim"><li>Your friends open the link in a web browser or in Proliferate. Everybody picks a deck and presses "I'm ready", then you start.</li><li>The game runs on your ${o.device}. ${o.goesOn?.() ? "If you have to go, it goes on in a friend's Proliferate, if somebody at your table plays in the app. If nobody does, keep yours open until everybody is done." : 'Keep Proliferate open until everybody is done.'}</li></ul></details>`;
+        <ul class="fr-how small dim"><li>Your friends open the link in a web browser or in Proliferate. Everybody picks a deck and presses "I'm ready", then you start.</li><li>The game runs on your ${o.device}. ${o.goesOn?.() ? "When a friend plays in the Proliferate app too, the game can go on there without you. If everybody else plays in a browser, keep Proliferate open until everybody is done." : 'Keep Proliferate open until everybody is done.'}</li></ul></details>`;
     const d = body.querySelector('#frMore'); d.ontoggle = () => { if (d.open) more.add('page'); else more.delete('page'); };
     wire(); paint();
   }
@@ -309,7 +309,7 @@ export function createFriends(o) {
   /** 0.3.8: the app was closed in the middle of a friend's game: the seat is still there, and the way back was only under More options. */
   function seatHtml() {
     const s = o.hosting() || o.seated() || own || asking() ? [] : o.seats();
-    return !s.length ? '' : `<div class="notice fr-knock fr-goback">${icon('info')}<div>You have a seat in room <b>${esc(s[0].code)}</b>.</div>${s.slice(0, 2).map((x, i) => btn('goBack', `Go back as ${esc(x.name)}`, `data-id="${i}"`, 'sm primary')).join('')}${btn('forgetSeat', 'Forget it', '', 'sm ghost')}</div>`;
+    return !s.length ? '' : `<div class="notice fr-knock fr-goback">${icon('info')}<div>${s[0].ran ? `A game ran here in room <b>${esc(s[0].code)}</b>. If it went on in a friend's Proliferate, your seat is kept there.` : `You have a seat in room <b>${esc(s[0].code)}</b>.`}</div>${s.slice(0, 2).map((x, i) => btn('goBack', `Go back as ${esc(x.name)}`, `data-id="${i}"`, 'sm primary')).join('')}${btn('forgetSeat', 'Forget it', '', 'sm ghost')}</div>`;
   }
 
   // ------------------------------------------------------------------ what became of my question; a link from Discord; the list of all tables

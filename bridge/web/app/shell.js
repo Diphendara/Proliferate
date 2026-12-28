@@ -1,5 +1,5 @@
 // Proliferate app shell: hash router, preferences applied to the page, server status, shortcuts. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
-import { api } from './common/api.js';
+import { api, get, post } from './common/api.js';
 import { loadAppSettings, countSession } from './common/store.js';
 import { installCardPreview, toast, esc, icon, dialog } from './common/ui.js';
 import { startLeaveGuard, allowLeave } from './common/leaveguard.js';
@@ -355,6 +355,10 @@ window.addEventListener('pagehide', e => {
 });
 if (!lite) startUpdateNotices();
 startLeaveGuard();
+// 0.3.8: a game with friends ran here when Proliferate was closed or the PC went off: it may have gone on in a friend's app, and the seat there is kept
+get('/api/online/info').then(async i => {
+  if (i?.back && (await import('./common/lobby.js')).takeBack(i, post) && !location.hash.startsWith('#/online')) toast("Your last game with friends may have gone on in a friend's Proliferate. Your seat is kept: open Play with friends to go back.", '', 15000);
+}).catch(() => {});
 // 2026-12-18 QA m4: outside links (Ko-fi, GitHub, Scryfall, EDHREC, stores...) open in the default browser. They opened
 // inside the app window's own browser profile, and a window left open that way also kept the server running after the
 // app closed. The server opens only https links to the sites the app links to (TesterServer.outsideUrl); anything else,
