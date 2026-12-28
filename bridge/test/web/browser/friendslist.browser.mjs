@@ -347,6 +347,11 @@ cases['when the line is not there'] = async b => {
   const x = await app(b, { relay: '' }); eq('no online rooms: Set up a table first, the first page says why', await x.p.locator('#olSeats').count(), 1);
   await to(x.p, 'friends'); eq('why', /needs the online rooms/.test(await x.p.locator('#olBody').textContent()), true); eq('nothing asked', x.did('open', 'look').length, 0); await x.close();
 };
+cases['the menu leads to the first page'] = async b => {
+  const x = await app(b), { p } = x; await to(p, 'people'); await p.waitForSelector('#frCode'); await p.click('.nav-item[data-route="online"]'); await sleep(300);
+  eq('Friends list, then Play with friends in the menu: its first page', [await p.locator('#frStage').count(), await p.locator('.ol-head-back').count()], [1, 0]);
+  await p.click('.nav-item[data-route="online"]'); await sleep(300); eq('... and there it stays', await p.locator('#frStage').count(), 1); await go(p, '#/home'); await p.click('.nav-item[data-route="online"]'); await p.waitForSelector('#frStage'); await x.close();
+};
 cases['on the other pages'] = async b => {
   const x = await app(b, { hash: '' }), { s, p, did } = x; s.people = { playing: false, invites: [{ id: id('A'), name: 'Ben', code: 'W3XZ9T', free: 1, format: 'commander', at: 5 }], asks: [], knocks: [] }; await sleep(5600);
   eq('an invite is said once, with a button, and stands at the menu', [(await toasts(p)).filter(t => /invites you/.test(t)), await p.locator('.nav-item[data-route="online"] .fr-badge').textContent()], [['Ben invites you: Commander, 1 seat free'], '1']);

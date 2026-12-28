@@ -192,6 +192,8 @@ export async function render(view, params = {}) {
     up.toggleAttribute('data-back-here', sub);   // (shell.js goBack: also Esc, the mouse's back button and Android's)
     if (sub && !was) { const w = document.createElement('div'); w.className = 'head-back ol-head-back'; w.innerHTML = '<button type="button" class="btn sm ghost back-btn" title="Back to Play with friends"><span aria-hidden="true">←</span> Back</button>'; w.firstChild.onclick = () => up.click(); const t = head.firstElementChild; head.prepend(w); w.append(t); }
     else if (!sub && was?.closest('.ol-head-back')) was.parentNode.replaceWith(was.nextElementSibling);
+    const nav = document.querySelector('.nav-item[data-route="online"]');
+    if (nav) nav.onclick = sub ? () => { if (alive && /^#\/?online$/.test(location.hash)) up.click(); } : null;   // (Friends list, then "Play with friends" in the menu: the address stays the same, so nothing happened)
     news();
     $('#olSettings').hidden = !!relay() && (room || !['host', 'join'].includes(tab));
   }
