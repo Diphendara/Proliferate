@@ -46,6 +46,7 @@ import forge.game.card.CounterEnumType;
 import forge.game.combat.Combat;
 import forge.game.combat.CombatUtil;
 import forge.game.cost.Cost;
+import forge.game.cost.CostDiscard;
 import forge.game.cost.CostPayEnergy;
 import forge.game.cost.CostRemoveCounter;
 import forge.game.cost.CostSacrifice;
@@ -160,6 +161,19 @@ public class ComputerUtilCard {
                 .filter(CardPredicates.PLANESWALKERS)
                 .min(Comparator.comparing(Card::getCMC))
                 .orElse(null);
+    }
+
+    /** Proliferate 0.3.8: a planeswalker that can pay for its last ability on its controller's next turn. */
+    public static boolean nearLastAbility(final Card pw) {
+        final int loyalty = pw.getCounters(CounterEnumType.LOYALTY);
+        for (final SpellAbility sa : pw.getSpellAbilities()) {
+            final CostRemoveCounter cost = sa.hasParam("Ultimate") ? sa.getPayCosts().getCostPartByType(CostRemoveCounter.class) : null;
+            final Integer price = cost == null ? null : cost.convertAmount();
+            if (price != null && price > 0 && price - loyalty <= 1) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static Card getBestPlaneswalkerToDamage(final List<Card> pws) {
@@ -656,6 +670,8 @@ public class ComputerUtilCard {
     private static final int ANTHEM_BONUS = 40;
     /** "Whenever another creature you control dies ..." (Zulaport Cutthroat, Blood Artist): slightly more than a single use. */
     private static final int DEATH_ENGINE_BONUS = 60;
+    /** Only makes spells cheaper (Herald's Horn, the Monuments): a little more than a card that does nothing. */
+    private static final int CHEAPER_BONUS = 20;
 
     /**
      * What a creature does besides its stats that makes it worth removing first, read from its own abilities: a static
@@ -664,8 +680,17 @@ public class ComputerUtilCard {
     public static int removalEffectBonus(final Card c) {
         int bonus = cantLoseBonus(c);
         for (final StaticAbility st : c.getStaticAbilities()) {
+            if (st.hasParam("AffectedDefined")) {
+                continue; // Bonesplitter, Rancor: one creature, not the board
+            }
+            if (st.checkMode(StaticAbilityMode.ReduceCost)) {
+                // "Creature spells you cast cost less" is about cards in a hand, not about the creatures on the table
+                bonus = Math.max(bonus, st.getParamOrDefault("ValidCard", "").contains("Self") ? 0 : CHEAPER_BONUS);
+                continue;
+            }
             final String valid = st.getParamOrDefault("ValidCard", st.getParamOrDefault("Affected", ""));
-            if (!valid.startsWith("Creature") || valid.contains("Self")) {
+            if (!valid.startsWith("Creature") || valid.contains("Self") || valid.contains("EnchantedBy") || valid.contains("AttachedBy")
+                    || valid.contains("EquippedBy")) { // Pacifism: one creature
                 continue;
             }
             if (valid.contains("YouCtrl")) {
@@ -681,6 +706,41 @@ public class ComputerUtilCard {
             }
         }
         return bonus;
+    }
+
+    /** What works for its controller again and again. With it a three-mana engine comes before a plain 3/3, and a 5/5 before that engine. */
+    private static final int ENGINE_BONUS = 80;
+
+    /**
+     * Proliferate 0.3.8: draws cards, makes tokens or mana for its controller again and again, or doubles his tokens, counters or triggers.
+     * Read from the card's own triggers and replacement effects; what it does for everybody (Howling Mine) doesn't count.
+     */
+    static int engineBonus(final Card c) {
+        for (final StaticAbility st : c.getStaticAbilities()) {
+            if (st.checkMode(StaticAbilityMode.Panharmonicon)) {
+                return ENGINE_BONUS; // its controller's triggers happen once more
+            }
+        }
+        for (final Trigger t : c.getTriggers()) {
+            if (t.getParamOrDefault("ValidCard", "").contains("Self") || t.isKeyword(Keyword.CUMULATIVE_UPKEEP)) {
+                continue;
+            }
+            final SpellAbility a = t.ensureAbility();
+            if (a != null && a.getApi() == ApiType.Draw && a.getPayCosts() != null && a.getPayCosts().hasSpecificCostType(CostDiscard.class)) {
+                continue; // a card for a card (Hazoret's Monument)
+            }
+            if (a != null && (a.getApi() == ApiType.Draw || a.getApi() == ApiType.Token || a.getApi() == ApiType.Mana)
+                    && a.getParamOrDefault(a.getApi() == ApiType.Token ? "TokenOwner" : "Defined", "You").startsWith("You")) {
+                return ENGINE_BONUS;
+            }
+        }
+        for (final ReplacementEffect r : c.getReplacementEffects()) {
+            if ((r.getMode() == ReplacementType.CreateToken || r.getMode() == ReplacementType.AddCounter)
+                    && (r.getParamOrDefault("ValidToken", "") + r.getParamOrDefault("ValidCard", "")).contains("YouCtrl")) {
+                return ENGINE_BONUS;
+            }
+        }
+        return 0;
     }
 
     /** "You can't lose the game" (Platinum Angel): more than most creatures; when its controller would have lost already, before all else. */
@@ -712,6 +772,9 @@ public class ComputerUtilCard {
         if (c.isCreature() || c.getController().equals(ai)) {
             return 0;
         }
+        if (c.getEnchantingCard() != null && SmartAi.on(ai, SmartAi.FREE_OWN)) {
+            return 0; // Pacifism holds one creature, not the board: holdsOwnCreature says what that one is worth
+        }
         int most = 0;
         for (final StaticAbility st : c.getStaticAbilities()) {
             if (!st.checkMode(StaticAbilityMode.CantAttack) || st.hasParam("Unless")) {
@@ -726,6 +789,66 @@ public class ComputerUtilCard {
             most = Math.max(most, n);
         }
         return most;
+    }
+
+    /**
+     * Proliferate 0.3.8 (owner's game of Dec 27, 2026: with Darksteel Mutation on its commander the AI destroyed a Curse): what a
+     * rival's Aura takes from the AI's own creature. All of that creature, as it is printed, when it loses its abilities, can neither
+     * attack nor block, or doesn't untap; half of it when it only can't attack, block or use abilities; the lost power otherwise. More
+     * for a commander: it may not even go back to the command zone. Read from the Aura's own effects. 0 = it takes nothing.
+     */
+    public static int holdsOwnCreature(final Player ai, final Card aura) {
+        final Card held = aura.getEnchantingCard();
+        if (held == null || !held.isInPlay() || !ai.equals(held.getController()) || !aura.getController().isOpponentOf(ai)) {
+            return 0;
+        }
+        boolean all = false;
+        boolean attack = false;
+        boolean block = false;
+        boolean abilities = false;
+        final int printed = Math.max(0, held.getCurrentState().getBasePower());
+        int lost = 0;
+        for (final StaticAbility st : aura.getStaticAbilities()) {
+            final String who = st.getParamOrDefault("ValidCard", st.getParamOrDefault("Affected", ""));
+            final boolean on = st.hasParam("AffectedDefined") ? st.getParam("AffectedDefined").contains("Enchanted")
+                    : who.contains("EnchantedBy") || who.contains("AttachedBy");
+            if (!on) {
+                continue;
+            }
+            attack |= st.checkMode(StaticAbilityMode.CantAttack);
+            block |= st.checkMode(StaticAbilityMode.CantBlock);
+            abilities |= st.checkMode(StaticAbilityMode.CantBeActivated);
+            if (st.checkMode(StaticAbilityMode.Continuous)) {
+                all |= st.hasParam("RemoveAllAbilities");
+                if (st.hasParam("SetPower")) {
+                    lost = Math.max(lost, printed - AbilityUtils.calculateAmount(aura, st.getParam("SetPower"), st));
+                } else if (st.getParamOrDefault("AddPower", "").startsWith("-")) {
+                    lost = Math.max(lost, -AbilityUtils.calculateAmount(aura, st.getParam("AddPower"), st));
+                }
+            }
+        }
+        for (final ReplacementEffect r : aura.getReplacementEffects()) {
+            final String who = r.getParamOrDefault("ValidCard", "");
+            all |= r.getMode() == ReplacementType.Untap && "CantHappen".equals(r.getParam("Layer")) && (who.contains("AttachedBy") || who.contains("EnchantedBy"));
+        }
+        all |= attack && block;
+        if (!all && !attack && !block && !abilities) {
+            return lost <= 0 ? 0 : 15 * Math.min(lost, printed);
+        }
+        // the creature as it is printed: what is on it now would say that it is worth nothing
+        int worth = 80 + (held.isToken() ? 0 : 20) + 15 * printed + 10 * Math.max(0, held.getCurrentState().getBaseToughness()) + 5 * held.getCMC();
+        int does = 0;
+        for (final Trigger t : held.getCurrentState().getTriggers()) {
+            does += t.isIntrinsic() ? 1 : 0;
+        }
+        for (final SpellAbility sa : held.getCurrentState().getNonManaAbilities()) {
+            does += sa.isActivatedAbility() && sa.isIntrinsic() ? 1 : 0;
+        }
+        worth += 20 * Math.min(3, does);
+        if (held.isCommander()) {
+            worth += 80;
+        }
+        return Math.max(all ? worth : worth / 2, 15 * Math.min(lost, printed));
     }
 
     /** What removing a card is worth whose controller just cashes it in: less than anything else that isn't a land or a token. */
@@ -759,12 +882,16 @@ public class ComputerUtilCard {
 
     private static int evaluateRemovalTargetPriority(final Player ai, final Card c, final Map<Player, Integer> boards) {
         int value;
+        final boolean does = SmartAi.on(ai, SmartAi.VALUE);
         if (c.isCreature()) {
-            value = evaluateCreature(c) + removalEffectBonus(c);
+            value = evaluateCreature(c) + (does ? Math.max(removalEffectBonus(c), engineBonus(c)) : removalEffectBonus(c));
         } else if (c.isLand()) {
             value = evaluateLandRemovalPriority(ai, c, null, false);
         } else {
-            value = 50 + 30 * c.getCMC() + cantLoseBonus(c);
+            value = 50 + 30 * c.getCMC() + (does ? Math.max(removalEffectBonus(c), engineBonus(c)) : cantLoseBonus(c));
+            if (does && c.isPlaneswalker() && nearLastAbility(c)) {
+                value += ENGINE_BONUS;
+            }
             if (c.isPlaneswalker()) {
                 value += c.getCounters(CounterEnumType.LOYALTY) * 10;
             }
@@ -775,6 +902,9 @@ public class ComputerUtilCard {
             if (cashesItselfIn(c)) {
                 value = Math.min(value, CASHED_IN_VALUE);
             }
+            if (c.isAura() && SmartAi.on(ai, SmartAi.FREE_OWN)) {
+                value = Math.max(value, holdsOwnCreature(ai, c));
+            }
         }
 
         // tokens are slightly better since they'll be gone forever
@@ -783,7 +913,13 @@ public class ComputerUtilCard {
         }
 
         if (c.getController().isOpponentOf(ai)) {
-            value += boards.computeIfAbsent(c.getController(), p -> ComputerUtil.evaluateBoardPosition(ai, p)) / 4;
+            final Player rival = c.getController();
+            int board = boards.computeIfAbsent(rival, p -> ComputerUtil.evaluateBoardPosition(ai, p));
+            if (does && !c.isCreature()) {
+                // the danger of that rival's next attack is in his creatures: his mana rock isn't more urgent than the one that attacks
+                board = Math.min(board, ComputerUtil.evaluateBoardPosition(null, rival) - 3 * rival.getLife());
+            }
+            value += board / 4;
         }
         return value;
     }
@@ -1619,6 +1755,10 @@ public class ComputerUtilCard {
         }
         // a permanent that stops the AI's creatures from attacking (Moat): it is the whole board, not a tempo play
         if (!c.isCreature() && creaturesLockedFromAttacking(ai, c) > 0) {
+            threat = Math.max(threat, 1.0f);
+        }
+        // its own creature comes back at once: about what killing a creature like that would be worth
+        if (c.isAura() && SmartAi.on(ai, SmartAi.FREE_OWN) && holdsOwnCreature(ai, c) >= 150) {
             threat = Math.max(threat, 1.0f);
         }
         if (!c.getManaAbilities().isEmpty() && !landGrantingRemoval(sa)) {

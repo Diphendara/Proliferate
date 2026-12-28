@@ -92,6 +92,12 @@ public class PumpAllAi extends PumpAiBase {
         CardCollection comp = CardLists.getValidCards(ai.getCardsIn(ZoneType.Battlefield), valid, source.getController(), source, sa);
         CardCollection human = CardLists.getValidCards(opp.getCardsIn(ZoneType.Battlefield), valid, source.getController(), source, sa);
 
+        // 0.3.8: it hits everybody, so what all rivals lose counts, not only the one with the most life
+        final boolean everybody = sa.isCurse() && !sa.usesTargeting() && ai.getOpponents().size() > 1 && SmartAi.on(ai, SmartAi.SWEEP);
+        if (everybody) {
+            human = CardLists.getValidCards(ai.getOpponents().getCardsIn(ZoneType.Battlefield), valid, source.getController(), source, sa);
+        }
+
         if (sa.isCurse()) {
             if (defense < 0) { // try to destroy creatures
                 // Proliferate: the whole team's creatures count (Team battle), not only the AI's own
@@ -140,7 +146,12 @@ public class PumpAllAi extends PumpAiBase {
             }
 
             // evaluate both lists and pass only if human creatures are more valuable
-            boolean result = (ComputerUtilCard.evaluateCreatureList(comp) + 200) < ComputerUtilCard.evaluateCreatureList(human);
+            final int own = ComputerUtilCard.evaluateCreatureList(comp) + 200;
+            boolean result = own < ComputerUtilCard.evaluateCreatureList(human);
+            if (result && everybody && own >= ComputerUtilCard.evaluateCreatureList(CardLists.filterControlledBy(human, opp))
+                    && DestroyAllAi.leadsSafely(ai, ai.getOpponents(), comp, human, ComputerUtilCard::evaluateCreatureList)) {
+                result = false; // it is winning: small losses of several rivals don't add up to a reason to sweep its own board
+            }
             return result ? new AiAbilityDecision(100, AiPlayDecision.WillPlay) : new AiAbilityDecision(0, AiPlayDecision.CantPlayAi);
         } // end Curse
 

@@ -449,7 +449,6 @@ final class AiChoiceTests {
         LiveTests.check(forge.ai.SmartAi.test == null, "the app's own switches");
         Findings f = new Findings();
         f.check(goesFourth(openFourth(true)), "Spread around: the open Fourth is attacked");
-        f.check(!goesFourth(openFourth(false)), "without it: nobody else is attacked because the strongest can block");
         f.check(goesFourth(dyingFourth(true)), "Spread around: Fourth is finished off");
         f.check(goesFourth(dyingFourth(false)), "without it too: a kill comes before the one with the most on the table");
         java.nio.file.Path decks = java.nio.file.Files.createTempDirectory("ai-spread").resolve("my-decks");

@@ -464,6 +464,48 @@ public class DamageDealAi extends DamageAiBase {
         return null;
     }
 
+    /**
+     * Proliferate 0.3.8: the best creature or planeswalker this kills, whoever has it. Forge looked only at the rival with the least
+     * life, so a Lightning Bolt left the strongest board alone, and it took that rival's planeswalker before any creature. They are all
+     * weighed together now, as for the other removal, with the board of their controller. One rival only: as before, but for the order.
+     */
+    private Card bestToKill(final Player ai, final SpellAbility sa, final int d, final boolean noPrevention,
+            final Player enemy, final boolean mandatory) {
+        if (SmartAi.on(ai, SmartAi.BURN) && ai.equals(sa.getActivatingPlayer())) {
+            final CardCollection must = new CardCollection();
+            final CardCollection best = new CardCollection();
+            for (final Player rival : ai.getOpponents()) {
+                must.addAll(getTargetableCards(ai, sa, rival, sa.getTargetRestrictions(), ai, sa.getHostCard(), ai.getGame()));
+                final Card c = dealDamageChooseTgtC(ai, sa, d, noPrevention, rival, false);
+                if (c != null) {
+                    best.add(c);
+                }
+            }
+            if (StaticAbilityMustTarget.filterMustTargetCards(ai, must, sa)) {
+                best.retainAll(must);
+            }
+            if (!best.isEmpty()) {
+                return ComputerUtilCard.getBestRemovalTargetAI(ai, best);
+            }
+            if (!mandatory) {
+                return null;
+            }
+        }
+        return dealDamageChooseTgtC(ai, sa, d, noPrevention, enemy, mandatory);
+    }
+
+    /** Proliferate 0.3.8: a planeswalker that survives this damage, but not worth a card unless it is about to use its last ability. */
+    private Card walkerToHurt(final Player ai, final SpellAbility sa, final int d, final boolean noPrevention, final Player enemy) {
+        final CardCollection best = new CardCollection();
+        for (final Player rival : ai.getOpponents()) {
+            final Card c = dealDamageChooseTgtPW(ai, sa, d, noPrevention, rival, false);
+            if (c != null && (!sa.isSpell() || ComputerUtilCard.nearLastAbility(c))) {
+                best.add(c);
+            }
+        }
+        return best.isEmpty() || shouldTgtP(ai, sa, d, noPrevention) ? null : ComputerUtilCard.getBestRemovalTargetAI(ai, best);
+    }
+
     private List<Card> getTargetableCards(Player ai, SpellAbility sa, Player pl, TargetRestrictions tgt, Player activator, Card source, Game game) {
         List<Card> hPlay = CardLists.getValidCards(game.getCardsIn(ZoneType.Battlefield), tgt.getValidTgts(), activator, source, sa);
 
@@ -672,7 +714,8 @@ public class DamageDealAi extends DamageAiBase {
                 return true;
             }
 
-            if (tgt.canTgtPlaneswalker()) {
+            final boolean anyRival = SmartAi.on(ai, SmartAi.BURN);
+            if (tgt.canTgtPlaneswalker() && !anyRival) {
                 // We can damage planeswalkers with this, consider targeting.
                 Card c = dealDamageChooseTgtPW(ai, sa, dmg, noPrevention, enemy, false);
                 // the chooser also offers a walker it can only hurt; an extra target of an evenly divided spell that does not die
@@ -710,7 +753,7 @@ public class DamageDealAi extends DamageAiBase {
                 }
 
                 // look for creature targets; currently also catches planeswalkers that can be killed immediately
-                Card c = dealDamageChooseTgtC(ai, sa, dmg, noPrevention, enemy, false);
+                Card c = bestToKill(ai, sa, dmg, noPrevention, enemy, false);
                 if (c != null) {
                     //option to hold removal instead only applies for single targeted removal
                     if (sa.isSpell() && !immediately && !divided && sa.getMaxTargets() == 1 && !ComputerUtilCard.useRemovalNow(sa, c, dmg, ZoneType.Graveyard)) {
@@ -736,7 +779,10 @@ public class DamageDealAi extends DamageAiBase {
                 // TODO: add check here if card is about to die from something
                 // on the stack or from taking combat damage
             } else if (tgt.canTgtCreature() || tgt.canTgtPlaneswalker()) {
-                final Card c = dealDamageChooseTgtC(ai, sa, dmg, noPrevention, enemy, mandatory);
+                // Proliferate 0.3.8: when it may hit a rival himself, it doesn't have to hit something of the AI's own (Balefire Liege at
+                // the own Chandra)
+                final boolean must = mandatory && (targetableOpps.isEmpty() || !SmartAi.on(ai, SmartAi.RIVAL_FIRST));
+                final Card c = bestToKill(ai, sa, dmg, noPrevention, enemy, must);
                 if (c != null) {
                     //option to hold removal instead only applies for single targeted removal
                     if (!immediately && !divided && sa.getMaxTargets() == 1 && !ComputerUtilCard.useRemovalNow(sa, c, dmg, ZoneType.Graveyard)) {
@@ -744,7 +790,7 @@ public class DamageDealAi extends DamageAiBase {
                     }
                     tcs.add(c);
                     if (divided) {
-                        final Card nextTarget = dealDamageChooseTgtC(ai, sa, dmg, noPrevention, enemy, mandatory);
+                        final Card nextTarget = bestToKill(ai, sa, dmg, noPrevention, enemy, mandatory);
                         int assignedDamage = dmg;
                         // if only other legal targets hurt own stuff just dump all dmg into this
                         if (nextTarget == null || !nextTarget.getController().equals(ai)) {
@@ -766,6 +812,18 @@ public class DamageDealAi extends DamageAiBase {
                     }
                 }
                 return false;
+            }
+            if (anyRival && tgt.canTgtPlaneswalker() && !dividedEvenly) {
+                // a planeswalker this only hurts: after everything it kills, and a card only for one about to use its last ability
+                final Card c = walkerToHurt(ai, sa, dmg, noPrevention, enemy);
+                if (c != null) {
+                    tcs.add(c);
+                    if (divided) {
+                        sa.addDividedAllocation(c, dmg);
+                        break;
+                    }
+                    continue;
+                }
             }
             // the player as one more target of an evenly divided spell is not a free ping: only when its share is lethal
             final boolean diluting = dividedEvenly && !tcs.isEmpty() && !killsAlone(enemy, dmg, source, noPrevention);

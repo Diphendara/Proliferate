@@ -649,3 +649,29 @@ run don't have the script patches, so those tests put the patched script in plac
 - `forge-game/.../ability/effects/CharmEffect.java`, `forge-game/.../GameActionUtil.java`, `forge-ai/.../ComputerUtil.java` (`takeBackDilemma`, The Caretaker):
   an entwined spell counts as a dilemma (CR 702.42a), and a modal spell or ability that is taken back before it is cast no longer does (CR 733.1).
   Test: `LiveTests dilemmaCards dilemmaTurns`. Plain Java.
+- `forge-ai/.../AiAttackController.java` (`chooseOpen`, `SmartAi.OPEN`, 0.3.8): with three players or more the AI still goes for the strongest board, but when the
+  blockers there stop most of its attack and it does at least twice as much to somebody else, it attacks there; equal ones by chance. Who stays home to block is
+  decided as before, against all rivals. A player far behind is attacked only for a reason (`worthHitting`, `paidAttackers`, `SmartAi.OPEN_STRICT`), and an attack that costs mana (Ghostly Prison) counts what it can pay for. Test: `LiveTests aiOpenPlayer`. Plain Java.
+- `forge-ai/.../ability/DamageAllAi.java`, `CharmAi.java`, `PumpAllAi.java`, `DestroyAllAi.java` (`SmartAi.SWEEP`, 0.3.8): damage to each creature and
+  -X/-X for each creature count what every rival loses, not only the one with the least (or the most) life, and a sweep is asked before a card's other
+  modes when the AI is about to die. Test: `LiveTests aiSweepFirst`. Plain Java.
+- `forge-ai/.../ability/DamageDealAi.java`, `ComputerUtilCard.java` (`nearLastAbility`) (`SmartAi.BURN`, 0.3.8): burn weighs what it kills on all rivals' boards;
+  a planeswalker that survives is only worth a card when it is about to use its last ability. Test: `LiveTests aiBurnAnyRival`. Plain Java.
+- `forge-ai/.../AiAttackController.java` (`worthAttacking`), `ability/ControlGainAi.java` (`SmartAi.WALKER`, 0.3.8): no attack at a planeswalker when its controller
+  is dead in two attacks, or when it survives and is a small part of that board or loses less than half; stealing weighs it like any card. Test: `LiveTests aiWalkerOrPlayer`. Plain Java.
+- `forge-ai/.../ComputerUtilCard.java` (`engineBonus`) (`SmartAi.VALUE`, 0.3.8): removal sees repeated card draw, tokens, mana, doublers and anthems, read from
+  the card's own abilities; the danger of a rival's next attack counts for his creatures only. What only makes spells cheaper gets 20. Test: `LiveTests aiRemovalSeesEngines`. Plain Java.
+- `forge-ai/.../ability/LifeLoseAi.java`, `DiscardAi.java`, `SacrificeAi.java` (`SmartAi.WHO`, 0.3.8): "target player loses life, discards, sacrifices" goes to
+  who dies from it, else to the strongest board that has something to lose, by chance among nearly equal ones. Test: `LiveTests aiWhichPlayer`. Plain Java.
+- `forge-ai/.../ability/SacrificeAi.java` (`billEatsTheTurn`, `SmartAi.UPKEEP`, 0.3.8): "pay or sacrifice this" is no longer paid when the bill takes more than
+  half of the turn's mana and two mana or more of what could be cast. Test: `LiveTests aiPayOrLose`. Plain Java.
+- `forge-ai/.../ability/DamageDealAi.java` (`SmartAi.RIVAL_FIRST`, 0.3.8): damage that has to hit something goes at the rival himself before the
+  AI's own planeswalkers and creatures. Test: `LiveTests aiRivalFirst`. Plain Java.
+- `forge-ai/.../AiAttackController.java` (`chooseCalm`, `SmartAi.CALM`, 0.3.8): a player whom another opponent attacked since the AI's own last turn isn't attacked
+  again when he doesn't die from it, unless he clearly leads; the attack goes where it gets through, or stays home. Test: `LiveTests aiCalm`. Plain Java.
+- `forge-ai/.../AiAttackController.java` (`chooseSureKill`, `SmartAi.SURE_KILL`, 0.3.8): a rival who dies in combat even when each blocker stops one of the best
+  attackers is attacked before every other thought; before one who only dies with help from a spell or trigger. Test: `LiveTests aiSureKill`. Plain Java.
+- `forge-ai/.../AiBlockController.java` (`stopsCommander`, `SmartAi.COMMANDER_21`, 0.3.8): the last blocker isn't moved to an attacker without trample when it keeps a
+  trampling commander below 21 damage. Test: `LiveTests aiBlocksTrampler21`. Plain Java.
+- `forge-ai/.../ComputerUtilCard.java` (`holdsOwnCreature`, `SmartAi.FREE_OWN`, 0.3.8): a rival's Aura that shuts off the AI's own creature (no abilities, no attack and
+  block, no untap) is worth what that creature would be, a commander more, when removal chooses. Test: `LiveTests aiFreesOwn aiBrightPalm`. Plain Java.

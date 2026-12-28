@@ -274,7 +274,7 @@ public class DestroyAllAi extends SpellAbilityAi {
     }
 
     /** Whether the AI outlives the next attack of each of these rivals, added up. */
-    private static boolean survivesNextAttacks(final Player ai, final PlayerCollection rivals) {
+    static boolean survivesNextAttacks(final Player ai, final PlayerCollection rivals) {
         // Predicting blocks is slow on big boards: only when they could kill the AI unblocked.
         final List<Combat> attacks = new ArrayList<>();
         int damage = 0;
