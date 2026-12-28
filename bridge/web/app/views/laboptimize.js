@@ -56,6 +56,7 @@ const CSS = `
 .op-card .pr { font-size: 12px; color: var(--ink-dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .op-col.in .op-card .pr { min-width: 78px; text-align: right; }   /* R17 lab: prices and Buy links line up */
 .op-card .more { font-size: 12px; margin: 4px 0 2px; padding-left: 8px; border-left: 2px solid rgba(244, 184, 96, .35); }
+.op-own { font-size: 12px; font-weight: 400; color: var(--ink-dim); margin-left: 6px; }
 .op-gain { font-size: 10.5px; border-radius: 999px; padding: 0 6px; white-space: nowrap; }
 .op-gain.up { color: #5fd49a; border: 1px solid rgba(95, 212, 154, .45); } .op-gain.down { color: #ff9a8f; border: 1px solid rgba(255, 138, 128, .4); }
 .op-gc { font-size: 10px; color: var(--accent); border: 1px solid rgba(244, 184, 96, .5); border-radius: 4px; padding: 0 4px; }
@@ -332,7 +333,7 @@ export function renderOptimize(body, ctx) {
             <span class="op-says">${esc(bracketFull(tgt).replace(/^Bracket \d · /, ''))}</span>
           </div>
           <label class="switch small" title="Only swaps lands for lands, basic and special: your spells, the number of lands and the bracket stay as they are"><input type="checkbox" id="opLands"${goal.lands ? ' checked' : ''}><span class="track"></span><span>Lands only</span></label><!-- 0.3.4 (fb-0106) -->
-          ${own ? `<label class="switch small" title="A free card from My Collection that does the job and fits this deck comes in before one you would have to buy. Cards in the decks you own stay there."><input type="checkbox" id="opMine"${goal.mine ? ' checked' : ''}><span class="track"></span><span>Cards I own first</span></label><!-- fb-0181, fb-0496 -->` : ''}
+          ${own ? `<label class="switch small" title="A free card from My Collection comes in before one to buy when it fits this deck nearly as well. If it fits much worse, the plan only names it. Cards in the decks you own stay there."><input type="checkbox" id="opMine"${goal.mine ? ' checked' : ''}><span class="track"></span><span>Cards I own first</span></label><!-- fb-0181, fb-0496 -->` : ''}
           <div class="grp" role="group" aria-label="Budget"><span class="gl">Budget</span>
             ${BUDGETS.map(v => `<button type="button" class="op-chip${goal.budget === v ? ' on' : ''}" data-budget="${v}">$${v}</button>`).join('')}
             <button type="button" class="op-chip${goal.budget == null ? ' on' : ''}" data-budget="">No limit</button>
@@ -408,7 +409,7 @@ export function renderOptimize(body, ctx) {
     const syn = c.synergy ? `<div>Synergy: ${esc(c.synergy.label)}</div>` : (c.onPlan ? '<div>Part of this style\'s plan.</div>' : '');
     const buy = c.action === 'add' && !c.owned ? `<a class="op-buy" href="${esc(buyLink(c))}" target="_blank" rel="noopener" title="Shops set their own prices: this one can be dearer or cheaper than the estimate here. Opens the card's store page (${esc(STORES[c.buy && c.buy.tcgplayer ? 'tcgplayer' : c.buy && c.buy.cardkingdom ? 'cardkingdom' : 'cardmarket'] || 'Scryfall')})">Buy</a>` : '';
     // R17 lab (owner): no "what it does" line under each card any more (it was cut off; hovering the name shows the card)
-    return `<details class="op-card"><summary><span class="nm">${cardName(c.name)}${c.gameChanger ? ' <span class="op-gc" title="Game Changer">GC</span>' : ''}</span>${gain}${c.owned ? '<span class="pr" title="A free copy is in My Collection">You own it</span>' : c.action === 'add' ? `<span class="pr">${c.price != null ? `<span title="Scryfall's estimate for the day, for one printing">about ${money(c.price)}</span>` : ''}${buy ? ' ' + buy : ''}</span>` : ''}</summary>
+    return `<details class="op-card"><summary><span class="nm">${cardName(c.name)}${c.gameChanger ? ' <span class="op-gc" title="Game Changer">GC</span>' : ''}${c.alsoOwn ? ` <span class="op-own">you own ${cardName(c.alsoOwn)} for this</span>` : ''}</span>${gain}${c.owned ? '<span class="pr" title="A free copy is in My Collection">You own it</span>' : c.action === 'add' ? `<span class="pr">${c.price != null ? `<span title="Scryfall's estimate for the day, for one printing">about ${money(c.price)}</span>` : ''}${buy ? ' ' + buy : ''}</span>` : ''}</summary>
       <div class="more"><div><b>Why:</b> ${esc(c.why)}</div>${syn}<div class="tiny dim">Plays like ${drop(c.effective)} · role: ${esc(c.roleLabel || ROLE_NAME[c.role] || c.role)}</div>${c.action === 'cut' ? `<button type="button" class="btn sm" data-keep="${esc(c.name)}" style="margin-top:6px" title="Plans for this deck leave it in">Keep this card</button>` : ''}</div></details>`;
   }
 

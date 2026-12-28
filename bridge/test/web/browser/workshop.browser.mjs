@@ -22,7 +22,7 @@ function server(owned = 0) {
     '/api/curve/optimize': () => ({ rings: RINGS, intro: { commanders: ['Krenko, Mob Boss'] }, bracket: b, style: { label: 'Go wide', mode: 'auto', bands: 'x' }, styles: [], needs: [], leftOut: [] }),
     '/api/curve/optimize/plan': q => {
       s.plans.push(q);
-      const adds = q.mine ? [add('Goblin Matron', { owned: true }), add('Impact Tremors')] : [add('Goblin Recruiter'), add('Impact Tremors')];
+      const adds = q.mine ? [add('Goblin Matron', { owned: true }), add('Impact Tremors', { alsoOwn: 'Explore' })] : [add('Goblin Recruiter'), add('Impact Tremors')];
       return { style: { label: 'Go wide' }, goal: { style: 'tokens', bracket: 2, budget: null, ...(q.mine ? { mine: true } : {}) }, data: {}, adds, cuts: [cut('Skullclamp'), cut('Sol Ring')], ladder: [], cards: 100, text: 'x',
         cost: { total: q.mine ? 2.5 : 5, unknown: 0, ...(q.mine ? { owned: 1 } : {}) }, prices: { loaded: true }, before: { rings: RINGS, bracket: b }, after: { rings: RINGS, bracket: b } };
     },
@@ -50,7 +50,7 @@ cases.owned = async (b, eq) => {
   const s = server(2431), { page: p, close } = await lab(b, s, 'optimize'), side = () => p.locator('.op-col.in .op-card summary').evaluateAll(l => l.map(x => x.querySelector('.nm').textContent.trim() + ': ' + x.querySelector('.pr').textContent.trim()));
   eq('off to begin with', [await p.locator('#opMine').isChecked(), s.plans.pop().mine, await side()], [false, undefined, ['Goblin Recruiter: about $2.50 Buy', 'Impact Tremors: about $2.50 Buy']]);
   await p.locator('label:has(#opMine)').click(); await sleep(700);
-  eq('on: asked for, and the owned card has no price and no shop', [s.plans.pop().mine, await side()], [true, ['Goblin Matron: You own it', 'Impact Tremors: about $2.50 Buy']]);
+  eq('on: asked for, and the owned card has no price and no shop', [s.plans.pop().mine, await side()], [true, ['Goblin Matron: You own it', 'Impact Tremors you own Explore for this: about $2.50 Buy']]);
   eq('the cost says so', (await p.locator('.op-proj .big').locator('xpath=..').innerText()).trim(), '$2.50 for the new cards, you own 1 of them');
   await p.reload(); await sleep(900); await p.locator('[data-tab="optimize"]').click(); await sleep(900);
   eq('remembered', [await p.locator('#opMine').isChecked(), s.plans.pop().mine], [true, true]);
@@ -90,18 +90,20 @@ cases.compare = async (b, eq) => {
 cases.tour = async (b, eq) => {
   const { page: p, close } = await b.open(server(), { web: WEB, hash: '#/settings' });
   await p.locator('.main [data-tour-replay]').first().click();
-  const seen = [];
+  const seen = [], long = [];
   for (let i = 0; i < 20; i++) {
     await p.waitForFunction(() => document.querySelector('.tour-card') && !document.querySelector('.tour-wait'), null, { timeout: 20000 }); await sleep(250);
     const [title, n, rings, over] = await p.evaluate(() => {
       const c = document.querySelector('.tour-card').getBoundingClientRect(), l = [...document.querySelectorAll('.tour-rings > *')].map(x => x.getBoundingClientRect());
       return [document.querySelector('#tourTitle').textContent, document.querySelector('#tourCount').textContent, l.length, l.some(r => r.left < c.right && c.left < r.right && r.top < c.bottom && c.top < r.bottom)];
     });
-    seen.push(title); if (!rings || over) eq(`${n} ${title}: something is ringed, and the card is not over it`, [rings > 0, over], [true, false]);
+    seen.push(title); const say = await p.locator('#tourText').innerText(); if (say.length > 150 || (say.match(/[.!?](\s|$)/g) || []).length > 2) long.push(say);
+    if (!rings || over) eq(`${n} ${title}: something is ringed, and the card is not over it`, [rings > 0, over], [true, false]);
     if (/^(\d+) of \1$/.test(n)) break;
     await p.locator('[data-tour-next]').click();
   }
-  eq('the steps', seen, ['Home', 'Bring in your decks', 'My Collection', 'Deck Builder', 'Deck Lab: Overview', 'Real curve', 'Optimize', 'Sample hand', 'Test vs AI', 'Tournament', 'Play', 'Play with friends', 'Settings']);
+  eq('the steps', seen, ['Home', 'Bring in your decks', 'My Collection', 'Deck Builder', 'Deck Lab', 'Optimize', 'Tests and tournaments', 'Play', 'Play with friends', 'Settings']);
+  eq('never more than two short sentences', long, []);
   await close();
 };
 

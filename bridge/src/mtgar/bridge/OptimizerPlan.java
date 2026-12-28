@@ -159,8 +159,9 @@ final class OptimizerPlan {
     /**
      * "Cards I own first" (fb-0181, fb-0496): owned = does the player have a free copy (null = the switch is off, the plan is the one
      * it always was). The rules for a card to come in stay the same: it does the job, fits the bracket and has a reason to be in this
-     * deck. Among the cards that pass, the owned ones are asked first, the best of them by the same score; one to buy comes only where
-     * no owned card passes. A card the player owns costs nothing, so it takes nothing of the budget.
+     * deck. Among the cards that pass, an owned one goes first when its score is at least OWNED_FIT of the best one's to buy; a card that
+     * fits much worse is not put in because it lies there, the better one is suggested and names it ("alsoOwn"). A card the player
+     * owns costs nothing, so it takes nothing of the budget.
      */
     static JsonObject plan(Deck deck, BracketAnalyzer.Data data, String styleId, Integer bracket, Double budget, List<String> keep, List<String> added, boolean landsOnly, Predicate<String> owned) {
         Ctx c = setup(deck, data, styleId, landsOnly ? null : bracket, budget);
@@ -199,8 +200,10 @@ final class OptimizerPlan {
             colourCuts(c);
             styleCuts(c);
             bracketAdds(c, pool, c.target);
+            int from = c.adds.size();
             ringAdds(c, pool);
             balance(c, pool);
+            if (owned != null) nameOwned(c, pool, from);
         }
 
         out.add("adds", c.adds);
@@ -454,9 +457,27 @@ final class OptimizerPlan {
         return s;
     }
 
-    /** The order cards are asked in: the ones the player owns (only with "Cards I own first"), then by score. */
-    private static Comparator<OptimizerPool.Cand> best(Ctx c) {
-        return Comparator.comparing((OptimizerPool.Cand x) -> !c.owned.test(x.name())).thenComparingDouble(x -> -score(c, x));
+    /** "Cards I own first": how much of the best card's score an owned one needs to go before it. */
+    static final double OWNED_FIT = 0.6;
+
+    /** The order cards are asked in: by score; with "Cards I own first" an owned card counts as much as one to buy with score / OWNED_FIT. */
+    private static double rank(Ctx c, OptimizerPool.Cand x) { return c.owned.test(x.name()) ? score(c, x) / OWNED_FIT : score(c, x); }
+    private static Comparator<OptimizerPool.Cand> best(Ctx c) { return Comparator.comparingDouble((OptimizerPool.Cand x) -> -rank(c, x)); }
+
+    /** An owned card needs a reason to be in this deck, not only to lie there. */
+    private static boolean reason(Ctx c, OptimizerPool.Cand x) { return !c.owned.test(x.name()) || score(c, x) >= 0.03 && evidence(c, x, 0.02); }
+
+    /** "alsoOwn" on the cards to buy from the from-th add on: the best card the player owns for the same job, each named once. */
+    private static void nameOwned(Ctx c, List<OptimizerPool.Cand> pool, int from) {
+        List<OptimizerPool.Cand> mine = new ArrayList<>();
+        for (OptimizerPool.Cand x : pool) if (c.owned.test(x.name()) && !x.info().land() && reason(c, x)) mine.add(x);
+        mine.sort(best(c));
+        for (int i = from; i < c.adds.size(); i++) {
+            JsonObject o = c.adds.get(i).getAsJsonObject();
+            if (o.has("owned") || !o.has("ring") || o.get("ring").isJsonNull()) continue;
+            String ring = o.get("ring").getAsString();
+            for (OptimizerPool.Cand x : mine) if (doesJob(x, ring) && allowed(c, x, false)) { o.addProperty("alsoOwn", x.name()); mine.remove(x); break; }
+        }
     }
 
     private static boolean onPlan(Ctx c, OptimizerPool.Cand x) {
@@ -833,9 +854,9 @@ final class OptimizerPlan {
             if (!hasCombo) {
                 Map<String, OptimizerPool.Cand> byName = new HashMap<>();
                 for (OptimizerPool.Cand x : pool) byName.put(BracketAnalyzer.norm(x.name()), x);
-                List<BracketAnalyzer.Combo> combos = new ArrayList<>(c.data.combos);
-                combos.sort(Comparator.comparing((BracketAnalyzer.Combo k) -> k.cards().stream().noneMatch(p -> !inDeckAfter(c, p) && c.owned.test(p))));   // (a stable sort: the switch off changes nothing)
-                for (BracketAnalyzer.Combo combo : combos) {
+                BracketAnalyzer.Combo pick = null;
+                OptimizerPool.Cand piece = null;
+                for (BracketAnalyzer.Combo combo : c.data.combos) {
                     List<OptimizerPool.Cand> missing = new ArrayList<>();
                     boolean ok = true;
                     for (String p : combo.cards()) {
@@ -847,9 +868,11 @@ final class OptimizerPlan {
                     if (!ok || missing.size() != 1 || taken.contains(missing.get(0).name())) continue;
                     OptimizerPool.Cand x = missing.get(0);
                     if (!allowedLoose(c, x, commit)) continue;   // 0.3.3 (optimize audit): the budget and the Game Changer / fast-mana limits hold here too
-                    out.add(addCard(c, x, "completes the two-card combo " + String.join(" + ", combo.cards()) + " (" + combo.what() + ")", commit));
-                    taken.add(x.name());
-                    break;
+                    if (piece == null || c.owned.test(x.name()) && !c.owned.test(piece.name()) && rank(c, x) >= score(c, piece)) { pick = combo; piece = x; }   // the first one; one the player owns goes before it
+                }
+                if (piece != null) {
+                    out.add(addCard(c, piece, "completes the two-card combo " + String.join(" + ", pick.cards()) + " (" + pick.what() + ")", commit));
+                    taken.add(piece.name());
                 }
             }
         }
@@ -955,7 +978,7 @@ final class OptimizerPlan {
                     if (best != null && c.owned.test(best.name()) && !c.owned.test(x.name())) break;   // the best owned card stays, on plan or not
                     if (!doesJob(x, r) || x.info().land() || score(c, x) < 0.03 || !allowed(c, x, false) || !evidence(c, x, 0.02)) continue;
                     if (!onPlan(c, x) && best == null) { best = x; continue; }   // remember the best, but prefer an on-plan one of the next few
-                    if (onPlan(c, x)) { if (best == null || score(c, x) > score(c, best) - 0.08) best = x; break; }
+                    if (onPlan(c, x)) { if (best == null || rank(c, x) > rank(c, best) - 0.08) best = x; break; }
                 }
                 if (best == null) continue;
                 // R15 lab-polish: the deck as it is (it counted up with each add: "you have 4 card draw cards", then 5, 6, 7)
@@ -1008,16 +1031,11 @@ final class OptimizerPlan {
                 ring = cutO.has("ring") && !cutO.get("ring").isJsonNull() ? cutO.get("ring").getAsString() : null;
             }
             for (OptimizerPool.Cand x : sorted) {
-                if (!c.owned.test(x.name())) break;   // they stand first. With a reason to be in this deck, not only because it lies there
-                if (x.info().land() || score(c, x) < 0.03 || !allowed(c, x, false) || !evidence(c, x, 0.02)) continue;
-                if (ring != null ? doesJob(x, ring) : onPlan(c, x)) { best = x; break; }
-            }
-            if (best == null) for (OptimizerPool.Cand x : sorted) {
-                if (x.info().land() || !allowed(c, x, false)) continue;
+                if (x.info().land() || !allowed(c, x, false) || !reason(c, x)) continue;
                 if (ring != null ? doesJob(x, ring) && onPlan(c, x) : onPlan(c, x)) { best = x; break; }
             }
-            if (best == null) for (OptimizerPool.Cand x : sorted) if (!x.info().land() && allowed(c, x, false) && (ring == null || doesJob(x, ring))) { best = x; break; }
-            if (best == null) for (OptimizerPool.Cand x : sorted) if (!x.info().land() && allowed(c, x, false)) { best = x; break; }
+            if (best == null) for (OptimizerPool.Cand x : sorted) if (!x.info().land() && allowed(c, x, false) && (ring == null || doesJob(x, ring)) && reason(c, x)) { best = x; break; }
+            if (best == null) for (OptimizerPool.Cand x : sorted) if (!x.info().land() && allowed(c, x, false) && reason(c, x)) { best = x; break; }
             if (best == null) break;
             // 0.3.3 (optimize audit): "fits your plan" only for a card that is on plan, "replaces a ..." only for one that does that job
             boolean plan = onPlan(c, best), like = ring != null && fills(best.info(), ring);
@@ -1193,7 +1211,7 @@ final class OptimizerPlan {
             known.put(x.name(), x);
             if (!c.deckInfo.containsKey(x.name()) && !x.gameChanger() && landShare(x) >= LAND_PLAYED) in.add(x);
         }
-        in.sort(Comparator.comparing((OptimizerPool.Cand x) -> !c.owned.test(x.name())).thenComparingDouble(x -> -landShare(x)).thenComparing(OptimizerPool.Cand::name));
+        in.sort(Comparator.comparingDouble((OptimizerPool.Cand x) -> -landShare(x) / (c.owned.test(x.name()) ? OWNED_FIT : 1)).thenComparing(OptimizerPool.Cand::name));
         Lands l = lands(c);
         // 1. special lands that decks like this one play
         for (OptimizerPool.Cand x : in) {
@@ -1425,7 +1443,7 @@ final class OptimizerPlan {
                     }
                     String ring = cut.get("ring").isJsonNull() ? null : cut.get("ring").getAsString();
                     for (OptimizerPool.Cand x : sorted) {
-                        if (x.info().land() || !allowed(d, x, false) || ring != null && !doesJob(x, ring)) continue;
+                        if (x.info().land() || !allowed(d, x, false) || !reason(d, x) || ring != null && !doesJob(x, ring)) continue;
                         JsonObject a = addCard(d, x, "a replacement that keeps Bracket " + t + (ring != null ? " and your " + RING_LABEL.get(ring).toLowerCase(Locale.ROOT) : ""), true);
                         items.add(a);
                         if (a.has("owned")) break;

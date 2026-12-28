@@ -315,22 +315,32 @@ final class OptimizerTests {
             JsonObject all = OptimizerPlan.plan(deck, data, null, null, null, none, none, false, n -> !buys.contains(n));
             printPlan("Token Triumph, owned first", all);
             java.util.List<String> mine = names(all, "adds");
-            for (JsonElement e : all.getAsJsonArray("adds")) LiveTests.check(e.getAsJsonObject().has("owned") && !buys.contains(e.getAsJsonObject().get("name").getAsString()), "only owned cards when there are enough: " + e.getAsJsonObject().get("name"));
-            LiveTests.check(all.getAsJsonObject("cost").get("total").getAsDouble() == 0 && all.getAsJsonObject("cost").get("owned").getAsInt() == mine.size() && all.getAsJsonObject("cost").get("unknown").getAsInt() == 0, "they cost nothing: " + all.get("cost"));
+            for (JsonElement e : all.getAsJsonArray("adds")) LiveTests.check(e.getAsJsonObject().has("owned") != buys.contains(e.getAsJsonObject().get("name").getAsString()), "owned or to buy: " + e);
+            LiveTests.check(all.getAsJsonObject("cost").get("owned").getAsInt() > 0 && all.getAsJsonObject("cost").get("total").getAsDouble() < off.getAsJsonObject("cost").get("total").getAsDouble(), "owned cards cost nothing: " + all.get("cost") + ", without the switch " + off.get("cost"));
             LiveTests.check(mine.size() == names(all, "cuts").size() && cards(all.get("text").getAsString()) == cards(OptimizerPlan.text(deck)), "the deck keeps its size");
             LiveTests.check(all.getAsJsonObject("after").getAsJsonObject("bracket").get("bracket").getAsInt() <= all.getAsJsonObject("goal").get("bracket").getAsInt(), "and its bracket: " + all.getAsJsonObject("after").get("bracket"));
 
             // one owned card that fits: it is in, the others are still bought
-            String one = mine.get(0);
+            String one = mine.stream().filter(n -> !buys.contains(n)).findFirst().orElseThrow();
             JsonObject few = OptimizerPlan.plan(deck, data, null, null, null, none, none, false, one::equals);
             LiveTests.check(names(few, "adds").contains(one) && few.getAsJsonObject("cost").get("owned").getAsInt() == 1 && names(few, "adds").size() > 1, one + " is owned, so it comes in: " + names(few, "adds"));
+
+            // a card that fits much worse is not put in because it is owned: the better one is suggested and names it (the Atarka precon)
+            forge.deck.Deck atarka = forge.deck.io.DeckSerializer.fromFile(LiveGame.precon("Draconic Destruction"));
+            java.util.Set<String> weak = java.util.Set.of("Explore", "Colossal Majesty", "Lightning Greaves");
+            JsonObject dragons = OptimizerPlan.plan(atarka, data, null, null, null, none, none, false, weak::contains);
+            printPlan("Atarka, three cards owned", dragons);
+            java.util.Map<String, String> also = new java.util.HashMap<>();
+            for (JsonElement e : dragons.getAsJsonArray("adds")) if (e.getAsJsonObject().has("alsoOwn")) also.put(e.getAsJsonObject().get("alsoOwn").getAsString(), e.getAsJsonObject().get("ring").getAsString());
+            LiveTests.check(names(dragons, "adds").contains("Lightning Greaves") && !names(dragons, "adds").contains("Explore") && !names(dragons, "adds").contains("Colossal Majesty"), "only the owned card that fits nearly as well: " + names(dragons, "adds"));
+            LiveTests.check(also.equals(java.util.Map.of("Explore", "draw", "Colossal Majesty", "draw")), "the others are named beside the card to buy: " + also);
 
             // owning a card is no reason by itself
             JsonObject odd = OptimizerPlan.plan(deck, data, null, null, null, none, none, false, n -> n.equals("Kudzu") || n.equals("Lifetap") || n.equals("Farmstead"));
             LiveTests.check(names(odd, "adds").equals(buys), "a card with no reason to be here stays out: " + names(odd, "adds"));
 
             // an owned card takes nothing of the budget (the stub asks $30 for names from A to F)
-            String dear = mine.stream().filter(n -> n.charAt(0) <= 'F').findFirst().orElse(null);
+            String dear = mine.stream().filter(n -> n.charAt(0) <= 'F' && !buys.contains(n)).findFirst().orElse(null);
             LiveTests.check(dear != null, "a dear card among " + mine);
             JsonObject cheap = OptimizerPlan.plan(deck, data, null, null, 5.0, none, none, false, dear::equals);
             LiveTests.check(names(cheap, "adds").contains(dear) && cheap.getAsJsonObject("cost").get("total").getAsDouble() <= 5 && cheap.getAsJsonObject("cost").get("within").getAsBoolean(), dear + " with $5: " + cheap.get("cost") + " " + names(cheap, "adds"));
