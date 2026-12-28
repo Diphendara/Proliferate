@@ -268,7 +268,7 @@ final class HostSwitch {
             while (!over) {
                 try {
                     // an answer goes out at once: if this PC dies now, nobody has to give it again
-                    synchronized (bell) { if (!rang) bell.wait(1000); }
+                    synchronized (bell) { if (!rang) bell.wait(500); }
                     Thread.sleep(150);
                     synchronized (bell) { rang = false; }
                 } catch (InterruptedException e) { return; }
@@ -340,7 +340,7 @@ final class HostSwitch {
                 JsonObject p = t.since(h.sent, PART);
                 int n = p.getAsJsonArray("e").size();
                 long z = p.get("h").getAsLong(), now = System.currentTimeMillis();
-                if (n == 0 && (z == h.horizon || now - h.sentAt < 3000 && !last)) return;   // (nothing came in: how far the game is can wait a little)
+                if (n == 0 && z == h.horizon) return;   // (how far the game has gone is said too, as soon as somebody is asked: what the AI did up to there was seen, a copy must not play it another way)
                 p.addProperty("type", "tape");
                 p.addProperty("g", str(game, "g"));
                 h.s.sendJson(p);

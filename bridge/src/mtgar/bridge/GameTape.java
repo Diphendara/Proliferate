@@ -51,6 +51,7 @@ final class GameTape implements GameClock.Tape {
     volatile Runnable onEntry = () -> {};
     /** Do answers wait for now? (HostSwitch.Sender) */
     volatile java.util.function.BooleanSupplier hold = () -> false;
+    volatile long heldMs;   // so long answers waited in this game (for the tests)
     /** The copy went live: every seat is told (LiveGame). */
     volatile Runnable onLive = () -> {};
     volatile Game game;
@@ -462,7 +463,9 @@ final class GameTape implements GameClock.Tape {
 
         /** The host's line is down and a friend's app may go on with the game: an answer counts when the line is back, else it would be for nothing. */
         private JsonObject held(JsonObject m) {
+            long since = System.currentTimeMillis();
             try { while (!closed && hold.getAsBoolean()) Thread.sleep(200); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            heldMs += System.currentTimeMillis() - since;
             return m;
         }
 
