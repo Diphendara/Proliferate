@@ -179,6 +179,22 @@ public class FriendsFinishTests {
             gus.sit();
             OnlineTests.waitFor(() -> gus.rejoined && p.hostSawTimes("\"name\":\"Pia\",\"seat\":3,\"disconnected\":true") > before, 20000, "Gus is back: Pia is still missing");
             check(p.hostSawTimes(both) == two, "and only she is named");
+            pia.sit();
+            OnlineTests.waitFor(() -> pia.rejoined, 20000, "Pia is back");
+            // both in the same moment, again and again: what the host reads last names both (the messages came in the wrong order)
+            for (int i = 0; i < 10; i++) {
+                Thread.sleep(300);
+                gus.ws.abort();
+                pia.ws.abort();
+                Thread.sleep(2100);
+                String last = "";
+                synchronized (p.hana.received()) { for (JsonObject m : p.hana.received()) if ("waitingFor".equals(str(m, "type"))) last = m.toString(); }
+                check(last.contains(both), "round " + i + ", the last line: " + last);
+                gus.rejoined = pia.rejoined = false;
+                gus.sit();
+                pia.sit();
+                OnlineTests.waitFor(() -> gus.rejoined && pia.rejoined, 20000, "both are back");
+            }
         }
     }
 

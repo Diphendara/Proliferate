@@ -14,7 +14,7 @@ import forge.game.zone.ZoneType;
 final class ReportsDec27Tests {
     private ReportsDec27Tests() {}
 
-    static final String[] TESTS = { "r27Athreos", "r27Nix", "r27Tax", "r27Bane", "r27Words", "r27Works", "r27Teferi", "r27Home" };
+    static final String[] TESTS = { "r27Athreos", "r27Nix", "r27Tax", "r27Bane", "r27Words", "r27Works", "r27Teferi", "r27Home", "r27Planar", "r27Maneuver", "r27Remora" };
 
     static void run(String name) throws Exception {
         AiChoiceTests.Findings f = new AiChoiceTests.Findings();
@@ -27,6 +27,9 @@ final class ReportsDec27Tests {
             case "r27Works" -> works(f);
             case "r27Teferi" -> teferi(f);
             case "r27Home" -> home(f);
+            case "r27Planar" -> planar(f);
+            case "r27Maneuver" -> maneuver(f);
+            case "r27Remora" -> remora(f);
             default -> throw new IllegalArgumentException(name);
         }
         f.done();
@@ -181,5 +184,105 @@ final class ReportsDec27Tests {
         List<String> said = new ArrayList<>();
         synchronized (asked) { for (JsonObject d : asked) if (BoardsQaTests.is(d, "confirm")) said.add(ScriptPolicy.str(d, "prompt")); }
         f.check(find(s, azusa).isInZone(ZoneType.Hand) && said.toString().contains("command zone"), "asked first, and No leaves it in your hand: " + find(s, azusa).getZone() + " " + said);
+    }
+
+    /**
+     * fb-0500: with "End my turn automatically" off, both main phases were passed over once the planar die had been rolled, although the next roll
+     * could be paid. Lands only: each turn a land and the free roll (all: every roll that can be paid), then what else is asked in the main phases.
+     */
+    private static List<String> planes(boolean auto, boolean all) throws Exception {
+        java.nio.file.Path decks = java.nio.file.Files.createTempDirectory("r27-decks");
+        for (String deck : new String[] { "a.dck", "b.dck" }) java.nio.file.Files.writeString(decks.resolve(deck), "[metadata]\nName=Lands\n[Main]\n60 Mountain\n");
+        List<String> after = new ArrayList<>();
+        int[] turn = { 0 }, rolls = { 0 };
+        HuntStopsTests.Seat you = new HuntStopsTests.Seat("{'autoEndTurn':" + auto + "}", d -> {
+            if (!BoardsQaTests.is(d, "priority") || !BoardsQaTests.stackEmpty(d) || !BoardsQaTests.phase(d).startsWith("MAIN")) return null;
+            if (turn[0] != BoardsQaTests.turn(d)) { turn[0] = BoardsQaTests.turn(d); rolls[0] = 0; }
+            JsonObject land = choose(d, "Play Mountain");
+            if (land != null) return land;
+            int die = BoardsQaTests.planarDie(d);
+            boolean pays = false;
+            for (com.google.gson.JsonElement e : d.getAsJsonArray("options")) {
+                JsonObject o = e.getAsJsonObject();
+                if (o.get("id").getAsInt() == die) pays = !o.has("affordable") || o.get("affordable").getAsBoolean();
+            }
+            if (rolls[0] > 0) after.add("T" + turn[0] + " " + BoardsQaTests.phase(d) + " roll " + (rolls[0] + 1) + (pays ? " can" : " can't") + " be paid");
+            if (die >= 0 && (rolls[0] == 0 || all && pays)) { rolls[0]++; return BoardsQaTests.pick(d, die); }
+            return null;
+        });
+        Formats.Spec spec = new Formats.Spec("constructed", "planechase", 0, "random", "random");
+        LiveGame.play(decks.toString(), List.of(new LiveGame.Seat("You", "a.dck", LiveTests.connect(you)), new LiveGame.Seat("Opponent", "b.dck", LiveTests.connect(HuntStopsTests.bot()))), 7, null, spec.baseType(), 8, 60,
+                Shortcuts.Options.OFF, AiStyles.Setup.NONE, spec);
+        System.out.println("  Planechase, auto " + auto + ", every roll " + all + ": " + after);
+        return after;
+    }
+
+    private static void planar(AiChoiceTests.Findings f) throws Exception {
+        List<String> once = planes(false, false);
+        java.util.Set<String> main1 = new java.util.TreeSet<>(), main2 = new java.util.TreeSet<>();
+        for (String a : once) (a.contains(" MAIN1 ") ? main1 : main2).add(a.split(" ")[0]);
+        f.check(main1.size() >= 3 && main1.equals(main2), "after the free roll you are still asked in both main phases of each turn: " + once);
+        f.check(once.stream().noneMatch(a -> a.contains("can't")), "only while the next roll can be paid: " + once);
+        List<String> all = planes(false, true);
+        f.check(all.stream().anyMatch(a -> a.contains("roll 3 can be")) && all.stream().noneMatch(a -> a.contains("can't")), "a third roll too, and tapped out no question: " + all);
+        List<String> auto = planes(true, false);
+        f.check(auto.isEmpty(), "\"End my turn automatically\" on: a turn with only another roll left ends as before: " + auto);
+    }
+
+    /**
+     * fb-0503: Flawless Maneuver holds until end of turn; what is used in response to it comes first. (The AI uses the Adjudicator in your turn, untaps it,
+     * and uses it again in its own: by then the turn has ended.) Your Bears after the second use.
+     */
+    private static int adjudicator(boolean inResponse) throws Exception {
+        int[] step = { 0 }, bears = { -1 };
+        List<String> said = new ArrayList<>();
+        BoardsQaTests.Bot you = new BoardsQaTests.Bot(d -> {
+            if (BoardsQaTests.turn(d) >= 2) bears[0] = BoardsQaTests.count(d.getAsJsonObject("state"), "You", "battlefield", "Grizzly Bears");
+            if (BoardsQaTests.turn(d) > 2) return BoardsQaTests.concede();
+            return BoardsQaTests.is(d, "priority") && !BoardsQaTests.stackEmpty(d) ? choose(d, "Cast Flawless Maneuver") : null;
+        });
+        BoardsQaTests.Bot rival = new BoardsQaTests.Bot(d -> {
+            if (BoardsQaTests.turn(d) >= 2) bears[0] = BoardsQaTests.count(d.getAsJsonObject("state"), "You", "battlefield", "Grizzly Bears");
+            if (BoardsQaTests.is(d, "target")) return choose(d, "Grizzly Bears");
+            if (!BoardsQaTests.is(d, "priority") || BoardsQaTests.turn(d) != 2 || !BoardsQaTests.phase(d).startsWith("MAIN")) return null;
+            com.google.gson.JsonArray stack = d.getAsJsonObject("state").getAsJsonArray("stack");
+            boolean now = inResponse ? stack.size() == 2 && stack.toString().contains("Creatures you control gain indestructible") : stack.isEmpty();
+            JsonObject untap = choose(d, "Untap Ethersworn"), destroy = choose(d, "Destroy target");
+            if (step[0] == 0 && BoardsQaTests.stackEmpty(d) && destroy != null) { step[0] = 1; said.add("destroy"); return destroy; }
+            if (step[0] == 1 && now && untap != null) { step[0] = 2; said.add("untap"); return untap; }
+            if (step[0] == 2 && now && destroy != null) { step[0] = 3; said.add("destroy again"); return destroy; }
+            return null;
+        });
+        HuntStopsTests.go(HuntStopsTests.board(2, "turn=2", "activeplayer=p1", "p0hand=Flawless Maneuver", "p0battlefield=Grizzly Bears;Plains;Plains;Plains", RIVAL), null, forge.game.GameType.Constructed, 4, you, rival);
+        System.out.println("  Ethersworn Adjudicator, in response " + inResponse + ": " + said + ", Bears " + bears[0]);
+        return step[0] == 3 ? bears[0] : -1;
+    }
+
+    private static final String RIVAL = "p1battlefield=Ethersworn Adjudicator;Plains;Swamp;Island;Plains;Swamp;Island;Plains;Swamp;Island";
+
+    private static void maneuver(AiChoiceTests.Findings f) throws Exception {
+        int later = adjudicator(false), response = adjudicator(true);
+        f.check(later == 1, "used again after Flawless Maneuver resolved: the Bears live: " + later);
+        f.check(response == 0, "used again in response to Flawless Maneuver: that comes first (last in, first out), the Bears die: " + response);
+    }
+
+    /** fb-0502: the draw of an AI's Mystic Remora (yours: QaCardsTests.taxers): its cards in hand after you cast this with these lands. */
+    private static int remora(String spell, String lands, String pay) throws Exception {
+        int[] hand = { -1 };
+        AiChoiceTests.board(2, 2, plays(List.of(spell), d -> {
+            if (BoardsQaTests.turn(d) == 1) hand[0] = QaCardsTests.handSize(d, "Opponent");
+            if (!ScriptPolicy.str(d, "prompt").contains("{4}")) return null;
+            return choose(d, pay);
+        }), "p0hand=" + spell, "p0battlefield=Mogg Fanatic;" + lands, "p1battlefield=Mystic Remora");
+        System.out.println("  " + spell + " with " + lands + ": the AI holds " + hand[0] + "; asked " + about("{4}").size());
+        return hand[0];
+    }
+
+    private static void remora(AiChoiceTests.Findings f) throws Exception {
+        String three = "Island;Island;Island", seven = three + ";Island;" + three;
+        f.check(remora("Divination", three, "") == 1, "you can't pay {4}: the AI draws");
+        f.check(remora("Divination", seven, "Don't pay") == 1, "you don't pay: the AI draws");
+        f.check(remora("Divination", seven, "Auto") == 0, "you pay: it doesn't");
+        f.check(remora("Coral Merfolk", three, "") == 0, "a creature spell: nothing");
     }
 }

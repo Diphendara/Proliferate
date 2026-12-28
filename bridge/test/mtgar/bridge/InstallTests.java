@@ -55,6 +55,12 @@ final class InstallTests {
         m.put("startLoopbackBroken", InstallTests::startLoopbackBroken);
         m.put("startLoopbackBrokenServerOnly", InstallTests::startLoopbackBrokenServerOnly);
         m.put("startLoopbackBlocked", InstallTests::startLoopbackBlocked);
+        m.put("startPartMissing", InstallTests::startPartMissing);
+        m.put("startInsideTheZip", InstallTests::startInsideTheZip);
+        m.put("startJavaDamaged", InstallTests::startJavaDamaged);
+        m.put("startServerDies", InstallTests::startServerDies);
+        m.put("startTroubleWords", InstallTests::startTroubleWords);
+        m.put("keepAwakeEnds", InstallTests::keepAwakeEnds);
         m.put("startSecondAccount", InstallTests::startSecondAccount);
         m.put("startClickDuringRestart", InstallTests::startClickDuringRestart);
         m.put("replacedWhileRunning", InstallTests::replacedWhileRunning);
@@ -122,6 +128,11 @@ final class InstallTests {
                         if (System.getenv("FAKE_LOOPBACK_STAYS") != null) Thread.sleep(120_000);
                         System.exit(1);
                     }
+                    String dies = System.getenv("FAKE_DIES");   // its last words; the number before the first | is its exit code
+                    if (dies != null) {
+                        System.out.println(dies.substring(dies.indexOf('|') + 1));
+                        System.exit(Integer.parseInt(dies.substring(0, dies.indexOf('|'))));
+                    }
                     String early = System.getenv("FAKE_EARLY_EXIT");   // the first server ends before the launcher has seen it answer
                     if (early != null && new java.io.File(System.getProperty("proliferate.root"), "early").createNewFile()) {
                         System.out.println("ENDED EARLY");
@@ -170,7 +181,7 @@ final class InstallTests {
             Files.createDirectories(root.resolve("app"));
             try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(root.resolve("app/bridge.jar")))) {
                 try (Stream<Path> s = Files.list(ours.resolve("mtgar/bridge"))) {
-                    for (Path c : s.filter(f -> f.getFileName().toString().matches("(ProliferateMain|JoinLink|Updater|Release|ArgsEnv|IoCompat)(\\$.*)?\\.class")).toList()) add(jar, "mtgar/bridge/" + c.getFileName(), Files.readAllBytes(c));
+                    for (Path c : s.filter(f -> f.getFileName().toString().matches("(ProliferateMain|JoinLink|Updater|Release|ArgsEnv|IoCompat|StartTrouble)(\\$.*)?\\.class")).toList()) add(jar, "mtgar/bridge/" + c.getFileName(), Files.readAllBytes(c));
                 }
                 add(jar, "mtgar/bridge/TesterServer.class", Files.readAllBytes(out.resolve("mtgar/bridge/TesterServer.class")));
                 add(jar, "mtgar/bridge/version.txt", "0.3.3".getBytes());
@@ -178,7 +189,7 @@ final class InstallTests {
             }
             Files.writeString(root.resolve("app/forge.jar"), "");
             Files.createDirectories(root.resolve("home/forge-run/res"));
-            Files.createDirectories(root.resolve("home/web"));
+            Files.writeString(Files.createDirectories(root.resolve("home/web/app")).resolve("index.html"), "stand-in");
             Files.writeString(root.resolve("Proliferate.exe"), "stand-in");
         }
 
@@ -328,6 +339,138 @@ final class InstallTests {
             String t = a.text();
             check(t.contains("stops it from connecting to itself") && t.contains("What to try") && t.contains("runtime\\bin\\java.exe") && t.contains("timed out"), t);
             check(t.indexOf("What to try") == t.lastIndexOf("What to try"), "said once: " + t);
+        }
+    }
+
+    // ------------------------------------------------------------------ 0.3.8: why it could not start, in plain words (StartTrouble)
+
+    /** An antivirus took a file away, or not everything was unpacked: said at once, no server is started. */
+    static void startPartMissing() throws Exception {
+        for (String part : List.of("app/forge.jar", "home/web/app/index.html", "home/forge-run/res")) {
+            try (Fake f = new Fake("O'Brien & S\u00F6hne")) {
+                Files.delete(f.root.resolve(part));
+                Click a = f.click("anna");
+                check(a.ends(30) == 1, part + ": ends with 1: " + a.text());
+                String t = a.text();
+                check(t.contains("a part of the program is missing") && t.contains(Path.of(part).toString()) && t.contains("Quarantine") && t.contains("What to do"), t);
+                check(!t.contains("inside the zip") && !t.contains("Exception"), "nothing else: " + t);
+                check(!Files.exists(f.root.resolve("server-start-1")), "no server was started");
+            }
+        }
+    }
+
+    /** Opened in the zip's window: Windows unpacks only a part into a temp folder. */
+    static void startInsideTheZip() throws Exception {
+        if (!ProliferateMain.isWindows()) { System.out.println("  skipped: the zip is for Windows"); return; }
+        try (Fake f = new Fake("Temp1_Proliferate-0.3.8-windows.zip/Proliferate")) {
+            Click plain = f.click("anna");
+            check(f.waitFor(f.port).contains("appRoot"), "a whole copy there still starts: " + plain.text());
+            f.get(f.port, "/api/app/quit");
+            check(plain.ends(20) == 0, "and ends");
+            Files.delete(f.root.resolve("app/forge.jar"));
+            Click a = f.click("anna");
+            check(a.ends(30) == 1 && a.text().contains("opened inside the zip") && a.text().contains("Extract All"), a.text());
+        }
+        for (String s : List.of("C:\\Users\\a\\AppData\\Local\\Temp\\Rar$EXa1234.5678\\Proliferate", "C:\\Temp\\7zO4B2C\\Proliferate",
+                "C:\\T\\6b1f_Proliferate-0.3.8-windows.zip.b3c\\Proliferate"))
+            check(StartTrouble.openedInsideZip(Path.of(s), StartTrouble.Copy.ZIP), s);
+        for (String s : List.of("C:\\Proliferate", "C:\\Games\\Proliferate-0.3.8-windows\\Proliferate", "C:\\7zip\\Proliferate"))
+            check(!StartTrouble.openedInsideZip(Path.of(s), StartTrouble.Copy.ZIP), s);
+    }
+
+    /** Windows itself refuses the server program (a real CreateProcess error, 193 or 216). */
+    static void startJavaDamaged() throws Exception {
+        if (!ProliferateMain.isWindows()) { System.out.println("  skipped: Windows' own error numbers"); return; }
+        try (Fake f = new Fake("Proliferate")) {
+            Files.writeString(Files.createDirectories(f.root.resolve("runtime/bin")).resolve("java.exe"), "not a program");
+            Click a = f.click("anna");
+            check(a.ends(30) == 1, "ends with 1: " + a.text());
+            check(a.text().contains("its Java is damaged") && a.text().contains("Extract All") && a.text().contains("(Windows' error "), a.text());
+        }
+    }
+
+    /** The server ends while it loads: known last words get plain ones, unknown ones stay as they were. */
+    static void startServerDies() throws Exception {
+        String main = "1|Exception in thread \"main\" ";
+        Map<String, String> say = new java.util.LinkedHashMap<>();
+        say.put("1|Error occurred during initialization of VM\nCould not reserve enough space for 2621440KB object heap", "not enough free memory");
+        say.put("3|Terminating due to java.lang.OutOfMemoryError: Java heap space", "not enough free memory");
+        say.put(main + "java.net.BindException: Address already in use: bind", "another program took the connection");
+        say.put(main + "java.io.IOException: There is not enough space on the disk", "the disk is full");
+        say.put(main + "java.nio.file.AccessDeniedException: C:\\Program Files\\P\\res\\a.txt", "it may not use one of its files");
+        say.put(main + "java.lang.NoClassDefFoundError: forge/game/Game", "damaged");
+        say.put("1|java.nio.file.AccessDeniedException: C:\\x (goes on without it)\n" + main.substring(2) + "java.lang.IllegalStateException: odd", "stopped while starting (exit code 1)");
+        for (var e : say.entrySet()) {
+            try (Fake f = new Fake("Proliferate")) {
+                Click a = f.click("anna", "FAKE_DIES", e.getKey());
+                check(a.ends(30) == 1, "ends with 1: " + a.text());
+                String t = a.text();
+                check(t.contains(e.getValue()), e.getValue() + ": " + t);
+                check(t.contains("The log file is:") && t.contains("Its last lines:"), "the log is still named: " + t);
+                check(ProliferateMain.portFree(f.port), "no server left");
+            }
+        }
+    }
+
+    /** What can't be made to happen here: Windows' other error numbers, and the words for each kind of copy. */
+    static void startTroubleWords() throws Exception {
+        Path root = Path.of("C:/P"), here = Path.of(System.getProperty("java.home")), java = root.resolve("runtime/bin/java.exe");
+        for (var copy : StartTrouble.Copy.values()) {
+            Map<String, String> want = Map.of("2", "is missing", "5", "does not let it start", "225", "for a virus", "4551", "blocks programs", "1260", "blocks programs",
+                    "206", "too deep", "1455", "free memory", "32", "still checking", "216", "64-bit");
+            for (var e : want.entrySet()) {
+                String s = StartTrouble.fromError(new RuntimeException(new java.io.IOException("Cannot run program", new java.io.IOException("CreateProcess error=" + e.getKey() + ", x"))), root, java, copy);
+                check(s != null && s.contains(e.getValue()) && s.contains("What to do") || e.getKey().matches("1260|4551") && copy == StartTrouble.Copy.STORE && s.contains("ask the person"), copy + " " + e.getKey() + ": " + s);
+                check(!s.matches("(?is).*(turn|switch) (it |your antivirus |the antivirus )?off.*"), "never: switch it off: " + s);
+                check(copy == StartTrouble.Copy.ZIP || !s.contains("Extract All"), copy + " has no zip: " + s);
+            }
+            check(StartTrouble.fromError(new java.io.IOException("CreateProcess error=999, x"), root, java, copy) == null, "unknown stays unknown");
+            check(StartTrouble.fromError(new java.io.IOException("CreateProcess error=2, x"), root, here, copy) == null, "2 with the file there: not known");
+            check(StartTrouble.fromError(new java.io.IOException(ProliferateMain.cannotWrite(root, new java.io.IOException("x"))), root, java, copy) == null, "the Documents message stays");
+        }
+        check(StartTrouble.missing(root, java, StartTrouble.Copy.STORE).contains("press Repair"), "the Store version is repaired");
+        check(StartTrouble.noBrowser("http://127.0.0.1:7778/app/").contains("http://127.0.0.1:7778/app/"), "the address is named");
+    }
+
+    // ------------------------------------------------------------------ 0.3.8: the PC stays awake while friends play (KeepAwake)
+
+    /** Stands in for the app: a hosted game that lasts until the file is gone; then the app goes on. */
+    static final class Hosting {
+        public static void main(String[] a) throws Exception {
+            KeepAwake.CHECK_MS = 200;
+            KeepAwake.during(() -> new java.io.File(a[0]).exists());
+            for (String was = ""; ; Thread.sleep(50)) if (!was.equals(KeepAwake.state)) System.out.println("state " + (was = KeepAwake.state));
+        }
+    }
+
+    private static List<ProcessHandle> helpers(Process app) {   // (conhost.exe is Windows' own, one for each program without a window)
+        return app.descendants().filter(h -> !h.info().command().orElse("").endsWith("conhost.exe")).toList();
+    }
+
+    /** Windows takes the request; its helper is a plain Java and is gone after the game, and also when the app is killed. */
+    static void keepAwakeEnds() throws Exception {
+        if (!ProliferateMain.isWindows()) { System.out.println("  skipped: the Mac has caffeinate"); return; }
+        for (boolean killed : new boolean[] {false, true}) {
+            Path dir = Files.createTempDirectory("prolif-awake"), game = Files.writeString(dir.resolve("game"), ""), out = dir.resolve("out.txt");
+            Process app = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Xmx64m", "-cp", System.getProperty("java.class.path"),
+                    "mtgar.bridge.InstallTests$Hosting", game.toString()).redirectErrorStream(true).redirectOutput(out.toFile()).start();
+            try {
+                for (int i = 0; i < 100 && !Files.readString(out).contains("state awake"); i++) Thread.sleep(100);
+                check(Files.readString(out).contains("state awake"), "Windows took the request: " + Files.readString(out));
+                List<ProcessHandle> helpers = helpers(app);
+                check(helpers.size() == 1 && helpers.get(0).info().command().orElse("").endsWith("java.exe"), "one helper, a plain Java: " + helpers.stream().map(ProcessHandle::info).toList());
+                if (killed) app.destroyForcibly();
+                else Files.delete(game);
+                helpers.get(0).onExit().get(10, java.util.concurrent.TimeUnit.SECONDS);
+                if (!killed) {
+                    for (int i = 0; i < 50 && (!helpers(app).isEmpty() || !Files.readString(out).stripTrailing().endsWith("state off")); i++) Thread.sleep(100);
+                    check(app.isAlive() && helpers(app).isEmpty() && Files.readString(out).stripTrailing().endsWith("state off"), "the app goes on without it: " + Files.readString(out));
+                }
+            } finally {
+                app.descendants().forEach(ProcessHandle::destroyForcibly);
+                app.destroyForcibly().waitFor();
+                Updater.deleteTree(dir);
+            }
         }
     }
 

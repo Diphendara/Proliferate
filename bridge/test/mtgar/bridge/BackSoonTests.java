@@ -14,7 +14,7 @@ import com.google.gson.JsonObject;
 final class BackSoonTests {
     private BackSoonTests() {}
 
-    static final String[][] TESTS = { { "backSoonBoards", "always" }, { "backSoonKeeps", "always" }, { "backSoonOthers", "always" }, { "backSoonTheirTurn", "always" }, { "backSoonAsBefore", "always" } };
+    static final String[][] TESTS = { { "backSoonBoards", "always" }, { "backSoonKeeps", "always" }, { "backSoonOthers", "always" }, { "backSoonTheirTurn", "always" }, { "backSoonAsBefore", "always" }, { "backSoonOnlyAny", "always" } };
 
     static void run(String name) throws Exception {
         switch (name) {
@@ -23,6 +23,7 @@ final class BackSoonTests {
             case "backSoonOthers" -> others();
             case "backSoonTheirTurn" -> theirTurn();
             case "backSoonAsBefore" -> asBefore();
+            case "backSoonOnlyAny" -> onlyAny();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
@@ -60,6 +61,7 @@ final class BackSoonTests {
         for (int i = 1; i < players; i++) seats[i] = HuntStopsTests.bot();
         HuntStopsTests.go(HuntStopsTests.board(players, lines.toArray(new String[0])), null, forge.game.GameType.Constructed, 3, seats);
         System.out.println("  " + title + ": plan [" + plan[0] + "] tapped [" + tapped[0] + "] asked " + asked);
+        if (want.endsWith("?") && asked.isEmpty() && plan[0].contains(want.substring(0, want.length() - 1)) && plan[0].equals(tapped[0])) return;   // "X?": X is among them
         if (!want.equals(plan[0]) || !want.equals(tapped[0]) || !asked.isEmpty()) bad.add(title + ": want [" + want + "] plan [" + plan[0] + "] tapped [" + tapped[0] + "] asked " + asked);
     }
     /** The spell has left the stack: it is in play or in the graveyard. */
@@ -127,6 +129,21 @@ final class BackSoonTests {
         cast(bad, "Manalith alone", "Silvercoat Lion", "", "Manalith;Plains;Island", "Island, Plains");
         cast(bad, "City of Brass alone", "Silvercoat Lion", "", "City of Brass;Plains;Island", "Island, Plains");
         cast(bad, "Forge's plan chosen", "Silvercoat Lion", "", W + ";Plains;Island", "Island, Plains", "{'payMode':'forge'}", 2);
+        check(bad.isEmpty(), String.join(" | ", bad));
+    }
+
+    /** fb-0501 (Leyline of Resonance, the other four sources all for any colour): Forge's plan paid and left the Waterskin untapped. */
+    private static void onlyAny() throws Exception {
+        List<String> bad = new ArrayList<>();
+        String leyline = "Leyline of Resonance", rocks = "Manalith, Manalith, Manalith";
+        cast(bad, "four others for any colour", leyline, "", "Manalith;Manalith;Manalith;Manalith;" + W, W + ", " + rocks);
+        cast(bad, "one land of the colour", leyline, "", "Mountain;Manalith;Manalith;Manalith;" + W, W + ", Manalith, Manalith, Mountain");
+        cast(bad, "lands do for the rest", "Silvercoat Lion", "", "Manalith;Plains;" + W, W + ", Plains");
+        cast(bad, "a colour only the two make", "Hanna, Ship's Navigator", "", "Manalith;Plains;Plains;" + W, W + ", Plains, Plains");
+        cast(bad, "the only blue for an instant", "Silvercoat Lion", "Opt", "Unwinding Clock;Manalith;Plains;Plains", "Plains, Plains");
+        cast(bad, "no such card: as before", leyline, "", "Manalith;Manalith;Manalith;Manalith;Mountain", rocks + ", Mountain");
+        // the report's own board: which three of the four is Forge's business, the Waterskin is among them
+        cast(bad, "the report's board", leyline, "", "Fellwar Stone;Path of Ancestry;Command Tower;Arcane Signet;" + W, W + "?", "p0command=Krenko, Mob Boss|IsCommander");
         check(bad.isEmpty(), String.join(" | ", bad));
     }
 }
