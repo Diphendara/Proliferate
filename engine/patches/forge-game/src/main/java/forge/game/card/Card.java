@@ -3645,10 +3645,12 @@ public class Card extends GameEntity implements Comparable<Card>, IHasSVars, ITr
         facedownCommandList.clear();
     }
     public final void runChangeControllerCommands() {
-        for (final GameCommand c : changeControllerCommandList) {
+        // Proliferate: taken off the list first. A command can move this card itself (two cards that hold each other): it would run the same list again, without end
+        final List<GameCommand> now = new ArrayList<>(changeControllerCommandList);
+        changeControllerCommandList.clear();
+        for (final GameCommand c : now) {
             c.run();
         }
-        changeControllerCommandList.clear();
     }
     public final void runPhaseOutCommands() {
         for (final GameCommand c : phaseOutCommandList) {
