@@ -1609,7 +1609,7 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
                 if (outlet && manaOutlet(sa)) { hasActions = true; couldPay = true; }
                 continue;
             }
-            if (spentDie(sa)) continue;   // 0.3.3 (F-3)
+            if (spentDie(sa) && (!p.affordable() || decider.stops.autoEndTurn())) continue;   // 0.3.3 (F-3); fb-0500: who ends their turns by hand is asked while another roll can be paid
             hasActions = true;
             if ((lastChance || !game.getStack().isEmpty()) && CastWhy.regeneratesNothing(sa, player)) continue;   // fb-0306
             if (mayBePayable(p)) couldPay = true;   // 0.3.3: threats stop unless every action is surely unpayable
@@ -1928,7 +1928,7 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
         return false;
     }
 
-    /** 0.3.3 (F-3: Planechase, both main phases stopped every turn): a planar die that costs mana now is no reason to stop; it stays offered. */
+    /** 0.3.3 (F-3: Planechase, both main phases stopped every turn): a planar die that costs mana now is no reason to keep a turn that ends by itself; it stays offered. */
     private boolean spentDie(SpellAbility sa) {
         return sa.getApi() == forge.game.ability.ApiType.RollPlanarDice && getGame().getPhaseHandler().getPlanarDiceSpecialActionThisTurn() > 0;
     }
