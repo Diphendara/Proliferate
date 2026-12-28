@@ -591,6 +591,7 @@ public class LiveTests {
         for (String[] t : AiStyleTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> AiStyleTests.run(t[0]));
         for (String t : KeptAnswerTests.TESTS) run(t, only, () -> KeptAnswerTests.run(t));   // fb-0442
         run("aiCommanderHome", only, AiCommanderHomeTests::aiCommanderHome);
+        run("aiOpenPlayer", only, AiTargetsTests::openPlayer);   // 0.3.8
         run("aiShowdownWaits", only, AiReports036Tests::showdownWaits);   // fb-0254
         run("aiCantLoseFirst", only, AiReports036Tests::cantLoseFirst);   // fb-0258
         run("aiBreachWaits", only, AiReports036Tests::breachWaits);   // fb-0231

@@ -649,3 +649,6 @@ run don't have the script patches, so those tests put the patched script in plac
 - `forge-game/.../ability/effects/CharmEffect.java`, `forge-game/.../GameActionUtil.java`, `forge-ai/.../ComputerUtil.java` (`takeBackDilemma`, The Caretaker):
   an entwined spell counts as a dilemma (CR 702.42a), and a modal spell or ability that is taken back before it is cast no longer does (CR 733.1).
   Test: `LiveTests dilemmaCards dilemmaTurns`. Plain Java.
+- `forge-ai/.../AiAttackController.java` (`chooseOpen`, `SmartAi.OPEN`, 0.3.8): with three players or more the AI still goes for the strongest board, but when the
+  blockers there stop most of its attack and it does at least twice as much to somebody else, it attacks there; equal ones by chance. Who stays home to block is
+  decided as before, against all rivals. A player far behind is hit every second time only. Test: `LiveTests aiOpenPlayer`. Plain Java.

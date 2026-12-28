@@ -75,6 +75,9 @@ public final class SmartAi {
     /** "Should I play this now?": a play against its own next turn: {@link SmartTwoTurns}. */
     public static final String TWO_TURNS = "twoturns";
 
+    /** The strongest player's blockers stop the attack: it goes where it gets through (see AiAttackController.chooseOpen). */
+    public static final String OPEN = "open";
+
     /** Built and tested, but not better in games of the new AI against the old one: off in the app. */
     private static final java.util.Set<String> OFF = java.util.Set.of(TARGET, BLOCK_TRADE);
 

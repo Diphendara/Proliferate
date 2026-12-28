@@ -1252,6 +1252,79 @@ public class AiAttackController {
         refreshCombatants(defendingOpponent);
     }
 
+    /** So many pairs of attacker and blocker are not looked at one by one. */
+    private static final int MOST_PAIRS = 3000;
+
+    /**
+     * Proliferate 0.3.8 (owner's game of Dec 27, 2026: the AI ran into walls while another player had no creature at all): the AI
+     * goes for the strongest board, whether or not its attack does anything there. When the blockers stop most of it, and it does at
+     * least twice as much elsewhere, it goes there, more likely to a strong board or somebody close to dead. Equal ones by chance, so
+     * nobody is always the one. A player far behind who isn't about to die is no target for every AI on every turn: only when nothing
+     * gets through elsewhere, and then every second time; otherwise the attackers stay home. What stays home to block is decided
+     * afterwards, against all rivals, as for every attack.
+     */
+    private void chooseOpen(final Combat combat) {
+        if (nextTurn || !ai.getController().isAI() || ai.getOpponents().size() < 2 || attackers.isEmpty() || canKill(combat)) {
+            return;
+        }
+        final Player before = defendingOpponent;
+        final double there = combat.getDefenders().contains(before) && before.canLoseLife() ? likelyDamage() : 0;
+        final double all = unblockedDamage();
+        if (there > 0.4 * all) {
+            return;
+        }
+        double average = 0;
+        for (final Player opp : ai.getOpponents()) {
+            average += (double) ComputerUtil.evaluateBoardPosition(ai, opp) / ai.getOpponents().size();
+        }
+        final boolean nothing = there <= 0.36 * all; // each attacker can be blocked: likelyDamage counts a safe one for 0.35
+        final boolean spare = nothing && MyRandom.getRandom().nextBoolean();
+        boolean spared = false;
+        final List<Player> open = new ArrayList<>();
+        double bestScore = 0;
+        for (final Player opp : ai.getOpponents()) {
+            AITimeoutTracker.check();
+            if (opp == before || !combat.getDefenders().contains(opp) || !opp.canLoseLife() || opp.cantLoseForZeroOrLessLife()) {
+                continue;
+            }
+            defendingOpponent = opp;
+            refreshCombatants(opp);
+            final double through = likelyDamage();
+            if (through < 2 || through < 2 * there) {
+                continue;
+            }
+            final int board = ComputerUtil.evaluateBoardPosition(ai, opp);
+            if (board < 0.7 * average && through * 2 < opp.getLife()) {
+                spared |= spare;
+                if (!nothing || spare) {
+                    continue; // far behind, and not dead soon
+                }
+            }
+            final double score = through * Math.max(1, board) * (1 + 10.0 / Math.max(5, opp.getLife()));
+            if (score > bestScore * 1.15) {
+                open.clear();
+            }
+            if (score >= bestScore / 1.15) {
+                open.add(opp);
+            }
+            bestScore = Math.max(bestScore, score);
+        }
+        defendingOpponent = open.isEmpty() ? before : Aggregates.random(open);
+        refreshCombatants(defendingOpponent);
+        if (open.isEmpty() && spared) {
+            attackers = CardLists.filter(attackers, c -> c.getSVar("MustAttack").equals("True") || c.getSVar("EndOfTurnLeavePlay").equals("True")
+                    || ai.getOpponents().anyMatch(p -> mustAttack(c, p, combat)));
+        }
+    }
+
+    private double unblockedDamage() {
+        double damage = 0;
+        for (final Card a : attackers) {
+            damage += Math.max(0, ComputerUtilCombat.damageIfUnblocked(a, defendingOpponent, null, false));
+        }
+        return damage;
+    }
+
     private boolean canKill(final Combat combat) {
         return !attackers.isEmpty() && combat.getDefenders().contains(defendingOpponent) && defendingOpponent.canLoseLife() && doAssault();
     }
@@ -1656,6 +1729,10 @@ public class AiAttackController {
                 chooseTargetByAttack(combat);
             } else if (cleared == null && SmartAi.on(ai, SmartAi.FINISH)) {
                 chooseKill(combat);
+            }
+            if (cleared == null && !SmartAi.on(ai, SmartAi.TARGET) && SmartAi.on(ai, SmartAi.OPEN)
+                    && attackers.size() * blockers.size() <= MOST_PAIRS) {
+                chooseOpen(combat);
             }
 
             // TODO ideally requirements and attackMax are calculated first. so AI knows which attackers can't contribute
