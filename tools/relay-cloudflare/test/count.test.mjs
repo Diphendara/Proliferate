@@ -62,7 +62,7 @@ test('a friend is lost and comes back, one never does, one says goodbye; the hos
 test('tries that are refused: no such code, room over, full, by the host, a limit; a page that keeps trying is one', async () => {
   const h = await opens(WS, 'CNTD23', '10.9.3.1');
   for (let i = 0; i < 5; i++) assert.equal(await open(WS, '/g/NOPE23', '10.9.3.2'), null);
-  const all = []; for (let i = 0; i < 24; i++) all.push(await open(WS, '/g/CNTD23', '10.9.3.3'));
+  const all = []; for (let i = 0; i < 24; i++) all.push(await open(WS, '/g/CNTD23', '10.9.3.3')); await sleep(150);   // (long enough to count as friends, also on a quick PC)
   assert.equal(await open(WS, '/g/CNTD23', '10.9.3.4'), null);
   all[23].send('x'); await sleep(50); h.send('C24:1008:refused'); assert.equal(await all[23].closed(), 1008);
   await over(h);
