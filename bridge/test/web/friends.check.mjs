@@ -17,6 +17,7 @@ export default async ({ eq, page }) => {
   eq('the game is paused: nobody is rushed', at({ nudge: true, offer: 120 }, 400, { host: true, paused: true }), ['Waiting for Gus… 6:40']);
   eq('away: what comes, and the host may let the AI play at once', [at({ disconnected: true, ai: true }, 172, { host: true }), at({ disconnected: true, ai: true }, 172)],
     [['Waiting for Gus to reconnect (2:52)… After that the AI plays for them.', 'ai', 'device'], ['Waiting for Gus to reconnect (2:52)… After that the AI plays for them.']]);
+  eq('two are gone: both are named', at({ disconnected: true, ai: true, all: [{ name: 'Gus', seat: 2 }, { name: 'Pia', seat: 3 }] }, 172, { host: true }), ['Waiting for Gus and Pia to reconnect (2:52)… After that the AI plays for them.', 'ai', 'device']);
   eq('an older host: as before', at({ disconnected: true }, 172, { host: true }), ['Waiting for Gus to reconnect (2:52)…', 'device']);
   // the AI on my own seat
   const had = globalThis.document; let seen = null;
