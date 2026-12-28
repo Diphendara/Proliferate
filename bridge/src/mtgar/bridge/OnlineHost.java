@@ -1415,7 +1415,7 @@ final class OnlineHost {
     }
 
     /** The way back to this table for whoever hosts it now, when it has gone on elsewhere: kept in a file while somebody could take it over (the PC may be off by then). */
-    private Path returnFile() { return Release.dataDir().resolve("table-return.json"); }
+    static Path returnFile() { return Release.dataDir().resolve("table-return.json"); }
 
     void keepReturn(Room r, boolean on) {
         try {
@@ -1438,9 +1438,11 @@ final class OnlineHost {
     }
 
     /** For the page: a table that was hosted here and may go on elsewhere. Null = none. */
-    private JsonObject wayBack() {
+    private JsonObject wayBack() { return room != null ? null : lastTable(); }
+
+    static JsonObject lastTable() {
         try {
-            if (room != null || !HostSwitch.on() || !Files.isRegularFile(returnFile())) return null;
+            if (!HostSwitch.on() || !Files.isRegularFile(returnFile())) return null;
             JsonObject o = JsonParser.parseString(Files.readString(returnFile())).getAsJsonObject();
             return System.currentTimeMillis() - o.get("at").getAsLong() < 6 * 3600_000L ? o : null;
         } catch (IOException | RuntimeException e) {
@@ -1552,6 +1554,9 @@ final class OnlineHost {
             }
             copy.done();
             FriendPulse.watch(r, () -> room == r);
+            int hops = HostSwitch.num(what, "hops") + 1;
+            what.addProperty("hops", hops);
+            tape.seqPlus = hops * 1_000_000;
             r.sender.goOn(tape, what);
             tape.live();
             System.err.println("Online: " + r.hostName + "'s Proliferate runs room " + code + " now");
