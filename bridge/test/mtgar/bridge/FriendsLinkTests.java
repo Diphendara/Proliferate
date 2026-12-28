@@ -434,6 +434,25 @@ public class FriendsLinkTests {
         }
     }
 
+    /** 0.3.8: a player who is away opens the link on another device: the host reads it at the table (the button for the code was gone once the AI had the seat). */
+    static void friendWantsBack() throws Exception {
+        try (Party p = new Party(1, 0, false)) {
+            Friend g = p.join("Gus", false);
+            p.start();
+            OnlineTests.waitFor(() -> g.asked.get() >= 2, 90000, "Gus plays");
+            check("refused".equals(ScriptPolicy.str(new Friend("Gus", p.url(false)).hello(""), "type")), "somebody with Gus' name while he is here: refused");
+            Thread.sleep(500);
+            check(!p.hostSaw("\"type\":\"wantsBack\""), "and the host is not bothered");
+            g.lobby.abort();
+            g.ws.abort();
+            OnlineTests.waitFor(() -> { try { return room(p.on).guests.values().stream().allMatch(x -> x.lobby == null); } catch (Exception e) { return false; } }, 10000, "Gus is gone");
+            check(on(new Friend("Zed", p.url(false)).hello(""), "back"), "somebody else: refused");
+            check(!p.hostSaw("\"type\":\"wantsBack\""), "nobody of that name is missing: nothing is said");
+            check(on(new Friend("gus", p.url(false)).hello(""), "back"), "Gus from his phone: a return code would help");
+            OnlineTests.waitFor(() -> p.hostSaw("\"type\":\"wantsBack\",\"name\":\"Gus\",\"seat\":2"), 5000, "the host's table says so");
+        }
+    }
+
     static OnlineHost.Room room(OnlineHost on) throws Exception {
         var f = OnlineHost.class.getDeclaredField("room");
         f.setAccessible(true);

@@ -1901,7 +1901,7 @@ final class OnlineHost {
                 if (g == null) {
                     Pass pass = r.passes.remove(str(msg, "pass"));
                     if (pass == null && !r.code.equalsIgnoreCase(str(msg, "room"))) { refuse("Your host made a new link for this room, so this one is no longer good. Ask them for the new one."); return; }
-                    if (r.started && anyInGame(r)) { refuseBack("The game is already running. If you were in it, ask your host for a return code and type it here. If not, press Join again when it is over."); return; }
+                    if (r.started && anyInGame(r)) { wantsBack(r, msg); refuseBack("The game is already running. If you were in it, ask your host for a return code and type it here. If not, press Join again when it is over."); return; }
                     // who that is: what the relay said (the pass), or what their own key signed; a friend code alone is only a claim
                     String[] who = pass != null ? new String[] {pass.id, pass.code} : Friends.proven(str(msg, "friend"), str(msg, "room"), ask == null ? "" : ask);
                     String theirs = who == null ? "" : who[1];
@@ -2003,6 +2003,23 @@ final class OnlineHost {
             if (!first && full == toldFull) return;
             toldFull = full;
             sendJson(simple("waiting", oldSeat != null ? "An AI plays your seat now. Your host is asked to give it back to you." : full ? "Every seat is taken right now. You can wait for one, or try another table." : "The host is asked whether you may join."));
+        }
+
+        /**
+         * 0.3.8: a player who is away opens the link on another device or in another browser. Only the host has the code for that, and once the AI had
+         * the seat nothing at the host's table said so: the host reads it there, with a button for the code. A name is only a claim: the host decides.
+         */
+        private void wantsBack(Room r, JsonObject msg) {
+            String n = cleanName(str(msg, "name"), "Friend");
+            for (Guest g : r.guests.values()) {
+                if (!g.inGame || g.lobby != null || !g.name.equalsIgnoreCase(n)) continue;
+                JsonObject m = new JsonObject();
+                m.addProperty("type", "wantsBack");
+                m.addProperty("name", g.name);
+                m.addProperty("seat", g.seat);
+                app.tellHost(m);
+                return;
+            }
         }
 
         /** The name in this hello, with a number if somebody else in the room has it. */

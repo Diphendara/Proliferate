@@ -353,6 +353,7 @@ public class LiveTests {
         run("deckWithoutHeadings", only, JoinJourneyTests::deckWithoutHeadings);
         run("refusedDeckLeavesNone", only, JoinJourneyTests::refusedDeckLeavesNone);
         run("whoGoesFirstIsTold", only, JoinJourneyTests::whoGoesFirstIsTold);
+        run("friendWantsBack", only, FriendsLinkTests::friendWantsBack);
         run("friendSettings", only, FriendsLinkTests::friendSettings);   // 0.3.6: play with friends, the connection (FriendsLinkTests.java)
         run("relayKeepsClicks", only, FriendsLinkTests::relayKeepsClicks);
         run("friendCutSeatWaits", only, FriendsLinkTests::friendCutSeatWaits);
