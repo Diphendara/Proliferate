@@ -78,6 +78,17 @@ cases['a seat from before the app was closed'] = async b => {
   await y.p.fill('#frLink', RELAY.replace('wss', 'https') + '/' + ROOM); await y.p.locator('[data-act="useLink"]').click(); await y.p.waitForSelector('#olGList .ol-row', { timeout: 6000 }).catch(() => {}); eq('the link pasted again leads there too', y.got.filter(m => m.type === 'hello').map(m => m.key), ['', 'KEY']); await y.close();
   const z = await app(b, { state: { 'online.rooms': seat } }); await act(z.p, 'forgetSeat').click(); eq('Forget it', [await z.p.locator('.fr-goback').count(), await z.p.evaluate(() => localStorage.getItem('online.rooms'))], [0, '{}']); await z.close();
 };
+/* 0.3.8: a friend who went to Home ("I'll be right back") found nothing there about the table */
+cases['Home: back to the friend\'s table'] = async b => {
+  for (const o of [{}, { phone: true, w: 390, h: 844 }]) {
+    const x = await app(b, { ...o, hash: '' }), { p } = x, back = p.locator('#main .resume'); x.answers((ws, m) => { if (m.type === 'hello') ws.send(JSON.stringify(x.lobby())); });
+    eq('no seat, no button', await back.count(), 0);
+    await p.evaluate(s => { sessionStorage.setItem('online.guest', s); }, JSON.stringify({ url: RELAY + '/g/' + ROOM, code: ROOM, name: 'Hana', key: 'KEY' })); await go(p, '#/decks'); await go(p, '#/home');
+    eq('one button, and it fits', [await back.allInnerTexts().then(l => l.map(t => t.trim())), await misfits(p)], [["Back to your friend's table"], []]); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `home back ${o.phone ? 'phone' : 'pc'}.png`) });
+    if (await back.count()) await back.click(); eq('one click, with the kept key', [await p.waitForSelector('#olGList .ol-row', { timeout: 5000 }).then(() => true, () => false), x.got.filter(m => m.type === 'hello').map(m => m.key)], [true, ['KEY']]);
+    await x.close();
+  }
+};
 cases['friends: every button'] = async b => {
   const { s, p, did, clear, close } = await app(b), top = p.locator('#frMain');
   eq('news stand on the first page, with who is there to play', [await top.locator('.ol-who').allTextContents(), await p.locator('.fr-mate').allTextContents()], [['Ben invites you', 'Kim'], ['BenOnlineInvite', 'Olga the UnyieldingOnlineInvited', 'CatIn a game', 'DanNot online']]);

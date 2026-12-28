@@ -14,6 +14,7 @@ Read in the code and page tests, not walked with a second real app: friend with 
 | Tab or browser closed, link again | press Go back as Gus | nothing | DONE, 0 clicks, 1.6 s to the table |
 | App closed, link of that room again | press Go back | nothing | DONE, 0 clicks |
 | App closed, app started again | find Play with friends | be told | DONE, a notice on every page, 1 click |
+| Left the table for Home (be right back, AI plays) | think of Play with friends | a button on Home | DONE, 1 click |
 | Reload, dropped line, sleep | nothing | nothing | was so already; the room page now also tries at once when it wakes |
 | Another device or browser | host reads out a code, friend types it | host clicks once | sketch 4 |
 | Table full | tell the host, press Join again and again | wait | DONE, in 4 s after the host added the seat |
