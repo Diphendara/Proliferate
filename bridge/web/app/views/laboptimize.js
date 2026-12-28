@@ -11,7 +11,7 @@
 // Links open in the browser. GPL-3.0-or-later.
 // R23 shell: the ring and plan hints say "Tap" instead of "Click" on a touch screen (html.touch).
 import { esc, icon, cardName, toast, dialog, promptDialog } from '../common/ui.js';
-import { api, post, askAgainIn } from '../common/api.js';
+import { api, get, post, askAgainIn } from '../common/api.js';
 import { readJson, writeJson } from '../common/store.js';
 import { bracketFull } from '../common/bracket.js';
 import { insights, insightsOn, setInsights, buyLink, valueText, STORES } from '../common/insights.js';   // R13 online deck insights
@@ -56,6 +56,7 @@ const CSS = `
 .op-card .pr { font-size: 12px; color: var(--ink-dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .op-col.in .op-card .pr { min-width: 78px; text-align: right; }   /* R17 lab: prices and Buy links line up */
 .op-card .more { font-size: 12px; margin: 4px 0 2px; padding-left: 8px; border-left: 2px solid rgba(244, 184, 96, .35); }
+.op-own { font-size: 12px; font-weight: 400; color: var(--ink-dim); display: inline-block; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .op-gain { font-size: 10.5px; border-radius: 999px; padding: 0 6px; white-space: nowrap; }
 .op-gain.up { color: #5fd49a; border: 1px solid rgba(95, 212, 154, .45); } .op-gain.down { color: #ff9a8f; border: 1px solid rgba(255, 138, 128, .4); }
 .op-gc { font-size: 10px; color: var(--accent); border: 1px solid rgba(244, 184, 96, .5); border-radius: 4px; padding: 0 4px; }
@@ -166,7 +167,7 @@ export function renderOptimize(body, ctx) {
   const addedKey = () => keepKey() + ' ' + (goal.style || 'auto');
   const allAdded = () => { const v = readJson('stackwise.labAdded', {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
   const saveAdded = (key, names) => { const { [key]: old, ...rest } = allAdded(); writeJson('stackwise.labAdded', Object.fromEntries([...Object.entries(rest), [key, [...new Set([...[].concat(old || []), ...names])].slice(-200)]].slice(-40))); };
-  const goal = { ...lastGoal, keep: [].concat(allKept()[keepKey()] || []) };
+  const goal = { ...lastGoal, mine: readJson('stackwise.labMine', false) === true, keep: [].concat(allKept()[keepKey()] || []) };
   const saveKept = names => { const { [keepKey()]: _, ...rest } = allKept(); writeJson('stackwise.labKeep', Object.fromEntries([...Object.entries(rest), ...(names.length ? [[keepKey(), names]] : [])].slice(-40))); setGoal({ keep: names }); };
   if (!document.getElementById(STYLE_ID)) {
     const st = document.createElement('style');
@@ -174,11 +175,14 @@ export function renderOptimize(body, ctx) {
     st.textContent = CSS;
     document.head.appendChild(st);
   }
+  let own = false;   // My Collection holds cards: only then is there a "Cards I own first"
+  const mine = () => own && goal.mine;
+  const checkOwn = async () => { try { const r = await get('/api/collection'); own = !!(r && r.owned); } catch { /* as if there were none */ } };
   const deckBody = () => ({ text: ed.text(), commanders: ed.commanders || [], name: ctx.name(), format: ctx.format() });
   // R15 lab-verify: leaving the tab mid-test used to abandon the before/after test half way (the "before" games kept
   // running on the server, the "after" games never started, the result was lost). The test now runs to the end and an
   // Optimize tab opened again on the same deck and goal shows it.
-  const testKey = () => JSON.stringify([ed.text(), ed.commanders || [], goal.style, goal.bracket, goal.budget, goal.keep, !!goal.lands]);
+  const testKey = () => JSON.stringify([ed.text(), ed.commanders || [], goal.style, goal.bracket, goal.budget, goal.keep, !!goal.lands, mine()]);
   const adoptTest = () => {
     if (!liveTest || liveTest.key !== testKey()) return;
     testState = liveTest.state;
@@ -204,6 +208,8 @@ export function renderOptimize(body, ctx) {
       return;
     }
     waiting = 0;
+    await checkOwn();
+    if (!alive || my !== seq) return;
     sum = r;
     loadPlan(my);
     loadInsights();
@@ -224,7 +230,7 @@ export function renderOptimize(body, ctx) {
   /** R13: with the switch on, the plan's own unpriced suggestions are priced in one small request (then the plan reloads). */
   async function priceSuggestions() {
     if (!insightsOn() || !plan || document.documentElement.hasAttribute('data-tour')) return;   // R19 tutorial: the tour never starts a price lookup
-    const names = [...(plan.adds || []), ...(plan.ladder || []).flatMap(s => s.items || [])].filter(c => c.action === 'add' && c.price == null).map(c => c.name);
+    const names = [...(plan.adds || []), ...(plan.ladder || []).flatMap(s => s.items || [])].filter(c => c.action === 'add' && c.price == null && !c.owned).map(c => c.name);
     const key = JSON.stringify([deckBody().text, goal, names]);
     if (!names.length || pricedFor === key) return;
     pricedFor = key;
@@ -245,7 +251,7 @@ export function renderOptimize(body, ctx) {
     draw();
     let r;
     try {
-      r = await post('/api/curve/optimize/plan', { ...deckBody(), style: goal.style || 'auto', bracket: goal.bracket, budget: goal.budget, keep: goal.keep, added: [].concat(allAdded()[addedKey()] || []), ...(goal.lands ? { lands: true } : {}) });
+      r = await post('/api/curve/optimize/plan', { ...deckBody(), style: goal.style || 'auto', bracket: goal.bracket, budget: goal.budget, keep: goal.keep, added: [].concat(allAdded()[addedKey()] || []), ...(goal.lands ? { lands: true } : {}), ...(mine() ? { mine: true } : {}) });
     } catch (e) { r = { ok: false, error: e.message }; }
     if (!alive || my !== seq) return;
     planBusy = false;
@@ -327,6 +333,7 @@ export function renderOptimize(body, ctx) {
             <span class="op-says">${esc(bracketFull(tgt).replace(/^Bracket \d · /, ''))}</span>
           </div>
           <label class="switch small" title="Only swaps lands for lands, basic and special: your spells, the number of lands and the bracket stay as they are"><input type="checkbox" id="opLands"${goal.lands ? ' checked' : ''}><span class="track"></span><span>Lands only</span></label><!-- 0.3.4 (fb-0106) -->
+          ${own ? `<label class="switch small" title="A free card from My Collection comes in before one to buy when it fits this deck nearly as well. If it fits much worse, the plan only names it. Cards in the decks you own stay there."><input type="checkbox" id="opMine"${goal.mine ? ' checked' : ''}><span class="track"></span><span>Cards I own first</span></label><!-- fb-0181, fb-0496 -->` : ''}
           <div class="grp" role="group" aria-label="Budget"><span class="gl">Budget</span>
             ${BUDGETS.map(v => `<button type="button" class="op-chip${goal.budget === v ? ' on' : ''}" data-budget="${v}">$${v}</button>`).join('')}
             <button type="button" class="op-chip${goal.budget == null ? ' on' : ''}" data-budget="">No limit</button>
@@ -400,9 +407,9 @@ export function renderOptimize(body, ctx) {
   function cardRow(c) {
     const gain = c.gain ? `<span class="op-gain ${c.gain > 0 ? 'up' : 'down'}" title="${esc(c.ringLabel)} ring, points${c.role === 'tutor' ? '. It counts cards that draw and cards that search your library' : ''}">${c.gain > 0 ? '+' + c.gain : '−' + (-c.gain)} ${esc(c.role === 'tutor' && c.ring === 'draw' ? 'tutor' : shortRing(c.ringLabel))}</span>` : '';   // R19 screens: a real minus, as in the score table below
     const syn = c.synergy ? `<div>Synergy: ${esc(c.synergy.label)}</div>` : (c.onPlan ? '<div>Part of this style\'s plan.</div>' : '');
-    const buy = c.action === 'add' ? `<a class="op-buy" href="${esc(buyLink(c))}" target="_blank" rel="noopener" title="Shops set their own prices: this one can be dearer or cheaper than the estimate here. Opens the card's store page (${esc(STORES[c.buy && c.buy.tcgplayer ? 'tcgplayer' : c.buy && c.buy.cardkingdom ? 'cardkingdom' : 'cardmarket'] || 'Scryfall')})">Buy</a>` : '';
+    const buy = c.action === 'add' && !c.owned ? `<a class="op-buy" href="${esc(buyLink(c))}" target="_blank" rel="noopener" title="Shops set their own prices: this one can be dearer or cheaper than the estimate here. Opens the card's store page (${esc(STORES[c.buy && c.buy.tcgplayer ? 'tcgplayer' : c.buy && c.buy.cardkingdom ? 'cardkingdom' : 'cardmarket'] || 'Scryfall')})">Buy</a>` : '';
     // R17 lab (owner): no "what it does" line under each card any more (it was cut off; hovering the name shows the card)
-    return `<details class="op-card"><summary><span class="nm">${cardName(c.name)}${c.gameChanger ? ' <span class="op-gc" title="Game Changer">GC</span>' : ''}</span>${gain}${c.action === 'add' ? `<span class="pr">${c.price != null ? `<span title="Scryfall's estimate for the day, for one printing">about ${money(c.price)}</span>` : ''}${buy ? ' ' + buy : ''}</span>` : ''}</summary>
+    return `<details class="op-card"><summary><span class="nm">${cardName(c.name)}${c.gameChanger ? ' <span class="op-gc" title="Game Changer">GC</span>' : ''}${c.alsoOwn ? `&ensp;<span class="op-own">you own ${cardName(c.alsoOwn)} for this</span>` : ''}</span>${gain}${c.owned ? '<span class="pr" title="A free copy is in My Collection">You own it</span>' : c.action === 'add' ? `<span class="pr">${c.price != null ? `<span title="Scryfall's estimate for the day, for one printing">about ${money(c.price)}</span>` : ''}${buy ? ' ' + buy : ''}</span>` : ''}</summary>
       <div class="more"><div><b>Why:</b> ${esc(c.why)}</div>${syn}<div class="tiny dim">Plays like ${drop(c.effective)} · role: ${esc(c.roleLabel || ROLE_NAME[c.role] || c.role)}</div>${c.action === 'cut' ? `<button type="button" class="btn sm" data-keep="${esc(c.name)}" style="margin-top:6px" title="Plans for this deck leave it in">Keep this card</button>` : ''}</div></details>`;
   }
 
@@ -478,7 +485,7 @@ export function renderOptimize(body, ctx) {
 
   function projHtml(p, ringRows, before, after, cost, pr) {
     const bb = before.bracket || {}, ab = after.bracket || {};
-    const has = (p.adds || []).length > 0 && planIsCurrent();
+    const has = (p.adds || []).length > 0 && planIsCurrent(), allMine = !!cost.owned && cost.owned === p.adds.length;
     return `<div class="op-proj">
       <h4 style="margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-dim)">After this plan</h4>
       <div class="op-proj-in"><div class="op-proj-scores">
@@ -486,7 +493,7 @@ export function renderOptimize(body, ctx) {
       <p class="key tiny dim">Score color = level (red low, orange OK, green strong). Change: <span style="color:#5fd49a">green = better</span>, <span style="color:#ff9a8f">red = worse</span>.</p>
       </div><div class="op-proj-side">
       <div style="margin-top:8px;font-size:12.5px">Bracket ${esc(String(bb.bracket ?? '–'))} → <b>${esc(String(ab.bracket ?? '–'))}</b> <span class="dim">${esc(ab.name || '')}</span> · ${ab.gameChangers ?? 0} Game Changer${ab.gameChangers === 1 ? '' : 's'}${ab.fastMana ? ` (${ab.fastMana} fast mana)` : ''}${ab.turnsText ? ` · ${esc(ab.turnsText)}` : ''}</div>
-      <div style="margin-top:6px"><span class="big">${pr.loaded ? money(cost.total) : '$ –'}</span> <span class="small dim">${pr.loaded ? `for the new cards${cost.unknown ? ` (+${cost.unknown} unpriced)` : ''}${cost.budget != null && budgetApplied(p) ? (!cost.within ? ' · over budget' : cost.unknown ? ` · within budget for the priced cards; ${cost.unknown === 1 ? 'one card has' : `${cost.unknown} cards have`} no known price` : ' · within budget') : ''}` : insightsOn() ? 'prices not loaded' : 'prices need online insights (Settings)'}</span></div>
+      <div style="margin-top:6px"><span class="big">${pr.loaded || allMine ? money(cost.total) : '$ –'}</span> <span class="small dim">${allMine ? 'you own all the new cards' : pr.loaded ? `for the new cards${cost.owned ? `, you own ${cost.owned} of them` : ''}${cost.unknown ? ` (+${cost.unknown} unpriced)` : ''}${cost.budget != null && budgetApplied(p) ? (!cost.within ? ' · over budget' : cost.unknown ? ` · within budget for the priced cards; ${cost.unknown === 1 ? 'one card has' : `${cost.unknown} cards have`} no known price` : ' · within budget') : ''}` : insightsOn() ? 'prices not loaded' : 'prices need online insights (Settings)'}</span></div>
       ${insightsOn() ? `<button type="button" class="btn sm ghost" id="opPrices" style="margin-top:6px" title="Asks Scryfall for today's prices of your deck and the best candidates (card names only); kept for 24 hours">${icon('import', 'sm')} ${pr.loaded ? 'Refresh prices' : 'Load prices (Scryfall)'}</button>` : ''}
       <div class="op-actions">
         <button type="button" class="btn sm" id="opPreview"${has ? '' : ' disabled'}>${icon('decks', 'sm')} Preview upgraded deck</button>
@@ -522,7 +529,7 @@ export function renderOptimize(body, ctx) {
     return `<details class="op-panel op-more"><summary>Bracket ladder: what moving up or down would take</summary>
       <div class="op-ladder">${steps.map(s => {
         const items = s.items || [];
-        const list = items.length ? `<ul>${items.map(i => `<li${i.why ? ` title="${esc(i.why)}"` : ''}>${i.action === 'cut' ? '<span style="color:#ff9a8f">−</span>' : '<span style="color:#6fdca6">+</span>'} ${cardName(i.name)}${i.price != null ? ` <span class="dim">${money(i.price)}</span>` : ''}${i.action === 'add' ? ` <a class="op-buy" href="${esc(buyLink(i))}" target="_blank" rel="noopener">Buy</a>` : ''}${i.cutYourself ? ' <span class="tiny dim">(you choose the cut)</span>' : ''}</li>`).join('')}</ul>${whys(items)}${items.some(i => i.action === 'cut' && /^makes room/.test(i.why || '')) ? `<div class="tiny dim" style="margin-top:4px">− cuts make room: the weakest off-plan cards.</div>` : ''}` : '';   // R14 lab: one line instead of "makes room ..." under every cut
+        const list = items.length ? `<ul>${items.map(i => `<li${i.why ? ` title="${esc(i.why)}"` : ''}>${i.action === 'cut' ? '<span style="color:#ff9a8f">−</span>' : '<span style="color:#6fdca6">+</span>'} ${cardName(i.name)}${i.owned ? ' <span class="dim">you own it</span>' : i.price != null ? ` <span class="dim">${money(i.price)}</span>` : ''}${i.action === 'add' && !i.owned ? ` <a class="op-buy" href="${esc(buyLink(i))}" target="_blank" rel="noopener">Buy</a>` : ''}${i.cutYourself ? ' <span class="tiny dim">(you choose the cut)</span>' : ''}</li>`).join('')}</ul>${whys(items)}${items.some(i => i.action === 'cut' && /^makes room/.test(i.why || '')) ? `<div class="tiny dim" style="margin-top:4px">− cuts make room: the weakest off-plan cards.</div>` : ''}` : '';   // R14 lab: one line instead of "makes room ..." under every cut
         const cost = items.some(i => i.action === 'add') ? `<div class="tiny dim">Cost: ${priced ? money(s.cost) + (s.unknown ? ` (+${s.unknown} unpriced)` : '') : insightsOn() ? 'load prices to see' : 'prices need online insights (Settings)'}</div>` : '';
         return `<div class="op-step${s.current ? ' here' : ''}"><div class="op-step-h"><b>Bracket ${s.bracket} · ${esc(s.name)}</b>${s.current ? '<span class="tiny op-est">now</span>' : `<button type="button" class="btn sm" data-bracket="${s.bracket}">Make it my goal</button>`}</div>
           <div class="tiny dim">${esc(s.note || '')}</div>${cost}${list}</div>`;
@@ -551,6 +558,8 @@ export function renderOptimize(body, ctx) {
     body.querySelectorAll('[data-bracket]').forEach(b => b.onclick = () => setGoal({ bracket: Number(b.dataset.bracket) }));
     body.querySelectorAll('[data-budget]').forEach(b => b.onclick = () => setGoal({ budget: b.dataset.budget ? Number(b.dataset.budget) : null }));
     body.querySelector('#opLands').onchange = e => setGoal({ lands: e.target.checked });
+    const om = body.querySelector('#opMine');
+    if (om) om.onchange = () => { writeJson('stackwise.labMine', om.checked); setGoal({ mine: om.checked }); };
     const bi = body.querySelector('#opBudget');
     if (bi) bi.onchange = () => { const v = Number(bi.value); if (v > 0 && v <= 10000) setGoal({ budget: Math.round(v) }); };
     body.querySelectorAll('[data-keep]').forEach(b => b.onclick = () => saveKept([...new Set([].concat(allKept()[keepKey()] || [], b.dataset.keep))]));
