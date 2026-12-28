@@ -311,7 +311,7 @@ final class HostSwitch {
             GameTape t = tape;
             JsonObject g = game;
             boolean may = t != null && t.broken() == null && people != null;
-            List<Heir> good = new ArrayList<>();
+            List<Heir> good = new ArrayList<>(), known = new ArrayList<>();   // near enough to take over at once; and all who may ask the relay
             if (may) for (Heir h : active()) {
                 if (!h.begun) {
                     JsonObject o = g.deepCopy();
@@ -322,16 +322,19 @@ final class HostSwitch {
                 }
                 JsonObject r = people.deepCopy();
                 r.addProperty("ticket", h.ticket);
-                r.addProperty("rank", Math.max(0, order.indexOf(h.guest.id)));
+                r.addProperty("rank", order.isEmpty() ? 0 : order.contains(h.guest.id) ? order.indexOf(h.guest.id) : order.size());
                 r.addProperty("me", h.guest.id);
                 String text = r.toString();
                 if (!text.equals(h.roster)) { h.roster = text; h.s.sendJson(r); }
                 send(h, t, false);
-                if (h.read > 0 && !h.busy && t.size() - h.read < FAR && System.currentTimeMillis() - h.heardAt < 60_000) good.add(h);
+                if (h.busy || System.currentTimeMillis() - h.heardAt >= 60_000) continue;
+                known.add(h);   // (still far behind, or not begun yet: it has what is written down, and asks when it has caught up. Unknown to the relay it would be refused for good)
+                if (h.read > 0 && t.size() - h.read < FAR) good.add(h);
             }
             good.sort(java.util.Comparator.comparingInt(h -> t.size() - h.read < 60 ? 0 : 1));   // (who is slow comes second; else who offered first)
             order = good.stream().map(h -> h.guest.id).collect(Collectors.toList());
-            tellRelay(good);
+            known.sort(java.util.Comparator.comparingInt(h -> good.contains(h) ? order.indexOf(h.guest.id) : HEIRS));
+            tellRelay(known);
             tellTable(t != null && may, good, t != null);
         }
 
