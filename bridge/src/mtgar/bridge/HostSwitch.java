@@ -65,10 +65,7 @@ final class HostSwitch {
                 for (Path f : files) {
                     String name = what + "/" + p.relativize(f).toString().replace('\\', '/');
                     if (name.endsWith(".zip")) {
-                        List<String> in = new ArrayList<>();
-                        try (var z = new java.util.zip.ZipFile(f.toFile())) { z.stream().filter(e -> !e.isDirectory()).forEach(e -> in.add(e.getName() + " " + e.getCrc())); }
-                        java.util.Collections.sort(in);
-                        for (String s : in) d.update((name + " " + s + "\n").getBytes(StandardCharsets.UTF_8));
+                        for (String s : packed(f)) d.update((name + " " + s + "\n").getBytes(StandardCharsets.UTF_8));
                     } else {
                         d.update((name + "\n").getBytes(StandardCharsets.UTF_8));
                         d.update(new String(Files.readAllBytes(f), StandardCharsets.ISO_8859_1).replace("\r\n", "\n").getBytes(StandardCharsets.ISO_8859_1));
@@ -80,6 +77,25 @@ final class HostSwitch {
             System.err.println("[copy] the card files can't be compared: " + e);
             return null;
         }
+    }
+
+    /** What a pack of card files holds: name and checksum of each. Line ends don't count: packed on Windows they are "\r\n", on a Mac "\n", and it is the same card. */
+    static List<String> packed(Path zip) throws IOException {
+        List<String> in = new ArrayList<>();
+        try (var z = new java.util.zip.ZipFile(zip.toFile())) {
+            for (var e : java.util.Collections.list(z.entries())) {
+                if (e.isDirectory()) continue;
+                byte[] b;
+                try (var i = z.getInputStream(e)) { b = i.readAllBytes(); }
+                int n = 0;
+                for (int k = 0; k < b.length; k++) if (b[k] != '\r' || k + 1 == b.length || b[k + 1] != '\n') b[n++] = b[k];
+                var c = new java.util.zip.CRC32();
+                c.update(b, 0, n);
+                in.add(e.getName() + " " + c.getValue());
+            }
+        }
+        java.util.Collections.sort(in);
+        return in;
     }
 
     static String hex(byte[] b) {

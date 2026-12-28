@@ -100,6 +100,22 @@ final class OnlineTests {
         return false;
     }
 
+    /** 0.3.8 host switching: cards packed on Windows (line ends "\r\n") and on a Mac are the same cards; another word is another card. */
+    static void copyLineEnds() throws Exception {
+        Path dir = Files.createTempDirectory("packs");
+        String card = "Name:Ornithopter\nManaCost:0\nTypes:Artifact Creature Thopter\nPT:0/2\nK:Flying\n";
+        List<List<String>> got = new ArrayList<>();
+        for (String text : List.of(card, card.replace("\n", "\r\n"), card.replace("0/2", "0/3"))) {
+            Path z = dir.resolve(got.size() + ".zip");
+            try (var o = new java.util.zip.ZipOutputStream(Files.newOutputStream(z))) { o.putNextEntry(new java.util.zip.ZipEntry("o/ornithopter.txt")); o.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)); o.closeEntry(); }
+            got.add(HostSwitch.packed(z));
+            Files.delete(z);
+        }
+        Files.delete(dir);
+        check(got.get(0).equals(got.get(1)), "the same card packed on Windows and on a Mac: " + got);
+        check(!got.get(0).equals(got.get(2)), "another card is another card: " + got);
+    }
+
     static boolean inHand(JsonObject m, String player, String name) {
         JsonObject p = m.has("state") ? LiveTests.playerIn(m, player) : null;
         if (p == null || !p.has("hand")) return false;

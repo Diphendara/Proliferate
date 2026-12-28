@@ -342,6 +342,7 @@ public class LiveTests {
         run("sandboxNotInNormalGames", only, SandboxTests::sandboxNotInNormalGames);
         run("onlineHiddenInfo", only, OnlineTests::hiddenInfo);   // play with friends: see OnlineTests, docs/MULTIPLAYER.md
         run("onlineRelay", only, OnlineTests::relay);
+        run("copyLineEnds", only, OnlineTests::copyLineEnds);   // 0.3.8 host switching
         run("friendOverLimit", only, FriendLimitTests::friendOverLimit);   // 0.3.3: an answer over the host's message limit
         run("friendConcedesOverLimit", only, FriendLimitTests::friendConcedesOverLimit);
         run("emptySeats", only, JoinJourneyTests::emptySeats);   // 0.3.6: the ways into a friend's room, played through (JoinJourneyTests.java)
