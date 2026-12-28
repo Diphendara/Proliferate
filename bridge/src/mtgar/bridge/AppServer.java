@@ -1733,6 +1733,7 @@ public final class AppServer {
         boolean died() { return s.copyDied; }
         List<String> tokens() { return s.tokens; }
         void drop() { s.dropCopy(); }
+        void hurry(boolean on) { Thread t = s.runner; if (t != null) t.setPriority(on ? Thread.NORM_PRIORITY : Thread.MIN_PRIORITY + 1); }
         /** It is this app's game from here on. away = the seats (0 = the first) whose player is gone. */
         void takeOver(java.util.Set<Integer> away) throws Exception {
             stopCurrent("Another game goes on here.");

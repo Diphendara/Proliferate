@@ -429,7 +429,7 @@ public final class SwitchTry {
         hold = turnNow + 1;
         until(60_000, () -> turnNow >= hold);
         Thread.sleep(2500);
-        Page other = all.get(all.size() - 1);
+        Page other = all.get(all.size() - 1) == gone ? heir : all.get(all.size() - 1);
         String before = board(other.state);
         JsonObject whole = app.ask("board", null);   // the open question's board: every zone of every player, the dice too
         for (Page p : all) { p.state = null; p.here = p == gone ? false : p.here; }

@@ -311,7 +311,7 @@ final class HostSwitch {
             GameTape t = tape;
             JsonObject g = game;
             boolean may = t != null && t.broken() == null && people != null;
-            List<Heir> good = new ArrayList<>();
+            List<Heir> good = new ArrayList<>(), known = new ArrayList<>();   // near enough to take over at once; and all who may ask the relay
             if (may) for (Heir h : active()) {
                 if (!h.begun) {
                     JsonObject o = g.deepCopy();
@@ -322,17 +322,20 @@ final class HostSwitch {
                 }
                 JsonObject r = people.deepCopy();
                 r.addProperty("ticket", h.ticket);
-                r.addProperty("rank", Math.max(0, order.indexOf(h.guest.id)));
+                r.addProperty("rank", order.isEmpty() ? 0 : order.contains(h.guest.id) ? order.indexOf(h.guest.id) : order.size());
                 r.addProperty("me", h.guest.id);
                 String text = r.toString();
                 if (!text.equals(h.roster)) { h.roster = text; h.s.sendJson(r); }
                 send(h, t, false);
-                if (h.read > 0 && !h.busy && t.size() - h.read < FAR && System.currentTimeMillis() - h.heardAt < 60_000) good.add(h);
+                if (h.busy || System.currentTimeMillis() - h.heardAt >= 60_000) continue;
+                known.add(h);   // (still far behind, or not begun yet: it has what is written down, and asks when it has caught up. Unknown to the relay it would be refused for good)
+                if (h.read > 0 && t.size() - h.read < FAR) good.add(h);
             }
             good.sort(java.util.Comparator.comparingInt(h -> t.size() - h.read < 60 ? 0 : 1));   // (who is slow comes second; else who offered first)
             order = good.stream().map(h -> h.guest.id).collect(Collectors.toList());
-            tellRelay(good);
-            tellTable(t != null && may, good, t != null);
+            known.sort(java.util.Comparator.comparingInt(h -> good.contains(h) ? order.indexOf(h.guest.id) : HEIRS));
+            tellRelay(known);
+            tellTable(t != null && may, good, known, t != null);
         }
 
         /** On the game's thread: only puts what there is into the line, waits for nobody. */
@@ -372,13 +375,16 @@ final class HostSwitch {
         synchronized void again() { said = ""; }
 
         /** Everybody reads whose Proliferate could run the game on, or that nobody's can. */
-        private void tellTable(boolean may, List<Heir> good, boolean game) {
+        private void tellTable(boolean may, List<Heir> good, List<Heir> known, boolean game) {
             if (!game) { told = null; return; }
             JsonObject m = new JsonObject();
             m.addProperty("type", "heirs");
             JsonArray a = new JsonArray();
             if (may) for (Heir h : good) a.add(h.guest.name);
             m.add("names", a);
+            JsonArray c = new JsonArray();   // whose app still catches up: it can go on too, only later
+            if (may) for (Heir h : known) if (!good.contains(h)) c.add(h.guest.name);
+            if (c.size() > 0) m.add("coming", c);
             if (told != null && told.equals(m.toString())) return;
             told = m.toString();
             host.tellAll(room, m);
@@ -426,7 +432,7 @@ final class HostSwitch {
         private volatile String bad;
         private int tries, saidAt = -1;
         private long saidWhen;
-        private boolean saidBusy;
+        private boolean saidBusy, warmed;
         private int tight;
         final String newKey;
 
@@ -480,6 +486,8 @@ final class HostSwitch {
                 try {
                     if (ws == null && !refused) connect();
                     report();
+                    AppServer.Heirloom g = game;
+                    if (g != null) g.hurry(lostAt != 0);   // (everybody waits for it)
                     if (lostAt != 0 && !claiming && (ws == null)) maybeClaim();
                     Thread.sleep(ws == null ? 2000 + (int) (Math.random() * 1000) : 1000);
                 } catch (InterruptedException e) {
@@ -510,6 +518,13 @@ final class HostSwitch {
             m.addProperty("build", String.valueOf(build()));
             String no = cannot();
             if (no != null) m.addProperty("cannot", no);
+            else if (!warmed) {   // the cards are read before the game begins, not while it is already running
+                warmed = true;
+                Thread c = new Thread(() -> { try { LiveGame.initForge(); } catch (RuntimeException e) { System.err.println("[copy] the cards: " + e); } }, "copy-cards");
+                c.setDaemon(true);
+                c.setPriority(Thread.MIN_PRIORITY + 1);
+                c.start();
+            }
             GameTape t = tape;
             JsonObject g = what;
             if (t != null && g != null && bad == null) {
