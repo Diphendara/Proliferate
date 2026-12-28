@@ -76,6 +76,8 @@ public class LiveGame {
 
     /** Load Forge's card database once per Java process. */
     public static synchronized void initForge() {
+        // on a Turkish PC "MINING".toLowerCase() has another i: rules words must be the same everywhere (and in every copy of a game)
+        if (!"i".equals("I".toLowerCase())) java.util.Locale.setDefault(java.util.Locale.ENGLISH);
         if (forgeLoaded) return;
         System.setProperty("java.awt.headless", "true");
         GuiBase.setInterface(Platform.forgeGui(GuiDesktop::new));   // R21 arch: GuiDesktop unless a host (Android) set its own
