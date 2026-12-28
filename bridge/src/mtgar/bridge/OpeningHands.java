@@ -32,13 +32,16 @@ final class OpeningHands implements MulliganService.Table {
     private final Game game;
     private final List<Decider> seats;
     private final ReentrantLock turn = new ReentrantLock(true);
-    private final LinkedBlockingQueue<Runnable> answers = new LinkedBlockingQueue<>();
+    private final LinkedBlockingQueue<Next> answers = new LinkedBlockingQueue<>();
     private Player first;
 
     OpeningHands(Game game, List<Decider> seats) {
         this.game = game;
         this.seats = seats;
     }
+
+    /** What comes of an answer, for the game's thread. */
+    private record Next(Hand of, Runnable what) { }
 
     /** One person's opening hand. */
     private static final class Hand {
@@ -125,17 +128,26 @@ final class OpeningHands implements MulliganService.Table {
                     else m.mulligan();
                 }
             }
-            while (tape != null && open.stream().anyMatch(h -> h.first)) {   // everybody is asked before the first answer counts
-                turn.unlock();
-                try { Thread.sleep(2); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return true; } finally { turn.lock(); }
+            // Everybody is asked before the first answer counts. Who the AI plays for has answered by then without being asked: that comes first,
+            // seat by seat, until they have kept. (Later such an answer would wait for "one", held by a person's answer that waits for this thread.)
+            while (tape != null) {
+                while (open.stream().anyMatch(h -> h.first)) {
+                    turn.unlock();
+                    try { Thread.sleep(2); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return true; } finally { turn.lock(); }
+                }
+                Next next = answers.stream().min(java.util.Comparator.comparingInt(x -> x.of().seat.seatNumber())).orElse(null);
+                if (next == null) break;
+                answers.remove(next);
+                next.of().first = true;
+                next.what().run();
             }
             done(null);
             long overSince = 0;
             while (!open.isEmpty()) {
-                Runnable next = null;
+                Next next = null;
                 turn.unlock();
                 try { next = answers.poll(tape != null && tape.reading() ? 20 : 200, TimeUnit.MILLISECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return true; } finally { turn.lock(); }
-                if (next != null) next.run();
+                if (next != null) next.what().run();
                 // who has kept already and leaves: known at once, not only at the first turn (the last one left may still be choosing)
                 done.clear();
                 for (Decider d : seats) if (open.stream().noneMatch(h -> h.seat == d)) done.add(d);
@@ -195,11 +207,10 @@ final class OpeningHands implements MulliganService.Table {
                 next = question.call();
             } catch (Throwable e) {   // as if the game's thread had met it
                 next = () -> { if (e instanceof Error x) throw x; throw e instanceof RuntimeException x ? x : new IllegalStateException(e); };
-            } finally {
-                h.first = false;
-                turn.unlock();
             }
-            answers.add(next);
+            answers.add(new Next(h, next));   // (before "first" goes: run() looks for it then)
+            h.first = false;
+            turn.unlock();
         }, "Game-hand-" + h.seat.seatNumber(), 16L << 20);   // ("Game-": Forge goes by the name)
         t.setDaemon(true);
         t.start();
