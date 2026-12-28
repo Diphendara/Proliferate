@@ -673,8 +673,23 @@ public class Game {
         return timestamp;
     }
 
+    /**
+     * Proliferate (0.3.8): a number for the effects one ability makes. An ability's id counts through all games of the program, so the second
+     * game of an evening had other names for its effects than the same game on another computer. Timestamps belong to the game.
+     */
+    private final Map<Integer, Long> effectNumbers = new HashMap<>();
+    public final long getEffectNumber(int abilityId) {
+        Long n = effectNumbers.get(abilityId);
+        if (n == null) {
+            n = getNextTimestamp();
+            effectNumbers.put(abilityId, n);
+        }
+        return n;
+    }
+
     public void dangerouslySetTimestamp(long timestamp) {
         this.timestamp = timestamp;
+        effectNumbers.values().removeIf(n -> n > timestamp); // (taken back: these numbers come again)
     }
 
     /**
