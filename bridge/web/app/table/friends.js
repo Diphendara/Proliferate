@@ -412,6 +412,8 @@ export function createFriends(o) {
     /** A new connection: who the AI plays for now, who is here. */
     welcome(m) { canLeave = !!m.aiPlay; const moved = talkIs(m.talk, true); sitting(m.people); ais.clear(); mine = null; asked = false; root.querySelector('.tw-aiseat')?.remove(); for (const a of m.seatAi || []) seatAi(a, true); return moved; },
     passed(m) { o.dropQuestion?.(); toast(m.text || 'Your host passed for you this once.', '', 5000); },
+    /** Does the game run in somebody else's app than the first host's? */
+    get moved() { return !!runs; },
     playedByAi: name => [...ais.values()].includes(name),
     get away() { return !!mine; },
     get othersFirst() { return !!now && !now.disconnected; },   // the game is there, somebody else is asked

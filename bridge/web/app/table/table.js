@@ -784,7 +784,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     lostAt = 0; retry = 0;
     const note = $('.tw-over .tw-over-note'); if (note) note.textContent = '';
     const again = againBtn();
-    if (!again || isRemote) return;
+    if (movedOver() || !again || isRemote) return;
     let st = null; resultPending = true;   // "waiting" may come while we ask: it asks again, and only the newest answer counts
     const n = ++backAsk;
     try { const r = await fetch('/api/game/status', { cache: 'no-store' }); if (r.ok) st = await r.json(); } catch { /* no app server */ }
@@ -847,10 +847,21 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     onMessage({ ...st.lastResult, type: 'gameOver', state: st.lastResult.state || ctx.state });
   }
 
+  /** 0.3.8 host switching: a game that moved is over. Nobody can start the next one from here (its room was the first host's): what to do instead. False = an ordinary game. */
+  function movedOver() {
+    if (!isRemote || !friends.moved) return false;
+    const again = againBtn(), note = $('.tw-over .tw-over-note'), app = location.hash.startsWith('#/');
+    if (note) note.textContent = 'This game is over. To play again, one of you hosts a new table.';
+    if (!again) return true;
+    again.hidden = !app; again.disabled = false; again.classList.remove('tw-over-wait'); again.title = ''; again.textContent = 'Play with friends';   // (a browser can't host: only the words)
+    again.onclick = () => { exit(); setTimeout(() => { location.hash = '#/online'; }, 50); };
+    return true;
+  }
   /** After game over the socket closed: the result stays, but Rematch cannot work any more. */
   function serverGone(text) {
     ended = true;
     clearTimeout(reconnectTimer); reconnectTimer = 0;
+    if (movedOver()) return;
     const again = againBtn();
     // a phone's big button is never a dead one: a new game, or back to the friend's room page
     if (again && device.phone && again.matches('.tw-over-again')) {
@@ -5002,6 +5013,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (isRemote) {   // R10 online: only the host starts the next game (it starts for everyone)
       const again = over.querySelector('.tw-over-again');
       again.disabled = true; again.textContent = 'Waiting for the host'; again.title = 'The host starts the next game for everyone'; again.classList.add('tw-over-wait');
+      movedOver();
     }
     else if (withFriends) {   // 0.3.6: everybody back to the room, the same people and code, for a game with other decks
       const b = el('button', 'tw-btn tw-over-room', 'Back to the room'); b.title = 'Same people, same code. Everybody can take another deck.';
