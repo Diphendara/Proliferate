@@ -593,6 +593,7 @@ public class LiveTests {
         run("aiCommanderHome", only, AiCommanderHomeTests::aiCommanderHome);
         run("aiOpenPlayer", only, AiTargetsTests::openPlayer);   // 0.3.8
         run("aiBurnAnyRival", only, AiTargetsTests::burn);   // 0.3.8
+        run("aiWalkerOrPlayer", only, AiTargetsTests::walker);   // 0.3.8
         run("aiSweepFirst", only, AiTargetsTests::sweepFirst);   // 0.3.8
         run("aiShowdownWaits", only, AiReports036Tests::showdownWaits);   // fb-0254
         run("aiCantLoseFirst", only, AiReports036Tests::cantLoseFirst);   // fb-0258

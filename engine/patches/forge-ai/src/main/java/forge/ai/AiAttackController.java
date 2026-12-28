@@ -1612,7 +1612,32 @@ public class AiAttackController {
         return false;
     }
 
+    /**
+     * Proliferate 0.3.8 (owner, Dec 27, 2026: "a lot of times it targets a planeswalker immediately ... is that planeswalker actually a
+     * problem, or is another player the problem?"): every attack that didn't kill went at the planeswalkers first. Not when the player
+     * would be dead in two such attacks, and not at one that survives while it is a small part of what its controller has. One that is
+     * about to use its last ability always counts. The attackers a planeswalker doesn't need go at the player, as before.
+     */
+    private List<Card> worthAttacking(final List<Card> walkers) {
+        if (walkers.isEmpty() || attackers.isEmpty() || !SmartAi.on(ai, SmartAi.WALKER) || attackers.size() * blockers.size() > MOST_PAIRS) {
+            return walkers;
+        }
+        final double through = likelyDamage();
+        final boolean dying = defendingOpponent.canLoseLife() && !defendingOpponent.cantLoseForZeroOrLessLife()
+                && through >= 1 && through * 2 >= defendingOpponent.getLife();
+        final int board = ComputerUtil.evaluateBoardPosition(ai, defendingOpponent);
+        return CardLists.filter(walkers, pw -> {
+            final int loyalty = pw.getCounters(CounterEnumType.LOYALTY);
+            return ComputerUtilCard.nearLastAbility(pw)
+                    || !dying && (through >= loyalty || (50 + 20 * pw.getCMC() + 10 * loyalty) * 4 >= board);
+        });
+    }
+
+    /** What {@link #worthAttacking} said for this attack: the attackers that are left over later follow it. */
+    private List<Card> worthy;
+
     private GameEntity chooseDefender(final Combat c, final boolean bAssault) {
+        worthy = null;
         final FCollectionView<GameEntity> defs = c.getDefenders();
         if (defs.size() == 1) {
             return defs.getFirst();
@@ -1627,6 +1652,7 @@ public class AiAttackController {
         // 2. attack the chosen opponent's planeswalkers (unless Sanctum Lurker keeps them alive)
         List<Card> pwDefending = c.getDefendingPlaneswalkers().filter(pw -> defendingOpponent.sharesTeamWith(pw.getController())
                 && pw.getCounters(CounterEnumType.LOYALTY) > 0);
+        pwDefending = worthy = worthAttacking(pwDefending);
         if (!pwDefending.isEmpty()) {
             final Card pwNearUlti = ComputerUtilCard.getBestPlaneswalkerToDamage(pwDefending);
             return pwNearUlti != null ? pwNearUlti : ComputerUtilCard.getBestPlaneswalkerAI(pwDefending);
@@ -2234,7 +2260,7 @@ public class AiAttackController {
             FCollection<GameEntity> possibleDefenders = new FCollection<>(defendingOpponent);
             // a planeswalker with no loyalty left that stays in play (Sanctum Lurker) is a waste of an attack
             possibleDefenders.addAll(CardLists.filter(defendingOpponent.getPlaneswalkersInPlay(),
-                    pw -> pw.getCounters(CounterEnumType.LOYALTY) > 0));
+                    pw -> pw.getCounters(CounterEnumType.LOYALTY) > 0 && (worthy == null || worthy.contains(pw))));
 
             while (!left.isEmpty()) {
                 AITimeoutTracker.check();

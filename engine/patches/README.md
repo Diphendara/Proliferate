@@ -657,3 +657,5 @@ run don't have the script patches, so those tests put the patched script in plac
   modes when the AI is about to die. Test: `LiveTests aiSweepFirst`. Plain Java.
 - `forge-ai/.../ability/DamageDealAi.java`, `ComputerUtilCard.java` (`nearLastAbility`) (`SmartAi.BURN`, 0.3.8): burn weighs what it kills on all rivals' boards;
   a planeswalker that survives is only worth a card when it is about to use its last ability. Test: `LiveTests aiBurnAnyRival`. Plain Java.
+- `forge-ai/.../AiAttackController.java` (`worthAttacking`), `ability/ControlGainAi.java` (`SmartAi.WALKER`, 0.3.8): no attack at a planeswalker when its controller
+  is dead in two attacks, or when it survives and is a small part of that board; stealing weighs it like any card. Test: `LiveTests aiWalkerOrPlayer`. Plain Java.

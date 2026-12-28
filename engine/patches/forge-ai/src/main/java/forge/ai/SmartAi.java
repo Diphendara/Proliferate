@@ -82,6 +82,8 @@ public final class SmartAi {
 
     /** Burn looks at what every rival has, and a planeswalker is one target among the others (see DamageDealAi.bestToKill). */
     public static final String BURN = "burn";
+    /** An attack goes at a planeswalker only when that is the bigger problem than its controller (see AiAttackController.worthAttacking). */
+    public static final String WALKER = "walker";
 
     /** Built and tested, but not better in games of the new AI against the old one: off in the app. */
     private static final java.util.Set<String> OFF = java.util.Set.of(TARGET, BLOCK_TRADE);

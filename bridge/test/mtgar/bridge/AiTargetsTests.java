@@ -147,4 +147,45 @@ final class AiTargetsTests {
         f.check(n.contains("Jace"), "unless it is about to use its last ability (" + n + ")");
         f.done();
     }
+
+    /** How many creatures attack a planeswalker and how many its controller on the first turn: "4+0". */
+    private static String split(String... lines) throws Exception {
+        AiChoiceTests.Seat s = AiChoiceTests.board(4, 3, null, lines);
+        int walker = 0, player = 0;
+        synchronized (s.log) {
+            for (String l : s.log) if (l.startsWith("ATTACK Opponent -> ") && l.contains("@ turn 2 ")) {
+                int n = l.substring(l.indexOf(": ") + 2, l.indexOf(" @ turn")).split("\\), |, (?=[A-Z])").length;
+                if (l.startsWith("Jace", 19)) walker += n; else player += n;
+            }
+        }
+        return walker + "+" + player;
+    }
+
+    private static boolean steals(String card, String... lines) throws Exception {
+        return AiChoiceTests.board(4, 3, null, lines).cast("Opponent", "Agent of Treachery").toString().contains("[" + card);
+    }
+
+    static void walker() throws Exception {
+        AiChoiceTests.Findings f = new AiChoiceTests.Findings();
+        String giants = "p1battlefield=" + many("Hill Giant", 4), jace = "p3battlefield=Jace Beleren|Counters:LOYALTY=", rich = ";" + many("Gilded Lotus", 3);
+        String[] dying = { giants, "p0battlefield=Wastes", "p2battlefield=Wastes", "p3life=20", jace + "3" + rich };
+        without(SmartAi.WALKER, () -> { String o = split(dying); f.check(!o.startsWith("0"), "0.3.7: the planeswalker first, though its controller is nearly dead: " + o); });
+        String a = split(dying);
+        f.check(a.equals("0+4"), "twelve damage at twenty life: the player, dead in two attacks (" + a + ")");
+        a = split(giants, "p0battlefield=Wastes", "p2battlefield=Wastes", "p3life=40", jace + "3" + rich);
+        f.check(!a.startsWith("0"), "at 40 life the planeswalker it can kill is worth it (" + a + ")");
+        a = split(giants, "p0battlefield=Wastes", "p2battlefield=Wastes", "p3life=20", jace + "10" + rich);
+        f.check(!a.startsWith("0"), "about to use its last ability: the planeswalker, whatever else (" + a + ")");
+        String[] survives = { "p1battlefield=Hill Giant", "p0battlefield=Wastes", "p2battlefield=Wastes", "p3life=40", jace + "6;" + many("Gilded Lotus", 9) };
+        without(SmartAi.WALKER, () -> { String o = split(survives); f.check(o.equals("1+0"), "0.3.7: one Giant at a planeswalker with six loyalty: " + o); });
+        a = split(survives);
+        f.check(a.equals("0+1"), "a small part of a big board, and it would survive: the player (" + a + ")");
+        String[] steal = { "p1hand=Agent of Treachery", "p1battlefield=" + many("Island", 7), "p0battlefield=Jace Beleren|Counters:LOYALTY=3", "p2battlefield=Colossal Dreadmaw", "p3battlefield=Wastes" };
+        without(SmartAi.WALKER, () -> f.check(steals("Jace Beleren", steal), "0.3.7: steals a planeswalker with three loyalty, not the 6/6"));
+        f.check(steals("Colossal Dreadmaw", steal), "steals the 6/6");
+        steal[2] = "p0battlefield=Liliana, Dreadhorde General|Counters:LOYALTY=6";
+        steal[3] = "p2battlefield=Grizzly Bears";
+        f.check(steals("Liliana, Dreadhorde General", steal), "but Liliana before a Bear");
+        f.done();
+    }
 }
