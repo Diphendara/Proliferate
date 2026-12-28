@@ -47,7 +47,7 @@ cases.owned = async (b, eq) => {
   const none = server(), a = await lab(b, none, 'optimize');
   eq('nobody without a collection sees the switch', [await a.page.locator('#opLands').count(), await a.page.locator('#opMine').count(), none.plans.pop().mine], [1, 0, undefined]);
   await a.close();
-  const s = server(2431), { page: p, close } = await lab(b, s, 'optimize'), side = () => p.locator('.op-col.in .op-card summary').evaluateAll(l => l.map(x => x.querySelector('.nm').textContent.trim() + ': ' + x.querySelector('.pr').textContent.trim()));
+  const s = server(2431), { page: p, close } = await lab(b, s, 'optimize'), side = () => p.locator('.op-col.in .op-card summary').evaluateAll(l => l.map(x => x.querySelector('.nm').textContent.replace(/\s+/g, ' ').trim() + ': ' + x.querySelector('.pr').textContent.trim()));
   eq('off to begin with', [await p.locator('#opMine').isChecked(), s.plans.pop().mine, await side()], [false, undefined, ['Goblin Recruiter: about $2.50 Buy', 'Impact Tremors: about $2.50 Buy']]);
   await p.locator('label:has(#opMine)').click(); await sleep(700);
   eq('on: asked for, and the owned card has no price and no shop', [s.plans.pop().mine, await side()], [true, ['Goblin Matron: You own it', 'Impact Tremors you own Explore for this: about $2.50 Buy']]);
