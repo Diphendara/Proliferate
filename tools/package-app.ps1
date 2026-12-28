@@ -77,7 +77,8 @@ Write-Host ("   build flavour: " + $(if ($Friends) { "private test version (take
 Copy-Item $forgeJar.FullName "$stage\lib\forge.jar"
 
 Write-Host "== 3/6 Java runtime (jlink, keeps bin\java.exe for the server process)"
-& "$jdk\bin\jlink.exe" --add-modules "java.se,jdk.unsupported,jdk.crypto.ec,jdk.zipfs,jdk.httpserver,jdk.net,jdk.localedata,jdk.management" `
+# 0.3.8: jdk.incubator.foreign: KeepAwake asks Windows not to sleep while friends play (it was a hidden PowerShell, which antivirus programs suspect)
+& "$jdk\bin\jlink.exe" --add-modules "java.se,jdk.unsupported,jdk.crypto.ec,jdk.zipfs,jdk.httpserver,jdk.net,jdk.localedata,jdk.management,jdk.incubator.foreign" `
     --strip-debug --no-header-files --no-man-pages --generate-cds-archive --output "$stage\runtime"   # R14 release: CDS archive = faster JVM start
 if ($LASTEXITCODE) { throw "jlink failed" }
 

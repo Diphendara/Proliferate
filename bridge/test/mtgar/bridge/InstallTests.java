@@ -60,6 +60,7 @@ final class InstallTests {
         m.put("startJavaDamaged", InstallTests::startJavaDamaged);
         m.put("startServerDies", InstallTests::startServerDies);
         m.put("startTroubleWords", InstallTests::startTroubleWords);
+        m.put("keepAwakeEnds", InstallTests::keepAwakeEnds);
         m.put("startSecondAccount", InstallTests::startSecondAccount);
         m.put("startClickDuringRestart", InstallTests::startClickDuringRestart);
         m.put("replacedWhileRunning", InstallTests::replacedWhileRunning);
@@ -429,6 +430,48 @@ final class InstallTests {
         }
         check(StartTrouble.missing(root, java, StartTrouble.Copy.STORE).contains("press Repair"), "the Store version is repaired");
         check(StartTrouble.noBrowser("http://127.0.0.1:7778/app/").contains("http://127.0.0.1:7778/app/"), "the address is named");
+    }
+
+    // ------------------------------------------------------------------ 0.3.8: the PC stays awake while friends play (KeepAwake)
+
+    /** Stands in for the app: a hosted game that lasts until the file is gone; then the app goes on. */
+    static final class Hosting {
+        public static void main(String[] a) throws Exception {
+            KeepAwake.CHECK_MS = 200;
+            KeepAwake.during(() -> new java.io.File(a[0]).exists());
+            for (String was = ""; ; Thread.sleep(50)) if (!was.equals(KeepAwake.state)) System.out.println("state " + (was = KeepAwake.state));
+        }
+    }
+
+    private static List<ProcessHandle> helpers(Process app) {   // (conhost.exe is Windows' own, one for each program without a window)
+        return app.descendants().filter(h -> !h.info().command().orElse("").endsWith("conhost.exe")).toList();
+    }
+
+    /** Windows takes the request; its helper is a plain Java and is gone after the game, and also when the app is killed. */
+    static void keepAwakeEnds() throws Exception {
+        if (!ProliferateMain.isWindows()) { System.out.println("  skipped: the Mac has caffeinate"); return; }
+        for (boolean killed : new boolean[] {false, true}) {
+            Path dir = Files.createTempDirectory("prolif-awake"), game = Files.writeString(dir.resolve("game"), ""), out = dir.resolve("out.txt");
+            Process app = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Xmx64m", "-cp", System.getProperty("java.class.path"),
+                    "mtgar.bridge.InstallTests$Hosting", game.toString()).redirectErrorStream(true).redirectOutput(out.toFile()).start();
+            try {
+                for (int i = 0; i < 100 && !Files.readString(out).contains("state awake"); i++) Thread.sleep(100);
+                check(Files.readString(out).contains("state awake"), "Windows took the request: " + Files.readString(out));
+                List<ProcessHandle> helpers = helpers(app);
+                check(helpers.size() == 1 && helpers.get(0).info().command().orElse("").endsWith("java.exe"), "one helper, a plain Java: " + helpers.stream().map(ProcessHandle::info).toList());
+                if (killed) app.destroyForcibly();
+                else Files.delete(game);
+                helpers.get(0).onExit().get(10, java.util.concurrent.TimeUnit.SECONDS);
+                if (!killed) {
+                    for (int i = 0; i < 50 && (!helpers(app).isEmpty() || !Files.readString(out).stripTrailing().endsWith("state off")); i++) Thread.sleep(100);
+                    check(app.isAlive() && helpers(app).isEmpty() && Files.readString(out).stripTrailing().endsWith("state off"), "the app goes on without it: " + Files.readString(out));
+                }
+            } finally {
+                app.descendants().forEach(ProcessHandle::destroyForcibly);
+                app.destroyForcibly().waitFor();
+                Updater.deleteTree(dir);
+            }
+        }
     }
 
     // ------------------------------------------------------------------ two accounts, clicks at bad moments, other programs
