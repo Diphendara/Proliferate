@@ -341,6 +341,8 @@ final class OnlineTests {
             check("KABC234".equals(back.next(5000)), "the host takes its room back with its key");
             Ws guest4 = Ws.tryOpen(base + "/g/ABC234");
             check(guest4 != null, "friends can connect again");
+            String open4 = back.next(5000);   // (before the line breaks: on a slow PC the guest was not in the room yet and was told "host reconnecting")
+            check(open4 != null && open4.startsWith("O"), "and the host hears it: " + open4);
             back.abort();   // 0.3.6: the host's line breaks for a moment
             Thread.sleep(300);
             guest4.send("click");   // (nobody there to hear it: no reason to lose the line)
