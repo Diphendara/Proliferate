@@ -109,7 +109,7 @@ export async function browser() {
       try { return await r.fulfill({ body: fs.readFileSync(ctx.web + p), contentType: MIME[p.split('.').pop()] || 'application/octet-stream' }); } catch { return r.fulfill({ status: 404, body: '' }).catch(() => {}); }
     });
     // asked once and seen: the tour, What's new, the walkthrough
-    const seen = { 'stackwise.sessions': '5', 'app.tourSeen': '1', 'app.whatsNewSeen': '0.3.3', 'app.walkthrough': '{"off":true,"watched":true,"shown":9}' };
+    const seen = { 'stackwise.sessions': '5', 'stackwise.labRows': '"text"',   /* the Deck Lab's text box, for the checks that type into it */ 'app.tourSeen': '1', 'app.whatsNewSeen': '0.3.3', 'app.walkthrough': '{"off":true,"watched":true,"shown":9}' };
     const p0 = await ctx.newPage(); await p0.goto(ORIGIN + '/blank.html');
     await p0.evaluate(o => { for (const k in o) localStorage.setItem(k, o[k]); }, { ...seen, ...state });
     const add = async (h = hash) => {
