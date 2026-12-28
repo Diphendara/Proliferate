@@ -116,4 +116,35 @@ final class AiTargetsTests {
         }
         f.done();
     }
+
+    /** What the AI's Lightning Bolt hits first, or "held". */
+    private static String bolt(String... lines) throws Exception {
+        List<String> l = new ArrayList<>(List.of("p1hand=Lightning Bolt", "p1battlefield=Mountain", "p0life=15", "p3battlefield=Wastes"));
+        l.addAll(List.of(lines));
+        List<String> c = AiChoiceTests.board(4, 6, null, l.toArray(new String[0])).cast("Opponent", "Lightning Bolt");
+        return c.isEmpty() ? "held" : c.get(0).substring(c.get(0).indexOf("-> ") + 3, c.get(0).indexOf(" @ "));
+    }
+
+    static void burn() throws Exception {
+        AiChoiceTests.Findings f = new AiChoiceTests.Findings();
+        String[] other = { "p0battlefield=Grizzly Bears", "p2battlefield=Vampire Nighthawk;Hill Giant" };
+        without(SmartAi.BURN, () -> { String o = bolt(other); f.check(!o.contains("Nighthawk"), "0.3.7: only You, with the least life, are looked at: " + o); });
+        String n = bolt(other);
+        f.check(n.contains("Nighthawk"), "Third's Nighthawk, not the Bears of the one with the least life (" + n + ")");
+        n = bolt("p0battlefield=Vampire Nighthawk", "p2battlefield=Grizzly Bears;Grizzly Bears");
+        f.check(n.contains("Nighthawk"), "your Nighthawk when that is the best (" + n + ")");
+        String[] small = { "p0battlefield=Jace Beleren|Counters:LOYALTY=3", "p2battlefield=Vampire Nighthawk;Hill Giant" };
+        without(SmartAi.BURN, () -> { String o = bolt(small); f.check(o.contains("Jace"), "0.3.7: a planeswalker before everything else: " + o); });
+        n = bolt(small);
+        f.check(n.contains("Nighthawk"), "a small planeswalker against a Nighthawk: the Nighthawk (" + n + ")");
+        n = bolt("p0battlefield=Liliana, Dreadhorde General|Counters:LOYALTY=3;Grizzly Bears", "p2battlefield=Hill Giant");
+        f.check(n.contains("Liliana"), "a mighty planeswalker it can kill: that one (" + n + ")");
+        String[] hurt = { "p0battlefield=Jace Beleren|Counters:LOYALTY=6;Colossal Dreadmaw", "p2battlefield=Colossal Dreadmaw" };
+        without(SmartAi.BURN, () -> { String o = bolt(hurt); f.check(o.contains("Jace"), "0.3.7: the card is spent on a planeswalker that survives it: " + o); });
+        n = bolt(hurt);
+        f.check(!n.contains("Jace"), "a planeswalker that survives it isn't worth the card (" + n + ")");
+        n = bolt("p0battlefield=Jace Beleren|Counters:LOYALTY=10;Colossal Dreadmaw", "p2battlefield=Colossal Dreadmaw");
+        f.check(n.contains("Jace"), "unless it is about to use its last ability (" + n + ")");
+        f.done();
+    }
 }

@@ -655,3 +655,5 @@ run don't have the script patches, so those tests put the patched script in plac
 - `forge-ai/.../ability/DamageAllAi.java`, `CharmAi.java`, `PumpAllAi.java`, `DestroyAllAi.java` (`SmartAi.SWEEP`, 0.3.8): damage to each creature and
   -X/-X for each creature count what every rival loses, not only the one with the least (or the most) life, and a sweep is asked before a card's other
   modes when the AI is about to die. Test: `LiveTests aiSweepFirst`. Plain Java.
+- `forge-ai/.../ability/DamageDealAi.java`, `ComputerUtilCard.java` (`nearLastAbility`) (`SmartAi.BURN`, 0.3.8): burn weighs what it kills on all rivals' boards;
+  a planeswalker that survives is only worth a card when it is about to use its last ability. Test: `LiveTests aiBurnAnyRival`. Plain Java.

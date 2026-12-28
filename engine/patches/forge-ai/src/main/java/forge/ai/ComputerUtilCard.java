@@ -162,6 +162,19 @@ public class ComputerUtilCard {
                 .orElse(null);
     }
 
+    /** Proliferate 0.3.8: a planeswalker that can pay for its last ability on its controller's next turn. */
+    public static boolean nearLastAbility(final Card pw) {
+        final int loyalty = pw.getCounters(CounterEnumType.LOYALTY);
+        for (final SpellAbility sa : pw.getSpellAbilities()) {
+            final CostRemoveCounter cost = sa.hasParam("Ultimate") ? sa.getPayCosts().getCostPartByType(CostRemoveCounter.class) : null;
+            final Integer price = cost == null ? null : cost.convertAmount();
+            if (price != null && price > 0 && price - loyalty <= 1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static Card getBestPlaneswalkerToDamage(final List<Card> pws) {
         Card bestTgt = null;
 
