@@ -681,3 +681,5 @@ run don't have the script patches, so those tests put the patched script in plac
   the game ended with an error. Test: `LiveTests halvesGone`. Plain Java.
 - `forge-ai/.../ability/ChooseGenericAi.java` (0.3.8, fb-0506, new patch): "your choice of a +1/+1 counter or two charge counters on target artifact" (Inspirit, Flagship
   Vessel) names no AI logic, so the AI never chose a target. Now: charge counters where they do something, else +1/+1 on a creature. Test: `LiveTests r28Inspirit`. Plain Java.
+- `forge-ai/.../ability/PlayAi.java` (0.3.8): `Valid$` without `ValidZone$` means the hand, as in PlayEffect; it was null, and the AI's whole decision ended with an error.
+  `cardsfolder/t/the_face_of_boe.txt`: `+YouCtrl` added; it offered the suspend spells of every player's hand. Test: `LiveTests r28FaceOfBoe`. Plain Java.

@@ -14,7 +14,7 @@ import forge.game.zone.ZoneType;
 final class ReportsDec28Tests {
     private ReportsDec28Tests() {}
 
-    static final String[] TESTS = { "r28Inspirit", "r28Worldslayer", "r28Arachno" };
+    static final String[] TESTS = { "r28Inspirit", "r28Worldslayer", "r28Arachno", "r28FaceOfBoe" };
 
     static void run(String name) throws Exception {
         AiChoiceTests.Findings f = new AiChoiceTests.Findings();
@@ -22,6 +22,7 @@ final class ReportsDec28Tests {
             case "r28Inspirit" -> inspirit(f);
             case "r28Worldslayer" -> worldslayer(f);
             case "r28Arachno" -> arachno(f);
+            case "r28FaceOfBoe" -> faceOfBoe(f);
             default -> throw new IllegalArgumentException(name);
         }
         f.done();
@@ -91,6 +92,26 @@ final class ReportsDec28Tests {
             f.check(s.life("You") == 30, "no damage to you: " + s.life("You"));
             f.check(count(s, 0, "Spider") == 2, "both Spiders live: " + count(s, 0, "Spider"));
         }
+    }
+
+    /** Found by an automatic game (PreconSoak, Dec 28): The Face of Boe offered the suspend spells of every hand, and the AI that had it lost its turn to an error. */
+    private static void faceOfBoe(AiChoiceTests.Findings f) throws Exception {
+        StringBuilder asked = new StringBuilder();
+        boolean[] used = { false };
+        AiChoiceTests.board(2, 2, d -> {
+            if (used[0] && !BoardsQaTests.is(d, "priority")) asked.append(d);
+            if (used[0] || !BoardsQaTests.is(d, "priority")) return null;
+            JsonObject r = choose(d, "The Face of Boe");
+            used[0] = r != null;
+            return r;
+        }, "p0hand=Rift Bolt", "p0battlefield=The Face of Boe;Mountain", "p1hand=Search for Tomorrow", "p1battlefield=Forest");
+        f.check(used[0] && asked.indexOf("Rift Bolt") >= 0, "you are asked about your Rift Bolt: " + used[0] + " " + asked);
+        f.check(asked.indexOf("Search for Tomorrow") < 0, "and never see the opponent's card: " + asked);
+        AiChoiceTests.Seat s = AiChoiceTests.board(2, 3, d -> null, "p1hand=Rift Bolt;Raging Goblin", "p1battlefield=The Face of Boe;Mountain;Mountain");
+        f.check(count(s, 1, "Raging Goblin") == 1, "the AI with The Face of Boe still plays its cards: " + s.log);
+        int left = 0;
+        for (Card c : s.game.getRegisteredPlayers().get(1).getCardsIn(ZoneType.Hand)) if (c.getName().equals("Rift Bolt")) left++;
+        f.check(left == 0, "and casts Rift Bolt with it: " + s.log);
     }
 
     private static JsonObject choose(JsonObject d, String label) {
