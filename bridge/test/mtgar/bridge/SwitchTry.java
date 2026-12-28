@@ -83,7 +83,7 @@ public final class SwitchTry {
             this.ws = ws;
             Path decks = Files.createDirectories(out.resolve(name).resolve("my-decks"));
             List<String> c = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Xmx" + System.getProperty("app.xmx", "1300m")));
-            for (String k : List.of("proliferate.hostSwitch", "proliferate.hostSwitch.gone", "proliferate.hostSwitch.freeMb", "proliferate.hostSwitch.heapMb")) if (System.getProperty(k) != null) c.add("-D" + k + "=" + System.getProperty(k));
+            for (String k : List.of("proliferate.hostSwitch", "proliferate.hostSwitch.gone", "proliferate.hostSwitch.freeMb", "proliferate.hostSwitch.heapMb", "proliferate.hostSwitch.next")) if (System.getProperty(k) != null) c.add("-D" + k + "=" + System.getProperty(k));
             c.addAll(List.of("-Djava.awt.headless=true", "-Dproliferate.online=on", "-Dio.netty.tryReflectionSetAccessible=true", "-Dfile.encoding=UTF-8", "-Dproliferate.data=" + out.resolve(name).resolve("data"), "-cp", System.getProperty("java.class.path"),
                     "mtgar.bridge.SwitchTry", "app", String.valueOf(ws), relay, decks.toString(), System.getProperty("app.web")));
             ProcessBuilder b = new ProcessBuilder(c);
@@ -253,6 +253,8 @@ public final class SwitchTry {
         hana.ready();
         App ben = new App("ben", port + 10, relay, out);
         ben.ready();
+        App ann = Boolean.getBoolean("try.ann") ? new App("ann", port + 20, relay, out) : null;   // a second heir
+        if (ann != null) ann.ready();
         JsonObject h = obj("{'name':'Hana','format':'commander','lan':false,'online':true,'houseRules':true}");
         h.add("deck", deck(r, precons));
         JsonArray seats = new JsonArray();
@@ -287,14 +289,26 @@ public final class SwitchTry {
         me.seat1 = port;
         me.table();
         ben.ask("heir", heir(b));
+        if (ann != null) { Thread.sleep(1500); ann.ask("heir", heir(all.get(2))); }
         OUT.println("seed " + seed + ": " + people + " people, " + ais + " AIs, room " + code + ": started");
         long began = System.currentTimeMillis();
         if (!until(t1 * 30_000L, () -> turnNow >= t1 || finished(all))) end("FAILED: stands still at turn " + turnNow + " " + where(all));
         if (finished(all)) end("OK (over before the switch)");
         JsonObject c = ben.ask("copy", null);
         OUT.println("turn " + turnNow + " after " + (System.currentTimeMillis() - began) / 1000 + " s; Ben's copy: " + c + "; the table reads: " + all.get(all.size() - 1).heirs + "; memory: hana " + hana.ask("memory", null).get("mb") + " MB, ben " + ben.ask("memory", null).get("mb") + " MB");
-        change(all, b, me, hana, ben, how, "Ben");
+        if (ann != null) OUT.println("Ann's copy: " + ann.ask("copy", null));
+        change(all, b, me, hana, ben, how, ann == null || !Boolean.getBoolean("try.either") ? "Ben" : "Ben or Ann");
         if (t2 <= 0) { finish(all, t3); }
+        if (ann != null) {   // Hana stays away; the new host drops out too
+            until(Math.max(90_000L, (t2 - turnNow + 4) * 30_000L), () -> turnNow >= t2 || finished(all));
+            if (finished(all)) end("OK (over before the second switch)");
+            boolean isAnn = "Ann".equals(all.get(all.size() - 1).runs);
+            App now = isAnn ? ann : ben, next = isAnn ? ben : ann;
+            OUT.println("turn " + turnNow + "; the other copy: " + next.ask("copy", null) + "; the table reads: " + all.get(all.size() - 1).heirs);
+            all.remove(me);
+            change(all, isAnn ? b : all.get(1), isAnn ? all.get(1) : b, now, next, how, isAnn ? "Ben" : "Ann");
+            finish(all, t3);
+        }
 
         // Hana starts Proliferate again: her page finds the way back
         App hana2 = new App("hana", port, relay, out);
@@ -351,11 +365,12 @@ public final class SwitchTry {
         if (!others(before, gone.name).equals(others(after, gone.name))) end("FAILED: another board: " + before + "\n   now " + after);
         JsonObject asked = new JsonObject();
         asked.add("from", whole.get("tick"));
+        if (name.contains(" or ") && !next.ask("info", null).toString().contains("\"runs\"") && !name.startsWith(other.runs)) { OUT.println(other.runs + " was first"); hold = Integer.MAX_VALUE; return; }
         JsonObject now = next.ask("board", asked);
         boolean same = now.has("board") && now.get("board").equals(whole.get("board"));
         OUT.println("whole board at the open question (tick " + whole.get("tick") + ", there " + now.get("tick") + "), hidden zones and dice too: " + (same ? "SAME" : "DIFFERENT"));
         if (!same) { OUT.println(str(whole, "board") + "\n-----\n" + str(now, "board")); end("FAILED: not the same game"); }
-        if (!name.equals(other.runs)) OUT.println("WRONG: the page reads that " + other.runs + " runs the game");
+        if (!name.contains(other.runs) || other.runs.isEmpty()) OUT.println("WRONG: the page reads that " + other.runs + " runs the game");
         hold = Integer.MAX_VALUE;
     }
 

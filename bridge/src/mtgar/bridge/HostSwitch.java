@@ -41,7 +41,7 @@ final class HostSwitch {
     /** Without a word from the host for so long, a friend's app may ask the relay for the room (the relay counts too). */
     static long GONE_MS = Long.getLong("proliferate.hostSwitch.gone", 180_000);
     /** The next heir waits that much longer. */
-    static long NEXT_MS = 15_000;
+    static long NEXT_MS = Long.getLong("proliferate.hostSwitch.next", 15_000);
     /** A copy needs memory: this much heap at most allowed and this much free on the PC. */
     static final long HEAP = Long.getLong("proliferate.hostSwitch.heapMb", 2_000) << 20, FREE = Long.getLong("proliferate.hostSwitch.freeMb", 2_000) << 20;
 
@@ -165,7 +165,7 @@ final class HostSwitch {
             final OnlineHost.Session s;
             final OnlineHost.Guest guest;
             final String ticket, why;
-            boolean begun, bad;
+            boolean begun, bad, busy;
             int sent, has, read, turn, tries;
             long horizon = -1, sentAt, heardAt = System.currentTimeMillis();
             String roster = "";
@@ -195,6 +195,7 @@ final class HostSwitch {
             for (Heir h : heirs) if (h.s == s && str(m, "g").equals(game == null ? "" : str(game, "g"))) {
                 h.read = num(m, "n");
                 h.turn = num(m, "turn");
+                h.busy = m.has("busy");
                 h.heardAt = System.currentTimeMillis();
                 if (m.has("bad") && !h.bad && h.begun) {
                     boolean again = h.tries++ < 1;   // once more from the start, then this app is no heir in this game
@@ -253,6 +254,8 @@ final class HostSwitch {
             return l.size() > HEIRS ? l.subList(0, HEIRS) : l;
         }
 
+        private List<String> order = List.of();   // who may take over first
+
         private static final int PART = 200, AHEAD = 1500;
 
         /** people = who sits where (null: this table can't be handed over). Asked for before this lock is taken: the room has its own. */
@@ -271,14 +274,15 @@ final class HostSwitch {
                 }
                 JsonObject r = people.deepCopy();
                 r.addProperty("ticket", h.ticket);
-                r.addProperty("rank", active().indexOf(h));
+                r.addProperty("rank", Math.max(0, order.indexOf(h.guest.id)));
                 r.addProperty("me", h.guest.id);
                 String text = r.toString();
                 if (!text.equals(h.roster)) { h.roster = text; h.s.sendJson(r); }
                 send(h, t, false);
-                if (h.read > 0 && t.size() - h.read < 400 && System.currentTimeMillis() - h.heardAt < 60_000) good.add(h);
+                if (h.read > 0 && !h.busy && t.size() - h.read < 400 && System.currentTimeMillis() - h.heardAt < 60_000) good.add(h);
             }
-            good.sort(java.util.Comparator.comparingInt(h -> h.guest.friend.isEmpty() ? 1 : 0));   // (stable: who offered first)
+            good.sort(java.util.Comparator.comparingInt(h -> t.size() - h.read < 60 ? 0 : 1));   // (who is slow comes second; else who offered first)
+            order = good.stream().map(h -> h.guest.id).collect(Collectors.toList());
             tellRelay(good);
             tellTable(t != null && may, good, t != null);
         }
@@ -363,6 +367,7 @@ final class HostSwitch {
         private volatile String bad;
         private int tries, saidAt = -1;
         private long saidWhen;
+        private boolean saidBusy;
         final String newKey;
 
         Copy(AppServer app, String base, String code, String key) {
@@ -521,6 +526,8 @@ final class HostSwitch {
             Net.WebSocket w = ws;
             int at = bad != null ? -2 : t == null ? -1 : t.read();
             long now = System.currentTimeMillis();
+            boolean busy = app.busy();
+            if (busy != saidBusy) saidAt = -1;
             if (w == null || at == -1 || at == saidAt && now - saidWhen < 20_000 || now - saidWhen < 3_000 && at != -2) return;
             JsonObject m = new JsonObject();
             m.addProperty("type", "copyAt");
@@ -528,6 +535,8 @@ final class HostSwitch {
             m.addProperty("n", Math.max(0, at));
             if (t != null) m.addProperty("turn", t.turnReached);
             if (bad != null) m.addProperty("bad", bad);
+            if (busy) m.addProperty("busy", true);   // (a game or a room of its own: it can't take this one over now)
+            saidBusy = busy;
             w.sendText(m.toString());
             saidAt = at;
             saidWhen = now;
