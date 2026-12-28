@@ -357,7 +357,7 @@ if (!lite) startUpdateNotices();
 startLeaveGuard();
 // 0.3.8: a game with friends ran here when Proliferate was closed or the PC went off: it may have gone on in a friend's app, and the seat there is kept
 get('/api/online/info').then(async i => {
-  if (i?.back && (await import('./common/lobby.js')).takeBack(i, post) && !location.hash.startsWith('#/online')) toast("Your last game with friends may have gone on in a friend's Proliferate. Your seat is kept there.", '', 15000, { label: 'Play with friends', run: () => { location.hash = '#/online'; } });
+  if (i?.back && !gameMounted() && (await import('./common/lobby.js')).takeBack(i, post)) { if (!location.hash.startsWith('#/online')) location.hash = '#/online'; }   // back to the seat by itself
 }).catch(() => {});
 // 2026-12-18 QA m4: outside links (Ko-fi, GitHub, Scryfall, EDHREC, stores...) open in the default browser. They opened
 // inside the app window's own browser profile, and a window left open that way also kept the server running after the

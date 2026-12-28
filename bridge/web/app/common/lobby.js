@@ -137,6 +137,8 @@ export function connectLobby(url, { room, name, key = '', app = '', back = '', p
         whyNoRoom(url, room).then(t => { if (!left) call('onGone', t, 'unreachable'); });
         return;
       }
+      // 0.3.8: the first host waits for a friend's app to go on. After its three minutes and some more nobody will
+      if (!opened && !offline() && Date.now() - began > 270000 && ranHere()) { closed = true; call('onGone', 'Your last game with friends is over. Nobody could go on with it.', 'closed'); return; }
       schedule();
     };
     if (packs) readPacked(my, { onText: take, onClose: my.onclose, onBad: () => { my.close(); my.onclose?.({ code: 1006 }); my.onclose = null; } });
@@ -149,7 +151,7 @@ export function connectLobby(url, { room, name, key = '', app = '', back = '', p
     const delay = Math.min(10000, 1000 * 2 ** retry);
     retry = Math.min(retry + 1, 5);
     const quiet = !((opened || lobbyKey) && retry > 2) ? ''
-      : !opened && ranHere() ? "Nobody runs your game yet. A friend's Proliferate needs about 3 minutes to go on with it. If nobody at your table has the app, the game is over. "   // (0.3.8: the first host, back early)
+      : !opened && ranHere() ? "A friend's Proliferate needs about 3 minutes to go on with your game. You are back in your seat as soon as it does. "   // (0.3.8: the first host, back early)
       : goesOn ? "Your host's PC doesn't answer. Your seat is kept. If a friend here can run the game, it goes on there within about 3 minutes. "
       : "Your host's PC doesn't answer. If it only sleeps, your seat is kept. If Proliferate was closed there, ask your host for a new link. ";
     call('onStatus', 'reconnecting', `${offline() ? `You are offline. Check your Wi-Fi. ${opened ? 'Your seat is kept. ' : ''}` : quiet}Reconnecting in ${Math.round(delay / 1000)} s…`);
@@ -202,11 +204,21 @@ export function safeLine(names, { host = '', me = '' } = {}) {
   if (!host) return who ? `If you close Proliferate or your computer goes off, the game goes on in ${who} Proliferate within about 3 minutes.` : "The game runs on your computer. Nobody else here can run it right now, so keep Proliferate open until the game ends.";
   return who ? `If ${host}'s PC goes off, the game goes on in ${who} Proliferate within about 3 minutes${names.includes(me) ? `, so keep ${names.length > 1 ? 'yours' : 'it'} open` : ''}.` : `The game runs on ${host}'s PC. Nobody else here can run it right now, so it ends if Proliferate is closed there.`;
 }
-/** A table hosted here that may have gone on elsewhere while this app was closed (GET /api/online/info "back"): kept like any other seat, with a word about it. */
+/** A game that ran here goes on elsewhere: Play with friends goes back to the seat there by itself, as after a reload. why = 'away' (this PC was silent) or 'closed' (Proliferate was). */
+export function returnTo(room, why) {
+  saveRoom(room.url, { ...room, ran: true });
+  try { sessionStorage.setItem('online.guest', JSON.stringify(room)); sessionStorage.setItem('online.returns', why); } catch { /* the page there offers the seat */ }
+}
+/** What to say when the seat is there again (once); '' = an ordinary return. */
+export function returned() {
+  let why = ''; try { why = sessionStorage.getItem('online.returns') || ''; sessionStorage.removeItem('online.returns'); } catch { /* private mode */ }
+  return why === 'away' ? "This computer was offline or asleep, so the game went on in a friend's Proliferate. You are back in your seat." : why ? "The game went on in a friend's Proliferate. You are back in your seat." : '';
+}
+/** A table hosted here that may have gone on elsewhere while this app was closed (GET /api/online/info "back"). */
 export function takeBack(info, post) {
   const b = info?.back;
   if (!b || !b.url || !b.key) return false;
-  saveRoom(String(b.url), { code: String(b.code), name: String(b.name), key: String(b.key), ran: true });
+  returnTo({ url: String(b.url), code: String(b.code), name: String(b.name), key: String(b.key) }, 'closed');
   post('/api/online/heir', { back: true }).catch(() => {});
   return true;
 }

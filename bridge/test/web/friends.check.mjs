@@ -67,10 +67,10 @@ export default async ({ eq, page }) => {
       const h = mk(true); toasts.length = 0; h.welcome({ aiPlay: true, talk: talkOf(['Gus', 'Cara']) });
       eq('a friend whose own app can go on, while the host is silent', h.goesOnLine?.(), "Your host's PC doesn't answer. If it isn't back within about 3 minutes, the game goes on in your or Cara's Proliferate. Your seat is kept; just leave this page open.");
       eq('... and nobody took it: no promise any more', /nobody else runs the game yet/.test(h.goesOnLine?.(true)), true);
-      h.welcome({ aiPlay: true, talk: talkOf([], 'Gus') }); eq('it runs here now: said once', toasts, ['The game runs in your Proliferate now, so keep it open. Everybody keeps their seat.']);
+      h.welcome({ aiPlay: true, talk: talkOf([], 'Gus') }); eq('it runs here now: said once', toasts, ['The game runs in your Proliferate now, so keep it open. The last step may be asked again.']);
       h.askLeave(box, { exit() {} }); eq('and leaving says so', /has to stay open/.test(text()), true);
       h.welcome({ aiPlay: true, talk: talkOf(['Hana'], 'Gus') }); h.askLeave(box, { exit() {} }); eq('the first host is back and could go on', [toasts.length, /goes on in Hana's Proliferate/.test(text())], [1, true]);
-      const c = mk(true); toasts.length = 0; c.welcome({ aiPlay: true, talk: talkOf(['Hana'], 'Ben') }); eq('a page opened later: no news', toasts, []); c.welcome({ talk: talkOf([], 'Hana') }); eq('a browser reads where it runs', [toasts, c.goesOnLine()], [["The game goes on in Hana's Proliferate. Everybody keeps their seat."], '']);
+      const c = mk(true); toasts.length = 0; c.welcome({ aiPlay: true, talk: talkOf(['Hana'], 'Ben') }); eq('a page opened later: no news', toasts, []); c.welcome({ talk: talkOf([], 'Hana') }); eq('a browser reads where it runs', [toasts, c.goesOnLine()], [["The game goes on in Hana's Proliferate. Everybody keeps their seat. The last step may be asked again."], '']);
       c.welcome({ talk: { free: true, said: [] } }); eq('an older host says nothing about it', c.goesOnLine(), '');
     } else eq('the leave button asks how', 'missing', 'there');
     // 0.3.6: Mute: what they say and their reminders; the table's own reminder still comes

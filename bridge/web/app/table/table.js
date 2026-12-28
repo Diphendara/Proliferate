@@ -13,7 +13,7 @@ import { chatting, questionKey } from './util.js';   // 0.3.3 (J-32)
 import { createFriends } from './friends.js';   // 0.3.6
 import { canUnpack, harmless, readPacked } from '../common/packed.js';   // 0.3.6
 import { createPulse } from '../common/pulse.js';   // 0.3.6
-import { hostIsBack, roomOver, saveRoom } from '../common/lobby.js';   // 0.3.6
+import { hostIsBack, roomOver, returnTo } from '../common/lobby.js';   // 0.3.6
 import { createOpenWatch, createJoinKey, longWait } from './openwatch.js';   // 0.3.3 (J-38)
 import { layField, countField, bestShare } from './phonefield.js';   // phone: the boards as square tiles
 import { createRowGuide } from './rowguide.js';   // 0.3.3 (J-36)
@@ -784,7 +784,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     lostAt = 0; retry = 0;
     const note = $('.tw-over .tw-over-note'); if (note) note.textContent = '';
     const again = againBtn();
-    if (!again || isRemote) return;
+    if (movedOver() || !again || isRemote) return;
     let st = null; resultPending = true;   // "waiting" may come while we ask: it asks again, and only the newest answer counts
     const n = ++backAsk;
     try { const r = await fetch('/api/game/status', { cache: 'no-store' }); if (r.ok) st = await r.json(); } catch { /* no app server */ }
@@ -847,10 +847,21 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     onMessage({ ...st.lastResult, type: 'gameOver', state: st.lastResult.state || ctx.state });
   }
 
+  /** 0.3.8 host switching: a game that moved is over. Nobody can start the next one from here (its room was the first host's): what to do instead. False = an ordinary game. */
+  function movedOver() {
+    if (!isRemote || !friends.moved) return false;
+    const again = againBtn(), note = $('.tw-over .tw-over-note'), app = location.hash.startsWith('#/');
+    if (note) note.textContent = 'This game is over. To play again, one of you hosts a new table.';
+    if (!again) return true;
+    again.hidden = !app; again.disabled = false; again.classList.remove('tw-over-wait'); again.title = ''; again.textContent = 'Play with friends';   // (a browser can't host: only the words)
+    again.onclick = () => { exit(); setTimeout(() => { location.hash = '#/online'; }, 50); };
+    return true;
+  }
   /** After game over the socket closed: the result stays, but Rematch cannot work any more. */
   function serverGone(text) {
     ended = true;
     clearTimeout(reconnectTimer); reconnectTimer = 0;
+    if (movedOver()) return;
     const again = againBtn();
     // a phone's big button is never a dead one: a new game, or back to the friend's room page
     if (again && device.phone && again.matches('.tw-over-again')) {
@@ -863,13 +874,13 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (note) note.textContent = isRemote ? text + ' Exit takes you back to the room page.' : text + ' Start a new game from Home.';
   }
   /** R2-12: {"type":"ended"} from the server, or a stopped game found after reconnect attempts. */
-  /** 0.3.8 host switching (the host's own table): the game went on at a friend's while this PC was away. The seat is kept there; Play with friends goes back to it. */
+  /** 0.3.8 host switching (the host's own table): the game went on at a friend's while this PC was away. The seat is kept there, and this page goes back to it. */
   let wentOn = false;   // (a name of its own: the messages' switch has a "moved")
   function movedAway(m) {
     wentOn = true;
-    const room = { url: String(m.url), code: String(m.code), name: String(m.name), key: String(m.key) };
-    saveRoom(room.url, { ...room, ran: true });
-    showEnded({ text: "This computer was offline or asleep, so the game went on in a friend's Proliferate. Your seat is kept there.", moved: room });
+    returnTo({ url: String(m.url), code: String(m.code), name: String(m.name), key: String(m.key) }, 'away');
+    ended = true; clearTimeout(reconnectTimer); reconnectTimer = 0;
+    exit(); setTimeout(() => { location.hash = '#/online'; }, 50);   // straight back to the seat, now as a friend: nobody has to click
   }
   function showEnded(m = {}) {
     if (gameOver) { serverGone(m.text || m.reason || 'The game was ended on the server.'); return; }   // R15 live-friends: the server sends "reason" (e.g. "The host closed the room.")
@@ -894,16 +905,11 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       over.querySelector('p').textContent = /\bask\b/i.test(why) ? why : `${why} If you want to play on, ask your host to open a new room and send you its link.`;
     }
     over.querySelector('.tw-over-exit').onclick = () => exit();
-    if (m.moved) {   // 0.3.8 host switching: straight back to the seat, now as a friend
-      over.querySelector('h2').textContent = 'The game went on';
-      const b = over.querySelector('.tw-over-new'); b.textContent = 'Go back to the game';
-      b.onclick = () => { try { sessionStorage.setItem('online.guest', JSON.stringify(m.moved)); } catch { /* the page there offers it */ } exit(); setTimeout(() => { location.hash = '#/online'; }, 50); };
-    }
     if (isRemote && m.toFriends && location.hash.startsWith('#/')) {   // 0.3.8: in the app: straight to where the new link goes (a browser goes back to the room's page)
       over.querySelector('.tw-over-exit').textContent = 'Play with friends';
       over.querySelector('.tw-over-exit').onclick = () => { exit(); setTimeout(() => { location.hash = '#/online?tab=join'; }, 50); };
     }
-    if (!isRemote && !m.moved) over.querySelector('.tw-over-new').onclick = () => { exit(); setTimeout(() => { if (location.hash.startsWith('#/home') || !location.hash) location.hash = '#/play'; }, 50); };
+    if (!isRemote) over.querySelector('.tw-over-new').onclick = () => { exit(); setTimeout(() => { if (location.hash.startsWith('#/home') || !location.hash) location.hash = '#/play'; }, 50); };
     over.querySelector('.tw-over-board').onclick = () => {
       const peek = over.classList.toggle('tw-peek');
       over.querySelector('.tw-over-board').innerHTML = peek ? `${icon('eye')} Show message` : `${icon('eye')} View board`;
@@ -5002,6 +5008,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (isRemote) {   // R10 online: only the host starts the next game (it starts for everyone)
       const again = over.querySelector('.tw-over-again');
       again.disabled = true; again.textContent = 'Waiting for the host'; again.title = 'The host starts the next game for everyone'; again.classList.add('tw-over-wait');
+      movedOver();
     }
     else if (withFriends) {   // 0.3.6: everybody back to the room, the same people and code, for a game with other decks
       const b = el('button', 'tw-btn tw-over-room', 'Back to the room'); b.title = 'Same people, same code. Everybody can take another deck.';

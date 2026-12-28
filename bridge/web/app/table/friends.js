@@ -195,7 +195,7 @@ export function createFriends(o) {
     if (!name || name === runs) return false;
     runs = name;
     if (first) return false;   // (a page that was opened just now: nothing changed for it)
-    toast(name === ctx.me ? 'The game runs in your Proliferate now, so keep it open. Everybody keeps their seat.' : `The game goes on in ${name}'s Proliferate. Everybody keeps their seat.`, '', 7000);
+    toast(name === ctx.me ? 'The game runs in your Proliferate now, so keep it open. The last step may be asked again.' : `The game goes on in ${name}'s Proliferate. Everybody keeps their seat. The last step may be asked again.`, '', 7000);
     return true;
   }
   /** The leave button in a game with other people: how do you want to go? box = the table's small question window. */
@@ -412,6 +412,8 @@ export function createFriends(o) {
     /** A new connection: who the AI plays for now, who is here. */
     welcome(m) { canLeave = !!m.aiPlay; const moved = talkIs(m.talk, true); sitting(m.people); ais.clear(); mine = null; asked = false; root.querySelector('.tw-aiseat')?.remove(); for (const a of m.seatAi || []) seatAi(a, true); return moved; },
     passed(m) { o.dropQuestion?.(); toast(m.text || 'Your host passed for you this once.', '', 5000); },
+    /** Does the game run in somebody else's app than the first host's? */
+    get moved() { return !!runs; },
     playedByAi: name => [...ais.values()].includes(name),
     get away() { return !!mine; },
     get othersFirst() { return !!now && !now.disconnected; },   // the game is there, somebody else is asked
