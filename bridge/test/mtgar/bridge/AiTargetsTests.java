@@ -251,4 +251,26 @@ final class AiTargetsTests {
         f.check(even[0] <= 7 && even[2] <= 7 && even[3] <= 7 && even[0] + even[2] + even[3] == 12, "three equal boards: by chance; " + show + even[0] + "/" + even[2] + "/" + even[3]);
         f.done();
     }
+
+    /** Is the card still on the AI's battlefield after its first upkeep? */
+    private static boolean kept(String card, String... lines) throws Exception {
+        return AiChoiceTests.board(4, 3, null, lines).on("Opponent", card) == 1;
+    }
+
+    static void upkeep() throws Exception {
+        AiChoiceTests.Findings f = new AiChoiceTests.Findings();
+        String[] b = { "p1hand=Hill Giant;Divination;Grizzly Bears", "p1battlefield=Mystic Remora|Counters:AGE=2;" + many("Island", 4) + ";Mountain", "p0battlefield=Wastes", "p2battlefield=Wastes", "p3battlefield=Wastes" };
+        without(SmartAi.UPKEEP, () -> f.check(kept("Mystic Remora", b), "0.3.7: three of five mana for Mystic Remora, whatever is in hand"));
+        f.check(!kept("Mystic Remora", b), "three of five mana, and cards in hand to cast with it: it goes");
+        b[0] = "p1hand=Island;Island";
+        f.check(kept("Mystic Remora", b), "nothing else to do with the mana: paid");
+        b[0] = "p1hand=Hill Giant;Divination;Grizzly Bears";
+        b[1] = "p1battlefield=Mystic Remora;" + many("Island", 3) + ";Mountain";
+        f.check(kept("Mystic Remora", b), "the first bill of one mana: paid");
+        b[1] = "p1battlefield=Mystic Remora|Counters:AGE=1;" + many("Island", 4) + ";Mountain";
+        f.check(kept("Mystic Remora", b), "two of five mana: paid");
+        b[1] = "p1battlefield=Illusions of Grandeur|Counters:AGE=1;" + many("Island", 5) + ";Mountain";
+        f.check(kept("Illusions of Grandeur", b), "losing it costs twenty life: paid");
+        f.done();
+    }
 }

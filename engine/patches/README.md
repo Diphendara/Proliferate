@@ -663,3 +663,5 @@ run don't have the script patches, so those tests put the patched script in plac
   the card's own abilities; the danger of a rival's next attack counts for his creatures only. Test: `LiveTests aiRemovalSeesEngines`. Plain Java.
 - `forge-ai/.../ability/LifeLoseAi.java`, `DiscardAi.java`, `SacrificeAi.java` (`SmartAi.WHO`, 0.3.8): "target player loses life, discards, sacrifices" goes to
   who dies from it, else to the strongest board that has something to lose, by chance among nearly equal ones. Test: `LiveTests aiWhichPlayer`. Plain Java.
+- `forge-ai/.../ability/SacrificeAi.java` (`billEatsTheTurn`, `SmartAi.UPKEEP`, 0.3.8): "pay or sacrifice this" is no longer paid when the bill takes more than
+  half of the turn's mana and two mana or more of what could be cast. Test: `LiveTests aiPayOrLose`. Plain Java.

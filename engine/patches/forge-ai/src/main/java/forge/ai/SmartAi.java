@@ -88,6 +88,8 @@ public final class SmartAi {
     public static final String VALUE = "value";
     /** "Target player loses life, sacrifices, discards": one rule for whom (strongest board, or who dies; by chance among nearly equal ones). */
     public static final String WHO = "who";
+    /** "Pay or lose it" every upkeep: not when the bill eats most of the turn (see SacrificeAi.billEatsTheTurn). */
+    public static final String UPKEEP = "upkeep";
 
     /** Built and tested, but not better in games of the new AI against the old one: off in the app. */
     private static final java.util.Set<String> OFF = java.util.Set.of(TARGET, BLOCK_TRADE);

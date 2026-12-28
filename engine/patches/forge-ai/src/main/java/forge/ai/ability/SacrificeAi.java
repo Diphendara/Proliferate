@@ -7,6 +7,7 @@ import forge.ai.PlaceholderTargetAi;
 import forge.ai.ComputerUtil;
 import forge.ai.ComputerUtilCard;
 import forge.ai.ComputerUtilCost;
+import forge.ai.ComputerUtilMana;
 import forge.ai.SmartAi;
 import forge.ai.SpellAbilityAi;
 import forge.game.Game;
@@ -17,11 +18,14 @@ import forge.game.card.CardLists;
 import forge.game.card.CardPredicates;
 import forge.game.cost.Cost;
 import forge.game.keyword.Keyword;
+import forge.game.phase.PhaseType;
 import forge.game.player.Player;
 import forge.game.player.PlayerActionConfirmMode;
 import forge.game.player.PlayerCollection;
 import forge.game.player.PlayerPredicates;
 import forge.game.spellability.SpellAbility;
+import forge.game.trigger.Trigger;
+import forge.game.trigger.TriggerType;
 import forge.game.zone.ZoneType;
 import forge.util.collect.FCollectionView;
 
@@ -358,6 +362,48 @@ public class SacrificeAi extends SpellAbilityAi {
             return false;
         }
 
-        return super.willPayUnlessCost(payer, sa, cost, alreadyPaid, payers);
+        return super.willPayUnlessCost(payer, sa, cost, alreadyPaid, payers) && !billEatsTheTurn(payer, sa, cost);
+    }
+
+    /**
+     * Proliferate 0.3.8 (measured in 28 games: Mystic Remora ate every turn of its player for 7 and 8 turns): "pay or sacrifice this" in
+     * the upkeep was paid whenever the mana was there. Now it goes when the bill takes more than half of this turn's mana and with it
+     * two mana or more of what the player could cast. Not when losing it does something (Illusions of Grandeur), and not when the
+     * player is about to die, because it may be what holds the others off. Echo is paid once and stays as it was.
+     */
+    private static boolean billEatsTheTurn(final Player ai, final SpellAbility sa, final Cost cost) {
+        final Card host = sa.getHostCard();
+        final Game game = ai.getGame();
+        if (!SmartAi.on(ai, SmartAi.UPKEEP) || !cost.hasManaCost() || sa.hasParam("Echo") || !"Self".equals(sa.getParamOrDefault("SacValid", "Self"))
+                || !ai.equals(host.getController()) || !game.getPhaseHandler().is(PhaseType.UPKEEP, ai)) {
+            return false;
+        }
+        for (final Trigger t : host.getTriggers()) {
+            if (t.getMode() == TriggerType.ChangesZone && "Battlefield".equals(t.getParam("Origin")) || t.getMode() == TriggerType.Sacrificed) {
+                return false;
+            }
+        }
+        final int bill = cost.getTotalMana().getCMC();
+        final int mana = ComputerUtilMana.getAvailableManaEstimate(ai, true);
+        if (bill < 2 || bill * 2 <= mana) {
+            return false;
+        }
+        final CardCollection cards = new CardCollection(ai.getCardsIn(ZoneType.Hand));
+        cards.addAll(CardLists.filter(ai.getCardsIn(ZoneType.Command), Card::isCommander));
+        if (spend(cards, mana) - spend(cards, mana - bill) < 2) {
+            return false; // nothing else to do with the mana
+        }
+        return DestroyAllAi.survivesNextAttacks(ai, ai.getOpponents());
+    }
+
+    /** Roughly how much of this mana the player can use for the cards he may cast. */
+    private static int spend(final CardCollection cards, final int mana) {
+        int sum = 0;
+        for (final Card c : cards) {
+            if (!c.isLand() && c.getCMC() <= mana) {
+                sum += c.getCMC();
+            }
+        }
+        return Math.min(sum, Math.max(0, mana));
     }
 }
