@@ -2,7 +2,7 @@
 // the AI on a friend's seat. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 // Nobody ever loses by time: everything here is said or offered, and only a click does something.
 
-import { QUICK_CHAT, muted, talk, safeLine, whoseApp } from '../common/lobby.js';
+import { QUICK_CHAT, muted, talk, safeLine, readyLine, whoseApp } from '../common/lobby.js';
 import { icon } from './util.js';
 
 const sound = () => import('../common/audio.js');   // (when it is needed: the page's checks run without a browser)
@@ -183,7 +183,9 @@ export function createFriends(o) {
     send({ type: 'aiPlay' });
   });
   // 0.3.8 host switching: whose Proliferate runs the game when it isn't the first host's any more, and whose could go on with it (null = not said)
-  let runs = '', safe = null, greeted = false, paintSafe = null;
+  // coming = apps that still catch up with the game: they can go on with it too, only later
+  const catching = m => (Array.isArray(m?.coming) ? m.coming : []).map(String);
+  let runs = '', safe = null, coming = [], greeted = false, paintSafe = null;
   const here = () => !isRemote || !!runs && runs === ctx.me;   // the game runs in this very app
   // our own line is down: nobody's app answers any more, but whoever could go on until then still can
   let dropped = null, linkAt = 0;
@@ -255,7 +257,7 @@ export function createFriends(o) {
   function talkIs(t, first = false) {
     const was = free; let moved = false;
     free = t && typeof t === 'object' ? t.free === true : isRemote && talk.free;   // (an older host doesn't say it: what the room said)
-    if (t && typeof t === 'object') { if ('heirs' in t || first) safe = Array.isArray(t.heirs) ? t.heirs : null; moved = runsIn(t.runs, first && !greeted); }
+    if (t && typeof t === 'object') { if ('heirs' in t || first) { safe = Array.isArray(t.heirs) ? t.heirs : null; coming = catching(t); } moved = runsIn(t.runs, first && !greeted); }
     if (first) greeted = true;
     paintSafe?.();
     if (t && Array.isArray(t.said)) {
@@ -372,7 +374,7 @@ export function createFriends(o) {
       };
     }
     const safeP = list.appendChild(el('p', 'tw-sound-note', ''));
-    paintSafe = () => { safeP.textContent = safeLine(here() ? safe && others2() : safe, here() ? {} : { host: runs || 'the host', me: ctx.me }); safeP.hidden = !safeP.textContent; };
+    paintSafe = () => { safeP.textContent = safeLine(here() ? safe && others2() : safe, here() ? { coming: coming.filter(n => n !== ctx.me) } : { host: runs || 'the host', me: ctx.me, coming }); safeP.hidden = !safeP.textContent; };
     paintSafe();
     if (talk.link) { const v = list.appendChild(el('button', 'tw-fr-talk', 'Talk on Discord')); v.type = 'button'; v.title = talk.tip; v.onclick = () => { talk.open(); closePanel(); }; }
     paintLines();
@@ -386,13 +388,15 @@ export function createFriends(o) {
     /** {"type":"talk"}: somebody from the open list sat down (only the ready phrases now), or the last one left. */
     talk: m => talkIs(m),
     /** {"type":"heirs"}: whose app could run the game on. Read in the friends' box and when somebody leaves; no message pops up. */
-    heirs(m) { if (others2().length && !m.names?.length) dropped = { names: others2(), at: Date.now() }; safe = Array.isArray(m.names) ? m.names : null; paintSafe?.(); },
+    heirs(m) { if (others2().length && !m.names?.length) dropped = { names: others2(), at: Date.now() }; safe = Array.isArray(m.names) ? m.names : null; coming = catching(m); paintSafe?.(); },
     /** The host's PC is silent (table.js showAway): what happens next when somebody here can run the game on; '' = nobody can, as far as we know. late = nobody has by now. */
     goesOnLine(late, sure = true) {
       const l = (safe || []).filter(n => n !== runs);
-      if (!l.length) return '';
+      const soon = l.length ? [] : coming.filter(n => n !== runs);
+      if (!l.length && !soon.length) return '';
       const pc = sure ? `${runs ? runs + "'s" : "Your host's"} PC doesn't answer` : `The connection to ${runs || 'your host'} is down`;   // (not sure: it may be our own line)
       return late ? `${pc}, and nobody else runs the game yet. Your seat is kept; this page keeps trying. If nothing happens in the next minutes, open a new table together.`
+        : soon.length ? `${pc}. ${readyLine(soon, ctx.me)} Your seat is kept; just leave this page open.`
         : `${pc}. If ${sure ? 'it' : 'their PC'} isn't back within about 3 minutes, the game goes on in ${whoseApp(l, ctx.me)} Proliferate. Your seat is kept; just leave this page open.`;
     },
     /** The game is over: the box makes room for the result, unless you are writing. */

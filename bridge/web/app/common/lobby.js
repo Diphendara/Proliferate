@@ -193,14 +193,17 @@ export function whoseApp(names, me = '') {
   const l = names.map(String).sort((a, b) => (b === me) - (a === me)).map(n => n === me ? 'your' : `${n}'s`);
   return l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} or ${l.at(-1)}`;
 }
+/** These apps still catch up with the game. No word about how long: that depends on their PC. */
+export function readyLine(names, me = '') { const who = whoseApp(names, me); return `${who[0].toUpperCase()}${who.slice(1)} Proliferate is getting ready to go on with the game.`; }
 /**
  * 0.3.8 host switching: what happens to the game when the PC that runs it goes off. names = the people whose Proliferate could go on with it right now
  * (they sit here in the app and keep up; it changes during a game), null = not said (an older host, a home game): '' then.
  * host = whose PC runs it ('' = this one), me = who reads it.
  */
-export function safeLine(names, { host = '', me = '' } = {}) {
+export function safeLine(names, { host = '', me = '', coming = [] } = {}) {
   if (!Array.isArray(names)) return '';
   const who = whoseApp(names, me);
+  if (!who && coming.length) return host ? `The game runs on ${host}'s PC. ${readyLine(coming, me)}` : `The game runs on your computer. ${readyLine(coming, me)} Keep Proliferate open until then.`;
   if (!host) return who ? `If you close Proliferate or your computer goes off, the game goes on in ${who} Proliferate within about 3 minutes.` : "The game runs on your computer. Nobody else here can run it right now, so keep Proliferate open until the game ends.";
   return who ? `If ${host}'s PC goes off, the game goes on in ${who} Proliferate within about 3 minutes${names.includes(me) ? `, so keep ${names.length > 1 ? 'yours' : 'it'} open` : ''}.` : `The game runs on ${host}'s PC. Nobody else here can run it right now, so it ends if Proliferate is closed there.`;
 }
