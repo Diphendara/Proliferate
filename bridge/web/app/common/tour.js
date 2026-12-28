@@ -1,8 +1,8 @@
 // Proliferate: the first-run tour (R19 tutorial). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 //
 // On the first start of a profile the app asks once: "Would you like to take a quick tour of how Proliferate works?"
-// Yes = ten short coach-mark steps over the real screens (Home, Deck Library, the Deck Lab tabs, Play setup, Play with
-// friends, Settings); No = never asked again. Settings and About & Help have a "Take the tour" button to replay it.
+// Yes = thirteen short coach-mark steps over the real screens (Home, Deck Library, My Collection, Deck Builder, the Deck
+// Lab tabs, Play setup, Play with friends, Settings); No = never asked again. Settings and About & Help have a "Take the tour" button to replay it.
 //
 // Rules it keeps:
 //   - It is shown on the app shell only, never on the game table, never while a game is mounted, never over a dialog.
@@ -32,6 +32,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const visible = el => { if (!el || !el.isConnected) return false; const r = el.getBoundingClientRect(); return r.width > 2 && r.height > 2; };
 const route = () => (location.hash.replace(/^#\/?/, '').split(/[?/]/)[0] || 'home').toLowerCase();
 const labPanel = () => $('.lab > section.panel:not(.left)');
+let builderSince = 0;
 let labNote = '';   // "Showing the precon X as an example." when the tour opened a deck in the Lab
 
 /** A Lab tab step: opens the tab with the Lab's own tab button (no other side effect) and rings the analysis panel. */
@@ -50,7 +51,7 @@ const onlineOff = () => document.documentElement.classList.contains('online-off'
 const SOON = 'Coming soon: playing with friends online is being tested and will come in a free update. Until then, every seat but yours is Forge\'s AI.';
 const STEPS = [
   { route: 'home', hash: '#/home', title: 'Home',
-    text: 'Your starting point: start a game, run a test or open a deck in one click. The menu on the left reaches every screen: My Collection knows the paper cards you own, the Deck Builder makes a deck around a commander.',
+    text: 'Your starting point: start a game, run a test or open a deck in one click. The menu on the left reaches every screen.',
     phoneText: 'Your starting point: start a game, run a test or open a deck in one tap. The bar at the bottom reaches every screen (a deck opens in the Deck Lab; Settings and Help are under More).',
     landText: 'Your starting point: start a game, run a test or open a deck in one tap. The icons on the left reach every screen (Settings and Help are under More, the last icon).',   // R29 screens (m13): a phone on its side has the rail, not the bottom bar   // R21 mscreens; R22 mobileux: the Lab is no longer a tab on a phone
     // R21 mscreens: on a phone the six game modes fill the screen: ring the Play buttons and the tab bar instead
@@ -59,6 +60,14 @@ const STEPS = [
     text: '<b>Import list</b> takes a deck pasted from Moxfield, Archidekt, Arena, MTGO or plain text and saves it in your My decks folder. Your decks show up here; click one to open it in the Deck Lab.',
     phoneText: '<b>Import list</b> takes a deck pasted from Moxfield, Archidekt, Arena, MTGO or plain text and saves it in your library. Your decks show up here; tap one to open it in the Deck Lab.',   // R23 shell2: no decks folder on a phone
     targets: () => { const a = $('#import'); return device.phone ? [a && a.closest('.actions')] : [a && a.closest('.actions'), a && $('#grid')]; } },   // R21 mscreens: phone = the buttons only (the grid fills the screen)
+  { route: 'collection', hash: '#/collection', title: 'My Collection',
+    text: 'The paper cards you own, and where each one is. Bring in the file from your collection app or type cards in, and the Deck Builder can make decks from them.',
+    targets: () => [$('.col-first-in') || $('.col-head')] },
+  { route: 'builder', hash: '#/builder', title: 'Deck Builder',
+    text: 'Makes a whole deck around a commander. Let it help you choose one, type a name you know, or start from the cards you own. Every card says why it is in.',
+    before: () => { builderSince = performance.now(); },   // its cards take a few seconds after a start: then its place in the menu is ringed
+    ready: () => !!$('.dbk .steps') || performance.now() - builderSince > 2500,
+    targets: () => [$('.dbk .doors') || $('.dbk .steps') || $('.nav-item[data-route="builder"]')] },
   { ...labTab('overview'), title: 'Deck Lab: Overview', exampleNote: true,
     text: 'Analyses the deck at a glance: curve, colors, card types and an estimated power bracket. The list on the left checks every card as you type.',
     phoneText: 'Analyses the deck at a glance: curve, colors, card types and an estimated power bracket. The deck list above checks every card as you type (Edit list opens it).' },   // R21 mscreens
@@ -72,6 +81,10 @@ const STEPS = [
     text: 'Run many games against the AI for an honest win rate, or <b>Watch AI play it</b> to see Forge\'s AI pilot this deck from behind its seat.',
     ready: () => { const b = $('.lab [data-tab="test"]'); return !!b && b.getAttribute('aria-selected') === 'true' && !!$('#run'); },
     targets: () => { const r = $('#run') || $('#watchGame'); return [r && r.closest('.row')]; } },   // Run test + Watch AI play it
+  { ...labTab('test'), title: 'Tournament',
+    text: 'Let decks play each other: pick four or more, your own or precons. The AI plays the rounds and a final table, and you get the standings.',
+    ready: () => { const b = $('.lab [data-tab="test"]'); return !!b && b.getAttribute('aria-selected') === 'true' && !!$('#tourLink'); },
+    targets: () => [$('#tourLink')] },
   { route: 'play', hash: '#/play', title: 'Play',
     text: 'Pick your deck (1) and one to three rivals (2), then <b>Start game</b>. <b>Watch AI play it</b> lets Forge\'s AI play your deck while you watch.',
     ready: () => { const s = $('#startBar'); return !!s && !s.hidden; },

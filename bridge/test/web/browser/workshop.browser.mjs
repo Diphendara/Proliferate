@@ -70,6 +70,23 @@ cases.empty = async (b, eq) => {
   eq('and so has the page, when the notice is long gone', [s.calls[1], await p.locator('.view h1').innerText()], [['undo', { confirm: true, last: true }], '2,431 cards']);
   await close();
 };
+cases.tour = async (b, eq) => {
+  const { page: p, close } = await b.open(server(), { web: WEB, hash: '#/settings' });
+  await p.locator('.main [data-tour-replay]').first().click();
+  const seen = [];
+  for (let i = 0; i < 20; i++) {
+    await p.waitForFunction(() => document.querySelector('.tour-card') && !document.querySelector('.tour-wait'), null, { timeout: 20000 }); await sleep(250);
+    const [title, n, rings, over] = await p.evaluate(() => {
+      const c = document.querySelector('.tour-card').getBoundingClientRect(), l = [...document.querySelectorAll('.tour-rings > *')].map(x => x.getBoundingClientRect());
+      return [document.querySelector('#tourTitle').textContent, document.querySelector('#tourCount').textContent, l.length, l.some(r => r.left < c.right && c.left < r.right && r.top < c.bottom && c.top < r.bottom)];
+    });
+    seen.push(title); if (!rings || over) eq(`${n} ${title}: something is ringed, and the card is not over it`, [rings > 0, over], [true, false]);
+    if (/^(\d+) of \1$/.test(n)) break;
+    await p.locator('[data-tour-next]').click();
+  }
+  eq('the steps', seen, ['Home', 'Bring in your decks', 'My Collection', 'Deck Builder', 'Deck Lab: Overview', 'Real curve', 'Optimize', 'Sample hand', 'Test vs AI', 'Tournament', 'Play', 'Play with friends', 'Settings']);
+  await close();
+};
 
 let passed = 0, failed = 0;
 const b = await browser();
