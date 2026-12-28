@@ -1158,6 +1158,12 @@ public final class ProliferateMain {
         } catch (InterruptedException e) {
             return;
         }
+        Thread guard = Launcherless.guard;   // fb-0505: another browser may be opening it right now
+        try {
+            if (guard != null) guard.join(30_000);
+        } catch (InterruptedException e) {
+            return;
+        }
         if (Launcherless.macFellBack) return;   // 2026-12-20 Mac app: the default browser shows the app now (see macWindowGuard)
         post(base + "/api/app/window-gone");
     }
@@ -1381,12 +1387,22 @@ public final class ProliferateMain {
                     browsers.add(System.getProperty("user.home") + "/Applications/" + app);
                 }
             }
+            if (testBrowsers != null) {
+                browsers.clear();
+                browsers.addAll(testBrowsers);
+            }
             List<String> flags = windowFlags(url, prefsFile);
             int page = url.indexOf('#');
             if (page >= 0) System.out.println("Going back to " + url.substring(page));
             // 0.3.3: the app is in Safari since the app window failed: the game's seat is known only there, not in Chrome
             Path own = ownProfileLock();
-            if (macFellBack && own != null && !profileInUse(own)) browsers.clear();
+            if (macFellBack && own != null && !profileInUse(own)) {
+                browsers.clear();
+                if (isWindows()) {   // fb-0505: in the browser that has it already
+                    elsewhere.accept(url, failedBrowser);
+                    return null;
+                }
+            }
             for (String b : browsers) {
                 if (new File(b).exists()) {
                     try {
@@ -1408,8 +1424,10 @@ public final class ProliferateMain {
                             }
                             System.out.println("App window: " + b);
                         }
+                        int loads = isWindows() ? Math.max(0, pageLoads(URI.create(url).getPort())) : 0;
                         Process p = pb.start();
                         if (isMac()) macWindowGuard(p, url);
+                        else if (isWindows()) windowGuard(p, url, b, loads);
                         return p;
                     } catch (IOException ignored) {
                         // try the next one
@@ -1424,17 +1442,102 @@ public final class ProliferateMain {
                 }
                 return null;
             }
+            browse(url);
+            return null;
+        }
+
+        /** @return false: no browser took it (Windows: said in a message) */
+        private static boolean browse(String url) {
             try {
                 java.awt.Desktop.getDesktop().browse(URI.create(url));
+                return true;
             } catch (Exception e) {
                 System.err.println("Open " + url + " in your browser.");
-                if (isWindows()) {   // 0.3.8: nothing showed at all; beside the app, which goes on
-                    Thread t = new Thread(() -> fail(StartTrouble.noBrowser(url), null), "no-browser");
-                    t.setDaemon(true);
-                    t.start();
+                if (isWindows()) sayNoBrowser(url);   // 0.3.8: nothing showed at all
+                return false;
+            }
+        }
+
+        /** Beside the app, which goes on. */
+        private static void sayNoBrowser(String url) {
+            Thread t = new Thread(() -> fail(StartTrouble.noBrowser(url), null), "no-browser");
+            t.setDaemon(true);
+            t.start();
+        }
+
+        static volatile List<String> testBrowsers;   // tests: these programs instead of Edge and Chrome
+        static volatile java.util.function.BiConsumer<String, String> elsewhere = Launcherless::openElsewhere;   // not final: tests
+        /** The browser that gave no window (fb-0505). */
+        private static volatile String failedBrowser = "";
+        /** Looks whether the app window comes up (watchWindow waits for its answer before it reports the window gone). */
+        static volatile Thread guard;
+        static long windowMillis = 60_000;   // not final: tests
+
+        /**
+         * fb-0505 (Microsoft Edge switched off on the PC, its program still there): the process started and ended at once, no
+         * window came, and the app ended again without a word. When the browser ends without taking the app's profile, or has not
+         * taken it after 60 s, and no page was loaded, the app opens in Chrome, else in the default browser.
+         */
+        private static void windowGuard(Process window, String url, String browser, int loads) {
+            Path lock = ownProfileLock();
+            if (lock == null) return;
+            int port = URI.create(url).getPort();
+            Thread t = new Thread(() -> {
+                try {
+                    long start = System.currentTimeMillis(), ended = 0;
+                    while (true) {
+                        if (profileInUse(lock)) return;
+                        long now = System.currentTimeMillis();
+                        if (ended == 0 && !window.isAlive()) ended = now;
+                        if (ended != 0 ? now - ended >= 4000 : now - start >= windowMillis) break;   // it may hand over to a process of its own
+                        Thread.sleep(250);
+                    }
+                    if (portFree(port)) return;   // the app has ended meanwhile
+                    macFellBack = true;
+                    if (pageLoads(port) > loads) return;   // it is open in a window of the browser's usual profile
+                    failedBrowser = browser;
+                    System.out.println("The app window did not come up (" + browser + (ended != 0 ? " ended with " + window.exitValue() : " shows nothing")
+                            + "); opening Proliferate in another browser.");
+                    elsewhere.accept(url, browser);
+                } catch (InterruptedException e) {
+                    // the launcher is ending
+                }
+            }, "window-guard");
+            t.setDaemon(true);
+            guard = t;
+            t.start();
+        }
+
+        /** Chrome with its usual profile, unless Chrome is what failed; else the default browser. Says so when no page loads in 30 s. */
+        private static void openElsewhere(String url, String failed) {
+            int port = URI.create(url).getPort(), loads = Math.max(0, pageLoads(port));
+            boolean opened = false;
+            for (String env : failed.endsWith("chrome.exe") ? List.<String>of() : List.of("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")) {
+                String chrome = System.getenv(env) + "/Google/Chrome/Application/chrome.exe";
+                if (opened || !new File(chrome).exists()) continue;
+                try {
+                    new ProcessBuilder(chrome, "--app=" + url, "--window-size=1440,900").redirectErrorStream(true)
+                            .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+                    opened = true;
+                } catch (IOException e) {
+                    // the default browser then
                 }
             }
-            return null;
+            if (!opened && !browse(url)) return;
+            Thread t = new Thread(() -> {
+                try {
+                    for (int i = 0; i < 60; i++) {
+                        Thread.sleep(500);
+                        int now = pageLoads(port);
+                        if (now > loads || now < 0 && portFree(port)) return;   // it is there, or the app has ended
+                    }
+                    sayNoBrowser(url);
+                } catch (InterruptedException e) {
+                    // the launcher is ending
+                }
+            }, "page-watch");
+            t.setDaemon(true);
+            t.start();
         }
 
         /**

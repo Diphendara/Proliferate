@@ -679,3 +679,5 @@ run don't have the script patches, so those tests put the patched script in plac
   other ("for as long as you control ..."), and one of them goes to a third player: the game ended with a stack overflow. Test: `LiveTests controlCircle`. Plain Java.
 - `forge-game/.../card/Card.java` (`isSplitCard`, 0.3.8): a token copy of a face-down split card or Room, or one that became a copy of something else, has no halves:
   the game ended with an error. Test: `LiveTests halvesGone`. Plain Java.
+- `forge-ai/.../ability/ChooseGenericAi.java` (0.3.8, fb-0506, new patch): "your choice of a +1/+1 counter or two charge counters on target artifact" (Inspirit, Flagship
+  Vessel) names no AI logic, so the AI never chose a target. Now: charge counters where they do something, else +1/+1 on a creature. Test: `LiveTests r28Inspirit`. Plain Java.
