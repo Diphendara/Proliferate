@@ -237,13 +237,13 @@ final class HostSwitch {
             game = what;
             tape = t;
             t.onEntry = this::ring;
-            t.hold = this::holds;
+            t.hold = this::holds; t.onShow = this::show;
             start();
             return t;
         }
 
         /** This app has taken the game over: it goes on writing the same tape. */
-        synchronized void goOn(GameTape t, JsonObject what) { game = what; tape = t; t.onEntry = this::ring; t.hold = this::holds; start(); }
+        synchronized void goOn(GameTape t, JsonObject what) { game = what; tape = t; t.onEntry = this::ring; t.hold = this::holds; t.onShow = this::show; start(); }
 
         synchronized void end() {
             if (tape != null) tape.close();
@@ -268,7 +268,7 @@ final class HostSwitch {
             while (!over) {
                 try {
                     // an answer goes out at once: if this PC dies now, nobody has to give it again
-                    synchronized (bell) { if (!rang) bell.wait(500); }
+                    synchronized (bell) { if (!rang) bell.wait(1000); }
                     Thread.sleep(150);
                     synchronized (bell) { rang = false; }
                 } catch (InterruptedException e) { return; }
@@ -335,6 +335,14 @@ final class HostSwitch {
             tellTable(t != null && may, good, t != null);
         }
 
+        /** On the game's thread: only puts what there is into the line, waits for nobody. */
+        private synchronized void show() {
+            GameTape t = tape;
+            if (t == null || over) return;
+            for (Heir h : active()) if (h.begun) send(h, t, false);
+        }
+        volatile int packets;   // for the tests
+
         private void send(Heir h, GameTape t, boolean last) {
             for (int parts = 0; parts < 3 && (last || h.sent - h.read < AHEAD); parts++) {
                 JsonObject p = t.since(h.sent, PART);
@@ -344,6 +352,7 @@ final class HostSwitch {
                 p.addProperty("type", "tape");
                 p.addProperty("g", str(game, "g"));
                 h.s.sendJson(p);
+                packets++;
                 trace("sent " + h.guest.name + " " + h.sent + "+" + n + " up to " + z);
                 h.sent += n;
                 h.horizon = z;

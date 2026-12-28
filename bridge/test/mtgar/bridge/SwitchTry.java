@@ -60,7 +60,7 @@ public final class SwitchTry {
                     case "heir" -> app.heir(b);
                     case "status" -> app.status();
                     case "memory" -> { System.gc(); System.gc(); Runtime x = Runtime.getRuntime(); JsonObject o = new JsonObject(); o.addProperty("mb", (x.totalMemory() - x.freeMemory()) >> 20); yield o; }
-                    case "board" -> { synchronized (boards) { var x = b.has("from") ? boards.ceilingEntry(b.get("from").getAsLong()) : boards.lastEntry(); JsonObject o = new JsonObject(); JsonObject every = new JsonObject(); boards.forEach((k, v) -> every.addProperty(String.valueOf(k), v)); o.add("all", every); GameTape gt = lastTape; if (gt != null) { o.addProperty("entries", gt.size()); o.addProperty("heldMs", gt.heldMs); o.addProperty("asked", app.online().relayAsked()); o.addProperty("liveFrom", gt.liveFrom); o.addProperty("liveTick", gt.liveTick); } if (x != null) { o.addProperty("tick", x.getKey()); o.addProperty("board", x.getValue()); } yield o; } }
+                    case "board" -> { synchronized (boards) { var x = b.has("from") ? boards.ceilingEntry(b.get("from").getAsLong()) : boards.lastEntry(); JsonObject o = new JsonObject(); JsonObject every = new JsonObject(); boards.forEach((k, v) -> every.addProperty(String.valueOf(k), v)); o.add("all", every); GameTape gt = lastTape; if (gt != null) { o.addProperty("entries", gt.size()); o.addProperty("heldMs", gt.heldMs); o.addProperty("packets", app.online().copyPackets()); o.addProperty("asked", app.online().relayAsked()); o.addProperty("liveFrom", gt.liveFrom); o.addProperty("liveTick", gt.liveTick); } if (x != null) { o.addProperty("tick", x.getKey()); o.addProperty("board", x.getValue()); } yield o; } }
                     case "copy" -> app.copyState();
                     case "halt" -> { Runtime.getRuntime().halt(9); yield null; }
                     case "quit" -> { app.closeRoom("The host closed Proliferate."); app.stop("The app was closed."); Runtime.getRuntime().halt(0); yield null; }
@@ -352,7 +352,7 @@ public final class SwitchTry {
         }
         if (Boolean.getBoolean("try.watch")) {
             for (int i = 0; i < 12 && !finished(all); i++) { Thread.sleep(5000); OUT.println("turn " + turnNow + "; Ben's copy: " + ben.ask("copy", null) + "; the table reads: " + b.heirs); }
-            { JsonObject x9 = hana.ask("board", null); end("OK: watched to turn " + turnNow + "; answers waited " + x9.get("heldMs") + " ms in all, " + x9.get("entries") + " entries, the relay was asked " + x9.get("asked") + " times; her page read: " + me.notice); }
+            { JsonObject x9 = hana.ask("board", null); end("OK: watched to turn " + turnNow + "; answers waited " + x9.get("heldMs") + " ms in all, " + x9.get("entries") + " entries, the relay was asked " + x9.get("asked") + " times, " + x9.get("packets") + " packets to the copies; her page read: " + me.notice); }
         }
         change(all, b, me, hana, ben, how, ann == null || !Boolean.getBoolean("try.either") ? "Ben" : "Ben or Ann");
         if (t2 <= 0) { finish(all, t3); }

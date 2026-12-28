@@ -1405,6 +1405,7 @@ final class OnlineHost {
 
     /** The relay can't be reached, or has given this room away. */
     boolean lineDown(Room r) { RelayLink l = r.relay; return r.movedOn || l != null && (l.down || l.silent()); }
+    int copyPackets() { Room r = room; return r == null ? 0 : r.sender.packets; }
     int relayAsked() { Room r = room; return r == null || r.relay == null ? 0 : r.relay.asked; }
     void askRelay(Room r) { RelayLink l = r.relay; if (l != null) l.ask(); }
     boolean overRelay(Room r, Session s) { RelayLink l = r.relay; if (l != null && l.has(s)) return true; for (RelayLink o : r.oldRelays) if (o.has(s)) return true; return false; }
