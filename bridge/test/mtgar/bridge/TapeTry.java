@@ -139,6 +139,12 @@ public final class TapeTry {
             GameTape.PRINTED = (t, s) -> { synchronized (p) { p.println((t.reading() ? "C " : "H ") + s.replace("\n", "\nH ")); } };
         }
         boolean wild = args[args.length - 1].equals("wild");
+        // -Dtry.before=N: this program has played N other games before (an evening's second game); the copy's hasn't, or not as many
+        for (int i = 0; i < Integer.getInteger("try.before", 0); i++) {
+            GameTape other = GameTape.record(secret(9000 + i));
+            play(other, seats(9000 + i, people(9000 + i, 2, false, 12, other)));
+            OUT.println("(another game before: turn " + other.turnReached + ")");
+        }
         switch (args[0]) {
             case "record" -> {
                 long seed = Long.parseLong(args[2]);
