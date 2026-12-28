@@ -71,20 +71,20 @@ async function browserFriend(c, code, name) { const g = await c.newPage(); await
 async function appFriend(c, code) { const g = await c.newPage(); await g.goto(`http://127.0.0.1:${GP}/app/#/online`); await g.waitForSelector('#frLink', { timeout: 20000 }); await sleep(1200); await shut(g); await shot(g, 'app-first-page'); await g.fill('#frLink', `http://127.0.0.1:${RELAY}/${code}`); await g.click('[data-act="useLink"]'); const r = g.locator('#olReady, button:has-text("I\'m ready")').first(); await r.waitFor({ timeout: 30000 }); await sleep(1500); await r.click(); return g; }
 
 /** The table: Hana hosts, Ben in his app (or a browser), Cara on a phone, one AI. */
-async function table({ ben = true } = {}) {
-  const hc = await ctx('Hana', {}, { 'app.online': JSON.stringify({ name: 'Hana', deck: 'file:Mutant Menace.txt', people: 3 }) }), h = await hc.newPage();
+async function table({ ben = true, four = false } = {}) {
+  const hc = await ctx('Hana', {}, { 'app.online': JSON.stringify({ name: 'Hana', deck: 'file:Mutant Menace.txt', people: four ? 4 : 3 }) }), h = await hc.newPage();
   await post(HP, '/api/online/heir', { back: true });   // (what an earlier case left)
   await h.goto(`http://127.0.0.1:${HP}/app/#/online`); await h.waitForSelector('[data-act="openMine"]', { timeout: 20000 }); await sleep(1500); await shut(h);
   await h.locator('[data-act="openMine"]').first().click(); const L = await until(async () => { const x = await get(HP, '/api/online/lobby'); return x.hosting && x.online?.status === 'ready' && x; }); if (!L) throw new Error('no table');
-  const seats = L.seats.filter(s => s.kind !== 'host').length; for (let i = L.seats.length; i < 3; i++) await post(HP, '/api/online/seat', { add: true, kind: 'friend' });
+  const seats = L.seats.filter(s => s.kind !== 'host').length; for (let i = L.seats.length; i < (four ? 4 : 3); i++) await post(HP, '/api/online/seat', { add: true, kind: 'friend' });
   const code = L.online.code || L.code;
   const bc = await ctx('Ben', {}, { 'app.online': JSON.stringify({ name: 'Ben', deck: 'file:Necron Dynasties.txt', people: 2 }) }), cc = await ctx('Cara', PHONE);
-  const g = ben ? await appFriend(bc, code) : await browserFriend(bc, code, 'Ben'), k = await browserFriend(cc, code, 'Cara');
-  await post(HP, '/api/online/seat', { add: true, kind: 'ai' });
+  const g = ben ? await appFriend(bc, code) : await browserFriend(bc, code, 'Ben'), k = await browserFriend(cc, code, 'Cara'), d = four ? await browserFriend(await ctx('Dora', PHONE), code, 'Dora') : null;
+  if (!four) await post(HP, '/api/online/seat', { add: true, kind: 'ai' });
   await until(async () => (await get(HP, '/api/online/lobby')).seats.filter(s => s.kind === 'friend').every(s => s.ready), 20000); await sleep(4000);
   const v = await get(HP, '/api/online/lobby'); say('room: seats', v.seats.map(s => s.kind + (s.ready ? '+' : '')), 'safe', v.safe === undefined ? 'not said' : v.safe); say('     the host reads', await h.locator('#olSafe').innerText().catch(() => '')); await shot(h, 'room-host');
   await h.locator('#olStart').click(); await sleep(800); const any = h.locator('dialog[open] button:has-text("Start anyway")'); if (await any.count()) await any.click();
-  for (const p of [h, g, k]) await p.waitForSelector('.tw-table', { timeout: 60000 }); return { h, g, k, hc, bc, cc, code };
+  for (const p of [h, g, k, d].filter(Boolean)) await p.waitForSelector('.tw-table', { timeout: 60000 }); return { h, g, k, d, hc, bc, cc, code };
 }
 const people = async p => { await p.keyboard.press('Escape').catch(() => {}); const t = await p.evaluate(() => { const b = [...document.querySelectorAll('.tw-table button')].find(e => /friends|people|talk/i.test((e.title || '') + (e.getAttribute('aria-label') || '')) && e.offsetParent); b?.click(); return b ? b.title || b.getAttribute('aria-label') : ''; }); await sleep(500); const x = await p.evaluate(() => [...document.querySelectorAll('.tw-sound-note')].filter(e => e.offsetParent).map(e => e.textContent).join(' | ')); return { t, x }; };
 const lastHeirs = p => p.got.filter(g => g.heirs !== undefined).at(-1)?.heirs;
@@ -168,6 +168,15 @@ cases.first = async () => {
 };
 /** The host's lines after a change, in the order they came: whoever is back must not stand there as missing. away = who really is. */
 function lines(ps, away) { for (const p of ps) { const o = p.order || [], i = Math.max(0, o.findLastIndex(x => x.new)), l = o.slice(i).filter(x => x.t - o[i].t < 15000); say('     order', p.who, l.map(x => x.line).join(' | ')); const w = o.filter(x => x.line.startsWith('waitingFor')).at(-1); is(`${p.who}: nobody who is there stands as missing`, !(w?.gone || []).some(n => !away.includes(n)), w?.line || 'no line'); } }
+// four people and no AI: the host is gone, then rematches at Ben's while an AI has to choose Hana's opening hand
+cases.four = async () => {
+  const A = await app('hana', HP, LINE); await app('ben', GP, RELAY); b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--mute-audio', '--disable-gpu'] }); const { h, g, k, d } = await table({ four: true }), others = [g, k, d]; await play([h, ...others], 5); say('copy', await copied(GP), 'heirs', lastHeirs(k));
+  say('asked:', await theirTurn(others, [h, ...others])); await still([h, ...others]); const was = await Promise.all(others.map(board)); A.kill('SIGKILL'); await gone(A); const f = await follow(others, WAIT + 60000, '4'); is('it goes on at Ben\'s for all three (ms)', f.Ben && f.Cara && f.Dora, f); await sleep(3000); const now = await Promise.all(others.map(board)); is('the same hands, lives and turn', JSON.stringify(now) === JSON.stringify(was), { was, now }); lines(others, ['Hana']);
+  const again = g.locator('.tw-over-again'); for (let i = 1; i <= 4; i++) {
+    const t = await turnOf(k), u = await play(others, t + 2); is(`game ${i} is played`, u >= t + 2, `${t} to ${u}`); is(`game ${i} ends`, await endGame(others)); is('Ben has Rematch', await until(async () => (await again.isEnabled()) && /Rematch/.test(await again.textContent()), 30000)); for (const p of others) p.got = []; const at = Date.now(); await again.click();
+    is(`rematch ${i} begins for all three`, await until(async () => { let on = true; for (const p of others) { const over = (await see(p)).over; if (over || !(await turnOf(p))) { if (!over) await step(p); on = false; } } return on; }, 90000, 700), Date.now() - at); if (i === 1) { lines(others, ['Hana']); await shot(k, '4-rematch-cara'); } }
+  await app('hana', HP, LINE); await h.goto(`http://127.0.0.1:${HP}/app/`); is('Hana is in it without a click', await until(() => calm(h), 60000)); const t = await turnOf(k), u = await play([h, ...others], t + 5); is('all four play', u >= t + 4, `${t} to ${u}`); say('copy at Hana\'s', await get(HP, '/api/online/heir'));
+};
 const names = process.argv.slice(2).filter(n => cases[n]);
 if (!await until(() => free() >= MIN, +(process.env.PATIENCE || 1200000), 2000)) { say('only', free(), 'MB free'); process.exit(3); }
 line.srv.listen(LINE, '127.0.0.1');
