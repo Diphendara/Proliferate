@@ -44,6 +44,8 @@ export function chosenLines(c) {
     if (ch.mode) out.push({ short: String(ch.mode), full: `Chosen: ${ch.mode}` });
   }
   if (Array.isArray(c && c.merged) && c.merged.length > 1) out.push({ short: `Mutated: ${c.merged.length} cards`, full: `Mutated pile (top first): ${c.merged.join(', ')}` });
+  // Clones: the card it really is, and what it copies (ViewJson.printedAs); the table also splits its picture on the diagonal
+  if (c && c.printedAs && c.printedAs.name && !c.faceDown) out.push({ short: 'Copy', full: c.token ? `A token copy of ${c.printedAs.name}, as ${c.copyOf?.name || c.name}` : `${c.printedAs.name}, a copy of ${c.copyOf?.name || c.name}`, cls: 'tw-st-state' });
   if (c && c.faceDown) out.push({ short: 'Face down', full: c.name ? `Face down (a 2/2 with no name for the others): ${c.name}` : 'A face-down card', cls: 'tw-st-fd' });
   // R15 table-polish: temporary states from the server ("shields", "goadedBy", "detained"), which were only in the log
   if (c && c.shields > 0) out.push({ short: c.shields > 1 ? `Regenerates ×${c.shields}` : 'Regenerates', full: `Regeneration shield${c.shields > 1 ? 's: ' + c.shields : ''}: the next time it would be destroyed this turn, it is tapped and removed from combat instead`, cls: 'tw-st-state' });
@@ -89,7 +91,7 @@ export function createCards(ctx) {
   function build(c, tracked) {
     const e = el('div', 'tw-card');
     if (c.id != null) e.dataset.cid = c.id; else delete e.dataset.cid;
-    e.innerHTML = `<div class="tw-face"><div class="tw-frame"></div><img alt="" draggable="false" decoding="async"><i class="tw-ring"></i></div>`
+    e.innerHTML = `<div class="tw-face"><div class="tw-frame"></div><img alt="" draggable="false" decoding="async"><img class="tw-orig" alt="" draggable="false" decoding="async"><i class="tw-ring"></i></div>`
       + `<div class="tw-tuck"></div><div class="tw-ov">${BADGES}<div class="tw-stats"></div></div>`;
     e._tracked = tracked;
     e.setAttribute('role', 'group');   // fb-0160: a name and a description need a role to be read out
@@ -98,10 +100,11 @@ export function createCards(ctx) {
   }
 
   function setImage(e, c) {
-    const img = e.querySelector(':scope > .tw-face > img');
+    const img = e.querySelector(':scope > .tw-face > img:not(.tw-orig)');
     img.alt = c.name || '';
     e.classList.remove('tw-has-img');
     img.removeAttribute('src');
+    setOrig(e, c);
     if (!c.name) return;
     const known = cachedUrl(c);
     const show = url => {
@@ -111,6 +114,30 @@ export function createCards(ctx) {
       if (img.complete && img.naturalWidth) e.classList.add('tw-has-img');
     };
     if (known) show(known); else imageUrl(c).then(show);
+  }
+
+  /**
+   * Clones: a card that entered as a copy of another ("printedAs", ViewJson.printedAs) shows the card it really is in the
+   * top-left half and the card it copies in the bottom-right half, split on the diagonal.
+   */
+  function setOrig(e, c) {
+    const img = e.querySelector(':scope > .tw-face > img.tw-orig');
+    if (!img) return;
+    const p = !c.faceDown && c.printedAs && c.printedAs.name && c.copyOf ? c.printedAs : null;
+    e.classList.remove('tw-has-orig');
+    e.classList.toggle('tw-copy', !!p);
+    img.removeAttribute('src');
+    img.alt = p ? `${p.name}, as a copy of ${c.copyOf.name || c.name}` : '';
+    if (!p) return;
+    const sig = e._print;
+    const show = url => {
+      if (!url || e._print !== sig) return;
+      img.onload = () => e.classList.add('tw-has-orig');
+      img.src = url;
+      if (img.complete && img.naturalWidth) e.classList.add('tw-has-orig');
+    };
+    const known = cachedUrl(p);
+    if (known) show(known); else imageUrl(p).then(show);
   }
 
   // R6 QA (audit gap 3): card names the table has a remembered answer for (an "Always…" answer, a remembered target, or
@@ -153,8 +180,9 @@ export function createCards(ctx) {
       const pin = e.querySelector(':scope > .tw-ov > .tw-b-pin');
       if (pin) pin.title = why ? `Remembered: ${remSig}. Settings → Data or the table settings forget it` : 'Remembered answer';
     }
-    if (e._name !== c.name || e._print !== c.set + c.collectorNumber) {
-      e._name = c.name; e._print = c.set + c.collectorNumber;
+    const print = c.set + c.collectorNumber + (c.printedAs && c.copyOf && !c.faceDown ? '|' + c.printedAs.name + '|' + c.copyOf.name + '|' + (c.copyOf.set || '') + (c.copyOf.collectorNumber || '') : '');   // a Clone shows both cards
+    if (e._name !== c.name || e._print !== print) {
+      e._name = c.name; e._print = print;
       // :scope > ... : a card's own parts only, never those of a card tucked under it (attachments, QA #5)
       const fr = e.querySelector(':scope > .tw-face > .tw-frame');
       fr.className = 'tw-frame ' + colorClass(c);
@@ -169,7 +197,7 @@ export function createCards(ctx) {
       c.summoningSick && creature, (c.attachments || []).length, c.commander, c.text ? 1 : 0,
       JSON.stringify(c.chosen || null), (c.merged || []).join('/'), !!c.faceDown,   // R15 table-prompts2
       c.shields || 0, (c.goadedBy || []).join('/'), !!c.detained,   // R15 table-polish
-      c.classLevel || 0, (c.lockedDoors || []).map(x => x?.name).join('/'), !!c.solved, !!c.saddled, !!c.exerted, !!c.suspected, !!c.renowned, !!c.monstrous, c.preventNext || 0].join('|');   // 0.3.3
+      c.classLevel || 0, (c.lockedDoors || []).map(x => x?.name).join('/'), !!c.solved, !!c.saddled, !!c.exerted, !!c.suspected, !!c.renowned, !!c.monstrous, c.preventNext || 0, c.printedAs?.name || ''].join('|');   // 0.3.3
     // fb-0160: what is on the picture, for screen readers: built again only when something in it changed. (A pile of tokens is
     // one element here, so one text.)
     const said = [sig, c.name === '(hidden)', c.text, c.manaCost, c.pt, (c.types || []).join(), (c.subtypes || []).join(), (c.supertypes || []).join(), !!c.token, !!c.lostAbilities, c.otherFace?.name, (c.attachments || []).map(a => a.name).join()].join('|');

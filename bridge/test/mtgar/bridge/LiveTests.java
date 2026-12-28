@@ -330,6 +330,7 @@ public class LiveTests {
         run("practiceCommander", only, SandboxTests::practiceCommander);
         run("sandboxTools", only, SandboxTests::sandboxTools);
         run("sandboxPermanents", only, SandboxTests::sandboxPermanents);   // R15 live-practice
+        run("sandboxClonePreston", only, SandboxTests::sandboxClonePreston);   // clones: the split picture in Practice
         run("optionalDiscardTwo", only, LiveModesTests::optionalDiscardTwo);   // R15 live-modes
         run("cantBeCastNotOffered", only, LiveModesTests::cantBeCastNotOffered);   // R15 live-modes
         run("sandboxNotInNormalGames", only, SandboxTests::sandboxNotInNormalGames);

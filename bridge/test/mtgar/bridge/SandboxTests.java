@@ -326,6 +326,35 @@ final class SandboxTests {
         check(colourless == 2, "two floating {C} show in the mana pool: " + colourless);
     }
 
+    /**
+     * Clones (split picture) in Practice: Preston, the Vanisher copies a Clone put onto the battlefield with the tools, while
+     * that Clone is a copy of the dummy's Hill Giant. The token shows both cards: Clone and Hill Giant.
+     */
+    static void sandboxClonePreston() throws Exception {
+        SandboxScript you = new SandboxScript(List.of(
+                j("{'type':'sandbox','op':'addCard','name':'Preston, the Vanisher','zone':'battlefield'}"),
+                j("{'type':'sandbox','op':'addCard','name':'Hill Giant','zone':'battlefield','player':'Dummy'}"),
+                j("{'type':'sandbox','op':'addCard','name':'Clone','zone':'battlefield'}"),
+                j("{'pick':'Yes'}"),
+                j("{'pick':'Hill Giant'}")));
+        practiceGame(you, "mono-green.dck", false, 1, 42);
+        JsonObject tok = null, clone = null;
+        for (JsonObject m : states(you)) {
+            JsonObject me = playerIn(m, "You");
+            if (me == null) continue;
+            for (JsonElement e : me.getAsJsonArray("battlefield")) {
+                JsonObject c = e.getAsJsonObject();
+                if (!"Hill Giant".equals(str(c, "name"))) continue;
+                if (c.has("token")) tok = c; else clone = c;
+            }
+        }
+        System.out.println("  steps left " + you.steps + " | clone " + clone + " | token " + tok);
+        check(clone != null && clone.has("printedAs") && clone.has("copyOf"), "the Clone shows both cards: " + clone);
+        check(tok != null && tok.has("printedAs") && "Clone".equals(tok.getAsJsonObject("printedAs").get("name").getAsString())
+                && tok.has("copyOf") && "Hill Giant".equals(tok.getAsJsonObject("copyOf").get("name").getAsString()),
+                "Preston's token shows Clone and Hill Giant: " + tok);
+    }
+
     /** A normal game never takes sandbox tools: an error, no state.practice, and the game goes on. */
     static void sandboxNotInNormalGames() throws Exception {
         SandboxScript you = new SandboxScript(List.of(j("{'type':'sandbox','op':'draw','count':3}")));

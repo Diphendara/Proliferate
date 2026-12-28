@@ -1,0 +1,12 @@
+# Clones (split picture): Preston, the Vanisher copies Sakashima the Impostor (a copy of Hill Giant that keeps its name) that came back with Cloudshift.
+turn=1
+activeplayer=p0
+activephase=MAIN1
+p0life=20
+p0hand=Sakashima the Impostor;Cloudshift
+p0battlefield=Preston, the Vanisher;Island;Island;Island;Island;Plains
+p0library=Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains;Plains
+p1life=20
+p1hand=
+p1battlefield=Hill Giant
+p1library=Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain;Mountain

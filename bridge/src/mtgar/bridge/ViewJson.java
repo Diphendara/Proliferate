@@ -461,7 +461,7 @@ public final class ViewJson {
      */
     static void faceDownLooks(JsonObject j, Card c, PlayerView viewer) {
         j.addProperty("faceDown", true);
-        for (String k : new String[] {"set", "collectorNumber", "art", "tokenSet", "tokenNumber", "imageKey", "tokenText", "tokenPT"}) j.remove(k);
+        for (String k : new String[] {"set", "collectorNumber", "art", "tokenSet", "tokenNumber", "imageKey", "tokenText", "tokenPT", "printedAs", "copyOf"}) j.remove(k);
         try {
             if (!CardView.get(c).canFaceDownBeShownTo(viewer)) return;
             forge.game.card.CardState face = c.getState(forge.card.CardStateName.Original);
@@ -521,12 +521,86 @@ public final class ViewJson {
             j.addProperty("set", paper.getEdition());
             j.addProperty("collectorNumber", paper.getCollectorNumber());
             j.addProperty("art", paper.getArtIndex());
+            printedAs(j, c, paper);
         } else if (c.isImmutable() && !c.isToken() && c.getImageKey() != null && !c.getImageKey().isEmpty()) {
             // 0.3.3 (F-31: the Monarch and emblems had no picture as an option): rules objects have no printing, only Forge's
             // image key ("t:monarch|CN2|24") and what they are
             j.addProperty("imageKey", c.getImageKey());
             j.addProperty("imageKind", c.isEmblem() ? "emblem" : "effect");
         }
+    }
+
+    /**
+     * Clones ("enters as a copy of ..."): the table showed a single picture, and nobody could tell it was a Clone. A card that
+     * is a copy now also sends the card it really is ("printedAs": name, set, collectorNumber, art) and the card it copies
+     * ("copyOf": the picture fields of that card, as addLooks gives them), and the table shows both, split on the diagonal.
+     * The copied card comes from Forge's clone state, not from the name: a copy keeps the Clone's own printing (set and
+     * number), and some copies keep their own name (Lazav, "except its name is ..."). Not when both are the same card (a
+     * plain token copy of Hill Giant is just a Hill Giant). A token copy of a copy (Preston, the Vanisher copying a Clone)
+     * shows the card it was made from (Clone) and what it is (Hill Giant).
+     */
+    static void printedAs(JsonObject j, Card c, forge.item.IPaperCard paper) {
+        try {
+            if (paper.getName() == null) return;
+            JsonObject of = new JsonObject();
+            String name;
+            if (c.isToken()) {
+                // a token copy of a copy (Preston, the Vanisher copying a Clone that is a Hill Giant): Forge builds the token
+                // from the card it copies (its printing is the Clone's), with the copied values (Hill Giant's name and set).
+                // The picture Forge gives it ("c:Hill Giant|30A|1") names the copied card even when the copy keeps its own
+                // name (a token copy of Sakashima the Impostor is called Sakashima but looks like Hill Giant)
+                String key = c.getImageKey(), set = null;
+                name = null;
+                if (key != null && key.startsWith("c:")) {
+                    String[] k = key.substring(2).split(java.util.regex.Pattern.quote("|"));
+                    if (k.length > 1 && !k[0].isEmpty()) { name = k[0]; set = k[1]; }
+                }
+                if (name == null) { name = plain(c.getName()); set = c.getCurrentState().getSetCode(); }
+                if (name == null || name.isEmpty() || name.equals(paper.getName())) return;   // a plain token copy: one card
+                forge.item.PaperCard pc = forge.StaticData.instance().getCommonCards().getCard(name, set);
+                if (pc == null) pc = forge.StaticData.instance().getCommonCards().getCard(name);
+                if (pc == null) return;
+                of.addProperty("set", pc.getEdition());
+                of.addProperty("collectorNumber", pc.getCollectorNumber());
+                of.addProperty("art", pc.getArtIndex());
+                for (String k : new String[] {"types", "subtypes", "colors"}) if (j.has(k)) of.add(k, j.get(k));
+            } else {
+                if (!c.isCloned()) return;
+                Card src = copied(c);
+                if (src == null) return;
+                addLooks(of, src);
+                forge.item.IPaperCard op = src.getPaperCard();
+                name = op != null && !(op instanceof forge.item.PaperToken) && op.getName() != null ? op.getName() : plain(src.getName());
+                if (name == null || name.isEmpty() || name.equals(paper.getName())) return;   // a Clone copying a Clone
+            }
+            JsonObject pic = new JsonObject();
+            pic.addProperty("name", name);
+            for (String k : new String[] {"set", "collectorNumber", "art", "token", "tokenSet", "tokenNumber", "imageKey", "tokenText", "tokenPT", "types", "subtypes", "colors"}) {
+                if (of.has(k)) pic.add(k, of.get(k));
+            }
+            JsonObject p = new JsonObject();
+            p.addProperty("name", paper.getName());
+            p.addProperty("set", paper.getEdition());
+            p.addProperty("collectorNumber", paper.getCollectorNumber());
+            p.addProperty("art", paper.getArtIndex());
+            j.add("printedAs", p);
+            j.add("copyOf", pic);
+        } catch (RuntimeException e) {
+            // only extra information: never let it break the state
+        }
+    }
+
+    /** The card a copy copies, through copies of copies (a Clone of a Clone of Hill Giant: Hill Giant); null when unknown. */
+    static Card copied(Card c) {
+        Card at = c;
+        for (int i = 0; i < 8 && at != null && at.isCloned(); i++) {
+            java.util.Map<Long, forge.game.card.CardCloneStates> states = at.getCloneStates();
+            if (!(states instanceof java.util.NavigableMap<Long, forge.game.card.CardCloneStates> nav) || nav.isEmpty()) return null;
+            Card next = nav.lastEntry().getValue().getOrigin();
+            if (next == null || next == at) return null;
+            at = next;
+        }
+        return at == c ? null : at;
     }
 
     /**
