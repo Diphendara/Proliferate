@@ -707,7 +707,7 @@ public class ComputerUtilCard {
      * Proliferate 0.3.8: draws cards, makes tokens or mana for its controller again and again, or doubles his tokens, counters or triggers.
      * Read from the card's own triggers and replacement effects; what it does for everybody (Howling Mine) doesn't count.
      */
-    private static int engineBonus(final Card c) {
+    static int engineBonus(final Card c) {
         for (final StaticAbility st : c.getStaticAbilities()) {
             if (st.checkMode(StaticAbilityMode.Panharmonicon)) {
                 return ENGINE_BONUS; // its controller's triggers happen once more

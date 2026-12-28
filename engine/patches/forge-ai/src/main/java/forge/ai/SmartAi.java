@@ -100,6 +100,8 @@ public final class SmartAi {
     public static final String COMMANDER_21 = "commander21";
     /** A rival's Aura that shuts off the AI's own creature is worth what that creature would be (see ComputerUtilCard.holdsOwnCreature). */
     public static final String FREE_OWN = "freeown";
+    /** OPEN attacks a player far behind only for a reason, not every second time (see AiAttackController.worthHitting). */
+    public static final String OPEN_STRICT = "openstrict";
 
     /** Built and tested, but not better in games of the new AI against the old one: off in the app. */
     private static final java.util.Set<String> OFF = java.util.Set.of(TARGET, BLOCK_TRADE);

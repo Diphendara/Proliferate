@@ -40,20 +40,30 @@ final class AiTargetsTests {
         without(SmartAi.OPEN, () -> f.check(!attack(walls).startsWith("Fourth"), "0.3.7: four Hill Giants run into the walls"));
         String a = attack(walls);
         f.check(a.startsWith("Fourth: 4"), "You and Third have six walls each, Fourth has two Lotuses and no creature: Fourth is attacked by all four (" + a + ")");
-        // somebody far behind with nothing on the table: not every AI on every turn, whoever it is
+        // somebody far behind with nothing on the table: no pokes, whoever it is
         long before = BoardsQaTests.seed;
-        int you = 0, fourth = 0, home = 0;
+        int hits = 0, home = 0;
+        int[] pokes = new int[1];
         try {
-            for (int seed = 1; seed <= 12; seed++) {
+            for (int seed = 1; seed <= 6; seed++) {
                 BoardsQaTests.seed = seed;
-                a = attack(giants, "p0battlefield=Wastes", "p2" + wall, "p3" + wall);
-                if (a.startsWith("You")) you++; else if (a.equals("nobody")) home++;
-                a = attack(giants, "p0" + wall, "p2" + wall, "p3battlefield=Wastes");
-                if (a.startsWith("Fourth")) fourth++; else if (a.equals("nobody")) home++;
+                for (String[] b : new String[][] { { "p0battlefield=Wastes", "p2" + wall, "p3" + wall }, { "p0" + wall, "p2" + wall, "p3battlefield=Wastes" } }) {
+                    without(SmartAi.OPEN_STRICT, () -> { if (!attack(giants, b[0], b[1], b[2]).equals("nobody")) pokes[0]++; });
+                    a = attack(giants, b[0], b[1], b[2]);
+                    if (a.equals("nobody")) home++; else hits++;
+                }
             }
         } finally { BoardsQaTests.seed = before; }
-        f.check(you >= 3 && you <= 9 && fourth >= 3 && fourth <= 9 && you + fourth + home == 24, "far behind: every second time, the same for You and Fourth, and else they stay home (You "
-                + you + ", Fourth " + fourth + " of 12 each, home " + home + ")");
+        f.check(pokes[0] >= 3, "without the strict rule: about every second time (" + pokes[0] + " of 12)");
+        f.check(home == 12, "far behind, thirty life: left alone and not into the walls instead, the same for You and Fourth (" + home + " of 12 at home, " + hits + " attacks)");
+        a = attack(giants, "p0" + wall, "p2" + wall, "p3battlefield=Rhystic Study");
+        f.check(a.startsWith("Fourth: 4"), "far behind, but with a Rhystic Study: attacked (" + a + ")");
+        a = attack(giants, "p0" + wall, "p2" + wall, "p3battlefield=" + many("Wastes", 6), "p3hand=" + many("Wastes", 7));
+        f.check(a.startsWith("Fourth: 4"), "far behind, but seven cards and the mana for them: attacked (" + a + ")");
+        a = attack(giants + ";Scroll Thief", "p0" + wall, "p2" + wall, "p3battlefield=Wastes");
+        f.check(a.equals("Fourth: 1 creatures"), "far behind: only the Scroll Thief goes, for its card (" + a + ")");
+        a = attack(giants, "p0" + wall, "p2battlefield=" + many("Gilded Lotus", 2), "p3battlefield=Wastes");
+        f.check(a.startsWith("Third: 4"), "two are open: not the one far behind (" + a + ")");
         a = attack(giants, "p0" + wall, "p2" + wall, "p3battlefield=Wastes", "p3life=20");
         f.check(a.startsWith("Fourth"), "far behind, but dead in two attacks: finished (" + a + ")");
         // Ghostly Prison: two mana for each attacker, and its only blocker stops the best one (owner's decks, game 37)
@@ -332,7 +342,7 @@ final class AiTargetsTests {
     static void calm() throws Exception {
         AiChoiceTests.Findings f = new AiChoiceTests.Findings();
         String army = "battlefield=Hill Giant;Hill Giant;" + many("Wall of Wood", 5);
-        String[] weak = { "p1" + army, "p2" + army, "p3" + army, "p0battlefield=Wastes", "p0life=26" };
+        String[] weak = { "p1" + army, "p2" + army, "p3" + army, "p0battlefield=Rhystic Study", "p0life=26" };   // far behind, but worth an attack
         String[] leader = { "p1" + army, "p2" + army, "p3" + army, "p0battlefield=" + many("Gilded Lotus", 9), "p0life=60" };
         String[] dying = { "p1" + army, "p2" + army, "p3" + army, "p0battlefield=Wastes", "p0life=9" };
         long before = BoardsQaTests.seed;

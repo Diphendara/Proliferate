@@ -1326,9 +1326,9 @@ public class AiAttackController {
      * Proliferate 0.3.8 (owner's game of Dec 27, 2026: the AI ran into walls while another player had no creature at all): the AI
      * goes for the strongest board, whether or not its attack does anything there. When the blockers stop most of it, and it does at
      * least twice as much elsewhere, it goes there, more likely to a strong board or somebody close to dead. Equal ones by chance, so
-     * nobody is always the one. A player far behind who isn't about to die is no target for every AI on every turn: only when nothing
-     * gets through elsewhere, and then every second time; otherwise the attackers stay home. But nobody pays to attack the strongest
-     * while more damage is free elsewhere. What stays home to block is decided
+     * nobody is always the one. A player far behind is only attacked for a reason ({@link #worthHitting}): most of those attacks were
+     * pokes at somebody with 33 life and nothing on the table. Without one the attack goes to the next open player, or stays home. But
+     * nobody pays to attack the strongest while more damage is free elsewhere. What stays home to block is decided
      * afterwards, against all rivals, as for every attack.
      */
     private void chooseOpen(final Combat combat) {
@@ -1343,13 +1343,13 @@ public class AiAttackController {
         if (there > 0.4 * all && !taxed) {
             return;
         }
-        double average = 0;
-        for (final Player opp : ai.getOpponents()) {
-            average += (double) ComputerUtil.evaluateBoardPosition(ai, opp) / ai.getOpponents().size();
-        }
+        final double average = averageBoard();
         final boolean nothing = there <= 0.36 * all; // each attacker can be blocked: likelyDamage counts a safe one for 0.35
-        final boolean spare = nothing && !taxed && MyRandom.getRandom().nextBoolean();
+        final boolean strict = SmartAi.on(ai, SmartAi.OPEN_STRICT);
+        final boolean spare = !strict && nothing && !taxed && MyRandom.getRandom().nextBoolean();
         boolean spared = false;
+        Player paid = null;
+        List<Card> onlyThese = null;
         final List<Player> open = new ArrayList<>();
         double bestScore = 0;
         for (final Player opp : ai.getOpponents()) {
@@ -1364,7 +1364,16 @@ public class AiAttackController {
                 continue;
             }
             final int board = ComputerUtil.evaluateBoardPosition(ai, opp);
-            if (!taxed && board < 0.7 * average && through * 2 < opp.getLife()) {
+            if (strict && !taxed && board < FAR_BEHIND * average && !worthHitting(opp, through)) {
+                spared |= nothing;
+                final List<Card> these = nothing ? paidAttackers() : List.of();
+                if (!these.isEmpty() && (onlyThese == null || these.size() > onlyThese.size())) {
+                    paid = opp; // only the creatures that get something for it go, and only when nobody is worth the whole attack
+                    onlyThese = these;
+                }
+                continue;
+            }
+            if (!strict && !taxed && board < FAR_BEHIND * average && through * 2 < opp.getLife()) {
                 spared |= spare;
                 if (!nothing || spare) {
                     continue; // far behind, and not dead soon
@@ -1379,11 +1388,57 @@ public class AiAttackController {
             }
             bestScore = Math.max(bestScore, score);
         }
-        defendingOpponent = open.isEmpty() ? before : Aggregates.random(open);
+        defendingOpponent = !open.isEmpty() ? Aggregates.random(open) : paid != null ? paid : before;
         refreshCombatants(defendingOpponent);
-        if (open.isEmpty() && spared) {
+        if (open.isEmpty() && paid != null) {
+            attackers.retainAll(onlyThese);
+        } else if (open.isEmpty() && spared) {
             stayHome(combat);
         }
+    }
+
+    /** With less than this share of what the AI's opponents have on average, a player is far behind. */
+    private static final double FAR_BEHIND = 0.7;
+
+    /**
+     * Is a player who is far behind worth the attack? When he is dead in two of them, when he has the crown or the initiative, or when
+     * he is about to come back: something on the table that works for him every turn, or many cards with the mana for them. All of it
+     * is there for everybody to see.
+     */
+    private boolean worthHitting(final Player opp, final double through) {
+        if (through * 2 >= opp.getLife() || opp.isMonarch() && ai.canBecomeMonarch() || opp.hasInitiative()) {
+            return true;
+        }
+        if (opp.getCardsIn(ZoneType.Hand).size() >= 5 && opp.getLandsInPlay().size() >= 6) {
+            return true;
+        }
+        return opp.getCardsIn(ZoneType.Battlefield).anyMatch(c -> c.isPlaneswalker() || ComputerUtilCard.engineBonus(c) > 0);
+    }
+
+    /** What an attack or its damage has to give the AI for a creature to go at somebody it would leave alone otherwise. */
+    private static final java.util.Set<ApiType> PAID = java.util.EnumSet.of(ApiType.Draw, ApiType.Token, ApiType.PutCounter, ApiType.PutCounterAll,
+            ApiType.Discard, ApiType.ChangeZone, ApiType.Dig, ApiType.Destroy, ApiType.GainControl, ApiType.Play, ApiType.Mana, ApiType.CopyPermanent);
+
+    /** The attackers nobody there can block that get something for the attack, or for the damage to a player. */
+    private List<Card> paidAttackers() {
+        return CardLists.filter(attackers, a -> blockers.stream().noneMatch(b -> CombatUtil.canBlock(a, b)) && (pays(a, "Self")
+                || a.getAttachedCards().anyMatch(e -> pays(e, "EquippedBy") || pays(e, "EnchantedBy") || pays(e, "AttachedBy"))));
+    }
+
+    private boolean pays(final Card host, final String who) {
+        if (!ai.equals(host.getController())) {
+            return false;
+        }
+        for (final Trigger t : host.getTriggers()) {
+            final boolean attacks = t.getMode() == TriggerType.Attacks && t.getParamOrDefault("ValidCard", "").contains(who);
+            final boolean damages = (t.getMode() == TriggerType.DamageDone || t.getMode() == TriggerType.DamageDoneOnce)
+                    && t.getParamOrDefault("ValidSource", "").contains(who) && t.getParamOrDefault("ValidTarget", "Player").matches("(Player|Opponent).*");
+            final SpellAbility sa = attacks || damages ? t.ensureAbility() : null;
+            if (sa != null && PAID.contains(sa.getApi())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Only the creatures that have to attack, or are gone after this turn, still do. */
@@ -1405,6 +1460,7 @@ public class AiAttackController {
         }
         final Player before = defendingOpponent;
         final List<Player> others = new ArrayList<>();
+        final double average = averageBoard();
         double best = 0;
         for (final Player opp : ai.getOpponents()) {
             AITimeoutTracker.check();
@@ -1417,6 +1473,9 @@ public class AiAttackController {
             final double through = likelyDamage();
             if (through < 2 || through <= 0.36 * unblockedDamage()) {
                 continue; // into blockers: no reason to attack him instead
+            }
+            if (SmartAi.on(ai, SmartAi.OPEN_STRICT) && ComputerUtil.evaluateBoardPosition(ai, opp) < FAR_BEHIND * average && !worthHitting(opp, through)) {
+                continue; // not from one weak player to the next
             }
             if (through > best * 1.15) {
                 others.clear();
@@ -1453,6 +1512,14 @@ public class AiAttackController {
     private int attackTax(final Card attacker) {
         final Cost tax = CombatUtil.getAttackCost(ai.getGame(), attacker, defendingOpponent);
         return tax == null || !tax.hasManaCost() ? 0 : tax.getCostMana().getMana().getCMC();
+    }
+
+    private double averageBoard() {
+        double sum = 0;
+        for (final Player opp : ai.getOpponents()) {
+            sum += ComputerUtil.evaluateBoardPosition(ai, opp);
+        }
+        return sum / ai.getOpponents().size();
     }
 
     private double unblockedDamage() {
