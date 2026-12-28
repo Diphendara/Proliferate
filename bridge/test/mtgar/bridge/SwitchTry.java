@@ -76,6 +76,19 @@ public final class SwitchTry {
         Runtime.getRuntime().halt(0);
     }
 
+    /** A line to the relay that can be cut. */
+    static final class Line {
+        final java.util.Set<java.net.Socket> open = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        volatile boolean cut;
+        Line(int from, int to) throws Exception {
+            java.net.ServerSocket s = new java.net.ServerSocket(from, 50, java.net.InetAddress.getByName("127.0.0.1"));
+            go(() -> { while (true) { java.net.Socket a = s.accept(); if (cut) { a.close(); continue; } java.net.Socket b = new java.net.Socket("127.0.0.1", to); open.add(a); open.add(b); pipe(a, b); pipe(b, a); } });
+        }
+        void cut(boolean on) throws Exception { cut = on; if (on) { for (java.net.Socket x : open) x.close(); open.clear(); } }
+        private void pipe(java.net.Socket a, java.net.Socket b) { go(() -> { try { a.getInputStream().transferTo(b.getOutputStream()); return null; } finally { a.close(); b.close(); } }); }
+        private static void go(java.util.concurrent.Callable<?> c) { Thread t = new Thread(() -> { try { c.call(); } catch (Exception e) { /* cut */ } }); t.setDaemon(true); t.start(); }
+    }
+
     static final class App {
         final Process p;
         final int ws;
@@ -197,6 +210,7 @@ public final class SwitchTry {
                 }
                 switch (type) {
                     case "welcome" -> { here = true; joins++; if (m.has("talk")) { JsonObject t = m.getAsJsonObject("talk"); runs = str(t, "runs"); if (t.has("heirs")) heirs = t.get("heirs").toString(); } }
+                    case "notice" -> notice = str(m, "text");
                     case "heirs" -> heirs = m.get("names").toString();
                     case "gameOver" -> { over = m; }
                     case "ended", "moved" -> { ended = s; if (type.equals("moved")) { url = str(m, "url"); key = str(m, "key"); seat1 = 0; } }
@@ -207,6 +221,7 @@ public final class SwitchTry {
             }
         }
 
+        volatile String notice = "";
         volatile boolean holding;   // a question is open here
         private void answer(OnlineTests.Ws w, JsonObject q, boolean told) throws InterruptedException {
             while (turnNow >= hold && !stop && !SwitchTry.over && w.closeCode < 0) { holding = true; Thread.sleep(50); }
@@ -250,7 +265,9 @@ public final class SwitchTry {
         List<String> precons = new ArrayList<>();
         for (String n : Files.readAllLines(Path.of(System.getProperty("app.precons")))) if (!n.isBlank()) precons.add(n.trim());
         int port = Integer.getInteger("app.port", 7950);
-        App hana = new App("hana", port, relay, out);
+        int cut = Integer.getInteger("try.cut", 0);
+        Line line = cut > 0 ? new Line(port + 35, Integer.parseInt(relay.substring(relay.lastIndexOf(':') + 1))) : null;   // her line, which can be cut
+        App hana = new App("hana", port, line == null ? relay : "ws://127.0.0.1:" + (port + 35), out);
         hana.ready();
         App ben = new App("ben", port + 10, relay, out);
         ben.ready();
@@ -277,8 +294,10 @@ public final class SwitchTry {
             Page p = new Page(FriendsSoak.FRIENDS[i == 1 ? 1 : i == 2 ? 0 : i], seed * 100 + i);
             p.url = relay + "/g/" + code;
             p.lobby();
+            long asked = System.currentTimeMillis();
             all.add(p);
             if (!until(60_000, () -> !p.key.isEmpty())) end("FAILED: " + p.name + " got no seat");
+            OUT.println(p.name + " had a seat after " + (System.currentTimeMillis() - asked) + " ms");
             JsonObject d = obj("{'type':'deck'}");
             d.add("precon", deck(r, precons).get("precon"));
             p.send(d);
@@ -302,6 +321,17 @@ public final class SwitchTry {
         JsonObject c = ben.ask("copy", null);
         OUT.println("turn " + turnNow + " after " + (System.currentTimeMillis() - began) / 1000 + " s; Ben's copy: " + c + "; the table reads: " + all.get(all.size() - 1).heirs + "; memory: hana " + hana.ask("memory", null).get("mb") + " MB, ben " + ben.ask("memory", null).get("mb") + " MB");
         if (ann != null) OUT.println("Ann's copy: " + ann.ask("copy", null));
+        if (cut > 0) {
+            line.cut(true);
+            int e0 = hana.ask("board", null).get("entries").getAsInt(), a0 = me.answers;
+            for (int i = 0; i < cut; i++) Thread.sleep(1000);
+            int e1 = hana.ask("board", null).get("entries").getAsInt();
+            OUT.println("her line was down for " + cut + " s: " + (me.answers - a0) + " answers of Hana's page, " + (e1 - e0) + " written down, turn " + turnNow + "; the page read: " + me.notice);
+            line.cut(false);
+            int from = turnNow;
+            if (!until(90_000, () -> turnNow >= from + 4 || finished(all))) end("FAILED: stands still after the cut " + where(all));
+            end((me.runs.isEmpty() && b.runs.isEmpty() ? "OK" : "FAILED: it moved") + ": goes on at Hana's to turn " + turnNow + where(all));
+        }
         if (Boolean.getBoolean("try.watch")) {
             for (int i = 0; i < 12 && !finished(all); i++) { Thread.sleep(5000); OUT.println("turn " + turnNow + "; Ben's copy: " + ben.ask("copy", null) + "; the table reads: " + b.heirs); }
             end("OK: watched to turn " + turnNow);
