@@ -121,7 +121,7 @@ final class OpeningHands implements MulliganService.Table {
         turn.lock();
         try {
             hold(null);
-            for (Hand h : List.copyOf(open)) { h.seat.hands = this; h.first = tape != null; ask(h); if (!asked()) return true; }   // (one after the other: who is asked first must not hang on which thread was quicker)
+            for (Hand h : List.copyOf(open)) { h.seat.hands = this; h.first = tape != null; ask(h); if (!asked()) return true; }   // (nobody waits for anybody's ANSWER here: only until each question has gone out, a few thousandths of a second, so that the questions go out in the order of the seats on every PC. All think about their hands at the same time)
             for (AbstractMulligan m : others) {   // the AI players: nobody waits for them, and they wait for nobody
                 while (!m.hasKept()) {
                     if (!m.canMulligan() || m.getPlayer().hasLost() || m.getPlayer().getController().mulliganKeepHand(first, m.cardsToBottomIfKept())) m.keep();

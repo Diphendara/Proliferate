@@ -43,7 +43,7 @@ final class HostSwitch {
     /** The next heir waits that much longer. */
     static long NEXT_MS = Long.getLong("proliferate.hostSwitch.next", 15_000);
     /** A copy needs memory: this much heap at most allowed and this much free on the PC. */
-    static final long HEAP = Long.getLong("proliferate.hostSwitch.heapMb", 2_000) << 20, FREE = Long.getLong("proliferate.hostSwitch.freeMb", 2_000) << 20;
+    static final long HEAP = Long.getLong("proliferate.hostSwitch.heapMb", 2_000) << 20;
 
     private HostSwitch() {}
 
@@ -97,9 +97,10 @@ final class HostSwitch {
     static String cannot() {
         if (Platform.ANDROID) return "phone";
         if (Runtime.getRuntime().maxMemory() < HEAP) return "memory";
-        long mb = availableMb();
-        if (mb >= FREE >> 20) return null;
-        System.err.println("[copy] memory: " + mb + " MB available, " + (FREE >> 20) + " wanted");
+        // a game takes this program to about 1,400 MB at its largest; what it doesn't have yet must be there, and LOW must still be left then
+        long mb = availableMb(), want = Long.getLong("proliferate.hostSwitch.freeMb", LOW + Math.max(300, 1_400 - (Runtime.getRuntime().totalMemory() >> 20)));
+        if (mb >= want) return null;
+        System.err.println("[copy] memory: " + mb + " MB available, " + want + " wanted");
         return "memory";
     }
 
