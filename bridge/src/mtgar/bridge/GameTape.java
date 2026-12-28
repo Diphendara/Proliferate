@@ -375,6 +375,20 @@ final class GameTape implements GameClock.Tape {
     /** OpeningHands, with its lock: takeConcede and takeSaid are asked over and over by the clock. */
     volatile boolean loose = false;
 
+    /**
+     * Added to the number of every question on its way to a page, once the game has moved: the open question comes again with the same number, but
+     * its cards have new ones on this PC. A page would keep what it has. Never on the tape: there the numbers stay the game's own.
+     */
+    volatile int seqPlus = 0;
+
+    private static JsonObject turned(JsonObject m, int by) {
+        if (by == 0 || m == null || !m.has("seq")) return m;
+        JsonObject o = new JsonObject();
+        for (var e : m.entrySet()) o.add(e.getKey(), e.getValue());
+        try { o.addProperty("seq", m.get("seq").getAsInt() + by); } catch (RuntimeException e) { return m; }
+        return o;
+    }
+
     /** One person's channel as the game sees it. */
     final class Seat implements Channel {
         final int number;
@@ -389,7 +403,7 @@ final class GameTape implements GameClock.Tape {
 
         GameTape tape() { return GameTape.this; }
 
-        @Override public void send(JsonObject m) { inner.send(m); }
+        @Override public void send(JsonObject m) { inner.send(turned(m, seqPlus)); }
         @Override public boolean aiPlays() { return ai; }
         @Override public boolean friend() { return friend != null ? friend : inner.friend(); }
         @Override public void wake() { if (!reading) inner.wake(); }
@@ -436,7 +450,7 @@ final class GameTape implements GameClock.Tape {
             e.addProperty("s", number);
             if (g != null) e.addProperty("f", print(g));
             onEntry.run();   // (the copies may come up to here while the person thinks)
-            return got(e, inner.receive(), n);
+            return got(e, turned(inner.receive(), -seqPlus), n);
         }
 
         private JsonObject got(JsonObject e, JsonObject m, long n) {
@@ -459,7 +473,7 @@ final class GameTape implements GameClock.Tape {
         // ... while everybody chooses their opening hand at the same time: the person's answer is waited for outside the lock (OpeningHands)
 
         /** The host's: just waits for the person. */
-        JsonObject waitFor() { return inner.receive(); }
+        JsonObject waitFor() { return turned(inner.receive(), -seqPlus); }
 
         /** The host's, with the lock: this answer counts now. */
         JsonObject handAnswer(JsonObject m) {
