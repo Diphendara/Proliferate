@@ -304,7 +304,12 @@ export function createFriends(o) {
   /** What stands above the two cards: only when there is something. */
   function topHtml() {
     const hot = hotHtml(), last = F && !own && !asking() && !o.hosting() && !o.seated() && o.lastPlayed(), bad = F && ['full', 'error', 'elsewhere', 'old'].includes(F.status) ? lineNote() : '';
-    return F ? `${bad}${note()}${hot ? `<div class="ol-list fr-news">${hot}</div>` : ''}${linkHtml()}${knockHtml()}${last ? addLine([last]) : ''}` : '';
+    return seatHtml() + (F ? `${bad}${note()}${hot ? `<div class="ol-list fr-news">${hot}</div>` : ''}${linkHtml()}${knockHtml()}${last ? addLine([last]) : ''}` : '');
+  }
+  /** 0.3.8: the app was closed in the middle of a friend's game: the seat is still there, and the way back was only under More options. */
+  function seatHtml() {
+    const s = o.hosting() || o.seated() || own || asking() ? [] : o.seats();
+    return !s.length ? '' : `<div class="notice fr-knock fr-goback">${icon('info')}<div>You have a seat in room <b>${esc(s[0].code)}</b>.</div>${s.slice(0, 2).map((x, i) => btn('goBack', `Go back as ${esc(x.name)}`, `data-id="${i}"`, 'sm primary')).join('')}${btn('forgetSeat', 'Forget it', '', 'sm ghost')}</div>`;
   }
 
   // ------------------------------------------------------------------ what became of my question; a link from Discord; the list of all tables
@@ -460,6 +465,8 @@ export function createFriends(o) {
     switch (what) {
       case 'more': if (more.has(who)) more.delete(who); else more.add(who); paint(); break;
       case 'here': open(true); break;
+      case 'goBack': o.goBack(o.seats()[+who]); break;
+      case 'forgetSeat': o.forgetSeats(); paint(); break;
       case 'copy': if (F && F.code) navigator.clipboard.writeText(showCode(F.code)).then(() => toast('Copied. Send it to your friend.', 'good'), () => toast('Select it and press Ctrl+C', 'bad')); break;
       case 'invite': await invite(who, name); break;
       case 'uninvite': b.disabled = true; await call('uninvite', { id: who }); break;

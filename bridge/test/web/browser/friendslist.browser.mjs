@@ -62,6 +62,16 @@ const misfits = p => p.evaluate(() => {
 });
 
 const cases = {};
+/* 0.3.8: Proliferate was closed in the middle of a friend's game: the first page has the way back (it was only under More options, Codes and Wi-Fi) */
+cases['a seat from before the app was closed'] = async b => {
+  const seat = JSON.stringify({ x: { url: RELAY + '/g/' + ROOM, code: ROOM, name: 'Hana', key: 'KEY', at: Date.now() } }), x = await app(b, { state: { 'online.rooms': seat } }), { p } = x;
+  x.answers((ws, m) => { if (m.type === 'hello') ws.send(JSON.stringify(m.key === 'KEY' ? x.lobby({ inGame: true }, { started: true }) : { type: 'refused', back: true, text: 'The game is already running.' })); });
+  eq('the first page says so', [(await p.locator('.fr-goback').textContent()).replace(/\s+/g, ' '), await misfits(p)], [`You have a seat in room ${ROOM}.Go back as HanaForget it`, []]); if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'seat kept.png') });
+  await act(p, 'goBack').click(); await p.waitForSelector('#olGList .ol-row'); eq('one click', x.got.filter(m => m.type === 'hello').map(m => m.key), ['KEY']); await x.close();
+  const y = await app(b, { state: { 'online.rooms': seat } }); y.answers((ws, m) => { if (m.type === 'hello') ws.send(JSON.stringify(m.key === 'KEY' ? y.lobby({ inGame: true }, { started: true }) : { type: 'refused', back: true, text: 'The game is already running.' })); });
+  await y.p.fill('#frLink', RELAY.replace('wss', 'https') + '/' + ROOM); await y.p.locator('[data-act="useLink"]').click(); await y.p.waitForSelector('#olGList .ol-row', { timeout: 6000 }).catch(() => {}); eq('the link pasted again leads there too', y.got.filter(m => m.type === 'hello').map(m => m.key), ['', 'KEY']); await y.close();
+  const z = await app(b, { state: { 'online.rooms': seat } }); await act(z.p, 'forgetSeat').click(); eq('Forget it', [await z.p.locator('.fr-goback').count(), await z.p.evaluate(() => localStorage.getItem('online.rooms'))], [0, '{}']); await z.close();
+};
 cases['friends: every button'] = async b => {
   const { s, p, did, clear, close } = await app(b), top = p.locator('#frMain');
   eq('news stand on the first page, with who is there to play', [await top.locator('.ol-who').allTextContents(), await p.locator('.fr-mate').allTextContents()], [['Ben invites you', 'Kim'], ['BenOnlineInvite', 'Olga the UnyieldingOnlineInvited', 'CatIn a game', 'DanNot online']]);

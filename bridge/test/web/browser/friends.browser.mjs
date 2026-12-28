@@ -53,6 +53,16 @@ const join = async p => { await p.fill('#name', 'Gus'); await p.click('#go'); };
 const err = p => p.waitForFunction(() => document.querySelector('#err').textContent.trim() && document.querySelector('#lobby').hidden && document.querySelector('#err').textContent.trim(), null, { timeout: 15000 }).then(x => x.jsonValue(), () => '');
 
 const cases = {};
+/* 0.3.8: the browser was closed in the middle of the game, the link is opened again, and the name typed as before: that seat, not "ask your host for a return code" */
+cases['Join with the old name while the game runs'] = async b => {
+  const { p, host, open, close } = await joinPage(b, {}, { onHello: (h, m) => m.key === 'KEY' ? h.lobby({ started: true }) : h.closed ? h.say({ type: 'refused', back: true, text: 'The game is already running. If you were in it, ask your host for a return code and type it here. If not, press Join again when it is over.' }) : h.lobby() });
+  await join(p); await p.waitForSelector('#seats .ol-row'); host.closed = true; await p.evaluate(() => sessionStorage.clear()); await open();
+  eq('the page offers the seat', await p.locator('[data-back]').allTextContents(), ['Go back as Gus']);
+  await join(p); const inside = await p.waitForSelector('#seats .ol-row', { timeout: 6000 }).then(() => true, () => false);
+  eq('Join goes back to it', [inside, host.got.filter(m => m.type === 'hello').map(m => m.key)], [true, ['', '', 'KEY']]);
+  await p.evaluate(() => sessionStorage.clear()); await open(); await p.fill('#name', 'Zed'); await p.click('#go'); eq('somebody else reads why not', /already running/.test(await err(p)), true);
+  await close();
+};
 /* Android's keyboard offers the copied list and puts it in without a "paste"; and a list that was never sent is still the deck they mean */
 cases['own list on a phone'] = async b => {
   const LIST = 'Commander\n1 Krenko, Mob Boss\nDeck\n99 Mountain', decks = h => h.got.filter(m => m.type === 'deck' && !m.random).map(m => m.text);
