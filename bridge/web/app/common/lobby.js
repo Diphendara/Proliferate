@@ -145,7 +145,7 @@ export function connectLobby(url, { room, name, key = '', app = '', back = '', p
     clearTimeout(timer);
     const delay = Math.min(10000, 1000 * 2 ** retry);
     retry = Math.min(retry + 1, 5);
-    call('onStatus', 'reconnecting', `${offline() ? `You are offline. Check your Wi-Fi. ${opened ? 'Your seat is kept. ' : ''}` : opened && retry > 2 ? "Your host's PC doesn't answer. If it only sleeps, your seat is kept. If Proliferate was closed there, ask your host for a new link. " : ''}Reconnecting in ${Math.round(delay / 1000)} s…`);
+    call('onStatus', 'reconnecting', `${offline() ? `You are offline. Check your Wi-Fi. ${opened ? 'Your seat is kept. ' : ''}` : (opened || lobbyKey) && retry > 2 ? "Your host's PC doesn't answer. If it only sleeps, your seat is kept. If Proliferate was closed there, ask your host for a new link. " : ''}Reconnecting in ${Math.round(delay / 1000)} s…`);
     timer = setTimeout(open, delay);
     if (opened && retry > 1) roomOver(url).then(t => { if (!t || closed || ws && ws.readyState === 1) return; closed = true; clearTimeout(timer); call('onGone', t + NEXT.closed, 'closed'); });
   }
