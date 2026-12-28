@@ -109,7 +109,7 @@ const cases = {
   async keys(b) {
     const { page: p, close } = await b.open(server(), { hash: '#/about' }); await sleep(500);
     const list = await p.locator('.alt-nums > span').evaluateAll(l => l.map(x => [x.querySelector('kbd').textContent, x.textContent.replace(/^\d\s*/, '').trim()]));
-    eq('About names what the menu has, in its order', list.map(x => x[1]), await p.locator('.nav-item').evaluateAll(l => l.map(a => a.innerText.replace(/\bsoon\b/i, '').trim())));
+    eq('About names what the menu has, in its order', list.map(x => x[1]), await p.locator('.nav-item:not(.store-only)').evaluateAll(l => l.map(a => a.innerText.replace(/\bsoon\b/i, '').trim())));
     const went = []; for (const [n] of list) { await p.keyboard.press('Alt+' + n); await sleep(350); went.push(await p.evaluate(() => location.hash.replace(/^#\/|\?.*/g, ''))); }
     eq('and each number goes there', went, ['home', 'play', 'online', 'decks', 'collection', 'builder', 'lab', 'settings', 'support', 'about']);
     await go(p, '#/lab?tab=test&pick=1', 1000); await p.locator('.tchoose [data-pane] .dtile-main').first().click(); await sleep(900);
