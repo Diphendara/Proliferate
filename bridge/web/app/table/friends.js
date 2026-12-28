@@ -78,7 +78,7 @@ export function createFriends(o) {
     let shown = '';
     const paint = () => {
       const s = m.disconnected ? Math.max(0, Math.round((until - Date.now()) / 1000)) : Math.floor((Date.now() - t0) / 1000);
-      const line = waitLine(m, s, { host: !isRemote, keep, paused: ctx.paused, safe: whoseApp(others2()) });
+      const line = waitLine(m, s, { host: !isRemote, keep, paused: ctx.paused, safe: whoseApp(others2().length ? others2() : offlineHeirs(m)) });
       if (says.textContent !== line.text) says.textContent = line.text;
       const key = line.buttons.join();
       if (key !== shown) { shown = key; btns.textContent = ''; for (const b of line.buttons) btns.appendChild(button(b, m, () => { keep = Math.floor((Date.now() - t0) / 1000) + 120; paint(); })); }
@@ -165,6 +165,9 @@ export function createFriends(o) {
   // 0.3.8 host switching: whose Proliferate runs the game when it isn't the first host's any more, and whose could go on with it (null = not said)
   let runs = '', safe = null, greeted = false, paintSafe = null;
   const here = () => !isRemote || !!runs && runs === ctx.me;   // the game runs in this very app
+  // our own line is down: nobody's app answers any more, but whoever could go on until then still can
+  let dropped = null, linkAt = 0;
+  const offlineHeirs = m => { if (!m.link) { linkAt = 0; return []; } linkAt ||= Date.now(); return dropped && Math.abs(linkAt - dropped.at) < 60000 ? dropped.names : []; };
   const others2 = () => (safe || []).filter(n => n !== ctx.me);
   const hold = () => others2().length ? ` If you close Proliferate, the game goes on in ${whoseApp(others2())} Proliferate.` : ' Keep Proliferate open on this computer: it runs the game for everyone.';
   const ago = () => here() ? `Your seat waits 3 minutes, then the AI plays until you're back.${hold()}` : 'Your seat waits 3 minutes. After that the AI plays until you are back.';
@@ -363,7 +366,7 @@ export function createFriends(o) {
     /** {"type":"talk"}: somebody from the open list sat down (only the ready phrases now), or the last one left. */
     talk: m => talkIs(m),
     /** {"type":"heirs"}: whose app could run the game on. Read in the friends' box and when somebody leaves; no message pops up. */
-    heirs(m) { safe = Array.isArray(m.names) ? m.names : null; paintSafe?.(); },
+    heirs(m) { if (others2().length && !m.names?.length) dropped = { names: others2(), at: Date.now() }; safe = Array.isArray(m.names) ? m.names : null; paintSafe?.(); },
     /** The host's PC is silent (table.js showAway): what happens next when somebody here can run the game on; '' = nobody can, as far as we know. late = nobody has by now. */
     goesOnLine(late, sure = true) {
       const l = (safe || []).filter(n => n !== runs);

@@ -637,6 +637,20 @@ relay -> old host "Emoved"                      its key is a former one (asked w
 - An open table goes off the list of tables with the host who opened it.
 - A relay from before this takes ":w" for a part of the key. Its room works, but its `/friends` line knows the room only by "<key>:w": put the relay online before the app.
 
+**What the pages say.** Nothing is promised that isn't so at this moment: every sentence follows `heirs` (whose app keeps up right now) and `runs` (who runs the game now).
+
+| When | Who reads it | Where |
+|---|---|---|
+| in the room, somebody's app could go on | the host: "If you have to go, the game can go on in Ben's Proliferate." | `views/online.js` `#olSafe` |
+| any time in the game | everybody, in the friends' box: where the game would go on, or that nobody else can run it | `common/lobby.js` `safeLine` |
+| leaving the table | whoever runs the game | `table/friends.js` `askLeave`; closing the window: `common/leaveguard.js` |
+| the host is silent | the others: how long it takes and in whose app it goes on; without an heir the old words | `table.js` `showAway`, `friends.js` `goesOnLine` |
+| it goes on elsewhere | one short message. The board is drawn anew and the question asked again, because every card has a new number | `table.js` `otherHost` |
+| the first host is there again | the PC was only asleep: "Go back to the game" on the table; Proliferate was closed: a message at the start, and "Go back as Hana" | `table.js` `movedAway`; `lobby.js` `takeBack` |
+| the new host starts a game of their own | is asked first: it would end the friends' game | `common/game.js` `confirmReplaceGame` |
+
+With real apps and pages: `node bridge/test/web/hostswitch.real.mjs round sleep nobody` (its first lines say what it needs).
+
 ## Running the relay
 
 (On Cloudflare instead of a server: `tools/relay-cloudflare/README.md`.)

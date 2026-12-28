@@ -895,7 +895,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     }
     over.querySelector('.tw-over-exit').onclick = () => exit();
     if (m.moved) {   // 0.3.8 host switching: straight back to the seat, now as a friend
-      over.querySelector('h2').textContent = 'The game goes on without this computer';
+      over.querySelector('h2').textContent = 'The game went on';
       const b = over.querySelector('.tw-over-new'); b.textContent = 'Go back to the game';
       b.onclick = () => { try { sessionStorage.setItem('online.guest', JSON.stringify(m.moved)); } catch { /* the page there offers it */ } exit(); setTimeout(() => { location.hash = '#/online'; }, 50); };
     }
