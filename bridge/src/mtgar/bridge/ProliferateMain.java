@@ -990,7 +990,7 @@ public final class ProliferateMain {
             String tail = tail(log, 12);
             if (!tail.isBlank()) msg.append("\n\nIts last lines:\n").append(tail);
         }
-        msg.append("\n\nIf this keeps happening, please report it (with the log file) on the project's GitHub Issues page.");
+        msg.append("\n\nIf this keeps happening, please report it" + (log != null ? " (with the log file)" : "") + " on the project's GitHub Issues page.");
         System.err.println(msg);
         // 0.3.3: started by the updater (Updater.launchAndWait) and never came up: end now, so it puts the previous version
         // back and says why. This message kept the launcher alive, and the failed version counted as installed.

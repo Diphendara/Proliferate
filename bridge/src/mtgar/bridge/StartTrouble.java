@@ -42,7 +42,8 @@ final class StartTrouble {
                 + "1. Close this message and the zip.\n2. Right-click the zip > Extract All..., into a folder such as C:\\Proliferate.\n"
                 + "3. Open that folder and double-click Proliferate.exe there.";
         return what + "Either not everything was unpacked or installed, or a security program took the file away.\n\nWhat to do:\n"
-                + "1. If your antivirus showed a warning, look in its Quarantine (Avast calls it Virus Chest) for Proliferate.\n"
+                + "1. If your antivirus showed a warning and you got Proliferate from proliferatemtg.com, its GitHub page or the Microsoft Store: "
+                + "open the antivirus' Quarantine (Avast calls it Virus Chest) and restore the file.\n"
                 + "2. " + again(copy) + "\n3. If the file goes missing again, please tell us the antivirus' name and what its warning said." + DECKS_SAFE;
     }
 
