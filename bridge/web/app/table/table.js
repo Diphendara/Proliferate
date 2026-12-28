@@ -1121,6 +1121,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       case 'sandbox': sandbox.onReply(m); break;         // R10 goldfish: a practice tool's answer
       case 'ended': showEnded(m); break;                 // R2-12: the server stopped the game
       case 'nudge': friends.nudged(m); break;            // 0.3.6: the others wait for you
+      case 'wantsBack': friends.wantsBack(m); break;     // 0.3.8: ... from another device
       case 'seatAi': friends.seatAi(m); break;           // ... the AI plays a friend's seat, or not any more
       case 'passedFor': friends.passed(m); break;        // ... the host passed for you, this once
       case 'waitingFor': withFriends = true; showWaiting(m); break;          // R10 online: another human is deciding (or reconnecting)
@@ -1448,6 +1449,8 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     root.classList.toggle('tw-out-me', out);
     $('.tw-b-concede').disabled = out || gameOver || !ctx.state || !!concedeLater;
     $('.tw-outbar').hidden = true;
+    // 0.3.8: a friend keeps the same ticket for every game in a room: in the game now = what was saved is from an earlier one
+    if (!ctx.isOut() && !gameOver && ctx.state) try { sessionStorage.removeItem(outKey()); } catch { /* ignore */ }
     if (!out || outShown) return;
     outShown = true;
     noteOutTurn(ctx.state?.turn);

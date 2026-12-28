@@ -53,6 +53,12 @@ const join = async p => { await p.fill('#name', 'Gus'); await p.click('#go'); };
 const err = p => p.waitForFunction(() => document.querySelector('#err').textContent.trim() && document.querySelector('#lobby').hidden && document.querySelector('#err').textContent.trim(), null, { timeout: 15000 }).then(x => x.jsonValue(), () => '');
 
 const cases = {};
+/* 0.3.8: "Go back as Gus" into a room that was closed meanwhile said "The room doesn't answer yet. Trying again…" for ten minutes and nothing else */
+cases['back to a room that is gone'] = async b => {
+  const { p, host, open, close } = await joinPage(b); await join(p); await p.waitForSelector('#seats .ol-row'); await p.evaluate(() => sessionStorage.clear()); host.open = false; await open(); await p.locator('[data-back]').click();
+  const says = await p.waitForFunction(() => /new link/.test(document.querySelector('#finding').textContent) && document.querySelector('#finding').innerText.replace(/\s+/g, ' ').trim(), null, { timeout: 15000 }).then(x => x.jsonValue(), () => p.locator('#finding').innerText());
+  eq('what may have happened and what to do', says.replace(/\d+ s/, 'N s'), "Your host's PC doesn't answer. If it only sleeps, your seat is kept. If Proliferate was closed there, ask your host for a new link. Reconnecting in N s… Stop"); await close();
+};
 /* 0.3.8: the browser was closed in the middle of the game, the link is opened again, and the name typed as before: that seat, not "ask your host for a return code" */
 cases['Join with the old name while the game runs'] = async b => {
   const { p, host, open, close } = await joinPage(b, {}, { onHello: (h, m) => m.key === 'KEY' ? h.lobby({ started: true }) : h.closed ? h.say({ type: 'refused', back: true, text: 'The game is already running. If you were in it, ask your host for a return code and type it here. If not, press Join again when it is over.' }) : h.lobby() });

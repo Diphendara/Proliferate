@@ -36,6 +36,7 @@ import forge.game.spellability.TargetChoices;
  *   - you (or one of your planeswalkers/battles) are being attacked, in the declare-attackers step
  *   - the end step of the player right before you (last instant-speed window before your turn)
  *   - an opponent's upkeep or end step that brings you a free action you haven't been asked about yet (see newChance)
+ *   - an end step in which a card of yours is about to untap by itself while you could still use it (Ragost: BridgeController.useBeforeItUntaps)
  *   - any extra steps you chose for opponents' turns
  *   - "hold priority" is on (you want to respond to your own spell, or combo)
  * Pass otherwise. Your own spell/ability on top of the stack passes (let it resolve) unless you hold.
@@ -422,8 +423,7 @@ public final class SmartStops {
                 boolean itself = !again && game.getPhaseHandler().getPhase() == PhaseType.UPKEEP && !c.isTapped() && !untappedSeen.contains(c.getId()) && untapsItself(c);
                 if (fodder.isEmpty() && !again && !itself) continue;
                 for (SpellAbility sa : c.getSpellAbilities()) {
-                    if (itself && sa.isActivatedAbility() && !sa.isManaAbility() && !FIGHT.contains(sa.getApi()) && sa.getPayCosts() != null
-                            && sa.getPayCosts().hasTapCost() && usable(sa, player) && manaFor(sa, player)) return "you can use " + c.getName();
+                    if (itself && tapsForMore(sa) && usable(sa, player) && manaFor(sa, player)) return "you can use " + c.getName();
                     if (!sa.isActivatedAbility() || sa.getPayCosts() == null || sa.getPayCosts().getCostParts().size() != 1) continue;
                     forge.game.cost.CostPart cost = sa.getPayCosts().getCostParts().get(0);
                     if (cost instanceof forge.game.cost.CostSacrifice && !cost.payCostFromSource() && !fodder.isEmpty()) {
@@ -445,13 +445,23 @@ public final class SmartStops {
 
     /** A trigger of its own untaps it at each end step, not only yours (Ragost, Deft Gastronaut). */
     private static boolean untapsItself(Card c) {
-        for (forge.game.trigger.Trigger t : c.getTriggers()) {
-            if (t.getMode() != forge.game.trigger.TriggerType.Phase || !"End of Turn".equals(t.getParam("Phase")) || t.hasParam("ValidPlayer")) continue;
-            SpellAbility does = t.ensureAbility();
-            if (does != null && does.getApi() == forge.game.ability.ApiType.Untap && "Self".equals(does.getParam("Defined"))) return true;
-        }
+        for (forge.game.trigger.Trigger t : c.getTriggers()) if (untapsItself(t)) return true;
         return false;
     }
+
+    static boolean untapsItself(forge.game.trigger.Trigger t) {
+        if (t == null || t.getMode() != forge.game.trigger.TriggerType.Phase || !"End of Turn".equals(t.getParam("Phase")) || t.hasParam("ValidPlayer")) return false;
+        SpellAbility does = t.ensureAbility();
+        return does != null && does.getApi() == forge.game.ability.ApiType.Untap && "Self".equals(does.getParam("Defined"));
+    }
+
+    /** A {T} ability that does something at any time: no mana, and nothing that only counts in a fight. */
+    static boolean tapsForMore(SpellAbility sa) {
+        return sa.isActivatedAbility() && !sa.isManaAbility() && !FIGHT.contains(sa.getApi()) && sa.getPayCosts() != null && sa.getPayCosts().hasTapCost();
+    }
+
+    /** Whether you want to be asked for what would be lost before your next turn (the setting for the last end step before it). */
+    boolean beforeMyTurn() { return enabled && stopBeforeMyTurn; }
 
     private static boolean manaFor(SpellAbility sa, Player player) {
         return !sa.getPayCosts().hasManaCost() || forge.ai.ComputerUtilMana.canPayManaCost(sa, player, 0, false)
