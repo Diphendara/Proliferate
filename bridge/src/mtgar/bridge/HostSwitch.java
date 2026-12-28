@@ -252,7 +252,7 @@ final class HostSwitch {
             final OnlineHost.Session s;
             final OnlineHost.Guest guest;
             final String ticket, why;
-            boolean begun, bad, busy;
+            boolean begun, bad, busy, old;   // old: it came with a copy that does not go on from there
             int sent, has, read, turn, tries;
             long horizon = -1, sentAt, heardAt = System.currentTimeMillis();
             String roster = "";
@@ -271,6 +271,7 @@ final class HostSwitch {
             GameTape t = tape;
             // the copy it has is one of this very game, up to an entry both know: it goes on from there
             if (now != null && t != null && h.has > 0 && str(m, "g").equals(str(now, "g")) && t.hash(h.has).equals(str(m, "h"))) { h.begun = true; h.sent = h.read = h.has; }
+            h.old = m.has("g") && !h.begun;
             heirs.add(h);
             count();
             System.err.println("[copy] " + g.name + "'s app " + (why.isEmpty() ? "can play along" + (h.begun ? " (goes on at " + h.sent + ")" : "") : "can't play along: " + why));
@@ -380,7 +381,7 @@ final class HostSwitch {
             JsonObject g = game;
             boolean may = t != null && t.broken() == null && people != null;
             if (host.handsOff(room)) {   // the relay doesn't do it any more (switched off there): the game goes on as ever, nobody plays along
-                for (Heir h : heirs) if (h.begun) { tellOver(h); h.begun = false; h.sent = h.read = h.has = 0; h.horizon = -1; h.roster = ""; }
+                for (Heir h : heirs) if (h.begun || h.old) { tellOver(h); h.begun = h.old = false; h.sent = h.read = h.has = 0; h.horizon = -1; h.roster = ""; }
                 if (!said.isEmpty() || !safe.isEmpty()) { said = ""; safe = List.of(); host.keepReturn(room, false); }   // (safe: a new link has emptied "said" already; an answer would go on waiting for the line)
                 order = List.of();
                 tellTable(false, List.of(), List.of(), t != null);
@@ -627,7 +628,7 @@ final class HostSwitch {
                         if (t != null && what != null && str(m, "g").equals(str(what, "g")) && !t.add(m)) { w.abort(); gone(w); }
                     }
                     case "copyPeople" -> { lostAt = 0; roster = m; }
-                    case "copyOver" -> { drop(); bad = null; }
+                    case "copyOver" -> { lostAt = 0; drop(); bad = null; }
                     case "copyBye" -> bye = true;
                     case "copyNo" -> { System.err.println("[copy] this app can't play along: " + str(m, "why")); if (!str(m, "why").equals("memory")) refused = true; else drop(); }
                     case "refused", "closed", "error" -> { refused = true; System.err.println("[copy] the host says no"); }
