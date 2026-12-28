@@ -447,7 +447,10 @@ final class HostSwitch {
         }
 
         /** The relay's link is new: it may not know the list any more. */
-        synchronized void again() { said = ""; }
+        synchronized void again() {
+            said = "";
+            if (host.handsOff(room)) tellTable(false, List.of(), List.of(), told != null);   // (at once: who comes back now is greeted with it)
+        }
 
         /** Everybody reads whose Proliferate could run the game on, or that nobody's can. */
         private void tellTable(boolean may, List<Heir> good, List<Heir> known, boolean game) {

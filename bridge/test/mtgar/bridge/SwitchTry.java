@@ -367,6 +367,7 @@ public final class SwitchTry {
         if (ann != null) OUT.println("Ann's copy: " + ann.ask("copy", null));
         if (cut > 0) {
             Thread.sleep(Integer.getInteger("try.cutWait", 0) * 1000L);   // (the relay is changed in the meantime)
+            OUT.println("before the cut the table reads: " + all.stream().filter(p -> p != me).map(p -> p.name + " " + p.heirs).collect(java.util.stream.Collectors.joining(", ")));
             long held0 = hana.ask("board", null).get("heldMs").getAsLong();
             line.cut(true);
             int e0 = hana.ask("board", null).get("entries").getAsInt(), a0 = me.answers;
