@@ -19,6 +19,7 @@ export default async function ({ eq, page, root }) {
     Date.now = () => 3000; l.saveRoom(url, { code: 'K7QP4M', name: 'Gus', key: 'k3' });
     eq('a new key replaces the old one', l.savedSeats().map(s => s.key), ['k3', 'k2']);
     l.forgetRoom(url, 'none'); eq('an unknown key forgets nobody', names(url).length, 2);
+    eq('pressing Join with the old name while the game runs: that seat', [['gus ', 'back'], ['Gus', 'refused'], ['Gus', 'unreachable'], ['Gus', 'kicked'], ['Zed', 'back'], ['', 'back']].map(([n, w]) => l.seatInstead(url, n, w)), ['k3', 'k3', '', '', '', '']);
     l.forgetRoom(url, 'k2'); eq('one leaves, the other stays', names(url), ['Gus']);
     Date.now = () => 3000 + 13 * 3600_000; eq('a room lives 12 hours', names(url), []);
     l.rememberSeat(url, 'T1'); eq('the tab has its own ticket', [sessionStorage.getItem('play.token.' + url), localStorage.getItem('play.token.' + url)], ['T1', 'T1']);
