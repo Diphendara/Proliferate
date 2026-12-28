@@ -166,6 +166,44 @@ final class ReleaseTests {
         return (java.nio.channels.FileChannel) f.get(null);
     }
 
+    /** fb-0505: Edge is switched off (its program starts and ends at once): the app opens in another browser and the server stays. */
+    static void noEdgeWindow() throws Exception {
+        if (!ProliferateMain.isWindows()) return;
+        java.util.concurrent.atomic.AtomicInteger loads = new java.util.concurrent.atomic.AtomicInteger(), gone = new java.util.concurrent.atomic.AtomicInteger();
+        com.sun.net.httpserver.HttpServer s = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        s.createContext("/", ex -> {
+            if (ex.getRequestURI().getPath().equals("/api/app/window-gone")) gone.incrementAndGet();
+            byte[] b = ("{\"pageLoads\": " + loads.get() + "}").getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(200, b.length);
+            ex.getResponseBody().write(b);
+            ex.close();
+        });
+        s.start();
+        String base = "http://127.0.0.1:" + s.getAddress().getPort();
+        java.util.List<String> opened = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        var usual = ProliferateMain.Launcherless.elsewhere;
+        ProliferateMain.Launcherless.testBrowsers = java.util.List.of(System.getenv("SystemRoot") + "/System32/where.exe");
+        ProliferateMain.Launcherless.elsewhere = (url, failed) -> opened.add(url);
+        try {
+            Process window = ProliferateMain.Launcherless.openAppWindow(base + "/app/", null);
+            ProliferateMain.watchWindow(window, base, false);
+            check(opened.equals(java.util.List.of(base + "/app/")), "the browser ended at once: another one opens the app: " + opened);
+            check(gone.get() == 0, "and the server is not told that the window is gone: " + gone.get());
+            check(ProliferateMain.Launcherless.openAppWindow(base + "/app/#/game", null) == null && opened.size() == 2, "the next window goes there too: " + opened);
+            ProliferateMain.Launcherless.macFellBack = false;
+            opened.clear();
+            window = ProliferateMain.Launcherless.openAppWindow(base + "/app/", null);
+            loads.incrementAndGet();   // the browser handed the page to a window that was open already
+            ProliferateMain.watchWindow(window, base, false);
+            check(opened.isEmpty() && gone.get() == 0, "the page is there: no second one, and the server stays: " + opened + " " + gone.get());
+        } finally {
+            ProliferateMain.Launcherless.testBrowsers = null;
+            ProliferateMain.Launcherless.elsewhere = usual;
+            ProliferateMain.Launcherless.macFellBack = false;
+            s.stop(0);
+        }
+    }
+
     /** 0.3.3: a launcher that only opened one more window ends once the server is gone, its window open or not. */
     static void secondClickLeaves() throws Exception {
         long old = ProliferateMain.goneMillis;
