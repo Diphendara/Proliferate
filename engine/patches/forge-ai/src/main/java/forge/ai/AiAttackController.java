@@ -1697,7 +1697,7 @@ public class AiAttackController {
     /**
      * Proliferate 0.3.8 (owner, Dec 27, 2026: "a lot of times it targets a planeswalker immediately ... is that planeswalker actually a
      * problem, or is another player the problem?"): every attack that didn't kill went at the planeswalkers first. Not when the player
-     * would be dead in two such attacks, and not at one that survives while it is a small part of what its controller has. One that is
+     * would be dead in two such attacks, and not at one that survives while it is a small part of what its controller has or loses less than half. One that is
      * about to use its last ability always counts. The attackers a planeswalker doesn't need go at the player, as before.
      */
     private List<Card> worthAttacking(final List<Card> walkers) {
@@ -1711,7 +1711,7 @@ public class AiAttackController {
         return CardLists.filter(walkers, pw -> {
             final int loyalty = pw.getCounters(CounterEnumType.LOYALTY);
             return ComputerUtilCard.nearLastAbility(pw)
-                    || !dying && (through >= loyalty || (50 + 20 * pw.getCMC() + 10 * loyalty) * 4 >= board);
+                    || !dying && (through >= loyalty || through * 2 >= loyalty && (50 + 20 * pw.getCMC() + 10 * loyalty) * 4 >= board);
         });
     }
 

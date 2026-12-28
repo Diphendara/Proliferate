@@ -193,6 +193,14 @@ final class AiTargetsTests {
         without(SmartAi.WALKER, () -> { String o = split(survives); f.check(o.equals("1+0"), "0.3.7: one Giant at a planeswalker with six loyalty: " + o); });
         a = split(survives);
         f.check(a.equals("0+1"), "a small part of a big board, and it would survive: the player (" + a + ")");
+        String[] karn = { "p1battlefield=Memnite", "p0battlefield=Wastes", "p2battlefield=Wastes", "p3life=40", jace + "6" };
+        without(SmartAi.WALKER, () -> { String o = split(karn); f.check(o.equals("1+0"), "0.3.7: a 1/1 at a planeswalker with six loyalty: " + o); });
+        a = split(karn);
+        f.check(a.startsWith("0"), "one damage at six loyalty does nothing, even when it is all he has (" + a + ")");
+        karn[4] = jace + "8";
+        karn[0] = "p1battlefield=Hill Giant;Hill Giant";
+        a = split(karn);
+        f.check(a.equals("2+0"), "six damage at eight loyalty, and it is most of what he has: the planeswalker (" + a + ")");
         String[] steal = { "p1hand=Agent of Treachery", "p1battlefield=" + many("Island", 7), "p0battlefield=Jace Beleren|Counters:LOYALTY=3", "p2battlefield=Colossal Dreadmaw", "p3battlefield=Wastes" };
         without(SmartAi.WALKER, () -> f.check(steals("Jace Beleren", steal), "0.3.7: steals a planeswalker with three loyalty, not the 6/6"));
         f.check(steals("Colossal Dreadmaw", steal), "steals the 6/6");
