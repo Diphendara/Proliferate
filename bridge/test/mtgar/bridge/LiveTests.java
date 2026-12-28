@@ -440,6 +440,7 @@ public class LiveTests {
         run("optimizerInsights", only, OptimizerTests::insights);
         run("optimizerStyles", only, OptimizerTests::styles);   // R12 optimizer: scores relative to a play style, no bias
         run("optimizerCommanderStyles", only, OptimizerTests::commanderStyles);   // R12 optimizer: styles that suit the commander
+        run("optimizerOwnedFirst", only, OptimizerTests::ownedFirst);   // fb-0181, fb-0496
         run("optimizerPlan", only, OptimizerTests::plan);   // R12 optimizer: plan, bracket ladder, prices (network stubbed)
         run("paperPrices", only, OptimizerTests::paperPrices);   // 2026-12-18: an MTGO-only printing falls back to the cheapest paper one
         // R13 online deck insights (OptimizerTests.java, network stubbed): switch off = no requests, caching, combos, synergy v2
@@ -594,6 +595,19 @@ public class LiveTests {
         for (String[] t : AiStyleTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> AiStyleTests.run(t[0]));
         for (String t : KeptAnswerTests.TESTS) run(t, only, () -> KeptAnswerTests.run(t));   // fb-0442
         run("aiCommanderHome", only, AiCommanderHomeTests::aiCommanderHome);
+        run("aiOpenPlayer", only, AiTargetsTests::openPlayer);   // 0.3.8
+        run("aiBurnAnyRival", only, AiTargetsTests::burn);   // 0.3.8
+        run("aiWalkerOrPlayer", only, AiTargetsTests::walker);   // 0.3.8
+        run("aiRemovalSeesEngines", only, AiTargetsTests::value);   // 0.3.8
+        run("aiWhichPlayer", only, AiTargetsTests::who);   // 0.3.8
+        run("aiPayOrLose", only, AiTargetsTests::upkeep);   // 0.3.8
+        run("aiRivalFirst", only, AiTargetsTests::rivalFirst);   // 0.3.8
+        run("aiCalm", only, AiTargetsTests::calm);   // 0.3.8
+        run("aiSureKill", only, AiTargetsTests::sureKill);   // 0.3.8
+        run("aiBlocksTrampler21", only, AiTargetsTests::trampler21);   // 0.3.8
+        run("aiFreesOwn", only, AiTargetsTests::freesOwn);   // 0.3.8
+        run("aiBrightPalm", only, AiTargetsTests::brightPalm);   // 0.3.8
+        run("aiSweepFirst", only, AiTargetsTests::sweepFirst);   // 0.3.8
         run("aiShowdownWaits", only, AiReports036Tests::showdownWaits);   // fb-0254
         run("aiCantLoseFirst", only, AiReports036Tests::cantLoseFirst);   // fb-0258
         run("aiBreachWaits", only, AiReports036Tests::breachWaits);   // fb-0231

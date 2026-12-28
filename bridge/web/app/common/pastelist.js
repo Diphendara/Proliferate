@@ -1,7 +1,7 @@
 // Proliferate: "Paste a new list" on a saved deck (fb-0045): the list changed on another site is pasted, the window shows what
 // changes, and Update deck keeps the old version as a dated copy. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
-import { api, post } from './api.js';
-import { esc, icon, dialog, confirmDialog, toast, deckTitle, errorNotice } from './ui.js';
+import { api, post, decks } from './api.js';
+import { esc, icon, dialog, confirmDialog, toast, deckTitle, isDeckFile, errorNotice } from './ui.js';
 import { makeDeckEditor, textWithCommanders, pickLost } from './deckeditor.js';
 import { deckReplaced } from './decksave.js';
 
@@ -30,6 +30,8 @@ html.phone.m-kbd dialog.modal.m-full.pl-dlg:has(textarea:focus) .pl-ed > :not(te
 .pl-in { color: var(--good); } .pl-out { color: var(--bad); }
 .pl-diff p { margin: 0 0 8px; }
 .pl-diff p b { color: var(--ink); }
+html:not(.phone) .pl-dlg:has([data-with]) .pl-cols ul { max-height: 46vh; }
+html:not(.phone) .pl-dlg:has([data-with]) .m-foot { position: static; background: none; border-top: 0; }
 html.phone .pl-cols ul { max-height: none; }`;
 
 const count = list => list.reduce((n, c) => n + c.count, 0);
@@ -44,6 +46,43 @@ function diffHtml(c, keptCommander) {
     html += `<div class="problem soft" style="margin-bottom:8px">${icon('crown', 'sm')}<span>${was ? `The commander changes from <b>${esc(was)}</b> to <b>${esc(now)}</b>.` : `The commander is <b>${esc(now)}</b>.`}</span></div>`;
   if (!c.added.length && !c.removed.length) return html + '<p>Same cards as the saved deck.</p>';
   return html + `<p>${c.before === c.after ? `The deck stays at ${cards(c.after)}.` : `The deck goes from ${c.before} to ${cards(c.after)}.`}</p><div class="pl-cols">${column(c.added, 'pl-in', 'added')}${column(c.removed, 'pl-out', 'removed')}</div>`;
+}
+
+/** Two saved decks side by side: the cards only one of them has. Nothing is saved. */
+export async function compareDecks(file) {
+  const name = deckTitle(file);
+  let others = [];
+  try { others = ((await decks()).mine || []).filter(f => isDeckFile(f) && f !== file); } catch (e) { toast(e.message, 'bad'); return; }
+  if (!others.length) { toast('This is your only saved deck. Save another one to compare them.'); return; }
+  others.sort((a, b) => deckTitle(a).localeCompare(deckTitle(b), undefined, { numeric: true }));
+  const start = name.toLowerCase().split(/[\s,(]/)[0], like = others.find(f => deckTitle(f).toLowerCase().startsWith(start)) || others[0];   // most likely another version of the same deck
+  await dialog({
+    title: `Compare “${name}”`,
+    wide: true,
+    body: `<style>${CSS}</style><label class="field">With<select data-with>${others.map(f => `<option value="${esc(f)}"${f === like ? ' selected' : ''}>${esc(deckTitle(f))}</option>`).join('')}</select></label><div class="pl-diff" aria-live="polite"></div>`,
+    buttons: [{ label: 'Close', value: null, kind: 'primary' }],
+    onOpen: d => {
+      d.classList.add('pl-dlg');
+      const pick = d.querySelector('[data-with]'), out = d.querySelector('.pl-diff');
+      let seq = 0;
+      const show = async () => {
+        const my = ++seq, other = deckTitle(pick.value);
+        let c;
+        try {
+          const f = await api.deckFile(pick.value);
+          if (f.error) throw new Error(f.error);
+          c = await post('/api/deck/compare', { file, text: f.text });
+        } catch (e) { c = { error: e.message }; }
+        if (my !== seq) return;
+        if (!c || !c.ok) { out.innerHTML = `<p>${esc((c && c.error) || 'Could not compare the decks.')}</p>`; return; }
+        const was = c.commandersBefore.join(' + '), now = c.commandersAfter.join(' + '), only = f => `only in “${esc(f)}”`;
+        out.innerHTML = (was !== now && [...c.commandersBefore].sort().join('|') !== [...c.commandersAfter].sort().join('|') ? `<p>Led by <b>${esc(was || 'nobody')}</b> and <b>${esc(now || 'nobody')}</b>.</p>` : '')
+          + (!c.added.length && !c.removed.length ? '<p>Both decks have the same cards.</p>' : `<div class="pl-cols">${column(c.removed, '', only(name))}${column(c.added, '', only(other))}</div>`);
+      };
+      pick.onchange = show;
+      show();
+    },
+  });
 }
 
 /** Ask for the new list of a saved deck and save it. Returns the new text, or null when nothing was changed. pre, why: the window again after a list that was not saved. */

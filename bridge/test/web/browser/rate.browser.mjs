@@ -32,7 +32,7 @@ for (const [w, h, phone] of [[1366, 768], [1920, 1080], [900, 620], [390, 844, t
 });
 /** A finished game on the real table page: `games` finished before it. Returns the line, whether it can be seen, and what is stored. */
 const over = (name, { store = true, games = 5, more = {}, phone = false, ws = '', size = [1366, 768], times = 1 }, want) => jobs.push(async () => {
-  const nudge = JSON.stringify({ games, migrated: true, lastShown: Date.now(), ...more.nudge });
+  const nudge = JSON.stringify({ v: 2, games, ...more.nudge });
   const { page: p, ctx, close } = await b.open(server(store), { web: WEB, phone, state: { 'stackwise.supportNudge': nudge, ...more.state } });
   await p.setViewportSize({ width: size[0], height: size[1] });
   await ctx.addInitScript(on => { if (on) document.addEventListener('DOMContentLoaded', () => document.documentElement.classList.add('store-copy')); }, store && !phone);
@@ -40,7 +40,7 @@ const over = (name, { store = true, games = 5, more = {}, phone = false, ws = ''
   let got;
   for (let i = 0; i < times; i++) {
     await p.goto(`${ORIGIN}/app/table/standalone.html?fixture=gameOver`); await p.addStyleTag({ url: '/app/app.css' }); await p.waitForSelector('.tw-over:not([hidden]) .tw-over-box', { timeout: 20000 }); await sleep(600);
-    got = await p.evaluate(() => { const e = document.querySelector('.tw-over-rate'), a = e?.querySelector('a'), r = e?.getBoundingClientRect(); return { rate: !!e, seen: !!r && r.height > 0 && getComputedStyle(a).color !== 'rgb(0, 0, 238)' && r.right <= innerWidth && a.target === '_blank', support: !!document.querySelector('.tw-over-support'), errs: window.__errs }; });
+    got = await p.evaluate(() => { const e = document.querySelector('.tw-over-rate'), a = e?.querySelector('a'), r = e?.getBoundingClientRect(); return { rate: !!e, seen: !!r && r.height > 0 && getComputedStyle(a).color !== 'rgb(0, 0, 238)' && r.right <= innerWidth && a.target === '_blank', support: !!document.querySelector('.support-note'), errs: window.__errs }; });
     if (!i) await shot(p, `rate-over-${name.replace(/\W+/g, '-')}`);
   }
   eq(`after a game, ${name}`, got, { rate: want, seen: want, support: !!more.support, errs: [] });
@@ -52,7 +52,8 @@ over('the second one', { games: 1 }, false);
 over('the line was there once', { times: 2 }, false);
 over('another copy', { store: false }, false);
 over('a phone', { phone: true, size: [390, 844] }, false);
-over('the support line is there', { more: { nudge: { lastShown: 0 }, support: true, fixture: { winner: 'You', winners: undefined, draw: false } } }, false);
+over('the support line is there', { more: { nudge: { evenings: 2 }, support: true, fixture: { winner: 'You', winners: undefined, draw: false } } }, false);
+over('the support line was there this evening', { more: { nudge: { evenings: 2, shown: 1, lastShown: Date.now() } } }, false);
 over('practice', { more: { fixture: { practiceGame: true } } }, false);
 over('a game that got stuck', { more: { fixture: { stuck: true, draw: true } } }, false);
 over('somebody who turned such lines off', { more: { state: { 'app.settings': JSON.stringify({ showSupportBanner: false }) } } }, false);

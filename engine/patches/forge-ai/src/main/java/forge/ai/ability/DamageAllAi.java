@@ -266,8 +266,30 @@ public class  DamageAllAi extends SpellAbilityAi {
             minGain = 126; // prepare for attack
         }
 
-        return ComputerUtilCard.evaluateCreatureList(humanList) - ComputerUtilCard.evaluateCreatureList(computerList)
-                - minGain;
+        final int own = ComputerUtilCard.evaluateCreatureList(computerList);
+        final int worth = ComputerUtilCard.evaluateCreatureList(humanList) - own - minGain;
+        // 0.3.8: it hits everybody, so what all rivals lose together counts, not only the one with the least life
+        final PlayerCollection rivals = ai.getOpponents();
+        if (sa.usesTargeting() || rivals.size() < 2 || !SmartAi.on(ai, SmartAi.SWEEP)) {
+            return worth;
+        }
+        final CardCollection all = killedOfRivals(ai, sa, dmg);
+        final int together = ComputerUtilCard.evaluateCreatureList(all) - own - minGain;
+        return worth <= 0 && together > 0 && DestroyAllAi.leadsSafely(ai, rivals, computerList, all, ComputerUtilCard::evaluateCreatureList)
+                ? worth : together;
+    }
+
+    /** Proliferate 0.3.8: the creatures this much damage kills on the other side, with all rivals when it hits everybody. */
+    private CardCollection killedOfRivals(final Player ai, final SpellAbility sa, final int dmg) {
+        final CardCollection list = new CardCollection();
+        for (final Player rival : ai.getOpponents()) {
+            list.addAll(getKillableCreatures(sa, rival, dmg));
+        }
+        return list;
+    }
+
+    private CardCollection killedOf(final Player ai, final SpellAbility sa, final Player enemy, final int dmg) {
+        return sa.usesTargeting() || !SmartAi.on(ai, SmartAi.SWEEP) ? getKillableCreatures(sa, enemy, dmg) : killedOfRivals(ai, sa, dmg);
     }
 
     @Override
@@ -285,7 +307,7 @@ public class  DamageAllAi extends SpellAbilityAi {
 
         // Evaluate creatures getting killed
         Player enemy = ai.getWeakestOpponent();
-        final CardCollection humanList = getKillableCreatures(sa, enemy, dmg);
+        final CardCollection humanList = killedOf(ai, sa, enemy, dmg);
         CardCollection computerList = getKillableCreaturesOfTeam(sa, ai, dmg);
 
         if (sa.usesTargeting() && sa.canTarget(enemy)) {
@@ -388,7 +410,7 @@ public class  DamageAllAi extends SpellAbilityAi {
 
         // Evaluate creatures getting killed
         Player enemy = ai.getWeakestOpponent();
-        final CardCollection humanList = getKillableCreatures(sa, enemy, dmg);
+        final CardCollection humanList = killedOf(ai, sa, enemy, dmg);
         CardCollection computerList = getKillableCreaturesOfTeam(sa, ai, dmg);
 
         if (sa.usesTargeting() && sa.canTarget(enemy)) {

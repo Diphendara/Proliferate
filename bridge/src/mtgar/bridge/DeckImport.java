@@ -453,6 +453,7 @@ public final class DeckImport {
             info.addProperty("set", card.getEdition());   // the printing, for its picture (common/printings.js changes it)
             info.addProperty("number", card.getCollectorNumber());
             info.addProperty("art", card.getArtIndex());
+            if (card.getRules().getType().isBasicLand() || Optimizer.manyCopies(card.getRules())) info.addProperty("many", true);   // more than one is fine in a one-of-each deck
             if (!finish.isEmpty() || card.isFoil()) info.addProperty("finish", finish.isEmpty() ? "foil" : finish);
             if (!sawHeader && target == DeckSection.Main) {   // R15 screens-firstrun: sorted into sections below
                 loose.add(new Object[] {block, card, count, info});

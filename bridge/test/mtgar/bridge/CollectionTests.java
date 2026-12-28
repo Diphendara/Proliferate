@@ -50,6 +50,7 @@ public final class CollectionTests {
         ALL.put("collectionGroups", CollectionTests::groups);
         ALL.put("collectionSameDeck", CollectionTests::sameDeck);
         ALL.put("collectionOldFile", CollectionTests::oldFile);
+        ALL.put("collectionEmptied", CollectionTests::emptied);
         ALL.put("collectionRandom", CollectionTests::random);
         ALL.put("collectionSpeed", CollectionTests::speed);
     }
@@ -64,6 +65,28 @@ public final class CollectionTests {
             catch (Throwable e) { bad++; System.out.println("FAIL " + t.getKey() + ": " + e); for (var s : e.getStackTrace()) if (s.getClassName().contains("Collection")) System.out.println("    at " + s); }
         }
         System.exit(bad == 0 ? 0 : 1);
+    }
+
+    /** "Empty my collection" in one go (fb-0465): asked first, everything gone, Undo brings all of it back, and a backup of that moment stays when Undo is used up. */
+    private static void emptied() throws Exception {
+        CollectionApi a = api(Files.createTempDirectory("collection-empty"), Map.of());
+        call(a, "import", "{'text':'3 Sol Ring\\n2 Forest\\n1 No Such Card At All'}");
+        call(a, "add", "{'name':'Command Tower','count':2,'to':'Trade'}");
+        CollectionState before = store(a).state().copy();
+        check(a.call("empty", JsonParser.parseString("{}").getAsJsonObject()).has("error") && store(a).state().same(before), "nothing goes without the yes");
+        JsonObject o = call(a, "empty", "{'confirm':true}");
+        same(o.get("text").getAsString(), "Your collection is empty. " + before.total(p -> true) + " cards removed.", "in words");
+        JsonObject s = call(a, "", "{}");
+        same(s.get("owned") + " " + s.get("ownedDecks") + " " + s.get("notRecognised") + " " + s.getAsJsonArray("imports").size(), "0 0 0 0", "everything is gone");
+        same(s.getAsJsonObject("undoLast").get("what").getAsString(), "Emptied the collection", "what Undo takes back");
+        call(a, "undo", "{'last':true,'confirm':true}");
+        check(store(a).state().same(before), "Undo brings every card back");
+        call(a, "empty", "{'confirm':true}");
+        call(a, "add", "{'name':'Sol Ring'}");   // Undo is used up now
+        CollectionState now = store(a).state();
+        boolean found = false;
+        for (var b : store(a).backups()) { store(a).restore(b.getAsJsonObject().get("name").getAsString()); if (store(a).state().same(before)) found = true; }
+        check(found && !now.same(before), "a backup of the moment before is there");
     }
 
     // ------------------------------------------------------------------ the card list

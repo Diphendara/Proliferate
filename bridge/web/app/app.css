@@ -375,15 +375,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .hero:hover .fan-card:nth-child(3) { transform: translate(-50%, -50%) rotate(10deg) translateX(20px) translateY(-6px); }
 .hero:hover .fan-card:nth-child(4) { transform: translate(-50%, -50%) rotate(28deg) translateX(58px); }
 
-.support-banner {
-  display: flex; align-items: center; gap: 14px; margin: 0 0 22px;
-  padding: 11px 12px 11px 18px; border-radius: 14px;
-  background: linear-gradient(90deg, rgba(244, 184, 96, 0.13), rgba(143, 124, 255, 0.08));
-  border: 1px solid rgba(244, 184, 96, 0.26);
-  animation: view-in var(--slow) var(--ease-out);
-}
-.support-banner .ico { color: var(--accent); }
-.support-banner .txt { flex: 1; font-size: 14px; }
 
 .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .tile {
@@ -1198,6 +1189,10 @@ html:not(.phone) .set-group:not(.on) { display: none; }
 .settings .set-row { padding: 10px 0; }
 .settings .step-grid label { padding: 4px 10px; }
 /* Support (R9): a shorter hero on short windows */
+.support-hero .support-ways { justify-content: center; gap: 14px; }
+.support-hero p.small { margin: 14px auto 0; font-size: 13px; }
+.supporter-toggle { display: inline-flex; gap: 8px; align-items: center; margin: 12px auto 0; cursor: pointer; }
+.support-hero .supporter-thanks { margin-top: 6px; color: var(--accent); }
 .support-hero { padding: clamp(24px, 4.5vh, 56px) 40px; }
 .support-hero p { max-width: 820px; margin: 10px auto clamp(14px, 2.4vh, 26px); }
 
@@ -1290,27 +1285,18 @@ html.phone .bk-table td { white-space: normal; }
 .legal-in select { margin-left: 6px; }
 .opt-sw { gap: 8px 22px; }
 
-/* R10 (owner: "not intrusive"): the support message is one slim line under the decks, not a banner on top */
-.support-banner.support-line {
-  margin: clamp(8px, 1.4vh, 14px) 0 0; padding: 4px 6px 4px 14px; gap: 10px; border-radius: 10px;
-  background: transparent; border: 1px solid rgba(244, 184, 96, 0.14); animation: none;
-}
-.support-line .heart { color: var(--accent); font-size: 13px; opacity: .85; }
-.support-line .txt { font-size: 13px; color: var(--muted, #a9b1c6); }
-.support-line [data-donate] { color: var(--accent); }
-/* it sits in the "Your decks" heading row (no extra height), pushed right next to "Open library" */
-.section-title .support-line { margin: 0 12px 0 auto; padding: 2px 4px 2px 12px; }
-.section-title .support-line .btn { padding-top: 2px; padding-bottom: 2px; }
-.tw-over-support, .tw-over-rate { margin: 10px 0 0; font-size: 13px; color: var(--muted, #a9b1c6); text-align: center; }
-.tw-over-rate { margin-bottom: 10px; }
-.tw-over-support a, .tw-over-rate a { color: var(--accent, #f4b860); text-decoration: none; }
-.tw-over-support a:hover, .tw-over-rate a:hover { text-decoration: underline; }
-.tw-over-support-x { background: none; border: 0; color: inherit; opacity: .55; cursor: pointer; font-size: 14px; padding: 0 4px; }
-.tw-over-support-x:hover { opacity: 1; }
-.tw-over-support-already { background: none; border: 0; color: inherit; opacity: .6; cursor: pointer; font-size: 12px; padding: 0 4px; text-decoration: underline dotted; }
-.tw-over-support-already:hover { opacity: 1; }
-.tw-over-support-done { opacity: .8; }
-.support-line .already { font-size: 12px; opacity: .7; }
+/* the quiet support line: on the result screen after a win, under a deck test's win rate (table/supportnote.js) */
+.support-note { margin: 12px auto; max-width: 520px; font-size: 13px; line-height: 1.5; color: var(--t-dim, var(--ink-dim, #a9b1c6)); text-align: center; }
+.support-note p { margin: 0; }
+.support-note-btns { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px 18px; margin-top: 4px; }
+.support-note :is(a, button) { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0 4px; background: none; border: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: none; }
+.support-note a { color: var(--accent, #f4b860); font-weight: 600; }
+.support-note :is(a, button):hover { text-decoration: underline; }
+html.phone .support-note :is(a, button), .tw-m .support-note :is(a, button) { min-height: 44px; }
+#results .support-note { margin: 24px auto 6px; max-width: 620px; }
+.tw-over-rate { margin: 10px 0; font-size: 13px; color: var(--muted, #a9b1c6); text-align: center; }
+.tw-over-rate a { color: var(--accent, #f4b860); text-decoration: none; }
+.tw-over-rate a:hover { text-decoration: underline; }
 
 /* R10 real curve: Deck Lab "Real curve" tab (views/labcurve.js) */
 .rc { display: flex; flex-direction: column; gap: 14px; }
