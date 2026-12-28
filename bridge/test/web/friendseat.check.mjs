@@ -22,6 +22,15 @@ export default async function ({ eq, page, root }) {
     eq('pressing Join with the old name while the game runs: that seat', [['gus ', 'back'], ['Gus', 'refused'], ['Gus', 'unreachable'], ['Gus', 'kicked'], ['Zed', 'back'], ['', 'back']].map(([n, w]) => l.seatInstead(url, n, w)), ['k3', 'k3', '', '', '', '']);
     l.forgetRoom(url, 'k2'); eq('one leaves, the other stays', names(url), ['Gus']);
     Date.now = () => 3000 + 13 * 3600_000; eq('a room lives 12 hours', names(url), []);
+    { // 0.3.8 host switching: a game that ran here goes on elsewhere
+      globalThis.sessionStorage = store(); const back = { url: 'ws://x/g/HANA22', code: 'HANA22', name: 'Hana', key: 'h1' }, kept = () => JSON.parse(sessionStorage.getItem('online.guest') || 'null')?.key;
+      eq('nothing to go back to', [l.takeBack({}), l.takeBack(null), kept()], [false, false, undefined]);
+      eq('the first start goes to the seat and says why', [l.takeBack({ back }), kept(), l.returned(), l.returned()], [true, 'h1', "The game went on in a friend's Proliferate. You are back in your seat.", '']);
+      globalThis.sessionStorage = store(); eq('the next start goes there too, without the word', [l.takeBack({ back }), kept(), l.returned()], [true, 'h1', '']);
+      globalThis.sessionStorage = store(); l.returnTo(back, 'away'); eq('a PC that was silent: its own word', [l.takeBack({ back }), /offline or asleep/.test(l.returned())], [true, true]);
+      sessionStorage.setItem('online.guest', JSON.stringify({ url, key: 'k9' })); eq('at another table in this window: left alone', [l.takeBack({ back }), kept()], [false, 'k9']);
+      globalThis.sessionStorage = store();
+    }
     l.rememberSeat(url, 'T1'); eq('the tab has its own ticket', [sessionStorage.getItem('play.token.' + url), localStorage.getItem('play.token.' + url)], ['T1', 'T1']);
     eq('a full room or a lost line is no reason to forget', ['kicked', 'closed', 'back', 'refused', 'unreachable', 'replaced'].map(l.seatGone), [true, true, true, false, false, false]);
   } finally { globalThis.localStorage = had.l; globalThis.sessionStorage = had.s; Date.now = had.now; }

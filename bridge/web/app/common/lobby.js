@@ -215,11 +215,14 @@ export function returned() {
   return why === 'away' ? "This computer was offline or asleep, so the game went on in a friend's Proliferate. You are back in your seat." : why ? "The game went on in a friend's Proliferate. You are back in your seat." : '';
 }
 /** A table hosted here that may have gone on elsewhere while this app was closed (GET /api/online/info "back"). */
-export function takeBack(info, post) {
+export function takeBack(info) {   // (the app keeps it until the seat is given up or the table is closed: also the next start goes back)
   const b = info?.back;
   if (!b || !b.url || !b.key) return false;
+  let here = null; try { here = JSON.parse(sessionStorage.getItem('online.guest') || 'null'); } catch { /* nothing kept */ }
+  if (here?.url) return here.url === b.url;   // this window sits there already, or at another table
+  const known = savedSeats(String(b.url)).some(s => s.ran);
   returnTo({ url: String(b.url), code: String(b.code), name: String(b.name), key: String(b.key) }, 'closed');
-  post('/api/online/heir', { back: true }).catch(() => {});
+  if (known) returned();   // (said the first time)
   return true;
 }
 
