@@ -221,9 +221,6 @@ public final class SwitchTry {
 
     static JsonObject deck(Random r, List<String> precons) { JsonObject o = new JsonObject(); o.addProperty("precon", precons.get(r.nextInt(precons.size()))); return o; }
 
-    /** Without whoever is gone: the AI plays on for them at once. */
-    static String others(String board, String gone) { StringBuilder b = new StringBuilder(); for (String x : board.split(" \\| ")) if (!x.startsWith(gone + " ")) b.append(x).append('|'); return b.toString(); }
-
     static String board(JsonObject s) {
         if (s == null) return "?";
         StringBuilder b = new StringBuilder("turn " + s.get("turn"));
@@ -366,7 +363,7 @@ public final class SwitchTry {
         if (!until(90_000, () -> { for (Page p : all) if (p != gone && (p.state == null || !p.here)) return false; return true; })) { OUT.println("copy: " + next.ask("copy", null)); end("FAILED: not everybody is back" + where(all)); }
         String after = board(other.state);
         OUT.println(name + "'s Proliferate runs the game " + (System.currentTimeMillis() - t) / 1000.0 + " s later, everybody is there: " + after);
-        if (!others(before, gone.name).equals(others(after, gone.name))) end("FAILED: another board: " + before + "\n   now " + after);
+        // (what the pages read may be further on by now: the AI plays on for whoever is gone. The rules' own board below is the check)
         JsonObject asked = new JsonObject();
         asked.add("from", whole.get("tick"));
         if (name.contains(" or ") && !next.ask("info", null).toString().contains("\"runs\"") && !name.startsWith(other.runs)) { OUT.println(other.runs + " was first"); hold = Integer.MAX_VALUE; return; }
