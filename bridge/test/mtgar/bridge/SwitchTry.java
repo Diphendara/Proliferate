@@ -228,6 +228,7 @@ public final class SwitchTry {
                 }
                 switch (type) {
                     case "welcome" -> { here = true; joins++; if (m.has("talk")) { JsonObject t = m.getAsJsonObject("talk"); runs = str(t, "runs"); if (t.has("heirs")) heirs = t.get("heirs").toString(); } }
+                    case "waiting" -> mayAgain = true;
                     case "notice" -> notice = str(m, "text");
                     case "heirs" -> heirs = m.get("names").toString();
                     case "gameOver" -> { over = m; }
@@ -239,6 +240,9 @@ public final class SwitchTry {
             }
         }
 
+        volatile boolean givesUp, mayAgain;
+        volatile OnlineTests.Ws gameWs;
+        void sayGame(String s) { gameWs.send(obj(s)); }
         volatile String notice = "";
         volatile boolean holding;   // a question is open here
         private void answer(OnlineTests.Ws w, JsonObject q, boolean told) throws InterruptedException {
@@ -246,6 +250,8 @@ public final class SwitchTry {
             holding = false;
             if (r.nextInt(40) == 0) Thread.sleep(r.nextInt(1500));
             JsonObject a;
+            gameWs = w;
+            if (givesUp) { w.send(obj("{'concede':true}")); return; }
             try { a = mind.decide(q); } catch (RuntimeException e) { a = ScriptPolicy.choose(q, List.of(0)); }
             if (a == null || a.has("concede")) a = ScriptPolicy.choose(q, List.of(0));
             if (errors > 4) { List<Integer> l = new ArrayList<>(); for (int i = 0; i < (q.has("min") ? q.get("min").getAsInt() : 1); i++) l.add(i); a = ScriptPolicy.choose(q, l); }
@@ -355,6 +361,19 @@ public final class SwitchTry {
             { JsonObject x9 = hana.ask("board", null); end("OK: watched to turn " + turnNow + "; answers waited " + x9.get("heldMs") + " ms in all, " + x9.get("entries") + " entries, the relay was asked " + x9.get("asked") + " times, " + x9.get("packets") + " packets to the copies; her page read: " + me.notice); }
         }
         change(all, b, me, hana, ben, how, ann == null || !Boolean.getBoolean("try.either") ? "Ben" : "Ben or Ann");
+        if (Boolean.getBoolean("try.rematch")) {   // that game is given up, and the one whose app runs it starts the next: same people, and copies again
+            until(120_000, () -> turnNow >= t1 + 3 || finished(all));
+            for (Page p : all) if (p != b) p.givesUp = true;
+            if (!until(120_000, () -> b.over != null)) end("FAILED: the game doesn't end " + where(all));
+            if (!until(20_000, () -> b.mayAgain)) end("FAILED: Ben isn't asked about a rematch");
+            for (Page p : all) { p.givesUp = false; p.over = null; p.state = null; }
+            for (Page p : all) if (p != b && p.mayAgain) end("FAILED: " + p.name + " is asked about a rematch too");
+            turnNow = 0;
+            b.sayGame("{'type':'newGame'}");
+            if (!until(180_000, () -> turnNow >= 5)) end("FAILED: no second game: turn " + turnNow + where(all));
+            OUT.println("the next game runs at turn " + turnNow + "; the table reads: " + b.heirs + where(all));
+            finish(all, 8);
+        }
         if (t2 <= 0) { finish(all, t3); }
         if (ann != null) {   // Hana stays away; the new host drops out too
             until(Math.max(90_000L, (t2 - turnNow + 4) * 30_000L), () -> turnNow >= t2 || finished(all));

@@ -1579,9 +1579,17 @@ final class OnlineHost {
         l.connect();
     }
 
-    void movedGameOver() { Room r = room; if (r != null && r.moved) { r.overAt = System.currentTimeMillis(); r.sender.end(); } }
+    /** The seat (0 = the first) of whoever's app this is: they may start the next one. */
+    int movedGameOver() {
+        Room r = room;
+        if (r == null || !r.moved) return -1;
+        r.overAt = System.currentTimeMillis();
+        r.sender.end();
+        return r.me.seat - 1;
+    }
+    void movedGameBegins() { Room r = room; if (r != null && r.moved) r.overAt = 0; }
 
-    /** A room that moved here is for the one game: it closes when that is over (the result stays a while), or when nobody has been here for a long time. */
+    /** A room that moved here is for that game and its rematches: it closes when one is over (the result stays a while), or when nobody has been here for a long time. */
     private void closeWhenOver(Room r) {
         long seen = System.currentTimeMillis();
         while (room == r) {
@@ -2404,6 +2412,7 @@ final class OnlineHost {
                 }
                 case "lookup" -> { if (lookups.take()) lookup(msg); }
                 case "chat" -> chat(msg);
+                case "newGame" -> { Room r = room; if (r != null && r.moved && guest == r.me && r.overAt != 0) app.movedRematch(); }   // 0.3.8: at a table that moved, whoever's app runs it
                 default -> { /* "newGame" and anything else: the host decides; dropped */ }
             }
         }

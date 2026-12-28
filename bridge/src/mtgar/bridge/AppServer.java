@@ -1723,6 +1723,9 @@ public final class AppServer {
         return ending || o != null && o.hosting() || s != null && s.running() && !"over".equals(s.status);
     }
 
+    /** Whoever's app runs a table that moved here wants to play again. */
+    void movedRematch() { GameSession s = game; if (s != null && s.moved && "over".equals(s.status)) s.rematch = true; }
+
     /** A game played along: what HostSwitch may do with it. */
     final class Heirloom {
         private final GameSession s;
@@ -1803,7 +1806,7 @@ public final class AppServer {
 
         /** 0.3.8 host switching: the game is written down for friends' apps, or is a copy of a game that runs (or ran) on another PC. */
         volatile GameTape tape;
-        volatile boolean moved, copyDied;
+        volatile boolean moved, copyDied, rematch;
 
         /** What a copy needs to begin this game; null = nobody may, or one of the decks doesn't come back whole from its text. */
         private JsonObject copyStart(List<Deck> same) {
@@ -1846,15 +1849,36 @@ public final class AppServer {
                     for (int i = 0; i < names.size(); i++) seats.add(new LiveGame.Seat(names.get(i), decks.get(i).getName(), remotes.get(i), decks.get(i)));
                     JsonObject result = LiveGame.play(myDecks.getPath(), seats, 0, null, format, 0, 0, new Shortcuts.Options(false, false, aiThink, false), setup, null);
                     if (!t.isLive()) return;   // (the game ended while it was only played along)
-                    JsonObject shown = result.deepCopy();
-                    shown.remove("stats");
-                    lastResult = shown;
-                    endedAt = System.currentTimeMillis();
-                    status = "over";
-                    Notices.gameRuns(false);
-                    OnlineHost o = online;
-                    if (o != null) o.movedGameOver();
-                    while (!stopped) Thread.sleep(500);
+                    while (true) {
+                        JsonObject shown = result.deepCopy();
+                        shown.remove("stats");
+                        lastResult = shown;
+                        endedAt = System.currentTimeMillis();
+                        rematch = false;
+                        status = "over";
+                        Notices.gameRuns(false);
+                        OnlineHost o = online;
+                        int owner = o == null ? -1 : o.movedGameOver();
+                        StoppableChannel mine = owner < 0 || owner >= remotes.size() ? null : remotes.get(owner);
+                        if (mine != null) mine.send(OnlineHost.simple("waiting", "Send {\"type\":\"newGame\"} to play again"));
+                        while (!stopped && !rematch) Thread.sleep(200);
+                        if (stopped || o == null) return;
+                        // again, with the same people and decks: this app is the host, whoever else has one plays along
+                        lastResult = null;
+                        status = "playing";
+                        gameStartedAt = System.currentTimeMillis();
+                        o.movedGameBegins();
+                        Notices.gameRuns(true);
+                        HostSwitch.Sender sender = o.sender();
+                        List<Deck> same = sender == null ? null : HostSwitch.again(decks);
+                        tape = same == null ? null : sender.begin(copyStart(same));
+                        if (tape != null) tape.localSeat = 0;
+                        for (StoppableChannel r : remotes) if (r != null) r.game = null;
+                        seats = new ArrayList<>();
+                        for (int i = 0; i < names.size(); i++) { Deck d = same == null ? decks.get(i) : same.get(i); seats.add(new LiveGame.Seat(names.get(i), d.getName(), remotes.get(i), d)); }
+                        GameTape.next(tape);
+                        result = LiveGame.play(myDecks.getPath(), seats, new Random().nextInt(1 << 30), null, format, 0, 0, new Shortcuts.Options(false, false, aiThink, false), setup, null);
+                    }
                 } catch (InterruptedException e) {
                     // dropped
                 } catch (Throwable e) {
