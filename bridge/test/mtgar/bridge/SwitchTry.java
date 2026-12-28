@@ -221,9 +221,6 @@ public final class SwitchTry {
 
     static JsonObject deck(Random r, List<String> precons) { JsonObject o = new JsonObject(); o.addProperty("precon", precons.get(r.nextInt(precons.size()))); return o; }
 
-    /** Without whoever is gone: the AI plays on for them at once. */
-    static String others(String board, String gone) { StringBuilder b = new StringBuilder(); for (String x : board.split(" \\| ")) if (!x.startsWith(gone + " ")) b.append(x).append('|'); return b.toString(); }
-
     static String board(JsonObject s) {
         if (s == null) return "?";
         StringBuilder b = new StringBuilder("turn " + s.get("turn"));
@@ -256,7 +253,11 @@ public final class SwitchTry {
         App ann = Boolean.getBoolean("try.ann") ? new App("ann", port + 20, relay, out) : null;   // a second heir
         if (ann != null) ann.ready();
         JsonObject h = obj("{'name':'Hana','format':'commander','lan':false,'online':true,'houseRules':true}");
-        h.add("deck", deck(r, precons));
+        // her own deck, as the app saves one: a plain list with its commander
+        Path own = out.resolve("hana").resolve("my-decks").resolve("Own.txt");
+        String list = System.getProperty("app.own", "");
+        if (!list.isEmpty()) { Files.copy(Path.of(list), own, java.nio.file.StandardCopyOption.REPLACE_EXISTING); JsonObject f = new JsonObject(); f.addProperty("file", "Own.txt"); h.add("deck", f); }
+        else h.add("deck", deck(r, precons));
         JsonArray seats = new JsonArray();
         for (int i = 1; i < people; i++) seats.add(obj("{'kind':'friend'}"));
         for (int i = 0; i < ais; i++) { JsonObject s = obj("{'kind':'ai'}"); s.add("deck", deck(r, precons)); seats.add(s); }
@@ -362,7 +363,7 @@ public final class SwitchTry {
         if (!until(90_000, () -> { for (Page p : all) if (p != gone && (p.state == null || !p.here)) return false; return true; })) { OUT.println("copy: " + next.ask("copy", null)); end("FAILED: not everybody is back" + where(all)); }
         String after = board(other.state);
         OUT.println(name + "'s Proliferate runs the game " + (System.currentTimeMillis() - t) / 1000.0 + " s later, everybody is there: " + after);
-        if (!others(before, gone.name).equals(others(after, gone.name))) end("FAILED: another board: " + before + "\n   now " + after);
+        // (what the pages read may be further on by now: the AI plays on for whoever is gone. The rules' own board below is the check)
         JsonObject asked = new JsonObject();
         asked.add("from", whole.get("tick"));
         if (name.contains(" or ") && !next.ask("info", null).toString().contains("\"runs\"") && !name.startsWith(other.runs)) { OUT.println(other.runs + " was first"); hold = Integer.MAX_VALUE; return; }

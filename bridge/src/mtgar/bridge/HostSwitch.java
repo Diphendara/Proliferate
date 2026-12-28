@@ -110,13 +110,17 @@ final class HostSwitch {
     static String text(Deck d) { return String.join("\n", DeckSerializer.serializeDeck(d)); }
     static Deck deck(String text) { return DeckSerializer.fromSections(FileSection.parseSections(java.util.Arrays.asList(text.split("\n")))); }
 
+    private static String plain(Deck d) { return text(d).replaceAll("(?m)^Deck Type=.*\n?", ""); }
+
     /** The same decks read again from their text, as the copies get them (then all play with the very same ones); null = one doesn't come back whole. */
     static List<Deck> again(List<Deck> decks) {
         List<Deck> out = new ArrayList<>();
         for (Deck d : decks) {
             try {
-                Deck r = deck(text(d));
-                if (r == null || !text(r).equals(text(d)) || r.getMain().countAll() != d.getMain().countAll()) return null;
+                Deck once = deck(text(d));   // (gets "Deck Type=Constructed", which a pasted list doesn't have)
+                if (once == null || !plain(once).equals(plain(d))) return null;
+                Deck r = deck(text(once));   // from the very text the copies get
+                if (r == null || !text(r).equals(text(once)) || r.getMain().countAll() != d.getMain().countAll()) return null;
                 out.add(r);
             } catch (RuntimeException e) {
                 return null;
