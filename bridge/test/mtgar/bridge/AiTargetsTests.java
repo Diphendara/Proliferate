@@ -56,6 +56,19 @@ final class AiTargetsTests {
                 + you + ", Fourth " + fourth + " of 12 each, home " + home + ")");
         a = attack(giants, "p0" + wall, "p2" + wall, "p3battlefield=Wastes", "p3life=20");
         f.check(a.startsWith("Fourth"), "far behind, but dead in two attacks: finished (" + a + ")");
+        // Ghostly Prison: two mana for each attacker, and its only blocker stops the best one (owner's decks, game 37)
+        String[] prison = { "p1battlefield=Craw Wurm;" + many("Memnite", 7) + ";" + many("Island", 10), "p0battlefield=Ghostly Prison;Wall of Wood;" + many("Gilded Lotus", 4), "p2battlefield=" + many("Gilded Lotus", 3), "p3" + wall, "p2life=38" };
+        without(SmartAi.OPEN, () -> { String o = attack(prison); f.check(!o.startsWith("Third"), "0.3.7: pays for an attack that does little, or stays home, and Third is open: " + o); });
+        a = attack(prison);
+        f.check(a.startsWith("Third: 8"), "all eight at Third, for free (" + a + ")");
+        prison[2] = "p2battlefield=Wastes";
+        try {
+            int third = 0;
+            for (int seed = 1; seed <= 6; seed++) { BoardsQaTests.seed = seed; if (attack(prison).startsWith("Third: 8")) third++; }
+            f.check(third == 6, "the same with nothing else on Third's side, every time: " + third + " of 6");
+        } finally { BoardsQaTests.seed = before; }
+        a = attack("p1battlefield=" + many("Colossal Dreadmaw", 4) + ";" + many("Island", 10), "p0battlefield=Ghostly Prison;" + many("Gilded Lotus", 5), "p2battlefield=" + many("Hill Giant", 5), "p3" + wall);
+        f.check(a.startsWith("You: 4"), "the tax is paid when that attack does the most (" + a + ")");
         a = attack("p1battlefield=" + many("Hill Giant", 3), "p0battlefield=" + many("Colossal Dreadmaw", 3), "p2battlefield=" + many("Colossal Dreadmaw", 3), "p1life=60", "p3battlefield=" + many("Gilded Lotus", 3));
         f.check(a.equals("nobody") || a.startsWith("Fourth"), "never into the Dreadmaws (" + a + ")");
         a = attack("p1battlefield=" + many("Colossal Dreadmaw", 4), "p0battlefield=Wastes", "p2battlefield=Grizzly Bears", "p3battlefield=" + many("Hill Giant", 5));

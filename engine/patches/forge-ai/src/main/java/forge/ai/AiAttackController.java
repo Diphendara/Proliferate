@@ -1260,7 +1260,8 @@ public class AiAttackController {
      * goes for the strongest board, whether or not its attack does anything there. When the blockers stop most of it, and it does at
      * least twice as much elsewhere, it goes there, more likely to a strong board or somebody close to dead. Equal ones by chance, so
      * nobody is always the one. A player far behind who isn't about to die is no target for every AI on every turn: only when nothing
-     * gets through elsewhere, and then every second time; otherwise the attackers stay home. What stays home to block is decided
+     * gets through elsewhere, and then every second time; otherwise the attackers stay home. But nobody pays to attack the strongest
+     * while more damage is free elsewhere. What stays home to block is decided
      * afterwards, against all rivals, as for every attack.
      */
     private void chooseOpen(final Combat combat) {
@@ -1270,7 +1271,9 @@ public class AiAttackController {
         final Player before = defendingOpponent;
         final double there = combat.getDefenders().contains(before) && before.canLoseLife() ? likelyDamage() : 0;
         final double all = unblockedDamage();
-        if (there > 0.4 * all) {
+        // an attack that costs mana (Ghostly Prison) has to be worth it as well: whoever takes more damage for free comes first
+        final boolean taxed = attackers.stream().anyMatch(a -> attackTax(a) > 0);
+        if (there > 0.4 * all && !taxed) {
             return;
         }
         double average = 0;
@@ -1278,7 +1281,7 @@ public class AiAttackController {
             average += (double) ComputerUtil.evaluateBoardPosition(ai, opp) / ai.getOpponents().size();
         }
         final boolean nothing = there <= 0.36 * all; // each attacker can be blocked: likelyDamage counts a safe one for 0.35
-        final boolean spare = nothing && MyRandom.getRandom().nextBoolean();
+        final boolean spare = nothing && !taxed && MyRandom.getRandom().nextBoolean();
         boolean spared = false;
         final List<Player> open = new ArrayList<>();
         double bestScore = 0;
@@ -1290,11 +1293,11 @@ public class AiAttackController {
             defendingOpponent = opp;
             refreshCombatants(opp);
             final double through = likelyDamage();
-            if (through < 2 || through < 2 * there) {
+            if (through < 2 || through < (taxed ? 1.2 : 2) * there) {
                 continue;
             }
             final int board = ComputerUtil.evaluateBoardPosition(ai, opp);
-            if (board < 0.7 * average && through * 2 < opp.getLife()) {
+            if (!taxed && board < 0.7 * average && through * 2 < opp.getLife()) {
                 spared |= spare;
                 if (!nothing || spare) {
                     continue; // far behind, and not dead soon
@@ -1315,6 +1318,12 @@ public class AiAttackController {
             attackers = CardLists.filter(attackers, c -> c.getSVar("MustAttack").equals("True") || c.getSVar("EndOfTurnLeavePlay").equals("True")
                     || ai.getOpponents().anyMatch(p -> mustAttack(c, p, combat)));
         }
+    }
+
+    /** The mana it costs to attack the chosen opponent with this creature (Ghostly Prison, Propaganda), 0 for most. */
+    private int attackTax(final Card attacker) {
+        final Cost tax = CombatUtil.getAttackCost(ai.getGame(), attacker, defendingOpponent);
+        return tax == null || !tax.hasManaCost() ? 0 : tax.getCostMana().getMana().getCMC();
     }
 
     private double unblockedDamage() {
@@ -1381,10 +1390,21 @@ public class AiAttackController {
         CardLists.sortByPowerDesc(sorted);
         final List<Card> left = new ArrayList<>(blockers);
         double damage = 0;
+        int mana = -1;
         for (final Card a : sorted) {
             final int d = ComputerUtilCombat.damageIfUnblocked(a, defendingOpponent, null, false);
             if (d <= 0) {
                 continue;
+            }
+            final int tax = SmartAi.on(ai, SmartAi.OPEN) ? attackTax(a) : 0;
+            if (tax > 0) {
+                if (mana < 0) {
+                    mana = ComputerUtilMana.getAvailableManaEstimate(ai, !nextTurn);
+                }
+                if (tax > mana) {
+                    continue; // no mana left to attack with this one
+                }
+                mana -= tax;
             }
             Card blocker = null;
             int danger = 0;
