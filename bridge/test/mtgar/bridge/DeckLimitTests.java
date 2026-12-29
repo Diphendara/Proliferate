@@ -40,6 +40,11 @@ final class DeckLimitTests {
     }
 
     static void deckLimitsImport() throws Exception {
+        // the Deck Lab's plus and minus: "many" on a line whose card may be there more than once
+        List<String> many = new java.util.ArrayList<>();
+        for (var e : parse("1 Sauron, the Dark Lord *CMDR*\n1 Nazgûl\n1 Relentless Rats\n1 Seven Dwarves\n1 Swamp\n1 Snow-Covered Swamp\n1 Wastes\n1 Sol Ring\n1 Command Tower\n1 Squadron Hawk").lines())
+            if (e.getAsJsonObject().has("many")) many.add(e.getAsJsonObject().get("name").getAsString());
+        LiveTests.check(many.equals(List.of("Nazgûl", "Relentless Rats", "Seven Dwarves", "Swamp", "Snow-Covered Swamp", "Wastes")), "more than one is fine for: " + many);
         String naz9 = legality(deck("Sauron, the Dark Lord", 9, "Nazgûl", "Swamp"));
         LiveTests.check(naz9 == null, "9 Nazgûl with Sauron is a legal Commander deck: " + naz9);
         String naz10 = legality(deck("Sauron, the Dark Lord", 10, "Nazgûl", "Swamp"));

@@ -15,6 +15,7 @@ final class JoinLinkTests {
         Map<String, UpdateTests.Test> m = new LinkedHashMap<>();
         m.put("joinLinkAddress", JoinLinkTests::joinLinkAddress);
         m.put("joinLinkRegistry", JoinLinkTests::joinLinkRegistry);
+        m.put("joinLinkAtFirstStart", JoinLinkTests::joinLinkAtFirstStart);
         m.put("joinLinkOpensRunningApp", JoinLinkTests::joinLinkOpensRunningApp);
         m.put("joinLinkWhileStarting", JoinLinkTests::joinLinkWhileStarting);
         m.put("joinLinkPackages", JoinLinkTests::joinLinkPackages);
@@ -82,6 +83,30 @@ final class JoinLinkTests {
         java.util.ArrayList<String> c = new java.util.ArrayList<>(List.of("reg.exe"));
         c.addAll(List.of(args));
         new ProcessBuilder(c).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor();
+    }
+
+    /** 0.3.8: the first start of the zip tells Windows about the link, before anybody opened Play with friends; not when it is switched off in Settings. */
+    static void joinLinkAtFirstStart() throws Exception {
+        if (!ProliferateMain.isWindows()) return;
+        String key = "proliferate-selftest-start-" + ProcessHandle.current().pid();
+        try (InstallTests.Fake f = new InstallTests.Fake("O'Brien & S\u00F6hne")) {
+            Files.createDirectories(f.dir.resolve("bob/data"));
+            Files.writeString(f.dir.resolve("bob/data/join-link.off"), "off");
+            InstallTests.Click b = f.click("bob", "PROLIFERATE_LINK_KEY", key);
+            check(!f.waitFor(f.port).isEmpty(), "the app runs: " + b.text());
+            Thread.sleep(3000);
+            check(JoinLink.read(key) == null, "switched off: nothing written");
+        }
+        try (InstallTests.Fake f = new InstallTests.Fake("O'Brien & S\u00F6hne")) {
+            InstallTests.Click a = f.click("anna", "PROLIFERATE_LINK_KEY", key);
+            check(!f.waitFor(f.port).isEmpty(), "the app runs: " + a.text());
+            String want = JoinLink.command(f.root.toRealPath().resolve("Proliferate.exe"));   // the temp folder can come as RUNNER~1
+            for (int i = 0; i < 40 && !want.equals(JoinLink.read(key)); i++) Thread.sleep(250);
+            check(want.equals(JoinLink.read(key)), "the link opens this copy: " + JoinLink.read(key));
+        } finally {
+            reg("delete", "HKCU\\Software\\Classes\\" + key, "/f");
+        }
+        check(JoinLink.read(key) == null, "the test's own entry is gone");
     }
 
     /** The app runs: a link opens its window on the join screen and ends; no second server. Anything else is a click on the icon. */

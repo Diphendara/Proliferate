@@ -204,6 +204,8 @@ final class RealCurve {
     private static final Pattern CANT_LOSE = Pattern.compile("(?i)can't lose the game|don't lose the game");
     /** R15 lab-polish: a search another player makes (Maralen: "that player ... searches their library"). */
     private static final Pattern SYMMETRIC_SEARCH = Pattern.compile("(?i)(?:each player|that player|target player|its controller|their controller)[^.]*search(?:es)? their library");
+    /** fb-0372: Eater of Virtue gives hexproof only when a creature that had it died first. */
+    private static final Pattern ONLY_IF_EXILED = Pattern.compile("(?i)as long as an? [^.]*\\bexiled with [^.]*\\.(?: the same is true for [^.]*\\.)?");
     private static final Pattern FREE = Pattern.compile("(?i)rather than pay (?:this spell's|its) mana cost|without paying (?:this spell's|its) mana cost");
 
     /** What a chain of effects does. */
@@ -223,8 +225,13 @@ final class RealCurve {
             return who.contains("TargetedController") || who.contains("TargetedOwner") || who.contains("TargetedPlayer") || who.contains("Opponent");
         }
 
+        /** fb-0372: a permanent that only saves itself (Blink Dog phases out) protects nothing else of yours. */
+        private static boolean itself(Map<String, String> m) {
+            return !m.containsKey("ValidTgts") && !m.containsKey("ValidCards") && !m.containsKey("AllValid") && !m.getOrDefault("$api", "").endsWith("All") && m.getOrDefault("Defined", "Self").equals("Self");
+        }
+
         void read(List<Map<String, String>> chain, boolean instantSpeed) {
-            boolean giftRamp = false, giftDraw = false, hurts = false;
+            boolean giftRamp = false, giftDraw = false, hurts = false, landUp = false;
             for (Map<String, String> m : chain) {
                 String a = m.getOrDefault("$api", "");
                 if (m.getOrDefault("Cost", "").matches(".*\\bDraw<\\w+/You>.*")) { draw = true; cardDraw = true; }   // 0.3.3 (lab audit): "you may draw two cards. If you do ..." (Sylvan Library)
@@ -272,12 +279,12 @@ final class RealCurve {
                     case "Pump" -> {
                         String def = m.getOrDefault("NumDef", "");
                         if (def.startsWith("-") && m.containsKey("ValidTgts")) removal = true;
-                        else if (has(m, "KW", "Hexproof", "Indestructible", "Shroud", "Protection") && instantSpeed) protection = true;
+                        else if (has(m, "KW", "Hexproof", "Indestructible", "Shroud", "Protection") && instantSpeed && !itself(m)) protection = true;
                         else pump = true;
                     }
                     // R15 lab-advice: a Fog (no combat damage this turn) is not "protection" in deck-building terms; preventing damage
                     // to a TARGET still is. Redirecting a spell (Deflecting Swat) protects.
-                    case "Protection", "ProtectionAll", "Phases", "ChangeTargets" -> { if (instantSpeed) protection = true; }
+                    case "Protection", "ProtectionAll", "Phases", "ChangeTargets" -> { if (instantSpeed && !itself(m)) protection = true; }
                     case "PreventDamage" -> { if (instantSpeed && m.containsKey("ValidTgts")) protection = true; }
                     case "ChangeZone" -> {
                         String from = m.getOrDefault("Origin", ""), to = m.getOrDefault("Destination", "");
@@ -303,7 +310,9 @@ final class RealCurve {
                         }
                     }
                     case "Mana" -> ritual = true;
+                    // fb-0372: a land from the top of the library onto the battlefield (Raiders' Karve) is ramp, not card draw
                     case "Draw", "Dig", "DigUntil", "Investigate", "Scry", "Surveil", "RearrangeTopOfLibrary", "PeekAndReveal", "Connive", "Explore" -> {
+                        if (a.startsWith("Dig") && "Battlefield".equals(m.get("DestinationZone")) && (m.getOrDefault("ChangeValid", "") + m.getOrDefault("Valid", "")).matches("Land(?:\\.(?!.*Creature).*)?")) { landUp |= !them; break; }
                         draw = true;
                         // R15 lab-advice: cards that really go to hand (scry / surveil alone do not make a card-draw creature)
                         if (a.equals("Draw") || a.equals("Investigate") || a.equals("Connive") || (a.equals("Dig") || a.equals("DigUntil"))
@@ -336,6 +345,7 @@ final class RealCurve {
                 if (giftDraw) { draw = true; cardDraw = true; }
                 if (giftRamp) ramp = true;
             }
+            if (landUp && !cardDraw) ramp = true;   // (Thrasios: a land comes down, anything else is drawn: he stays card draw)
         }
     }
 
@@ -473,6 +483,8 @@ final class RealCurve {
                 role = WIPE;
             } else if (etbFx.removal || etbFx.counter || trig.removal) {   // R15 lab-advice: + a removal trigger (Aura Shards)
                 role = REACTIVE;
+            } else if (t.hasSubtype("Vehicle") && power > 3 && !(etbFx.draw || abil.draw || etbFx.tutor || abil.tutor || etbFx.ramp || abil.ramp)) {
+                role = PROACTIVE;   // fb-0372: like a creature of that size: what it does when it attacks comes on top
             } else if (trig.draw || abil.draw || etbFx.draw) {
                 role = DRAW;
             } else if (abil.tutor || etbFx.tutor) {
@@ -508,7 +520,7 @@ final class RealCurve {
         // R15 lab-advice: equipment protects when it gives hexproof / shroud / indestructible or protection from everything;
         // a Sword's "protection from red and from blue" is not a protection card
         // R15 lab-polish: + an aura that gives the enchanted creature the same (Timely Ward read as "proactive")
-        if (all.protection || staticProtect || (t.isEquipment() || t.isAura() && !curseAura) && oracle.matches("(?is).*(hexproof|shroud|indestructible|protection from (?:everything|all colors|each color)).*")) tags.add("protection");
+        if (all.protection || staticProtect || (t.isEquipment() || t.isAura() && !curseAura) && ONLY_IF_EXILED.matcher(oracle).replaceAll("").matches("(?is).*(hexproof|shroud|indestructible|protection from (?:everything|all colors|each color)).*")) tags.add("protection");
         if (all.recursion || staticRecursion) tags.add("recursion");
         if (defence) tags.add("defence");   // R15 lab-polish: on plan for Control, Group hug and Stax (OptimizerStyles planTags)
         if ((all.ramp || tapMana || costReducer || staticRamp) && !role.equals(RAMP)) tags.add("ramp");

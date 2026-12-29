@@ -2014,6 +2014,7 @@ public class AiController {
             refineAttackWithFlatMonteCarlo(attacker, combat);
             restoreCommittedAttackers(combat, committed);
             aiAtk.attackOthersWithLeftOut(combat); // Proliferate: creatures that can't attack the chosen player
+            aiAtk.attackToDropFromHand(combat); // Proliferate (fb-0479): Kaalia of the Vast
         } catch (AITimeoutTracker.Expired e) {
             // out of time: attack with what was decided so far; the validity check below repairs an illegal declaration
         } catch (final RuntimeException | StackOverflowError e) {
@@ -2198,6 +2199,9 @@ public class AiController {
         if (waitsForMainPhase()) {
             return null; // nothing to do before the first main phase
         }
+        if (waitsToPayWard()) {
+            return null; // the mana is for the ward of what it just targeted
+        }
 
         if (usesFullSimulation()) {
             return singleSpellAbilityList(simPicker.chooseSpellAbilityToPlay(null));
@@ -2227,7 +2231,7 @@ public class AiController {
 
         {
             // Malevolent Rumble and the like: the spell whose token pays for the next one goes first
-            final SpellAbility tokenMana = RampPlan.tokenManaStep(player, this::loopApproved);
+            final SpellAbility tokenMana = RampPlan.tokenManaStep(player, sa -> loopApproved(sa) && SmartMoments.tokenFirst(player, sa));
             if (tokenMana != null && !isFailedCast(tokenMana)) {
                 VetoLog.note(player, "token-mana-first | " + tokenMana.getHostCard().getName());
                 return singleSpellAbilityList(tokenMana);
@@ -2235,7 +2239,7 @@ public class AiController {
         }
 
         CardCollection landsWannaPlay = ComputerUtilAbility.getAvailableLandsToPlay(game, player);
-        if (landsWannaPlay != null && !landsWannaPlay.isEmpty() && flatMonteCarloActive()) {
+        if (landsWannaPlay != null && !landsWannaPlay.isEmpty() && (flatMonteCarloActive() || SmartTwoTurns.on(player))) {
             // landfall: a landfall permanent the lands in play already pay for is cast first, so the land triggers it.
             // Only a payoff the AI wants to cast goes first: the land is never held for a spell it is needed to cast
             final List<SpellAbility> payoffs = LandfallGuard.payoffsFirst(player);
@@ -2244,6 +2248,14 @@ public class AiController {
                 if (first != null) {
                     VetoLog.note(player, "landfall-payoff-before-land | " + first.getHostCard().getName());
                     return singleSpellAbilityList(first);
+                }
+                if (SmartTwoTurns.on(player)) { // Proliferate: also one the AI would cast after combat, when the land gives it something
+                    for (final SpellAbility sa : payoffs) {
+                        if (!isFailedCast(sa) && LandfallGuard.kind(sa.getHostCard()) == LandfallGuard.Kind.VALUE
+                                && sa.getHostCard().isCreature() && !ComputerUtil.castPermanentInMain1(player, sa) && loopApproved(sa)) {
+                            return singleSpellAbilityList(sa);
+                        }
+                    }
                 }
             }
         }
@@ -2274,6 +2286,26 @@ public class AiController {
         }
 
         return singleSpellAbilityList(getSpellAbilityToPlay());
+    }
+
+    /**
+     * Proliferate (fb-0351): the AI's own spell waits for "counter it unless you pay" (ward) on top of the stack and the AI can pay and
+     * would. A second removal spell at the same creature took the mana for it: that one paid its own ward and the first was countered.
+     */
+    private boolean waitsToPayWard() {
+        final SpellAbility top = game.getStack().isEmpty() ? null : game.getStack().peekAbility();
+        if (top == null || !top.isTrigger() || top.getApi() != ApiType.Counter || !top.hasParam("UnlessCost") || top.hasParam("UnlessUpTo")
+                || !top.getActivatingPlayer().isOpponentOf(player)) {
+            return false;
+        }
+        final List<SpellAbility> countered = AbilityUtils.getDefinedSpellAbilities(top.getHostCard(), top.getParamOrDefault("Defined", "Targeted"), top);
+        if (countered.isEmpty() || countered.stream().anyMatch(sa -> !player.equals(sa.getActivatingPlayer()))) {
+            return false;
+        }
+        final forge.game.cost.Cost cost = AbilityUtils.calculateUnlessCost(top, top.getParam("UnlessCost").trim(), true);
+        return cost != null && cost.hasManaCost()
+                && SpellApiToAi.Converter.get(top).willPayUnlessCost(player, top, cost, false, new forge.util.collect.FCollection<>(player))
+                && ComputerUtilCost.canPayCost(cost, top, player, true);
     }
 
     /**
@@ -2839,6 +2871,8 @@ public class AiController {
         lastFlatMcResult = null;
         if (reactiveMode != null) {
             chosenSa = chooseReactively(reactiveMode, saList, heuristicCounter, cards, top);
+        } else if ((chosenSa = twoTurns().win(this::loopApproved)) != null) { // Proliferate: a spell that wins with this turn's attack
+            return chosenSa;
         } else if (usesFlatMonteCarlo(mustRespond)) {
             // Same heuristics as always, but keep the first few plays they approve of and let rollouts compare them.
             final FlatMonteCarloPicker.Config mcCfg = flatMonteCarloConfig();
@@ -2849,6 +2883,26 @@ public class AiController {
             approved = fuelPlaysFirst(approved, extras);
             if (discover) {
                 approved = FlatMonteCarloPicker.diversify(approved, mcCfg.maxCandidates);
+            }
+            if (twoTurns().active()) { // Proliferate: what is better next turn isn't compared at all
+                final List<SpellAbility> now = new ArrayList<>();
+                for (final SpellAbility sa : approved) {
+                    final SmartTwoTurns.Answer a = twoTurns().look(sa, this::loopApproved);
+                    if (a == null || a.first() != null && approved.stream().noneMatch(x -> a.first().contains(x.getHostCard()))) {
+                        now.add(sa);
+                    } else if (a.instead() != null) {
+                        return a.instead();
+                    } else {
+                        extras.removeIf(e -> e.getHostCard() == sa.getHostCard());
+                    }
+                }
+                approved = now;
+                for (final SpellAbility sa : new ArrayList<>(extras)) { // the plays only the rollouts would have thought of, too
+                    final SmartTwoTurns.Answer a = extras.contains(sa) ? twoTurns().look(sa, this::loopApproved) : null;
+                    if (a != null) {
+                        extras.removeIf(e -> e.getHostCard() == sa.getHostCard());
+                    }
+                }
             }
             FlatMonteCarloStats.noteDecisionPoint(approved.size(), mcCfg == null);
             try {
@@ -2867,6 +2921,7 @@ public class AiController {
             }
         } else {
             chosenSa = chooseSpellAbilityToPlayFromList(saList, true);
+            chosenSa = twoTurns().choose(chosenSa, saList, l -> chooseSpellAbilityToPlayFromList(l, true), this::loopApproved); // Proliferate
         }
 
         if (chosenSa == null && !planarRolls.isEmpty()
@@ -2878,7 +2933,7 @@ public class AiController {
             return null; // not planning to copy the spell and not marked as something the AI would respond to
         }
 
-        return chosenSa;
+        return chosenSa != null || mustRespond ? chosenSa : SmartBending.spend(player, saList); // Proliferate (fb-0408)
     }
 
     /**
@@ -2911,6 +2966,15 @@ public class AiController {
             FlatMonteCarloStats.noteFailure("controller fallback: " + e);
             return null;
         }
+    }
+
+    private SmartTwoTurns twoTurns; // Proliferate
+
+    private SmartTwoTurns twoTurns() {
+        if (twoTurns == null) {
+            twoTurns = new SmartTwoTurns(player);
+        }
+        return twoTurns;
     }
 
     private SpellAbility chooseSpellAbilityToPlayFromList(final List<SpellAbility> all, boolean skipCounter) {
@@ -3228,7 +3292,7 @@ public class AiController {
             return null;
         }
         // Proliferate: also when the time is up: the first play in the AI's own order. Comparing would lose them all
-        if (cfg == null || AITimeoutTracker.remainingNanos() <= 0) { // out of budget
+        if (cfg == null || forge.util.GameClock.passed(AITimeoutTracker.remainingNanos() <= 0)) { // out of budget
             return approved.isEmpty() ? null : approved.get(0); // out of budget
         }
         if (mode == FlatMonteCarloPicker.Mode.MAIN && extras.isEmpty() && approved.size() < 2
@@ -3706,7 +3770,7 @@ public class AiController {
                     AITimeoutTracker.check();
                     // Proliferate: with a play in hand, don't spend the second half of the time looking for more to compare it
                     // with: when time runs out in here the AI passes and the plays already found are lost
-                    if (!approvedPlays.isEmpty() && AITimeoutTracker.remainingNanos() < timeoutNanos / 2) {
+                    if (!approvedPlays.isEmpty() && forge.util.GameClock.passed(AITimeoutTracker.remainingNanos() < timeoutNanos / 2)) {
                         break;
                     }
 
@@ -3816,14 +3880,17 @@ public class AiController {
         t.start();
         try {
             // wait only for what is left of the shared deadline (not a fresh full timeout per call)
-            final List<SpellAbility> found = future.get(Math.max(0, deadlineNanos - System.nanoTime()), TimeUnit.NANOSECONDS);
-            if (!found.isEmpty() && System.nanoTime() - deadlineNanos >= 0) {
+            final List<SpellAbility> found = future.get(forge.util.GameClock.patience(Math.max(0, deadlineNanos - System.nanoTime())), TimeUnit.NANOSECONDS);
+            if (!found.isEmpty() && forge.util.GameClock.passed(System.nanoTime() - deadlineNanos >= 0)) {
                 found.removeIf(sa -> !loopApproved(sa)); // Proliferate: it stopped at the deadline by itself: the same look as when it came late
             }
             return found;
         } catch (InterruptedException | ExecutionException | TimeoutException e) {
             e.printStackTrace();
             if (e instanceof TimeoutException) {
+                if (forge.util.GameClock.tape() != null) {
+                    forge.util.GameClock.tape().broken("the AI's thought took too long");
+                }
                 // log where the eval thread currently is - each timeout doubles as a
                 // profiler sample for diagnosing remaining AI slowdowns from user logs
                 StringBuilder sb = new StringBuilder("AI eval thread at timeout:");

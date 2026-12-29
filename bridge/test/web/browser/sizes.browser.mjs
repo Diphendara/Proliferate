@@ -18,7 +18,7 @@ const measure = p => p.evaluate(() => {
   for (const P of opp) for (const c of P.querySelectorAll('.tw-oppfield .tw-row > .tw-card')) { const r = R(c), s = R(P); if (r.left < s.left - 1 || r.right > s.right + 1 || r.bottom > s.bottom + 2) outside++; }
   // a row whose cards overlap reaches both ends of its zone
   let short = 0;
-  for (const f of [my, ...opp.map(P => P.querySelector('.tw-oppfield'))]) for (const row of f.querySelectorAll('.tw-row.tw-squeezed:not(.tw-tight)')) {
+  for (const f of [my, ...opp.map(P => P.querySelector('.tw-oppfield'))]) for (const row of f.querySelectorAll('.tw-row.tw-squeezed:not(.tw-tight, .tw-two)')) {
     const k = [...row.children]; if (k.length < 3 || k.some(c => c.classList.contains('tw-attacking') || c.classList.contains('tw-hosting'))) continue;
     if (R(row).width - (k.at(-1).offsetLeft + k.at(-1).offsetWidth - k[0].offsetLeft) > 60) short++;
   }

@@ -266,13 +266,16 @@ final class OptimizerPool {
         int id = identityMask & 31;
         List<Cand> out = new ArrayList<>();
         Set<String> cmdSet = new HashSet<>(commanders);
+        List<CardRules> lead = new ArrayList<>();
+        for (String c : commanders) { PaperCard pc = FModel.getMagicDb().getCommonCards().getCard(c); if (pc != null) lead.add(pc.getRules()); }
+        var barred = DeckBuilder.barred(lead);   // fb-0378: what this commander forbids to cast
         for (String name : seen) {
             if (cmdSet.contains(name)) continue;
             PaperCard pc = FModel.getMagicDb().getCommonCards().getCard(name);
             if (pc == null) continue;
             CardRules r = pc.getRules();
             if (r.getType().isBasicLand() || Optimizer.manyCopies(r)) continue;   // 0.3.4 (fb-0182): never ONE Dragon's Approach
-            if ((r.getColorIdentity().getColor() & ~identityMask) != 0) continue;
+            if ((r.getColorIdentity().getColor() & ~identityMask) != 0 || barred.test(r)) continue;
             if (f != null && (f.getBannedCardNames().contains(name) || !f.getFilterRules().test(pc))) continue;
             RealCurve.Info i = RealCurve.of(r);
             if (i == null) continue;

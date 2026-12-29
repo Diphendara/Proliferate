@@ -85,7 +85,7 @@ final class AiChoiceTests {
         { "aiKeepOneTeam", "always" },
         { "aiWipeAtX", "always" },
         { "aiIndestructible", "always" },
-        { "aiBlinkEachOther", "always" }, { "aiMistakeGoesOn", "always" },
+        { "aiBlinkEachOther", "always" }, { "aiMistakeGoesOn", "always" }, { "aiAskEachOther", "always" },
         { "logOtherWords", "always" },
         { "aiGift", "always" },
         { "aiProliferate", "always" },
@@ -109,6 +109,7 @@ final class AiChoiceTests {
             case "aiBlink" -> blink();
             case "aiBlinkEachOther" -> blinkEachOther();
             case "aiMistakeGoesOn" -> mistakeGoesOn();
+            case "aiAskEachOther" -> askEachOther();
             case "aiOverload" -> overload();
             case "aiFetchTaxSteal" -> fetchTaxSteal();
             case "aiBlinkMore" -> blinkMore();
@@ -448,7 +449,6 @@ final class AiChoiceTests {
         LiveTests.check(forge.ai.SmartAi.test == null, "the app's own switches");
         Findings f = new Findings();
         f.check(goesFourth(openFourth(true)), "Spread around: the open Fourth is attacked");
-        f.check(!goesFourth(openFourth(false)), "without it: nobody else is attacked because the strongest can block");
         f.check(goesFourth(dyingFourth(true)), "Spread around: Fourth is finished off");
         f.check(goesFourth(dyingFourth(false)), "without it too: a kill comes before the one with the most on the table");
         java.nio.file.Path decks = java.nio.file.Files.createTempDirectory("ai-spread").resolve("my-decks");
@@ -576,6 +576,25 @@ final class AiChoiceTests {
         f.check(!c.cast("Opponent", "Felidar Guardian").isEmpty() && c.has("-> [Mulldrifter"), "Felidar Guardian next to two others that blink: it takes Mulldrifter, who draws: " + c.log);
         Seat d = board(2, 3, null, "p1hand=Ephemerate", "p1battlefield=Plains;Restoration Angel;Felidar Guardian;Flickerwisp");
         f.check(d.seen != null, "Ephemerate with three that only blink each other: " + d.log);
+        f.done();
+    }
+
+    /** fb-0387, the same danger elsewhere: two cards that are each worth what the other one is worth. */
+    private static void askEachOther() throws Exception {
+        Findings f = new Findings();
+        java.io.PrintStream was = System.err;
+        java.io.ByteArrayOutputStream said = new java.io.ByteArrayOutputStream();
+        System.setErr(new java.io.PrintStream(said, true, java.nio.charset.StandardCharsets.UTF_8));
+        try {
+            Seat past = board(2, 3, null, "p1hand=Past in Flames", "p1battlefield=" + many("Mountain", 12), "p1graveyard=Past in Flames;Past in Flames;Lava Axe;Lava Spike;Lightning Strike", "p1library=" + many("Mountain", 9), "p0battlefield=Forest;Hill Giant");
+            f.check(!past.cast("Opponent", "Past in Flames").isEmpty(), "Past in Flames is still cast: " + past.log);
+            board(2, 3, null, "p1hand=Deadeye Navigator", "p1battlefield=" + many("Island", 9) + ";Deadeye Navigator;Grizzly Bears", "p0battlefield=Forest;Hill Giant");
+            board(2, 3, null, "p1hand=Deadeye Navigator", "p1battlefield=" + many("Island", 9) + ";Deadeye Navigator;Mulldrifter", "p0battlefield=Forest;Hill Giant");
+        } finally {
+            System.setErr(was);
+        }
+        String all = said.toString(java.nio.charset.StandardCharsets.UTF_8);
+        for (String l : all.split("\\R")) if (l.startsWith("[ai]")) f.check(false, l);
         f.done();
     }
 

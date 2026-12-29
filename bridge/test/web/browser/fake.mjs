@@ -10,7 +10,9 @@ if (+process.versions.node.split('.')[0] < 20) {   // Playwright asks for Node 2
   Promise.withResolvers ??= () => { let resolve, reject; const promise = new Promise((a, c) => { resolve = a; reject = c; }); return { promise, resolve, reject }; };
   net.getDefaultAutoSelectFamilyAttemptTimeout ??= () => 250; net.setDefaultAutoSelectFamilyAttemptTimeout ??= () => {};
 }
-const { chromium } = createRequire(from)('playwright');
+const { chromium, webkit } = createRequire(from)('playwright');
+/** ENGINE=webkit: the iPhone's browser engine (needs Playwright's own WebKit, PLAYWRIGHT_BROWSERS_PATH). */
+export const WEBKIT = process.env.ENGINE === 'webkit';
 const MIME = { js: 'text/javascript', css: 'text/css', html: 'text/html', svg: 'image/svg+xml', json: 'application/json', png: 'image/png', webp: 'image/webp', mp3: 'audio/mpeg', ogg: 'audio/ogg', woff2: 'font/woff2' };
 export const ORIGIN = 'http://127.0.0.1:58917';
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -87,9 +89,9 @@ export const tellCrash = p => p.on('crash', () => console.log(`PAGE CRASHED (${+
 /** One browser. open(server, {web, phone, state}) = a fresh profile with a page (state = its saved settings, before the first start). */
 export async function browser() {
   await enoughMemory();
-  const b = await chromium.launch({ channel: process.env.CHANNEL || 'msedge', headless: true, args: ['--mute-audio'] });
+  const b = WEBKIT ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: process.env.CHANNEL || 'msedge', headless: true, args: ['--mute-audio', ...(process.env.CHROME_ARGS || '').split(' ').filter(Boolean)] });   // CHROME_ARGS="--disable-gpu": for a Chrome that crashes
   // Chrome's own reason for a crashed page: e0000008 = no memory left (what Windows may still hand out, not what is free), c0000005 = a fault in Chrome
-  const cdp = await b.newBrowserCDPSession(); await cdp.send('Target.setDiscoverTargets', { discover: true });
+  const cdp = WEBKIT ? { send() {}, on() {} } : await b.newBrowserCDPSession(); await cdp.send('Target.setDiscoverTargets', { discover: true });
   cdp.on('Target.targetCrashed', e => console.log(`CRASH CODE ${(e.errorCode >>> 0).toString(16)} (${e.status})`));
   const errors = [];
   const start = async (server, { web = path.join(root, 'bridge/web'), phone = false, state = {}, hash = '#/home' } = {}) => {
@@ -107,12 +109,12 @@ export async function browser() {
       try { return await r.fulfill({ body: fs.readFileSync(ctx.web + p), contentType: MIME[p.split('.').pop()] || 'application/octet-stream' }); } catch { return r.fulfill({ status: 404, body: '' }).catch(() => {}); }
     });
     // asked once and seen: the tour, What's new, the walkthrough
-    const seen = { 'stackwise.sessions': '5', 'app.tourSeen': '1', 'app.whatsNewSeen': '0.3.3', 'app.walkthrough': '{"off":true,"watched":true,"shown":9}' };
+    const seen = { 'stackwise.sessions': '5', 'stackwise.labRows': '"text"',   /* the Deck Lab's text box, for the checks that type into it */ 'app.tourSeen': '1', 'app.whatsNewSeen': '0.3.3', 'app.walkthrough': '{"off":true,"watched":true,"shown":9}' };
     const p0 = await ctx.newPage(); await p0.goto(ORIGIN + '/blank.html');
     await p0.evaluate(o => { for (const k in o) localStorage.setItem(k, o[k]); }, { ...seen, ...state });
     const add = async (h = hash) => {
       const p = await ctx.newPage();
-      p.on('pageerror', e => errors.push(String(e.stack || e)));
+      p.on('pageerror', e => { if (!/ResizeObserver loop/.test(e.message)) errors.push(String(e.stack || e)); });
       await p.goto(ORIGIN + '/app/' + h); await p.waitForSelector('#main .view', { timeout: 20000 }); await sleep(700);
       return p;
     };

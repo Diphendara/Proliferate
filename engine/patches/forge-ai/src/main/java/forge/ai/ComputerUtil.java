@@ -216,6 +216,9 @@ public class ComputerUtil {
      */
     private static Card abandonCast(final Game game, final SpellAbility sa, final Zone fromZone,
                                     final boolean movedToStack, final CostPayment pay) {
+        if (sa.getApi() == ApiType.Charm) {
+            CharmEffect.takeBackDilemma(sa); // the modes of a cast that didn't happen
+        }
         pay.refundPayment();
         final Card onStack = sa.getHostCard();
         if (movedToStack && fromZone != null && onStack != null && onStack.isInZone(ZoneType.Stack)) {
@@ -1445,6 +1448,10 @@ public class ComputerUtil {
             } else if (!card.getController().getCreaturesInPlay().isEmpty()) {
                 return true;
             }
+        }
+
+        if (SmartBending.earthbendsForAttack(ai, sa)) { // Proliferate (fb-0408): the land has haste
+            return true;
         }
 
         // cast Backup creatures in main 1 to pump attackers

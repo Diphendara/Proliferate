@@ -299,12 +299,18 @@ final class ChainPay {
         try {
             if (ma.getSubAbility() != null) return false;
             ma.setActivatingPlayer(p);
+            if (setByItsCost(ma)) return false;   // fb-0412
             if (ma.getApi() == ApiType.ManaReflected) return CardUtil.getReflectableManaColors(ma).isEmpty();
             AbilityManaPart m = ma.getManaPart();
             return ma.getApi() == ApiType.Mana && m != null && m.isComboMana() && m.getComboColors(ma).isBlank();
         } catch (RuntimeException e) {
             return false;
         }
+    }
+
+    /** fb-0412 (Squandered Resources was never offered): the mana comes from what is sacrificed or untapped to pay for it, so before that there is none yet. */
+    static boolean setByItsCost(SpellAbility ma) {
+        return ma.getApi() == ApiType.ManaReflected && ma.getParamOrDefault("Valid", "").matches("(Defined\\.(Sacrificed|Untapped)|Activated\\.).*");
     }
 
     static Board board(Player player) { return board(player, null); }
@@ -1452,7 +1458,7 @@ final class ChainPay {
      */
     static byte colorHint(Player player, byte offered) {
         Exec ex = player == null ? null : EXEC.get(player);
-        int hint = ex == null ? 0 : ex.colorHint;
+        int hint = ex == null ? player == null ? 0 : SmartPay.COLOUR.getOrDefault(player, (byte) 0) : ex.colorHint;
         if (hint == 0 || offered == 0) return 0;
         for (byte c : forge.card.MagicColor.WUBRG) if ((offered & c) != 0 && (hint & c) != 0) return c;
         return 0;

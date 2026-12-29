@@ -74,11 +74,34 @@ export default async ({ eq, page, root }) => {
     const land = (o = {}) => { const t = table(true); t.ctx.settings.autoPay = o.auto ?? true;
       t.ctx.decision = { type: 'decision', seq: 91, min: 1, max: 1, kind: 'priority', prompt: 'x', held: o.held, options: [{ id: 7, label: 'Pass', button: 'pass' }, { id: 8, label: 'Tap for mana: Mountain', mana: true, card: { id: 5, name: 'Mountain' } }] };
       t.decide.render(); if (o.press) t.decide.toggleHold(); t.toasts.length = 0; t.decide.onCardClick(5, {}); return [t.sent.at(-1)?.choose?.[0] ?? null, t.toasts.some(x => /press Hold/.test(x))]; };
-    eq('a land clicked, automatic payment on: says how', land(), [null, true]);
+    // fb-0394: it only said how (Hold, or a setting), and three people missed it
+    const menu = (() => { const t = table(true), m = t.ctx.root.at['.tw-menu']; t.ctx.settings.autoPay = true;
+      t.ctx.decision = { type: 'decision', seq: 92, min: 1, max: 1, kind: 'priority', prompt: 'x', options: [{ id: 7, label: 'Pass', button: 'pass' }, { id: 8, label: 'Tap for mana: Mountain', mana: true, card: { id: 5, name: 'Mountain' } }] };
+      t.decide.render(); t.sent.length = 0; t.decide.onCardClick(5, {}); const open = !m.hidden, before = t.sent.length, b = m.kids.find(x => /Tap for mana/.test(x.innerHTML)), words = m.kids[0]?.innerHTML;
+      b?.onclick({ stopPropagation() {} }); return [open, before, words, t.sent.at(-1)?.choose, t.sent.at(-1)?.smartStops?.hold]; })();
+    eq('a land clicked, automatic payment on: "Tap for mana" is offered, and the game waits after it', menu, [true, 0, 'Lands are tapped for you when you play a card. You can also do it yourself:', [8], true]);
     eq('... with Hold on: tapped', land({ press: true }), [8, false]);
     eq("... at Hold's stop: tapped", land({ held: true }), [8, false]);
     eq('... automatic payment off: tapped, as before', land({ auto: false }), [8, false]);
+    // fb-0412: a mana ability that costs a discard, a sacrifice or life is a move of its own: always a menu first with automatic payment on, with all the card can do
+    const own = (opts, o = {}) => { const t = table(true), m = t.ctx.root.at['.tw-menu']; m.hidden = true; t.ctx.settings.autoPay = o.auto ?? true;
+      t.ctx.decision = { type: 'decision', seq: 93, min: 1, max: 1, kind: 'priority', prompt: 'x', options: [{ id: 7, label: 'Pass', button: 'pass' }, ...opts.map((x, i) => ({ id: 8 + i, label: 'x', card: { id: 5, name: 'Card' }, ...x }))] };
+      t.decide.render(); t.sent.length = 0; t.decide.onCardClick(5, {}); const rows = m.hidden ? [] : m.kids.map(k => (k.innerHTML.match(/<b>(.*?)<\/b>/) || [, 'note'])[1]);
+      if (o.take != null) m.kids.filter(k => /<b>/.test(k.innerHTML))[o.take].onclick({ stopPropagation() {} });
+      return [rows, t.sent.at(-1)?.choose?.[0] ?? null, !!t.sent.at(-1)?.smartStops?.hold]; };
+    eq('Skirge Familiar clicked: "Use for mana", nothing discarded before that', own([{ mana: true, outlet: true, ability: 'Add {B}.' }]), [['Use for mana'], null, false]);
+    eq('... pressed: used, without holding every trigger after it', own([{ mana: true, outlet: true, ability: 'Add {B}.' }], { take: 0 })[1], 8);
+    eq('Mana Confluence: as any land', own([{ mana: true, byHand: true, ability: 'Add one mana of any color.' }], { take: 0 }), [['note', 'Tap for mana'], 8, true]);
+    eq('Horizon Canopy: its mana is in the menu beside the sacrifice (the click sacrificed it)', own([{ mana: true, byHand: true, ability: 'Add {G} or {W}.' }, { kindOf: 'ability', ability: 'Draw a card.' }])[0], ['Tap for mana', 'Activate']);
+    eq('a plain land with an ability: as before', own([{ mana: true, ability: 'Add {C}.' }, { kindOf: 'ability', ability: 'Draw a card.' }])[1], 9);
     const s = read('views/settings.js');
+    // fb-0401: the stop in a turn without stops: on unless switched off, in both places the words send you to; a phone shows the words too
+    const stopWords = fs.readFileSync(path.join(root, 'bridge/src/mtgar/bridge/SmartStops.java'), 'utf8').match(/CAN_STILL_PLAY = "([^"]+)"/)[1];
+    eq('"Once in my turn, while I can still play a card": both settings pages, on by default', [/stopToPlay: true/.test(read('table/util.js')), /chk\('stopToPlay'/.test(read('table/table.js')), /sw\('stopToPlay'.*stopToPlay !== false/.test(s), /stopKeys = .*'stopToPlay'/.test(s)], [true, true, true, true]);
+    eq('... and a phone shows why it stopped', new RegExp(read('table/phone.js').match(/SAYS_WHY = \/(.+?)\/;/)[1]).test(stopWords), true);
+    const tp = table(true), prompt = tp.ctx.root.at['.tw-prompt'], told = [];
+    for (const turn of [3, 3, 5, 7, 9]) { tp.ctx.state.turn = turn; tp.ctx.decision = { type: 'decision', seq: 100 + told.length, min: 1, max: 1, kind: 'priority', prompt: 'x', stop: stopWords, options: [{ id: 7, label: 'Pass', button: 'pass' }] }; tp.decide.render(); told.push(/Asked once a turn\. Switch it off in Settings\./.test(prompt.textContent)); }
+    eq('... where to switch it off is said in the first three turns only', told, [true, true, true, true, false]);
     eq("the setting is called that, under Stops, and says what needs it", [/<h2 id="h-stops">Stops<\/h2>/.test(s), /'Smart stops', '[^']*Off: [^']*End turn, Resolve all, Hold, your ticked steps and Opponent pace do nothing/.test(s)], [true, true]);
   } finally {
     for (const k in was) { if (was[k]) Object.defineProperty(globalThis, k, was[k]); else delete globalThis[k]; }

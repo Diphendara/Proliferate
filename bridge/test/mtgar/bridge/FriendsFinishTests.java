@@ -123,9 +123,78 @@ public class FriendsFinishTests {
             OnlineTests.waitFor(() -> p.hostSaw("\"text\":\"Good game\""), 5000, "and so does the host at the table");
             check(FriendSeatTests.ok(FriendSeatTests.host(p, "chat", "{\"text\":\"One sec\"}")), "the host answers");
             OnlineTests.waitFor(() -> FriendSeatTests.last(gus, "chat", m -> "Hana".equals(str(m, "from"))) != null, 5000, "Gus reads it");
+            // who came with the code may write during the game, as in the room before it
+            check(gus.welcome.has("talk") && gus.welcome.getAsJsonObject("talk").get("free").getAsBoolean(), "the table says that people may type: " + gus.welcome.get("talk"));
+            gus.ws.send("{\"type\":\"chat\",\"text\":\"" + "x".repeat(300) + "\"}");
+            OnlineTests.waitFor(() -> FriendSeatTests.last(olga, "chat", m -> str(m, "text").equals("x".repeat(200))) != null, 5000, "typed at the table, cut at 200 letters");
+            check(p.on.tableTalk().getAsJsonArray("said").toString().contains("Good game"), "who comes back reads what was said");
             gus.stop = true;
             check(FriendSeatTests.ok(FriendSeatTests.host(p, "kick", "{\"seat\":2}")), "removed by the seat");
             check(OnlineTests.hostSeat(p.on, "Gus") == null && OnlineTests.hostSeat(p.on, "Olga") != null, "Gus is out, Olga is not");
+        }
+    }
+
+    /** 0.3.8: somebody closes the page while the result is on the screen, and the host presses Rematch: the others read who is missing, and what comes. */
+    static void rematchWithoutOne() throws Exception {
+        try (var p = new FriendsLinkTests.Party(2, 0, false)) {
+            var gus = p.join("Gus", false);
+            var pia = p.join("Pia", false);
+            p.hostPasses = true;
+            for (var f : List.of(gus, pia)) f.stopAt = m -> "priority".equals(str(m, "kind"));
+            p.start();
+            var left = new ArrayList<>(List.of(gus, pia));
+            while (!left.isEmpty()) {   // (whoever is asked first: the coin toss says who that is)
+                OnlineTests.waitFor(() -> left.stream().anyMatch(f -> f.quiet), 90000, () -> left.get(0).name + " is asked");
+                var f = left.stream().filter(x -> x.quiet).findFirst().get();
+                left.remove(f);
+                f.answer(OnlineTests.obj("{'concede':true}"));
+            }
+            OnlineTests.waitFor(() -> gus.over && pia.over && p.hostSaw("\"type\":\"waiting\""), 90000, "the game is over");
+            pia.stop = true;
+            pia.lobby.abort();
+            pia.ws.abort();
+            Thread.sleep(2500);
+            check(!p.hostSaw("\"disconnected\":true"), "nothing is said about it while the result is on the screen");
+            gus.waiting = null;
+            p.table.send(OnlineTests.obj("{'type':'newGame'}"));
+            OnlineTests.waitFor(() -> p.hostSaw("\"name\":\"Pia\",\"seat\":3,\"disconnected\":true"), 20000, "the host reads who is missing in the rematch");
+            OnlineTests.waitFor(() -> FriendSeatTests.last(gus, "waitingFor", m -> "Pia".equals(str(m, "name")) && m.has("disconnected")) != null, 5000, "and Gus too");
+        }
+    }
+
+    /** 0.3.8: two people are gone at the same time: the line names both, and only the one still missing once the other is back. */
+    static void twoAway() throws Exception {
+        try (var p = new FriendsLinkTests.Party(2, 0, false)) {
+            var gus = p.join("Gus", false);
+            var pia = p.join("Pia", false);
+            p.start();
+            OnlineTests.waitFor(() -> gus.asked.get() >= 1 && pia.asked.get() >= 1, 90000, "everybody plays");
+            String both = "\"all\":[{\"name\":\"Gus\",\"seat\":2},{\"name\":\"Pia\",\"seat\":3}]";
+            gus.ws.abort();
+            OnlineTests.waitFor(() -> p.hostSaw("\"name\":\"Gus\",\"seat\":2,\"disconnected\":true"), 10000, "Gus is missing");
+            check(!p.hostSaw("\"all\":"), "one is gone: as before");
+            pia.ws.abort();
+            OnlineTests.waitFor(() -> p.hostSaw(both), 10000, "both are named");
+            long before = p.hostSawTimes("\"name\":\"Pia\",\"seat\":3,\"disconnected\":true"), two = p.hostSawTimes(both);
+            gus.sit();
+            OnlineTests.waitFor(() -> gus.rejoined && p.hostSawTimes("\"name\":\"Pia\",\"seat\":3,\"disconnected\":true") > before, 20000, "Gus is back: Pia is still missing");
+            check(p.hostSawTimes(both) == two, "and only she is named");
+            pia.sit();
+            OnlineTests.waitFor(() -> pia.rejoined, 20000, "Pia is back");
+            // both in the same moment, again and again: what the host reads last names both (the messages came in the wrong order)
+            for (int i = 0; i < 10; i++) {
+                Thread.sleep(300);
+                gus.ws.abort();
+                pia.ws.abort();
+                Thread.sleep(2100);
+                String last = "";
+                synchronized (p.hana.received()) { for (JsonObject m : p.hana.received()) if ("waitingFor".equals(str(m, "type"))) last = m.toString(); }
+                check(last.contains(both), "round " + i + ", the last line: " + last);
+                gus.rejoined = pia.rejoined = false;
+                gus.sit();
+                pia.sit();
+                OnlineTests.waitFor(() -> gus.rejoined && pia.rejoined, 20000, "both are back");
+            }
         }
     }
 

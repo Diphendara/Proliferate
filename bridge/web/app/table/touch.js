@@ -12,7 +12,7 @@
 // A lifted card never plays from a stray touch: a tap anywhere else only puts it back (the tap itself does nothing
 // more, except on another card of your hand, which lifts that one instead).
 
-import { el, esc, icon, planetMana, stationHow, manaPips, priceHtml, shortLabel, taxWords, extraWords, manaIn, cleanForge } from './util.js';
+import { el, esc, icon, planetMana, stationHow, manaPips, priceHtml, shortLabel, taxWords, extraWords, manaIn, cleanForge, richText } from './util.js';
 import { grantWords, whyCant, cardWhy, rowWhy, onlyNote } from './casting.js';
 import { cachedUrl, imageUrl, largeUrl } from './images.js';
 
@@ -79,7 +79,9 @@ export function createTouch(ctx, { root, signal }) {
     : e.closest('.tw-stack') ? 'stack' : e.closest('.tw-field, .tw-opp, .tw-myfield') ? 'field' : 'other';
   const optsFor = (d, id) => !d || d.kind !== 'priority' ? [] : d.options.filter(o => o.card && (o.card.id === id || ctx.pileMembers(id).includes(o.card.id)));
   /** The options a lifted card offers (mana abilities only when auto-pay is off, as the desktop click). */
-  const realOpts = (d, id) => { const o = optsFor(d, id); return ctx.decide.handMana(d) ? o : o.filter(x => x.outlet || !x.mana && x.kindOf !== 'mana' || planetMana(x, ctx.findCard(id))); };   // outlet: fb-0151 (decide.js)
+  const realOpts = (d, id) => { const o = optsFor(d, id); return ctx.decide.handMana(d) || ctx.decide.ownUse(o) ? o : o.filter(x => !x.mana && x.kindOf !== 'mana' || planetMana(x, ctx.findCard(id))); };   // outlet: fb-0151 (decide.js)
+  /** fb-0394: on a card of yours in play that offers nothing else, its button taps it for mana (the second tap still puts it back). */
+  const shownOpts = (d, id, zone) => { const r = realOpts(d, id); return r.length || zone !== 'field' ? r : optsFor(d, id).filter(o => o.mana || o.kindOf === 'mana'); };
 
   /**
    * table.js activate(): a tap on a table card. Returns true when the touch model took it (lifted the card, played the
@@ -114,8 +116,8 @@ export function createTouch(ctx, { root, signal }) {
     if (!d) { const id = lifted.id; close(); ctx.decide.onCardClick(id, {}); return; }   // waiting: queued like a desktop click
     const real = realOpts(d, lifted.id);
     const ok = real.filter(o => o.affordable !== false);
+    if (!real.length || !ctx.decide.handMana(d) && real.every(o => o.mana && !o.outlet && !planetMana(o, ctx.findCard(lifted.id)))) { close(); return; }   // just reading: a tap puts it back
     if (real.length === 1 && ok.length === 1 && !real[0].outlet) { play(real[0]); return; }
-    if (!real.length) { close(); return; }                // just reading: a tap puts it back
     const acts = sheet.querySelector('.tw-lift-acts');    // several ways (or "not enough mana"): pick one of the buttons
     if (acts) { acts.classList.remove('tw-lift-nudge'); void acts.offsetWidth; acts.classList.add('tw-lift-nudge'); }
   }
@@ -150,12 +152,12 @@ export function createTouch(ctx, { root, signal }) {
     if (!lifted) return;
     const d = ctx.decision, id = lifted.id;
     const c = ctx.findCard(id) || lifted.e._card;
-    const real = realOpts(d, id);
     const zone = zoneOf(lifted.e);
+    const real = shownOpts(d, id, zone);
     // why it can't be played now (decide.js data-why on hand / command zone cards, the tray's wrapper), or the server's reason
     const why = lifted.e.dataset.why || lifted.e.closest('.tw-pz-item')?.dataset.why
       || (real.length && real.every(o => o.affordable === false) ? (cardWhy(real) || 'Not enough mana') : '')
-      || (!real.length && (ctx.decide.earlyBlock?.(id) || zone === 'field' && lifted.e.closest('.tw-myfield') && stationHow(c)) || '');   // fb-0324: tapped to block with it, one step too early
+      || (!realOpts(d, id).length && (ctx.decide.earlyBlock?.(id) || zone === 'field' && lifted.e.closest('.tw-myfield') && stationHow(c)) || '');   // fb-0324: tapped to block with it, one step too early
     const url = cachedUrl(c);
     if (!url && c.name) imageUrl(c).then(u => { if (u && lifted?.id === id) { fill(); place(); } });
     const text = ctx.inspect?.textFor ? ctx.inspect.textFor(c) : (c.text || '');
@@ -173,10 +175,11 @@ export function createTouch(ctx, { root, signal }) {
       const det = [det0, grantWords(o), priceOf(o, c, tax).note, un ? rowWhy(o, real, why) : ''].filter(Boolean).join(' · ');
       // R31 (8): a spell you can't pay for is not offered on the phone (it went through targeting, then failed): it says why
       // 0.3.3: unless it may work after all (maybe): then it can be tried
+      if (ctx.phone?.tiles && why && onlyNote(o, true) && whyCant(o, real) === why) return '';   // (said above already: twice the same words pushed Details and Back off the sheet)
       if (onlyNote(o, ctx.phone?.active)) return `<div class="tw-lift-act tw-unaff tw-lift-cant" role="note"><span class="tw-lift-cost">${priceHtml(o, costOf(o))}</span><b>${esc(optWhat(o))}: ${esc(whyCant(o, real))}</b></div>`;
       return `<button type="button" class="tw-lift-act ${un ? 'tw-unaff' : 'tw-lift-go'}" data-i="${i}">`
         + `<span class="tw-lift-cost">${priceHtml(o, costOf(o))}</span>`
-        + `<b>${esc(un ? `${optWhat(o)} anyway` : optWhat(o))}</b>${det ? `<span class="tw-lift-det">${esc(det)}</span>` : ''}</button>`;
+        + `<b>${esc(un ? `${optWhat(o)} anyway` : optWhat(o))}</b>${det ? `<span class="tw-lift-det">${(o.mana ? richText : esc)(det)}</span>` : ''}</button>`;
     }).join('');
     // R30 (m6): only a card you may cast at instant speed (an instant, or flash) can have mana kept for it
     const instantSpeed = (c.types || []).includes('Instant') || (c.keywords || []).some(k => /^flash$/i.test(String(k))) || /\bflash\b/i.test(c.text || '') && !(c.types || []).includes('Land');
@@ -215,10 +218,11 @@ export function createTouch(ctx, { root, signal }) {
     const top = (topEl ? topEl.getBoundingClientRect().bottom - R.top : 46) + 6;
     const hr = hand && hand.offsetHeight ? hand.getBoundingClientRect() : null;
     // a card of the hand: above the hand; anything else too (one spot), but never lower than the screen
-    const bottom = Math.min(R.height - 6, hr ? hr.top - R.top - 6 : R.height - 6);
+    let bottom = Math.min(R.height - 6, hr ? hr.top - R.top - 6 : R.height - 6);
+    if (ctx.phone?.tiles && R.width > R.height && bottom - top < 260) bottom = R.height - 6;   // a phone on its side: over the hand, else the card is 110 px wide
     const H = Math.max(160, bottom - top), W = R.width - 12;
-    const side = W > H * 1.25;   // short and wide: buttons beside the card
-    sheet.classList.toggle('tw-lift-row2', side);
+    let side = W > H * 1.25;   // short and wide: buttons beside the card
+    sheet.classList.toggle('tw-lift-row2', side); sheet.classList.remove('tw-lift-narrow');
     const sideEl = sheet.querySelector('.tw-lift-side');
     // the image: as big as the room left by the buttons allows, at most 300 px wide
     let iw;
@@ -227,11 +231,15 @@ export function createTouch(ctx, { root, signal }) {
       sheet.style.setProperty('--lift-w', Math.min(W - 16, 340) + 'px');
       const sideH = sideEl ? sideEl.offsetHeight : 0;
       iw = Math.min(300, W * 0.72, (H - sideH - 26) * 63 / 88);
+      // a small phone upright: with the buttons under it the card was 120 px wide; beside them it can be read
+      if (ctx.phone?.tiles && iw < 170) { side = true; sheet.classList.add('tw-lift-row2', 'tw-lift-narrow'); iw = Math.min((H - 16) * 63 / 88, W * 0.52); }
     }
     iw = Math.max(110, Math.floor(iw));
     sheet.style.setProperty('--lift-img', iw + 'px');
-    sheet.style.setProperty('--lift-w', (side ? Math.min(W - 16, iw + 330) : Math.min(W - 16, Math.max(iw + 20, 300))) + 'px');
+    sheet.style.setProperty('--lift-w', (side ? Math.min(sheet.classList.contains('tw-lift-narrow') ? W : W - 16, iw + 330) : Math.min(W - 16, Math.max(iw + 20, 300))) + 'px');
     sheet.style.maxHeight = H + 'px';
+    // (the buttons are higher than they measured once the sheet has its width: the picture gives way, never the buttons)
+    if (!side) { const over = sheet.scrollHeight - sheet.clientHeight; if (over > 1) { iw = Math.max(90, Math.floor(iw - (over + 2) * 63 / 88)); sheet.style.setProperty('--lift-img', iw + 'px'); } }
     let sh = sheet.offsetHeight, y = Math.max(top, bottom - sh);
     // a card on the board or your commander stays in sight (like the desktop preview, never drawn over the card it shows):
     // a smaller image below it, or the sheet under the top bar when the card is low; a hand card is below the sheet anyway

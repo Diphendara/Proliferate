@@ -310,15 +310,22 @@ final class CommanderList {
         }
 
         /** What the count is made of, for a deck of these colors: the player's cards it may play besides lands, how good they are, and the same for the lands. */
-        double[] parts(int mask) {
-            return byMask.computeIfAbsent(mask, m -> {
+        double[] parts(Lead x) {
+            int m = x.c.mask;
+            java.util.function.Predicate<forge.card.CardRules> no = DeckBuilder.barred(List.of(x.c.rules));   // fb-0378: Nikya's "You can't cast noncreature spells": those of the player's are none of the deck's
+            return byMask.computeIfAbsent(no == DeckBuilder.CASTS_ALL ? m : 64 + x.c.id, k -> {
                 List<BuilderPool.Card> all = BuilderPool.cards();
                 double count = 0, spells = 0, lands = 0;
                 for (int i = mine.nextSetBit(0); i >= 0; i = mine.nextSetBit(i + 1)) {
                     BuilderPool.Card c = all.get(i);
-                    if ((c.mask & ~m) != 0 || c.basic) continue;
+                    if ((c.mask & ~m) != 0 || c.basic || no.test(c.rules)) continue;
                     double good = Math.min(1, 0.25 + 2 * c.pop);
                     if (c.land()) lands += good; else { spells += good; count++; }
+                }
+                if (k >= 64) {   // the shop has fewer cards for it as well
+                    double may = 0, any = 0;
+                    for (BuilderPool.Card c : all) if ((c.mask & ~m) == 0 && !c.land()) { double good = Math.min(1, 0.25 + 2 * c.pop); any += good; if (!no.test(c.rules)) may += good; }
+                    spells *= any / Math.max(1, may);
                 }
                 return new double[] { count, spells, lands };
             });
@@ -330,20 +337,27 @@ final class CommanderList {
          * player wrote them down. Fitted to decks really built for collections of 400, 1,800, 6,000 and 12,000 cards; for others it was off by 5 on average, by 3 with "only my cards".
          */
         private int guess(Lead x, boolean own) {
-            double[] p = parts(x.c.mask);
+            double[] p = parts(x);
+            // too few for a deck of them: DeckBuilder builds it with cards to buy after all, but takes the player's own first; the fewer there are, the nearer to a deck with cards to buy
+            double all = own ? Math.min(1, p[0] * p[0] / (45 * 45)) : 0;
+            return (int) Math.round((all > 0 ? all * guess(x, p, true) : 0) + (all < 1 ? (1 - all) * guess(x, p, false) : 0));
+        }
+        private double guess(Lead x, double[] p, boolean own) {
             int n = Integer.bitCount(x.c.mask), o = own ? 1 : 0;
-            double lands = LANDS[o][n] * full(p[2], MUCH[o][n]);
-            double spells = own ? Math.min(62.5, p[0]) : 62 * full(Math.pow(p[1] / SHOP[n], 0.9), 1);
+            double few = ScryfallBulk.hasCards() ? 1 : FEW[n];
+            double lands = LANDS[o][n] * full(p[2], MUCH[o][n] * few);
+            double spells = own ? Math.min(62.5, p[0]) : 62 * full(Math.pow(p[1] / (SHOP[n] * few), 0.9), 1);
             double each = (own ? Math.max(0, 37 - lands) : BASICS[n]) / Math.max(1, n), basics = 0;   // of every color as many as the deck needs and the player has
             if (n == 0) basics = Math.min(each, owned.getOrDefault("wastes", 0));
             for (int i = 0; i < 5; i++) if ((x.c.mask & 1 << i) != 0) basics += Math.min(each, owned.getOrDefault(BASIC[i], 0));
-            return (int) Math.max(0, Math.min(100, Math.round(spells + lands + basics)));
+            return Math.max(0, Math.min(100, spells + lands + basics));
         }
         // by the number of colors, 0 to 5; first with cards to buy, then "only my cards"
         private static final double[][] LANDS = { { 28, 8, 30, 32, 33.5, 33.5 }, { 28, 8.7, 18.6, 28, 30, 30 } };   // places for lands that aren't basic
         private static final double[][] MUCH = { { 100, 42, 172, 129, 139, 187 }, { 65, 52, 56, 71, 67, 78 } };   // good lands of the player's at which 63% of those places are filled
         private static final double[] BASICS = { 12, 30, 17, 11, 7.5, 9.5 };   // basic lands in a deck with cards to buy
         private static final double[] SHOP = { 239, 305, 925, 1190, 1250, 2200 };   // the same as MUCH for the other cards
+        private static final double[] FEW = { 0.66, 0.73, 0.75, 0.76, 0.765, 0.77 };   // until the popularity list is there every card counts for less, the shop's too: how good all cards of n colors are then, against with the list
         private static final String[] BASIC = { "plains", "island", "swamp", "mountain", "forest" };
         private static double full(double have, double much) { return 1 - Math.exp(-have / much); }
     }

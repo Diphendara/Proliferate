@@ -1,4 +1,4 @@
-// "Change printing" (common/printfacts.js): what is found, how the game's list and Scryfall's go together, which set code is asked
+// "Change art" (common/printfacts.js): what is found, how the game's list and Scryfall's go together, which set code is asked
 export default async ({ eq, page }) => {
   const m = await page('common/printfacts.js');
   eq('sets the game names otherwise', ['MB1', 'cfx', 'UGF', 'C21'].map(m.scrySet), ['plst', 'con', 'ugin', 'c21']);
@@ -24,9 +24,13 @@ export default async ({ eq, page }) => {
   eq('what is kept of a Scryfall card', [s.u, s.t, s.l], ['front/sld1494★.jpg?1', ['Borderless', 'Showcase', 'Foil only'], 'Japanese']);
   eq('two faces: the picture of the one asked for', m.slim({ ...card('isd', '51'), image_uris: undefined, card_faces: [{ name: 'A', image_uris: { normal: 'a' } }, { name: 'B', image_uris: { normal: 'b' } }] }, 'B').u, 'b');
   const own = [{ ...p('CMR', 'Commander Legends', '2020', '472'), tags: undefined, kind: undefined }, { ...p('CMM', 'Commander Masters', '2023', '410'), tags: undefined, kind: 'Borderless' }];
-  const scry = [card('cmr', '472'), card('sld', '9'), card('new', '1'), card('cmr', '9', { digital: true })].map(c => m.slim(c, 'Sol Ring'));
+  const scry = [card('cmr', '472', { released_at: '2020-01-01' }), card('sld', '9'), card('new', '1'), card('cmr', '9', { digital: true })].map(c => m.slim(c, 'Sol Ring'));
   const got = m.mergePrints(own, scry, { sets: ['cmr', 'cmm', 'sld'] });
   eq('Scryfall adds pictures, and printings of sets the game knows', [got.prints.map(x => [x.set, !!x.url, x.tags]), got.unknown], [[['SLD', true, []], ['CMM', false, ['Borderless']], ['CMR', true, []]], 1]);
+  // a Secret Lair is one "set" since 2019: the year of the card, not of the set; until Scryfall says it (or offline) none
+  const lair = [p('CMM', 'Commander Masters', '2023', '410'), p('SLD', 'Secret Lair Drop', '2019', '1011'), p('SLD', 'Secret Lair Drop', '2019', '7')], days = [card('sld', '1011', { released_at: '2024-03-04' }), card('sld', '7', { released_at: '2020-02-01' })].map(c => m.slim(c, 'Sol Ring'));
+  eq('the year of a Secret Lair card, newest first', m.mergePrints(lair, days, {}).prints.map(x => [x.number, x.year]), [['1011', '2024'], ['410', '2023'], ['7', '2020']]);
+  eq('no wrong year while it isn\'t known', m.mergePrints(lair, [], {}).prints.map(x => x.year), ['2023', '', '']);
   const f = (n, art, finishes, x = {}) => m.slim(card('pip', n, { finishes, illustration_id: art, ...x }), 'Sol Ring'), b = { border_color: 'borderless' };
   const pip = m.mergePrints([], [f('239', 'artwork1', ['nonfoil']), f('359', 'artwork2', ['nonfoil', 'foil'], b), f('887', 'artwork2', ['foil'], { ...b, promo_types: ['surgefoil', 'universesbeyond'], promo: true }),
     f('900', 'artwork3', ['foil'], { promo_types: ['doublerainbow', 'serialized'] }), f('901', 'artwork4', ['foil', 'etched'])], { sets: ['pip'] }).prints;

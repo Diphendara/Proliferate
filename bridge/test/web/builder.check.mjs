@@ -4,6 +4,9 @@ export default async ({ eq, page, root }) => {
   const b = await page('common/builder.js');
   const auto = { lands: 37, ramp: 10, draw: 9, removal: 8, wipes: 3, protection: 3 };
   eq('the fun part gets what is left', (x => [x.fun, x.all, x.ok])(b.numbers(auto, {}, {}, 1)), [29, 100, true]);
+  const asked = 'You asked for Bracket 4, but this deck only reaches Bracket 2, because it has no Game Changer.';
+  eq('weaker than asked is said first', b.lowSay({ br: 4, bracket: 2, changed: ['Your own cards fill 90 of the 100 places.', asked] }), asked);
+  eq('as strong as asked says nothing, also after a swap', b.lowSay({ br: 4, bracket: 4, changed: [asked] }), '');
   eq('two commanders: one less', b.numbers(auto, {}, {}, 2).fun, 28);
   eq('one more ramp card: one less fun', b.numbers(auto, b.stepped(auto, {}, {}, 1, 'ramp', 1), {}, 1).fun, 28);
   eq('and back is automatic again', b.stepped(auto, { ramp: 11 }, {}, 1, 'ramp', -1), {});

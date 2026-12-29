@@ -100,6 +100,66 @@ final class OnlineTests {
         return false;
     }
 
+    /** A room without a relay (like one whose relay hands nothing over) and a friend's line that writes down what comes. */
+    static OnlineHost.Session listener(OnlineHost host, OnlineHost.Room room, List<String> got) {
+        return host.new Session(new OnlineHost.Conn() {
+            @Override public void send(String text) { got.add(text); }
+            @Override public void close(int code, String reason) {}
+            @Override public String via() { return "online"; }
+            @Override public String address() { return "relay"; }
+        }, room);
+    }
+
+    /** 0.3.8 host switching: the relay doesn't do it any more, and a friend's app comes back with a copy nobody goes on with: it hears that it is over. */
+    static void copyLeftOver() throws Exception {
+        OnlineHost host = new AppServer(Files.createTempDirectory("decks").toFile(), LiveTests.bridge.resolve("web"), freePort()).online();
+        OnlineHost.Room room = host.new Room();
+        List<String> got = new ArrayList<>();
+        HostSwitch.Sender sender = new HostSwitch.Sender(host, room);
+        JsonObject m = new JsonObject();
+        m.addProperty("type", "copy");
+        m.addProperty("g", "a game");
+        m.addProperty("n", 136);
+        m.addProperty("h", "of another board");
+        sender.offer(listener(host, room, got), host.new Guest(), m);
+        sender.step(null);
+        sender.step(null);
+        check(got.stream().filter(t -> t.contains("copyOver")).count() == 1, "told once that the copy is over: " + got);
+    }
+
+    /** 0.3.8 host switching: the table had read "the game goes on in Ben's app"; the relay that is there now doesn't do that: taken back at once, before a friend is greeted with it. */
+    static void copyPromiseGone() throws Exception {
+        OnlineHost host = new AppServer(Files.createTempDirectory("decks").toFile(), LiveTests.bridge.resolve("web"), freePort()).online();
+        OnlineHost.Room room = host.new Room();
+        List<String> got = new ArrayList<>();
+        OnlineHost.Session s = listener(host, room, got);
+        s.kind = "game";
+        room.sessions.add(s);
+        HostSwitch.Sender sender = new HostSwitch.Sender(host, room);
+        var told = HostSwitch.Sender.class.getDeclaredField("told");
+        told.setAccessible(true);
+        told.set(sender, "{\"type\":\"heirs\",\"names\":[\"Ben\"]}");
+        sender.again();
+        check(String.valueOf(told.get(sender)).contains("\"names\":[]"), "who comes back is greeted with: " + told.get(sender));
+        check(got.stream().anyMatch(t -> t.contains("\"names\":[]")), "who is there hears it: " + got);
+    }
+
+    /** 0.3.8 host switching: cards packed on Windows (line ends "\r\n") and on a Mac are the same cards; another word is another card. */
+    static void copyLineEnds() throws Exception {
+        Path dir = Files.createTempDirectory("packs");
+        String card = "Name:Ornithopter\nManaCost:0\nTypes:Artifact Creature Thopter\nPT:0/2\nK:Flying\n";
+        List<List<String>> got = new ArrayList<>();
+        for (String text : List.of(card, card.replace("\n", "\r\n"), card.replace("0/2", "0/3"))) {
+            Path z = dir.resolve(got.size() + ".zip");
+            try (var o = new java.util.zip.ZipOutputStream(Files.newOutputStream(z))) { o.putNextEntry(new java.util.zip.ZipEntry("o/ornithopter.txt")); o.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)); o.closeEntry(); }
+            got.add(HostSwitch.packed(z));
+            Files.delete(z);
+        }
+        Files.delete(dir);
+        check(got.get(0).equals(got.get(1)), "the same card packed on Windows and on a Mac: " + got);
+        check(!got.get(0).equals(got.get(2)), "another card is another card: " + got);
+    }
+
     static boolean inHand(JsonObject m, String player, String name) {
         JsonObject p = m.has("state") ? LiveTests.playerIn(m, player) : null;
         if (p == null || !p.has("hand")) return false;
@@ -281,6 +341,8 @@ final class OnlineTests {
             check("KABC234".equals(back.next(5000)), "the host takes its room back with its key");
             Ws guest4 = Ws.tryOpen(base + "/g/ABC234");
             check(guest4 != null, "friends can connect again");
+            String open4 = back.next(5000);   // (before the line breaks: on a slow PC the guest was not in the room yet and was told "host reconnecting")
+            check(open4 != null && open4.startsWith("O"), "and the host hears it: " + open4);
             back.abort();   // 0.3.6: the host's line breaks for a moment
             Thread.sleep(300);
             guest4.send("click");   // (nobody there to hear it: no reason to lose the line)

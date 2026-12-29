@@ -41,7 +41,7 @@ export function render(view) {
           <details open><summary>When does the game stop for me?</summary><p>At the steps you tick in Settings (by default your two main phases), and whenever something matters: a spell targets you or your permanents, you're attacked, a board wipe is cast, or it's the end of the turn before yours.</p></details>
           <details><summary>What does "End turn" do?</summary><p>It passes until your next turn. If "End turn still stops for threats" is on, a spell aimed at you or an attack still stops you so you can answer it.</p></details>
           <details><summary>Why did the AI's turn go by so fast?</summary><p>At the table, press <b>Slow</b> in the top bar (or set <b>Opponent pace</b> in Settings) for more time after each action, or Pause and then <b>Next</b> to go one thing at a time. You can also turn on "Stop on every opponent spell".</p></details>
-          <details><summary>What are remembered answers?</summary><p>When the table asks the same question again and again (like an optional trigger), you can tell it to remember your answer. Clear them any time in Settings → Data.</p></details>
+          <details><summary>What are remembered answers?</summary><p>When the table asks the same question again and again (like an optional trigger), you can tell it to remember your answer. Clear them any time in Settings, under Playing.</p></details>
         </div>
       </section>
     <section class="panel">
@@ -85,9 +85,9 @@ export function render(view) {
       <div class="legal">${LEGAL_HTML}</div>
     </section>
     </div>`;
-  // version (version.txt, via the server) and update state; Settings → App updates has the buttons
+  // version (version.txt, via the server) and update state; Settings → Updates has the buttons
   getUpdateStatus().then(st => {
     const el = view.querySelector('#aboutVersion');
-    if (el && st && st.version) el.innerHTML = `Version ${esc(st.version)} · ${esc(st.channel)} channel · <a href="#/settings">${st.configured ? esc((st.app && st.app.message) || 'Updates') : 'Updates not set up yet'}</a>`;
+    if (el && st && st.version) el.innerHTML = `Version ${esc(st.version)} · ${esc(st.channel)} channel · <a href="#/settings?show=updates">${st.configured ? esc((st.app && st.app.message) || 'Updates') : 'Updates not set up yet'}</a>`;
   }).catch(() => { /* older server: no version shown */ });
 }

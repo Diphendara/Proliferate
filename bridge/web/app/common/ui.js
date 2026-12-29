@@ -20,6 +20,7 @@ export const icon = (name, cls = '') => `<svg class="ico ${cls}" aria-hidden="tr
 const INLINE = {
   pencil: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
   cards: '<rect x="4" y="3" width="7" height="8" rx="1"/><rect x="13" y="3" width="7" height="8" rx="1"/><rect x="4" y="13" width="7" height="8" rx="1"/><rect x="13" y="13" width="7" height="8" rx="1"/>',
+  art: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="8.7" cy="9.5" r="1.6"/><path d="m4 17 5-4.5 3.5 3 3.5-4.5 4.5 5"/>',
   more: '<circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/>',
 };
 export const glyph = (name, cls = '') =>
@@ -89,10 +90,15 @@ export function toast(text, kind = '', ms = 4200, action = null) {
     b.textContent = action.label;
     b.onclick = async () => { b.disabled = true; close(); try { await action.run(); } catch (e) { toast(e.message, 'bad'); } };
     t.appendChild(b);
+    if (action.other) { const c = h(`<button type="button" class="btn sm ghost toast-action"></button>`); c.textContent = action.other.label; c.onclick = () => { close(); action.other.run(); }; t.appendChild(c); }   // (a second answer: "No thanks")
   }
   box.appendChild(t);
   announce(action ? `${text} (${action.label} button in the notice)` : text);
   timer = setTimeout(close, ms);
+  if (action && document.hidden) {   // nobody sees it: its time begins when they are back (a friend's invite was gone after 15 seconds)
+    const seen = () => { if (document.hidden) return; document.removeEventListener('visibilitychange', seen); clearTimeout(timer); timer = setTimeout(close, ms); };
+    clearTimeout(timer); document.addEventListener('visibilitychange', seen);
+  }
   if (action) {   // a toast with a button waits while the pointer or the keyboard is on it
     const hold = () => clearTimeout(timer);
     const resume = () => { clearTimeout(timer); timer = setTimeout(close, 5000); };
@@ -159,19 +165,22 @@ export async function promptDialog(title, label, value = '', okLabel = 'OK', hin
 
 // ------------------------------------------------------------------ card name hover preview
 // Any element with data-card="<name>" (and optional data-set / data-art) shows a floating card on hover or focus.
-let previewEl = null, previewFor = null, previewTimer = 0;
+let previewEl = null, previewFor = null, previewTimer = 0, previewGone = -1e9;
 
-function placePreview(x, y) {
-  const r = previewEl.getBoundingClientRect();
-  const w = r.width || 250, hgt = r.height || 349, pad = 18;
-  let left = x + pad, top = y - hgt / 2;
-  if (left + w > innerWidth - 10) left = x - w - pad;
-  top = Math.max(10, Math.min(innerHeight - hgt - 10, top));
-  previewEl.style.left = left + 'px';
-  previewEl.style.top = top + 'px';
+/**
+ * Beside the list the card is in, with a gap, on its other side when there is no room (owner: it lay so close to a stack of cards
+ * that the next one down could not be picked). A list too wide for that: beside the card itself. It never moves with the pointer.
+ */
+function placePreview(target) {
+  const w = previewEl.offsetWidth || 250, hgt = previewEl.offsetHeight || 349, gap = 20, edge = 10;
+  const t = target.getBoundingClientRect(), list = target.closest('.lc.stacks .lc-group, ul, ol, table, dialog');
+  const beside = b => b.right + gap + w <= innerWidth - edge ? b.right + gap : b.left - gap - w >= edge ? b.left - gap - w : null;
+  const left = (list && beside(list.getBoundingClientRect())) ?? beside(t) ?? Math.max(edge, innerWidth - w - edge);
+  previewEl.style.left = Math.round(left) + 'px';
+  previewEl.style.top = Math.round(Math.max(edge, Math.min(innerHeight - hgt - edge, t.top + Math.min(t.height, 60) / 2 - hgt / 2))) + 'px';
 }
 
-function showPreview(target, x, y) {
+function showPreview(target) {
   const name = target.dataset.card;
   if (!name) return;
   if (!previewEl) {
@@ -183,11 +192,12 @@ function showPreview(target, x, y) {
     previewEl.appendChild(cardImage({ name, set: target.dataset.set, collectorNumber: target.dataset.number, art: target.dataset.art }, { width: 250 }));
     previewFor = target;
   }
-  placePreview(x, y);
+  placePreview(target);
   previewEl.classList.add('on');
 }
 function hidePreview() {
   clearTimeout(previewTimer);
+  if (previewFor) previewGone = performance.now();
   if (previewEl) previewEl.classList.remove('on');
   previewFor = null;
 }
@@ -201,12 +211,9 @@ export function installCardPreview() {
     const t = e.target.closest && e.target.closest('[data-card]');
     if (!t || t.dataset.nopreview != null) return;
     clearTimeout(previewTimer);
-    const { clientX, clientY } = e;
-    previewTimer = setTimeout(() => showPreview(t, clientX, clientY), 180);
+    if (previewFor || performance.now() - previewGone < 250) { showPreview(t); return; }   // from one card to the next: at once, no blink
+    previewTimer = setTimeout(() => { if (t.isConnected) showPreview(t); }, 180);
   });
-  document.addEventListener('pointermove', e => {
-    if (previewFor && previewEl && previewEl.classList.contains('on')) placePreview(e.clientX, e.clientY);
-  }, { passive: true });
   document.addEventListener('pointerout', e => {
     const t = e.target.closest && e.target.closest('[data-card]');
     if (t && !t.contains(e.relatedTarget)) hidePreview();
@@ -214,7 +221,7 @@ export function installCardPreview() {
   document.addEventListener('focusin', e => {
     if (Date.now() - touchAt < 800) return;   // R21 mscreens: focus that a tap moved (not the keyboard)
     const t = e.target.closest && e.target.closest('[data-card]');
-    if (t && t.dataset.nopreview == null) { const r = t.getBoundingClientRect(); showPreview(t, r.right, r.top + r.height / 2); }
+    if (t && t.dataset.nopreview == null) showPreview(t);
   });
   document.addEventListener('focusout', hidePreview);
   window.addEventListener('scroll', hidePreview, true);

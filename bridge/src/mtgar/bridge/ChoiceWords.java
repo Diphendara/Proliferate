@@ -33,6 +33,38 @@ import forge.game.zone.ZoneType;
 final class ChoiceWords {
     private ChoiceWords() {}
 
+    // ---------------------------------------------------------------- the target and the sacrifice (fb-0425)
+
+    /**
+     * fb-0425 (Yawgmoth, Thran Physician: the creature meant as the sacrifice was clicked as the target): a spell or ability whose
+     * cost will ask for a permanent to sacrifice, while one that could be sacrificed is also a legal target. Not a trigger (paid later).
+     */
+    static boolean sacrificeNext(SpellAbility sa, Player me) {
+        SpellAbility root = sa == null ? null : sa.getRootAbility();
+        if (root == null || me == null || root.isTrigger() || root.isCopied() || root.getActivatingPlayer() != me || root.getHostCard() == null || root.getPayCosts() == null || me.getGame().getStack().getInstanceMatchingSpellAbilityID(root) != null) return false;
+        for (forge.game.cost.CostPart part : root.getPayCosts().getCostParts()) {
+            if (!(part instanceof forge.game.cost.CostSacrifice) || part.payCostFromSource() || "OriginalHost".equals(part.getType())) continue;
+            for (Card c : forge.game.card.CardLists.getValidCards(me.getCardsIn(ZoneType.Battlefield), part.getType().split(";"), me, root.getHostCard(), root)) if (sa.canTarget(c)) return true;
+        }
+        return false;
+    }
+
+    /** fb-0425: said when what you may sacrifice for a cost is also what the spell or ability targets. Null: nothing to say. */
+    static String targetToSacrifice(SpellAbility sa, Collection<?> choices) {
+        SpellAbility root = sa == null ? null : sa.getRootAbility();
+        if (root == null || root.isTrigger() || choices == null || root.getPayCosts() == null || !root.getPayCosts().hasSpecificCostType(forge.game.cost.CostSacrifice.class)) return null;
+        List<Card> aimed = new ArrayList<>();
+        int all = 0;
+        for (SpellAbility s = root; s != null; s = s.getSubAbility()) if (s.usesTargeting() && s.getTargets() != null) {
+            all += s.getTargets().size();
+            for (Card c : s.getTargets().getTargetCards()) if (choices.contains(c) && !aimed.contains(c)) aimed.add(c);
+        }
+        if (aimed.isEmpty()) return null;
+        String what = root.isSpell() ? "spell" : "ability";
+        if (aimed.size() == 1 && all == 1) return aimed.get(0).getName() + " is the target: if you sacrifice it, the " + what + " does nothing.";
+        return String.join(" and ", aimed.stream().map(Card::getName).toList()) + (aimed.size() == 1 ? " is a target" : " are targets") + ": if you sacrifice one, the " + what + " does nothing to it.";
+    }
+
     // ---------------------------------------------------------------- votes (D51, D53)
 
     /** "Expropriate: Alice, Bob: Time. Carol: Money. Your vote?"; for another player's vote (Illusion of Choice) "Choose Bob's vote." */
@@ -437,7 +469,23 @@ final class ChoiceWords {
         if (a.getHostCard() == null || b.getHostCard() == null || a.getHostCard().getId() != b.getHostCard().getId()) return null;
         if (a.hasParam("BattleProtector") && ownDefense(b)) return a;
         if (b.hasParam("BattleProtector") && ownDefense(a)) return b;
+        // Thriving Isle: "enters tapped" and "as it enters, choose a color" (a type, a name): neither looks at the other
+        if (entersTapped(a) && ownEntry(b)) return a;
+        if (entersTapped(b) && ownEntry(a)) return b;
         return null;
+    }
+
+    private static final java.util.Set<ApiType> OWN_ENTRY = java.util.EnumSet.of(ApiType.ChooseColor, ApiType.ChooseType, ApiType.NameCard);
+    private static final List<String> CONDITIONS = List.of("UnlessCost", "Optional", "OptionalDecider", "ConditionCheckSVar", "ConditionDefined", "ConditionPresent", "ConditionCompare");
+
+    private static boolean entersTapped(ReplacementEffect r) { return plainEntry(r) && r.ensureAbility().getApi() == ApiType.Tap; }
+    private static boolean ownEntry(ReplacementEffect r) { return plainEntry(r) && OWN_ENTRY.contains(r.ensureAbility().getApi()); }
+
+    /** What a card does to itself as it enters: one thing, always. */
+    private static boolean plainEntry(ReplacementEffect r) {
+        SpellAbility sa = r.ensureAbility();
+        return sa != null && sa.getSubAbility() == null && r.getMode() == forge.game.replacement.ReplacementType.Moved && "Card.Self".equals(r.getParam("ValidCard"))
+                && "Battlefield".equals(r.getParam("Destination")) && !r.hasParam("Optional") && CONDITIONS.stream().noneMatch(sa::hasParam);
     }
 
     private static boolean ownDefense(ReplacementEffect r) {

@@ -8,6 +8,7 @@
 //   GET /friends     WebSocket of an app: friends and open tables (friends.js); without a WebSocket 400 (an older relay: 404)
 //   GET /talk/<CODE>  "Talk on Discord": on to the voice room this table has (TALK_LINKS: one Discord invite for each voice room)
 //   GET /t/<LINK>    the link of a message on Discord (seek.js): a static page; /t/<LINK>/info what it shows, /t/<LINK>/talk its voice room
+//   GET /numbers     the totals of each day (count.js), for whoever has NUMBERS_KEY; for anybody else, and without that secret, a page that isn't there
 import { address } from './address.js';
 export { Relay } from './relay.js';
 
@@ -16,7 +17,7 @@ const text = (status, t) => new Response(t + '\n', { status, headers: { 'Content
 /** A plain page for a person (the button opens a new tab). */
 const page = (status, head, t) => new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${head}</title>
 <body style="margin:0;min-height:100vh;display:grid;place-content:center;padding:24px;background:#0b1020;color:#e8ecf6;font:18px/1.5 system-ui,sans-serif;text-align:center"><h1 style="font-size:26px;margin:0 0 8px">${head}</h1><p style="margin:0">${t}</p></body></html>`,
-  { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" } });
+  { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" } });
 
 /** The rooms don't answer: the free plan's requests of the day are used up (until 00:00 UTC), or Cloudflare has a fault. */
 const BUSY = 'The online rooms are too busy right now';
@@ -32,6 +33,14 @@ export default {
   },
 };
 
+/** "Authorization: Bearer <NUMBERS_KEY>"? Never without the secret, nor with a short one. */
+async function mayRead(request, env) {
+  const key = String(env.NUMBERS_KEY || '').trim();
+  if (key.length < 32) return false;
+  const [a, b] = await Promise.all([request.headers.get('Authorization') || '', 'Bearer ' + key].map(t => crypto.subtle.digest('SHA-256', new TextEncoder().encode(t))));
+  return crypto.subtle.timingSafeEqual(a, b);
+}
+
 async function answer(request, env) {
   if (request.method !== 'GET') return text(405, 'method not allowed');
   const path = new URL(request.url).pathname;
@@ -41,6 +50,7 @@ async function answer(request, env) {
     r.headers.set('Access-Control-Allow-Origin', '*');
     return r;
   }
+  if (path === '/numbers' && await mayRead(request, env)) return env.RELAY.getByName('relay', { locationHint: env.LOCATION || undefined }).fetch(new Request(new URL('/numbers', request.url)));
   if (path === '/') return page(200, 'Proliferate: play with friends', 'To join a game, open the whole link your host sent you. It ends in six letters, like /K7QP4M.');
   if (path === '/host' || path === '/friends' || /^\/g\/[A-Za-z0-9]{6}$/.test(path)) {
     if ((request.headers.get('Upgrade') || '').toLowerCase() !== 'websocket') return text(400, 'WebSocket only');   // (refused here: costs no Durable Object request)

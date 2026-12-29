@@ -52,7 +52,7 @@ export const isScriptToken = c => !!c && !!c.token && (c.tokenSet != null || !c.
 export const isKeyed = c => !!c && !!c.imageKey && (c.imageKind === 'emblem' || c.imageKind === 'effect');
 const keyOf = c => isKeyed(c) ? `key|${c.imageKey}` : isScriptToken(c)
   ? `tok2|${c.name}|${c.imageKey || ''}|${c.tokenSet || ''}|${c.tokenNumber || ''}|${(c.colors || []).join('')}|${c.tokenPT || ''}`
-  : `${c.name}|${c.set || ''}|${c.collectorNumber || ''}|${c.art || ''}`;
+  : `${c.name}|${c.set || ''}|${c.collectorNumber || ''}|${c.art || ''}${c.melded ? '|meld' : ''}`;   // (melded: the addresses saved before fb-0428 show one half)
 
 function probe(url) {
   return new Promise(resolve => {
@@ -149,6 +149,21 @@ function scryPrinting(set, num) {
 }
 
 /**
+ * fb-0428: a melded creature keeps the set and number of one of its halves, and Scryfall has the melded card as a card of its own.
+ * half: the half's Scryfall card. The meld's version with the half's border, frame and finish (each Final Fantasy half names the
+ * same last version, so its own link isn't enough); null when this isn't one of its halves or it has no picture.
+ */
+async function meldPicture(half, name, t) {
+  const q = `!"${name.replace(/"/g, '')}" set:${half.set}`;
+  const r = await scryJson(`/cards/search?unique=prints&include_extras=true&q=${encodeURIComponent(q)}`, t);
+  const same = (a, b) => [...(a || [])].sort().join() === [...(b || [])].sort().join();
+  const like = j => (j.border_color === half.border_color ? 4 : 0) + (same(j.frame_effects, half.frame_effects) ? 4 : 0) + (same(j.promo_types, half.promo_types) ? 1 : 0) + (same(j.finishes, half.finishes) ? 1 : 0);
+  const all = (r?.data || []).filter(j => j.name === name && (j.lang || 'en') === 'en' && j.image_uris?.normal);
+  return all.length ? imageOf(all.reduce((a, b) => like(b) > like(a) ? b : a), name) : null;
+}
+const isHalfOf = (j, name) => j?.layout === 'meld' && j.name !== name && (j.all_parts || []).some(p => p.component === 'meld_result' && p.name === name);
+
+/**
  * fb-0099: Alchemy's version of a card ("A-Moon-Circuit Hacker", number "A-67") has no picture anywhere: the paper card it was
  * made from, same set and number (null for every other name).
  */
@@ -178,7 +193,8 @@ async function resolveExact(c, t) {
   if (c.set && c.collectorNumber) {
     const [ss, sn] = scryPrinting(c.set, c.collectorNumber);
     const j = await scryJson(`/cards/${encodeURIComponent(ss)}/${encodeURIComponent(sn)}`, t);
-    if (j && ((j.lang || 'en') === 'en' || foreignPicked(c.set, c.collectorNumber))) { const u = imageOf(j, c.name); if (u) return u; }
+    if (isHalfOf(j, c.name)) { const u = await meldPicture(j, c.name, t); if (u || t.transient) return u; }   // fb-0428: never the half
+    else if (j && ((j.lang || 'en') === 'en' || foreignPicked(c.set, c.collectorNumber))) { const u = imageOf(j, c.name); if (u) return u; }
   }
   // fb-0123 (a Tarmogoyf token): a token with a card's own printing is a copy of that card, so its name finds the card;
   // any other token is never looked up by a card's name
@@ -220,6 +236,13 @@ export function cachedUrl(card) {
   const u = card && cache.get(keyOf(card));
   return u && u !== 'none' ? u : null;
 }
+
+/** Is it certain that this card has no picture (as opposed to: nobody answered)? */
+export function noPicture(card) {
+  if (!card || !card.name || card.picName === '' || /^\(hidden( card)?\)$/i.test(card.name)) return true;
+  return cache.get(keyOf(card.picName ? printed(card) : card)) === 'none' || !isKeyed(card) && !card.set && !card.token && Array.isArray(card.types) && !card.types.length;
+}
+export const LOAD_AGAIN = [3000, 15000, 60000];   // a picture that didn't come: again after so long
 
 /** Bigger version for the inspector (Scryfall 'large'); local images are already full size. */
 export const largeUrl = url => url ? url.replace('version=normal', 'version=large').replace('/normal/', '/large/') : url;

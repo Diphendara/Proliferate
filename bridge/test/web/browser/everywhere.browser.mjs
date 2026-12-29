@@ -29,10 +29,10 @@ const cases = {
     const s = server(), base = s.answer;
     s.answer = r => { const j = { '/api/status': { ready: true, status: 'idle', platform: 'desktop', os: 'windows', online: true }, '/api/online/info': { ok: true, ready: true, relayDefault: 'wss://relay.example', lanPort: 7780, addresses: [] }, '/api/online/lobby': { ok: true, hosting: false } }[new URL(r.request().url()).pathname]; return j ? r.fulfill({ json: j }) : base(r); };
     const { page: p, close } = await b.open(s, { hash: '#/online' }); await sleep(600);
-    await p.evaluate(() => document.querySelector('[data-tab="host"]').click()); await p.waitForSelector('#olDeck');
+    await p.evaluate(() => { document.querySelector('#frMore') || document.querySelector('#olUp').click(); document.querySelector('[data-tab="host"]').click(); }); await p.waitForSelector('#olDeck');
     eq('Play with friends: precons by year, plain names, the bracket', await p.locator('#olDeck optgroup').evaluateAll(l => l.map(g => g.label + ': ' + [...g.children].map(o => o.text).join(', '))),
       ['My decks: Krenko (B2), Sixty', 'Precons, 2025: Abzan Armor (B2), Jeskai Striker (B2)', 'Precons, 2022: First Flight (B2)', 'Precons, 2018: Adaptive Enchantment (B2)']);
-    await p.selectOption('#olDeck', 'precon:First Flight [SCD] [2022]'); await p.evaluate(() => document.querySelector('[data-tab="join"]').click()); await sleep(200); await p.evaluate(() => document.querySelector('[data-tab="host"]').click()); await sleep(400);
+    await p.selectOption('#olDeck', 'precon:First Flight [SCD] [2022]'); await p.evaluate(() => { document.querySelector('#frMore') || document.querySelector('#olUp').click(); document.querySelector('[data-tab="join"]').click(); }); await sleep(200); await p.evaluate(() => { document.querySelector('#frMore') || document.querySelector('#olUp').click(); document.querySelector('[data-tab="host"]').click(); }); await sleep(400);
     eq('the choice stays, by its full name', await p.locator('#olDeck').inputValue(), 'precon:First Flight [SCD] [2022]');
     await close();
   },
@@ -88,8 +88,8 @@ const cases = {
     const usual = () => p.locator('#lifeSeg [data-life=""]').innerText();
     const a = await usual(); await p.locator('[data-format="constructed"]').click(); await sleep(400);
     eq('the usual life is a number, and follows the format', [a, await usual()], ['Usual: 40', 'Usual: 20']);
-    await go(p, '#/settings', 900); await p.setViewportSize({ width: 1366, height: 700 }); await sleep(300);
-    eq('Settings, 1366 wide: two columns', await p.evaluate(() => new Set([...document.querySelectorAll('.set-col > .panel')].map(x => Math.round(x.getBoundingClientRect().left))).size), 2);
+    await go(p, '#/settings?show=display', 900); await p.setViewportSize({ width: 1366, height: 700 }); await sleep(300);
+    eq('Settings, 1366 wide: two columns', await p.evaluate(() => new Set([...document.querySelectorAll('.set-group.on > .panel')].map(x => Math.round(x.getBoundingClientRect().left))).size), 2);
     await close();
   },
   /** Home: the last played deck first, then the newest; the ways to the Deck Builder and My Collection stand on the decks' own line. */
@@ -109,7 +109,7 @@ const cases = {
   async keys(b) {
     const { page: p, close } = await b.open(server(), { hash: '#/about' }); await sleep(500);
     const list = await p.locator('.alt-nums > span').evaluateAll(l => l.map(x => [x.querySelector('kbd').textContent, x.textContent.replace(/^\d\s*/, '').trim()]));
-    eq('About names what the menu has, in its order', list.map(x => x[1]), await p.locator('.nav-item').evaluateAll(l => l.map(a => a.innerText.replace(/\bsoon\b/i, '').trim())));
+    eq('About names what the menu has, in its order', list.map(x => x[1]), await p.locator('.nav-item:not(.store-only)').evaluateAll(l => l.map(a => a.innerText.replace(/\bsoon\b/i, '').trim())));
     const went = []; for (const [n] of list) { await p.keyboard.press('Alt+' + n); await sleep(350); went.push(await p.evaluate(() => location.hash.replace(/^#\/|\?.*/g, ''))); }
     eq('and each number goes there', went, ['home', 'play', 'online', 'decks', 'collection', 'builder', 'lab', 'settings', 'support', 'about']);
     await go(p, '#/lab?tab=test&pick=1', 1000); await p.locator('.tchoose [data-pane] .dtile-main').first().click(); await sleep(900);

@@ -10,6 +10,7 @@ import { mountAudioControls } from '../common/audioui.js';
 import { resetAudio } from '../common/audio.js';
 import { mountAppUpdates, mountAutoCards, restartApp } from '../common/updates.js';
 import { cardFailText, cardsWaitText, failedCardsKey } from '../common/cardfail.js';
+import { bindTabs } from '../common/tabs.js';
 import { insightsOn, setInsights } from '../common/insights.js';   // R13 online deck insights
 import { reenable as reenableNudge } from '../common/supportnudge.js';   // R15 screens-settings
 import { beginnerTipsOn, setBeginnerTips } from '../table/tips.js';   // R15 newcomer
@@ -25,6 +26,12 @@ const sw = (id, label, sub, on) => `<div class="set-row"><div class="lbl"><b id=
 const seg = (id, label, sub, options, value) => `<div class="set-row"><div class="lbl"><b>${label}</b>${sub ? `<span>${sub}</span>` : ''}</div>
   <div class="seg" role="group" aria-label="${esc(label)}" data-seg="${id}">${options.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${String(v) === String(value)}">${l}</button>`).join('')}</div></div>`;
 
+// 0.3.7 (owner, fb-0395 Kevin Hendranata: "like a browser tab"): one group in view at a time. The heading and the tabs stand still, only
+// what is under them changes (it scrolls by itself if it has to). A phone shows no tabs: there every section folds (common/mobile.js).
+// The table's settings window has the same names (table.js renderSettings).
+const GROUPS = [['stops', 'Stops'], ['playing', 'Playing'], ['display', 'Display &amp; sound'], ['updates', 'Updates'], ['data', 'Data &amp; support']];
+const TAB_KEY = 'app.settingsTab';
+
 /** QA #37: the donation-link fields are for the app's owner only: shown with #/settings?owner=1 (remembered). */
 function ownerMode(params) {
   try {
@@ -35,6 +42,7 @@ function ownerMode(params) {
 }
 
 export function render(view, params = {}) {
+  const key = document.documentElement.matches('.android, .lite, .phone') ? '' : ' (S)';   // (a phone has no S key)
   const owner = ownerMode(params);
   const play = loadPlaySettings();
   const app = loadAppSettings();
@@ -46,59 +54,68 @@ export function render(view, params = {}) {
     <div class="page-head"><div><div class="eyebrow">Settings</div><h1>Make it yours</h1><p>Changes are saved and apply at once.</p></div>
       <div class="actions"><button type="button" class="btn" data-tour-replay title="A one-minute tour of the app's screens">${icon('info', 'sm')} Take the tour</button></div></div><!-- R19 tutorial: common/tour.js -->
     <div class="settings">
-      <nav aria-label="Settings sections">
-        <a href="#s-stops">Stops</a><a href="#s-auto">Automation</a><a href="#s-display">Display</a><a href="#s-access">Accessibility</a><a href="#s-sound">Sound</a>
-        <a href="#s-support">Support</a><a href="#s-data">Data</a><a href="#s-cards">Card updates</a><a href="#s-insights">Online insights</a><a href="#s-updates">App updates</a><!-- R19 screens: the order the panels are shown in (SET_COLS below), at every width -->
-      </nav>
-      <div class="stack" style="gap:18px">
+      <div class="tabs set-tabs" role="tablist" aria-label="Settings">
+        ${GROUPS.map(([id, name]) => `<button type="button" role="tab" id="tab-${id}" data-tab="${id}" aria-controls="set-${id}">${name}</button>`).join('')}
+      </div>
+      <div class="set-body">
+        <div class="set-group" role="tabpanel" id="set-stops" data-group="stops" aria-labelledby="tab-stops">
         <section class="panel" data-m-fold id="s-stops" aria-labelledby="h-stops">
           <h2 id="h-stops">Stops</h2>
           <p class="dim small">A stop is a moment where the game waits for you. Fewer stops = faster games; smart stops still catch the moments that matter.</p>
+          <div class="stops-in"><div class="stops-rows">
           ${sw('stopsEnabled', 'Smart stops', 'Skip moments where you have nothing useful to do; stop when something needs your attention. Off: you are asked at every chance to act, and End turn, Resolve all, Hold, your ticked steps and Opponent pace do nothing.', play.stops.enabled)}
           ${sw('stopWhenTargeted', 'Stop when something targets me or my stuff', '', play.stops.stopWhenTargeted)}
           ${sw('stopWhenAttacked', 'Stop when I am attacked', 'So you can block or respond.', play.stops.stopWhenAttacked)}
-          ${sw('stopOnMassEffects', 'Stop on board wipes and mass effects', 'Only when you hold something you could answer with. To see every action, turn on "Show each action in the middle of the table" in the table\'s Settings (S).', play.stops.stopOnMassEffects)}
+          ${sw('stopOnMassEffects', 'Stop on board wipes and mass effects', 'Only when you hold something you could answer with. To see every action, turn on "Show each action in the middle of the table" in the table\'s Settings' + key + '.', play.stops.stopOnMassEffects)}
           ${sw('stopBeforeMyTurn', 'Stop at the end of the turn before mine', 'Your last chance to cast instants before your turn.', play.stops.stopBeforeMyTurn)}
           ${sw('stopOnEveryOpponentSpell', 'Stop on every opponent spell', 'Slower, but you see everything as it is cast.', play.stops.stopOnEveryOpponentSpell)}
+          ${sw('stopToPlay', 'Stop once in my turn while I can still play a card', 'For a turn without a stop in your main phases. Not after you press End turn.', play.stops.stopToPlay !== false)}
           ${sw('endTurnInterrupts', '"End turn" still stops for threats', 'When you skip to the end of the turn, a targeted spell or an attack still stops you.', play.stops.endTurnInterrupts)}
+          </div><div class="stops-steps">
           <button type="button" class="btn sm m-adv-btn ph-only" aria-expanded="false" aria-controls="stepGrid">Advanced: steps where the game stops</button><!-- R29 screens: folded on a phone -->
           <div class="set-row m-adv" style="align-items:flex-start"><div class="lbl"><b>Steps where the game stops for you</b><span>When you have something to play then. On your turn and on opponents' turns.</span></div></div>
           <div class="grid c2 m-adv" id="stepGrid" style="gap:14px;margin-bottom:6px">
             <div><div class="small dim" style="margin-bottom:6px">My turn</div><div class="step-grid">${STEPS.map(([k, l]) => `<label><input type="checkbox" data-step="${k}" data-which="myStops" ${play.stops.myStops.includes(k) ? 'checked' : ''}>${l}</label>`).join('')}</div></div>
             <div><div class="small dim" style="margin-bottom:6px">Opponents' turns</div><div class="step-grid">${STEPS.map(([k, l]) => `<label><input type="checkbox" data-step="${k}" data-which="theirStops" ${play.stops.theirStops.includes(k) ? 'checked' : ''}>${l}</label>`).join('')}</div></div>
-          </div>
+          </div></div></div>
+        </section>
+        </div>
+        <div class="set-group" role="tabpanel" id="set-playing" data-group="playing" aria-labelledby="tab-playing">
+        <section class="panel" data-m-fold id="s-auto" aria-labelledby="h-auto">
+          <h2 id="h-auto">At the table</h2>
           <div class="set-row"><div class="lbl"><b>Opponent pace</b><span>How long each opponent action (attack, target, spell resolving) stays on screen. Smart: quick when it doesn't concern you, slower for big plays and attacks on you. Slow: more time for everything.</span></div>
             <div class="seg" role="group" aria-label="Opponent pace" id="oppPace">${[['smart', 'Smart'], ['relaxed', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']].map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${(play.stops.oppPace || 'normal') === v}">${l}</button>`).join('')}</div></div><!-- R19 screens: the same segmented control as every other choice on this page (was the page's only drop-down) -->
-        </section>
-
-        <section class="panel" data-m-fold id="s-auto" aria-labelledby="h-auto">
-          <h2 id="h-auto">Automation</h2>
           ${sw('autoPay', 'Pay mana automatically', 'Pay costs for you, keeping lands open for the instants in your hand. Pick Smart, Forge\'s plan or Let me pick in the table settings.', play.autoPay)}
           ${sw('commanderHome', 'Always send my commander home', 'When your commander would die or be exiled, move it to the command zone without asking.', play.commanderHome)}
-          ${sw('beginnerTips', 'Show beginner tips', 'A few calm one-line hints in your first game (how to play a card, pay, target, attack, block), each shown once. Turn on again to see them in your next game.', beginnerTipsOn())}
         </section>
-
+        <section class="panel" data-m-fold id="s-answers" aria-labelledby="h-answers">
+          <h2 id="h-answers">Tips and remembered answers</h2>
+          ${sw('beginnerTips', 'Show beginner tips', 'A few calm one-line hints in your first game (how to play a card, pay, target, attack, block), each shown once. Turn on again to see them in your next game.', beginnerTipsOn())}
+          <div class="set-row"><div class="lbl"><b>Forget remembered answers</b><span>The table can remember answers like "always yes" for a trigger. <span id="remCount">${remembered} remembered.</span></span></div>
+            <button class="btn danger" id="forget" ${remembered ? '' : 'disabled'}>${icon('trash', 'sm')} Forget all</button></div>
+        </section>
+        </div>
+        <div class="set-group" role="tabpanel" id="set-display" data-group="display" aria-labelledby="tab-display">
         <section class="panel" data-m-fold id="s-display" aria-labelledby="h-display">
           <h2 id="h-display">Display</h2>
           ${seg('animSpeed', 'Animation speed', 'How fast cards move and panels slide.', [[0.5, '0.5×'], [1, '1×'], [2, '2×'], [0, 'Instant']], app.animSpeed)}
           ${seg('cmdEntrance', 'Commander entrance', "When anyone's commander is cast, its card is shown large for a moment, wrapped in a swirl of its colors.", [['full', 'Full'], ['short', 'Short'], ['off', 'Off']], app.cmdEntrance || 'full')}<!-- R19 commander -->
           ${seg('cardSize', 'Card size', 'Hand, previews and sample hands.', [['sm', 'Small'], ['md', 'Medium'], ['lg', 'Large']], app.cardSize)}
           ${seg('textSize', 'Text size', 'Bigger words everywhere: menus, the game log, dialogs and the labels at the table.', [['100', '100%'], ['115', '115%'], ['130', '130%']], String(app.textSize || '100'))}
-          ${sw('highContrast', 'High contrast', 'Solid dark panels, brighter text and clear outlines, in the menus and at the table.', !!app.highContrast)}
         </section>
-
         <section class="panel" data-m-fold id="s-access" aria-labelledby="h-access">
           <h2 id="h-access">Accessibility</h2>
-          ${seg('reducedMotion', 'Reduced motion', `Replaces movement with short fades. "System" follows your ${document.documentElement.classList.contains('android') ? 'phone' : document.documentElement.classList.contains('mac') ? 'Mac' : 'Windows'} setting.`, [['system', 'System'], ['on', 'On'], ['off', 'Off']], app.reducedMotion)}
+          ${seg('reducedMotion', 'Reduced motion', `Replaces movement with short fades. "System" follows your ${document.documentElement.matches('.android, .lite') ? 'phone' : document.documentElement.classList.contains('mac') ? 'Mac' : 'Windows'} setting.`, [['system', 'System'], ['on', 'On'], ['off', 'Off']], app.reducedMotion)}
+          ${sw('highContrast', 'High contrast', 'Solid dark panels, brighter text and clear outlines, in the menus and at the table.', !!app.highContrast)}
           ${sw('palette', 'Color-blind-safe palette', 'Blue/orange status and combat colors that stay distinct with red-green color blindness. Shapes and labels always back up color.', app.palette === 'cb')}
         </section>
-
         <section class="panel" data-m-fold id="s-sound" aria-labelledby="h-sound">
           <h2 id="h-sound">Sound</h2>
           <p class="dim small">Music and effects for the game table and the menus.${document.documentElement.classList.contains('touch') ? '' : ' Shift+M mutes everything at any time.'}</p><!-- R23 shell2: no keyboard hint on a touch screen -->
           <div id="soundControls"></div>
         </section>
-
+        </div>
+        <div class="set-group" role="tabpanel" id="set-updates" data-group="updates" aria-labelledby="tab-updates">
         <section class="panel" data-m-fold id="s-cards" aria-labelledby="h-cards">
           <h2 id="h-cards">Card updates</h2>
           <!-- R17 finish: intro and the Install row said the same thing twice -->
@@ -115,18 +132,25 @@ export function render(view, params = {}) {
             <button class="btn danger" id="cuUndo" disabled>Undo last update</button></div>
           ${sw('autoCards', 'Install new cards automatically', 'Proliferate looks for new cards once a day. Off: it asks first. On: it installs them in the background and tells you to restart.', false)}
         </section>
-
-        <section class="panel" data-m-fold id="s-insights" aria-labelledby="h-insights">
-          <h2 id="h-insights">Online deck insights</h2><!-- R17 screens: the switch no longer repeats the heading -->
-          ${sw('onlineInsights', 'Look up prices, combos and brackets online', "Deck Lab looks up today's card prices (Scryfall, including a background download of its card data at most once a day), combos and a second-opinion bracket (Commander Spellbook). Only card names are sent; off means no lookups at all.", insightsOn())}
-        </section>
-
         <section class="panel" data-m-fold id="s-updates" aria-labelledby="h-updates">
           <h2 id="h-updates">App updates</h2>
           <p class="dim small">New versions of Proliferate (new rules, fixes, features). Your decks, results and settings are kept when you update.</p>
           <div id="appUpdates"><p class="dim small">Loading…</p></div>
         </section>
-
+        </div>
+        <div class="set-group" role="tabpanel" id="set-data" data-group="data" aria-labelledby="tab-data">
+        <section class="panel" data-m-fold id="s-data" aria-labelledby="h-data">
+          <h2 id="h-data">Data</h2>
+          <div class="set-row"><div class="lbl"><b>Report a bug</b><span>Gathers your version and platform for a report you paste into Discord or GitHub. For a problem in a game, use Report a bug in the table's settings${key}: it adds the board.</span></div>
+            <button class="btn" id="bugReport">${icon('external', 'sm')} Report a bug</button></div>
+          <div class="set-row"><div class="lbl"><b>Reset all settings</b><span>Back to the defaults (your decks are not touched).</span></div>
+            <button class="btn" id="resetAll">Reset</button></div>
+          <div id="joinLinks" hidden></div>
+        </section>
+        <section class="panel" data-m-fold id="s-insights" aria-labelledby="h-insights">
+          <h2 id="h-insights">Online deck insights</h2><!-- R17 screens: the switch no longer repeats the heading -->
+          ${sw('onlineInsights', 'Look up prices, combos and brackets online', "Deck Lab looks up today's card prices (Scryfall, including a background download of its card data at most once a day), combos and a second-opinion bracket (Commander Spellbook). Only card names are sent; off means no lookups at all.", insightsOn())}
+        </section>
         <section class="panel" data-m-fold id="s-support" aria-labelledby="h-support">
           <h2 id="h-support">Support</h2>
           ${owner ? `<p class="dim small"><span class="chip">Owner only</span> Where the Support buttons go. Until a real page is set, players don't see the donation buttons at all.
@@ -135,28 +159,18 @@ export function render(view, params = {}) {
             <input type="url" id="donateUrl" value="${esc(app.donateUrl)}" style="width:340px" spellcheck="false" aria-label="Ko-fi page URL"></div>
           <div class="set-row"><div class="lbl"><b>GitHub Sponsors page</b><span id="sponsorState"></span></div>
             <input type="url" id="sponsorsUrl" value="${esc(app.sponsorsUrl)}" style="width:340px" spellcheck="false" aria-label="GitHub Sponsors URL"></div>` : ''}
-          ${sw('showSupportBanner', 'Show the small support banner on Home', 'Appears only after a few sessions, never during a game. Turning this on again also brings back a dismissed banner.', app.showSupportBanner)}
+          ${sw('showSupportBanner', 'The small line about supporting Proliferate', 'A few times ever, after a win or a finished deck test, never during a game. Any button on it ends it. Switching this on again brings it back.', app.showSupportBanner)}
         </section>
-
-        <section class="panel" data-m-fold id="s-data" aria-labelledby="h-data">
-          <h2 id="h-data">Data</h2>
-          <div class="set-row"><div class="lbl"><b>Report a bug</b><span>Gathers your version and platform for a report you paste into Discord or GitHub. For a problem in a game, use Report a bug in the table's settings (S): it adds the board.</span></div>
-            <button class="btn" id="bugReport">${icon('external', 'sm')} Report a bug</button></div>
-          <div class="set-row"><div class="lbl"><b>Forget remembered answers</b><span>The table can remember answers like "always yes" for a trigger. <span id="remCount">${remembered} remembered.</span></span></div>
-            <button class="btn danger" id="forget" ${remembered ? '' : 'disabled'}>${icon('trash', 'sm')} Forget all</button></div>
-          <div class="set-row"><div class="lbl"><b>Reset all settings</b><span>Back to the defaults (your decks are not touched).</span></div>
-            <button class="btn" id="resetAll">Reset</button></div>
-          <div id="joinLinks" hidden></div>
-        </section>
+        </div>
+        ${document.documentElement.classList.contains('lite') ? `<a class="btn lg" href="#/about" style="justify-content:center">${icon('info', 'sm')} About Proliferate</a>` : ''}
       </div>
     </div>`;
   const $ = s => view.querySelector(s);
-  arrangeColumns(view.querySelector('.settings > .stack'));
   const savePlay = () => savePlaySettings(play);
   const saveApp = () => { saveAppSettings(app); applyAppSettings(app); };
 
   // stops + automation
-  const stopKeys = ['stopWhenTargeted', 'stopWhenAttacked', 'stopOnMassEffects', 'stopBeforeMyTurn', 'stopOnEveryOpponentSpell', 'endTurnInterrupts'];
+  const stopKeys = ['stopWhenTargeted', 'stopWhenAttacked', 'stopOnMassEffects', 'stopBeforeMyTurn', 'stopOnEveryOpponentSpell', 'endTurnInterrupts', 'stopToPlay'];
   for (const k of stopKeys) $('#' + k).onchange = e => { play.stops[k] = e.target.checked; savePlay(); };
   $('#stopsEnabled').onchange = e => { play.stops.enabled = e.target.checked; savePlay(); };
   $('#autoPay').onchange = e => { play.autoPay = e.target.checked; savePlay(); };
@@ -207,7 +221,6 @@ export function render(view, params = {}) {
   }
   linkState();
   $('#onlineInsights').onchange = e => { setInsights(e.target.checked); app.onlineInsights = e.target.checked; };   // R13 (saves app.settings itself)
-  // R15 screens-settings: switching it on again also clears the x / x-twice state in common/supportnudge.js (it did not)
   $('#showSupportBanner').onchange = e => { app.showSupportBanner = e.target.checked; if (e.target.checked) { resetBanner(); reenableNudge(); } saveApp(); };
 
   // data
@@ -232,7 +245,7 @@ export function render(view, params = {}) {
     resetAudio();
     applyAppSettings();
     toast('Settings reset.', 'good');
-    render(view, params);
+    render(view, { owner: params.owner });   // (the tab stays; a link to a section is done)
   };
   joinLinks($('#joinLinks'));
   cardUpdates(view);
@@ -245,37 +258,29 @@ export function render(view, params = {}) {
   const adv = view.querySelector('.m-adv-btn');
   if (adv) adv.onclick = () => { const s = view.querySelector('#s-stops'); const open = !s.classList.contains('m-adv-open'); s.classList.toggle('m-adv-open', open); adv.setAttribute('aria-expanded', String(open)); };
 
-  // in-page section links without touching the router
-  if (params.show === 'cards') {   // 0.3.3: from the message about a failed card update: the section open (a phone folds them) and in sight
-    const sec = view.querySelector('#s-cards'), head = sec.querySelector('.m-fold-h');
+  // the tabs; a group that has nothing on this device (the phone app: card and app updates) has none
+  const body = $('.set-body'), groups = [...view.querySelectorAll('.set-group')];
+  for (const g of groups) $('#tab-' + g.dataset.group).hidden = [...g.children].every(x => getComputedStyle(x).display === 'none');
+  // #/settings?show=cards (or updates, sound, ...): that section's tab, and on a phone the section open
+  const sec = /^[a-z]+$/.test(params.show || '') ? $('#s-' + params.show) : null;
+  bindTabs($('.set-tabs'), { key: TAB_KEY, start: sec && sec.closest('.set-group').dataset.group, show: name => {
+    for (const g of groups) g.classList.toggle('on', g.dataset.group === name);
+    body.scrollTop = 0;
+  } });
+  $('.set-tabs').addEventListener('click', () => { if (/\?/.test(location.hash)) history.replaceState(history.state, '', '#/settings'); });   // Back leads to the tab last open, not to the one of the link
+  if (sec) {
+    const head = sec.querySelector('.m-fold-h');
     sec.classList.add('m-open');
     if (head) head.setAttribute('aria-expanded', 'true');
-    // to the reason once the server has answered (else to the section), clear of a phone's bottom bar
+    // 0.3.3: from the message about a failed card update: to the reason once the server has answered (else to the section), clear of a phone's bottom bar
     let looks = 0;
     const go = () => {
-      const why = sec.querySelector('#cuResult .notice');
-      if (sec.isConnected && !why && looks++ < 20) { setTimeout(go, 100); return; }
-      if (sec.isConnected) (why || sec).scrollIntoView({ block: why ? 'center' : 'start' });
+      const why = params.show === 'cards' && sec.querySelector('#cuResult .notice');
+      if (params.show === 'cards' && sec.isConnected && !why && looks++ < 20) { setTimeout(go, 100); return; }
+      if (sec.isConnected && sec.offsetParent) (why || sec).scrollIntoView({ block: why ? 'center' : 'start' });   // (another tab picked meanwhile: nothing)
     };
     setTimeout(go, 150);
   }
-  view.querySelectorAll('.settings nav a').forEach(a => a.onclick = e => { e.preventDefault(); view.querySelector(a.getAttribute('href')).scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-}
-
-// R9: three hand-balanced columns of panels on wide windows (CSS turns them into one flow on narrower ones).
-const SET_COLS = [['s-stops', 's-auto'], ['s-display', 's-access', 's-sound'], ['s-cards', 's-insights', 's-updates', 's-support', 's-data']];
-function arrangeColumns(stack) {
-  if (!stack) return;
-  const wrap = document.createElement('div');
-  wrap.className = 'set-cols';
-  for (const ids of SET_COLS) {
-    const col = document.createElement('div');
-    col.className = 'set-col';
-    for (const id of ids) { const sec = stack.querySelector('#' + id); if (sec) col.append(sec); }
-    wrap.append(col);
-  }
-  for (const c of [...stack.children]) wrap.lastChild.append(c);   // anything not listed: end of the last column
-  stack.append(wrap);
 }
 
 /** 0.3.6: a friend's link opens this app (JoinLink.java). Only where there is something to switch: Windows, not from the Store, online play on. */

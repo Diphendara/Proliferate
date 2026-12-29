@@ -192,8 +192,8 @@ export default async ({ eq, page, root }) => {
       eq('manifested, then turned face up', say({}, [1, 'battlefield', { name: 'Grizzly Bears' }], mid(blank)), left);
       eq('manifested, then died', say({}, [0, 'graveyard', { name: 'Grizzly Bears' }], mid(back)), left);
       eq('your face-down creature stolen, then turned face up', say({ faceDown: true }, [1, 'battlefield', { name: 'Grizzly Bears' }], mid(blank)), ['Grizzly Bears is now controlled by Hana', 'Now controlled by an opponent: Grizzly Bears (Hana)']);
-      // the set: filled from every board, emptied with a new snapshot and a new game
-      eq('hidden numbers are kept from every board', [src.includes('ctx.me = s.you || ctx.me; veil(veiled, s);'), src.split('veiled.clear();').length - 1], [true, 2]);
+      // the set: filled from every board, emptied with a new snapshot, a new game and another host
+      eq('hidden numbers are kept from every board', [src.includes('ctx.me = s.you || ctx.me; veil(veiled, s);'), src.split('veiled.clear();').length - 1], [true, 3]);
       eq('a death is forgotten with the snapshot; turned face down on your side counts', [src.includes('veiled.clear(); diedIds.clear();'), src.includes('if (b) b.faceDown = true;')], [true, true]);
       eq('exiled face down', say({}, [0, 'exile', back]), left);
       eq('exiled face down, and you may look', say({}, [0, 'exile', { name: 'Grizzly Bears', faceDown: true }]), ['Grizzly Bears was exiled', 'Exiled: Grizzly Bears']);
@@ -346,6 +346,11 @@ export default async ({ eq, page, root }) => {
       const notSure = q('Alice loses life', 'Alice loses life'); for (const o of notSure.options) o.lifeNotSure = true;
       const ns = table(); ns.feed(notSure); eq('order: the same words, but the server is not sure: asked', [ns.sent.length, needed({ ...egg('Alice loses life'), lifeNotSure: true }, { ...egg('Alice loses life'), lifeNotSure: true })], [0, [2, 3]]);
     }
+    { // fb-0394 on a phone: its own quiet pass of an opponent's end step leaves the stop for mana that stays alone
+      const end = stop => { const t = table(); Object.assign(t.ctx, { phone: { active: true } }); Object.assign(t.ctx.state, { phase: 'END_OF_TURN', activePlayer: 'Alice' });
+        t.feed({ type: 'decision', kind: 'priority', seq: ++seq, min: 0, max: 1, prompt: 'Priority', stop, options: [{ id: 0, label: 'Pass priority', button: 'pass' }, { id: 1, label: 'Tap for mana: Mountain', mana: 'R', kindOf: 'mana', card: { id: 57, name: 'Mountain' } }] }); return t.sent.length; };
+      eq('phone, end step before your turn: asked for mana that stays', [end('Last chance before your turn: red mana you make now stays until you use it'), end("End step (Alice's turn)")], [0, 1]);
+    }
     eq('order: different targets', needed({ effect: GAIN, label: 'Soul Warden (200): x [Target: Bear]' }, { effect: GAIN, label: 'Soul Warden (201): x [Target: Wurm]' }), [2, 3]);
     eq('order: it is about somebody else', has(order({ lifeOrder: 'lethal' }, 'Each opponent loses 1 life.', 'Each opponent gains 1 life.'), 'The wrong order could kill a player.', 'Auto is off'), [true, true]);
     { // CA-N2: the cast menu says the discard behind the mana symbols, not only afterwards
@@ -360,6 +365,17 @@ export default async ({ eq, page, root }) => {
       { const all = priced => { t.feed({ type: 'decision', kind: 'priority', seq: ++seq, min: 0, max: 1, prompt: 'Priority', options: ['{1}{R}, Discard a card', priced].map((cost, i) => ({ id: i + 1, ...o({ cost, ability: T }) })) }); t.ctx.root.at['.tw-menu'].kids = []; t.card(57); return t.ctx.root.at['.tw-menu'].kids.map(k => k.textContent); };
         eq('cast menu: the same without the "{0}"', all('Discard a card'), [`1RCast${T}`, `0Cast${T}`]); }
       eq('cast menu: in front of a long text', two(L), [`1RCastalso: discard a card \u00b7 ${L}`, `0Castalso: discard a card \u00b7 ${L}`]);
+    }
+    { // fb-0426 (Mirror Entity, no mana left): X = 0 can be paid, so the first click opens the X question; without the mark it is refused first
+      const click = zero => { const t = table(); t.feed({ type: 'decision', kind: 'priority', seq: ++seq, min: 0, max: 1, prompt: 'Priority', options: [{ id: 1, label: 'Activate', kindOf: 'activate', card: { id: 57, name: 'Sol Ring' }, affordable: false, maybe: false, reason: 'X can only be 0 right now', ...(zero ? { zero: true } : {}) }] }); t.decide.onCardClick(57, {}); return [t.sent.length, t.toasts.length]; };
+      eq('X = 0: the first click plays it', click(true), [1, 0]);
+      eq('no mana: the first click says why', click(false), [0, 1]);
+    }
+    { // fb-0425: when a sacrifice follows, the first question says that this click is the target
+      const why = (line, extra = {}) => { const t = table(); t.feed({ type: 'decision', kind: 'target', seq: ++seq, min: 1, max: 1, targeted: [], prompt: `Yawgmoth, Thran Physician - Pay 1 life, Sacrifice another creature: Put a counter. \n\n${line}`, abilityText: 'Put a -1/-1 counter on up to one target creature and draw a card.', options: [{ id: 0, label: 'Cancel', button: 'cancel' }, { id: 1, label: 'Bear', card: { id: 7, name: 'Bear', types: ['Creature'] } }], ...extra }); return t.title(); };
+      const next = { sacrificeNext: true };
+      eq('sacrifice next: the target is named', ['Select target creature', 'Select target artifact or creature', 'Select any target'].map(l => /^(Choose (?:the target: an? [a-z]+|any target))/.exec(why(l, next))?.[1]), ['Choose the target: a creature', 'Choose the target: an artifact', 'Choose any target']);
+      eq('no sacrifice: as before', /^Choose a creature/.test(why('Select target creature')), true);
     }
     { // CA-N1: a long Spree or Tiered row is cut before its price, never the price; other long rows as before
       const fire = 'Caught in the Crossfire deals 2 damage to each outlaw creature. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws.)';

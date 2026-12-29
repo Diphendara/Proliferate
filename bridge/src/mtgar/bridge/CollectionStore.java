@@ -136,6 +136,15 @@ final class CollectionStore {
         return o;
     }
 
+    /** A backup of this very moment, as before an import: for "Earlier backups" once Undo is used up. */
+    synchronized void keepNow() throws IOException {
+        state();
+        Path main = dir == null ? null : dir.resolve("collection.json.gz");
+        if (main == null || !Files.isRegularFile(main)) return;
+        Files.createDirectories(dir.resolve("backups"));
+        backup(main, true);
+    }
+
     private void backup(Path main, boolean isImport) throws IOException {
         java.util.Date d = new java.util.Date();
         String day = new java.text.SimpleDateFormat("yyyy-MM-dd").format(d);

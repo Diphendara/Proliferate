@@ -122,6 +122,11 @@
 .dbk .ct b { font-size: 13.5px; line-height: 1.25; margin-top: 4px; min-height: 2.5em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .dbk .ct .l2 { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 18px; }
 .dbk .ct .n { font-size: 13px; color: #7fd6a8; white-space: nowrap; }
+/* "about 100 of 100" lay on the colors and ran into the next commander: a narrow picture leaves out the "about" (its tooltip says it) */
+.dbk .ct .l2:has(.n) { container-type: inline-size; }
+.dbk .ct .n i { font-style: normal; }
+@container (max-width: 128px) { .dbk .ct .n i { display: none; } }
+@container (max-width: 180px) { .dbk .ct .l2 .pips:has(.pip:nth-child(3)) + .n i { display: none; } }
 .dbk .ct .wy { font-size: 13px; line-height: 1.3; color: var(--ink-dim); min-height: 2.6em; display: -webkit-box; -webkit-line-clamp: var(--wl, 2); -webkit-box-orient: vertical; overflow: hidden; }
 .dbk .pager { margin-top: auto; padding-top: 10px; display: flex; align-items: center; justify-content: center; gap: 14px; font-size: 13.5px; color: var(--ink-dim); min-height: 42px; }
 .dbk .empty { grid-column: 1 / -1; padding: 60px 20px; text-align: center; }
@@ -262,7 +267,7 @@
 .dbk .dname { font: 600 24px/1.2 var(--font-heading); background: none; border-color: transparent; padding: 2px 8px; margin-left: -8px; width: 390px; min-width: 0; text-overflow: ellipsis; }
 .dbk .dname:hover, .dbk .dname:focus { border-color: var(--line-strong); background: rgba(0, 0, 0, .25); }
 .dbk .vt button { white-space: nowrap; }
-.dbk .say { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.3; color: var(--gold); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.dbk .say { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.3; color: var(--gold); text-wrap: pretty; }
 .dbk .acts { display: flex; gap: 8px; flex: none; }
 .dbk .mw { position: relative; }
 .dbk .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; background: #0e1324; border: 1px solid var(--line-strong); border-radius: 12px; padding: 6px; min-width: 260px; box-shadow: var(--shadow); }
@@ -299,7 +304,7 @@
 .dbk .side .at { color: var(--ink); min-height: 1.42em; }
 .dbk .side .at b { font-weight: 600; }
 .dbk .side .at .mk { margin-right: 5px; }
-.dbk .ks { display: flex; gap: 6px; }
+.dbk .ks { display: flex; flex-wrap: wrap; gap: 6px; }
 .dbk .ks .btn[aria-pressed="true"] { border-color: var(--gold); color: #ffe7bb; }
 .dbk .low { display: flex; flex-direction: column; gap: 5px; }
 .dbk .low h4 { margin-top: 3px; }
@@ -319,7 +324,7 @@
 .dbk .gh b { overflow: hidden; text-overflow: ellipsis; font-size: 14.5px; color: var(--gold); font-weight: 650; }
 .dbk .gh .ct2 { flex: none; white-space: nowrap; font-size: 14px; color: var(--ink); font-weight: 650; }
 .dbk .gh i { font-style: normal; font-size: 13px; color: var(--ink-dim); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-/* a line = the link to the card on TCGplayer + the small keep-or-swap button */
+/* a line = a click changes the art of the card + the small keep-or-swap button */
 
 .dbk .r { display: grid; grid-template-columns: minmax(0, 1fr) 27px; align-items: center; height: var(--rh, 27px); border-top: 1px solid rgba(150, 168, 210, .07); min-width: 0; }
 .dbk .r.nb { grid-template-columns: minmax(0, 1fr); }
@@ -337,6 +342,7 @@
 .dbk .r .pips { justify-content: flex-end; overflow: hidden; gap: 1px; }
 .dbk.db .r .pip { width: 14.5px; height: 14.5px; }
 .dbk .pips.t .pip + .pip { margin-left: -5px; box-shadow: -1px 0 0 #0c1224; }
+.dbk .r .pips.t:has(> .pip:nth-child(6)) > .pip + .pip { margin-left: -7px; }   /* six symbols (Niv-Mizzet, Parun) were cut on the left */
 .dbk .r .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dbk .lcols .ln .nm { display: flex; align-items: baseline; gap: 0 4px; }
 .dbk .lcols .ln .nt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -576,7 +582,7 @@ html[data-text-size] .dbk .side.one:not(.sw) .big { width: 240px; margin: 0 auto
   .dbk .top .skn.warn { order: 9; flex: 1 1 100%; max-width: none; text-align: left; -webkit-line-clamp: 1; }
   .dbk .hd { flex-wrap: wrap; }
   .dbk .say { order: 9; flex: 1 1 100%; }
-  .dbk .say.soft, .dbk .say:empty { display: none; }
+  .dbk .say.soft, .dbk .say.done, .dbk .say:empty { display: none; }   /* (saved: the button and the notice say it; a line more pushed the whole page down) */
   .dbk .acts { margin-left: auto; }
 }
 
@@ -697,7 +703,7 @@ dialog.dbk.modal .m-body, dialog.dbk.modal .m-body:focus-visible { outline: 0; b
   .dbk .sumsay .btn { flex: none; }
 }
 @media (max-width: 760px) {
-  .dbk .acts .primary { grid-column: 1 / -1; }
+  .dbk .acts .primary, .dbk .acts .artb { grid-column: 1 / -1; }
   .dbk .ftb .fnums { flex-wrap: wrap; }
   .dbk .ftb .fnums span { flex: 0 0 auto; order: 0; }
   .dbk .hd .dname { font-size: 18px; }

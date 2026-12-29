@@ -34,6 +34,7 @@ public final class CollectionTests {
     static {
         ALL.put("collectionFormats", CollectionTests::formats);
         ALL.put("collectionOddFiles", CollectionTests::oddFiles);
+        ALL.put("collectionForeignNames", CollectionTests::foreignNames);
         ALL.put("collectionNames", CollectionTests::names);
         ALL.put("collectionDeckLists", CollectionTests::deckLists);
         ALL.put("collectionManaBoxDecks", CollectionTests::manaBoxDecks);
@@ -49,6 +50,7 @@ public final class CollectionTests {
         ALL.put("collectionGroups", CollectionTests::groups);
         ALL.put("collectionSameDeck", CollectionTests::sameDeck);
         ALL.put("collectionOldFile", CollectionTests::oldFile);
+        ALL.put("collectionEmptied", CollectionTests::emptied);
         ALL.put("collectionRandom", CollectionTests::random);
         ALL.put("collectionSpeed", CollectionTests::speed);
     }
@@ -63,6 +65,28 @@ public final class CollectionTests {
             catch (Throwable e) { bad++; System.out.println("FAIL " + t.getKey() + ": " + e); for (var s : e.getStackTrace()) if (s.getClassName().contains("Collection")) System.out.println("    at " + s); }
         }
         System.exit(bad == 0 ? 0 : 1);
+    }
+
+    /** "Empty my collection" in one go (fb-0465): asked first, everything gone, Undo brings all of it back, and a backup of that moment stays when Undo is used up. */
+    private static void emptied() throws Exception {
+        CollectionApi a = api(Files.createTempDirectory("collection-empty"), Map.of());
+        call(a, "import", "{'text':'3 Sol Ring\\n2 Forest\\n1 No Such Card At All'}");
+        call(a, "add", "{'name':'Command Tower','count':2,'to':'Trade'}");
+        CollectionState before = store(a).state().copy();
+        check(a.call("empty", JsonParser.parseString("{}").getAsJsonObject()).has("error") && store(a).state().same(before), "nothing goes without the yes");
+        JsonObject o = call(a, "empty", "{'confirm':true}");
+        same(o.get("text").getAsString(), "Your collection is empty. " + before.total(p -> true) + " cards removed.", "in words");
+        JsonObject s = call(a, "", "{}");
+        same(s.get("owned") + " " + s.get("ownedDecks") + " " + s.get("notRecognised") + " " + s.getAsJsonArray("imports").size(), "0 0 0 0", "everything is gone");
+        same(s.getAsJsonObject("undoLast").get("what").getAsString(), "Emptied the collection", "what Undo takes back");
+        call(a, "undo", "{'last':true,'confirm':true}");
+        check(store(a).state().same(before), "Undo brings every card back");
+        call(a, "empty", "{'confirm':true}");
+        call(a, "add", "{'name':'Sol Ring'}");   // Undo is used up now
+        CollectionState now = store(a).state();
+        boolean found = false;
+        for (var b : store(a).backups()) { store(a).restore(b.getAsJsonObject().get("name").getAsString()); if (store(a).state().same(before)) found = true; }
+        check(found && !now.same(before), "a backup of the moment before is there");
     }
 
     // ------------------------------------------------------------------ the card list
@@ -197,6 +221,23 @@ public final class CollectionTests {
         rows(r, "2 Sol Ring|CMR|472|||", "1 Reanimate|C21|51|||");
         r = read("scry.csv", "Quantity,Name,Scryfall ID\n1,Sol Ring," + ID + "\n");
         same(r.rows.get(0).card().sure() + " " + r.rows.get(0).card().id(), "true " + ID, "only a Scryfall ID: kept, the version is known by it");
+    }
+
+    /** fb-0374: names in other languages are found by set and number, in a file and in a plain list. */
+    static void foreignNames() {
+        String swamp = "\u6CBC\u6CFD";   // the Chinese Swamp
+        String no = "" + (900 + 5 * 7 + 'S');
+        String h = "Quantity,Name,Set Code,Set Name,Collector Number,Language\n";
+        CollectionReader.Read r = read("mythic.csv", h + "1,Chercheuse de tombes,ZNR,Zendikar Rising,85,French\n2," + swamp + ",C21,Commander 2021," + no + ",Simplified Chinese\n1," + swamp + ",,Commander 2021,0" + no + ",\n");
+        rows(r, "1 Grave Researcher|ZNR|85|||fr", "2 Swamp|C21|" + no + "|||zhs", "1 Swamp|C21|" + no + "|||");
+        same(r.problems.size(), 0, "nothing is left over");
+        check(r.notes.equals(List.of("Names in another language, found by their set and number: Chercheuse de tombes is Grave Researcher; " + swamp + " is Swamp.")), "and it says what it took them for: " + r.notes);
+        r = read("rest.csv", h + "1,Soldier,ZNR,Zendikar Rising,85,English\n1,Chercheuse de tombes,ZNR,Zendikar Rising,,French\n1,Chercheuse de tombes,ZNR,Zendikar Rising,9999,French\n1,Treasure,ZNR,Zendikar Rising,85,\n1,Chercheuse,TZNR,Zendikar Rising Tokens,85,French\n");
+        rows(r);
+        same(r.problems.size(), 5, "an English name nobody knows, no number, a number nobody knows and tokens stay questions");
+        r = read("", "2 Chercheuse de tombes (ZNR) 85\n1 " + swamp + " [C21] #" + no + "\n1 [ZNR:85] Chercheuse de tombes\n1 " + swamp + "|C21|[" + no + "]\n1 Chercheuse de tombes\n");
+        rows(r, "2 Grave Researcher|ZNR|85|||", "1 Swamp|C21|" + no + "|||", "1 Grave Researcher|ZNR|85|||", "1 Swamp|C21|" + no + "|||");
+        same(r.problems.size(), 1, "a foreign name alone is still asked about");
     }
 
     static void names() {

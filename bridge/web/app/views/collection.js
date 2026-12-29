@@ -90,7 +90,7 @@ export async function render(view, params = {}) {
   // ---------------------------------------------------------------- nothing there yet: one clear first step
   function empty() {
     screen = 'empty';
-    view.innerHTML = `<div class="page-head"><div><div class="eyebrow">My Collection</div><h1>Every card you own, and where it is</h1></div></div>
+    view.innerHTML = `<div class="page-head"><div><div class="eyebrow">My Collection</div><h1>Every card you own, and where it is</h1></div>${sum.undoLast && sum.undoLast.ok ? `<div class="actions"><button type="button" class="btn ghost" data-undo title="${esc('Take back: ' + String(sum.undoLast.what || 'the last change').replace(/^(Took|Put) back: /, ''))}">${icon('undo', 'sm')} Undo</button></div>` : ''}</div>
       <section class="panel col-first">
         <div class="col-first-in">
           <span class="mode-ico">${icon('collection')}</span>
@@ -104,6 +104,8 @@ export async function render(view, params = {}) {
         </div>${picker}
       </section>`;
     wirePicker(view);
+    const undo = view.querySelector('[data-undo]');
+    if (undo) undo.onclick = undoNow;
     view.querySelector('[data-paste]').onclick = e => { e.target.parentNode.hidden = true; pasteBox(view.querySelector('.col-paste'), t => startImport(newImport([], t))); };
     view.querySelector('[data-type]').onclick = () => { main(); open('add'); };
     view.querySelector('[data-own]').onclick = () => pickDecks();
@@ -238,6 +240,7 @@ export async function render(view, params = {}) {
     $('[data-lead]').onclick = () => { if (v.f.lead) delete v.f.lead; else v.f.lead = true; look(); };
     $('[data-filters]').onclick = () => openFilters(!filtersOpen);
     $('[data-choose]').onclick = () => choosing(!chosenCards);
+    if (!phone() && tab === 'cards') { $('.col-grid').classList.add('open'); $('.col-detail').hidden = false; }   // the first card opens in a moment: its place is there from the start, so the list never jumps narrower (no card: the list closes it)
     list = cardList();
     head();
     paintBar();
@@ -787,6 +790,11 @@ export async function render(view, params = {}) {
     if (!await confirmDialog('Take back the last import?', `${u.what}.${also.length ? ` ${also.length === 1 ? 'One later change goes' : `${also.length} later changes go`} with it.` : ''} Everything is as before it then.`, 'Take it back')) return;
     try { const r = await change('undo', { confirm: true }); did(r.text); } catch (e) { toast(e.message, 'bad'); }
   }
+  async function emptyAll() {   // fb-0465
+    const d = sum.ownedDecks;
+    if (!await confirmDialog('Empty my collection?', `${cards(sum.owned)} ${sum.owned === 1 ? 'goes' : 'go'} from this list${d ? `, and ${d === 1 ? 'one deck is' : `${d} decks are`} no longer marked as owned` : ''}. Your deck lists in My Decks stay. You can undo this.`, 'Empty it', 'danger')) return;
+    try { did((await change('empty', { confirm: true })).text); } catch (e) { toast(e.message, 'bad'); }
+  }
   async function backups() {
     let r;
     try { r = await read('/backups'); } catch (e) { toast(e.message, 'bad'); return; }
@@ -797,7 +805,7 @@ export async function render(view, params = {}) {
   function moreMenu(btn) {
     const old = view.querySelector('.col-menu');
     if (old) { old.remove(); return; }
-    const items = [...(phone() ? [['Build a deck from my cards', () => { location.hash = '#/builder?door=mine'; }]] : []), ['Save as CSV', () => save('csv')], ['Save as text', () => save('text')], ...(sum.undoImport && sum.undoImport.ok ? [['Take back the last import…', undoImport]] : []), ['Earlier backups…', backups]];
+    const items = [...(phone() ? [['Build a deck from my cards', () => { location.hash = '#/builder?door=mine'; }]] : []), ['Save as CSV', () => save('csv')], ['Save as text', () => save('text')], ...(sum.undoImport && sum.undoImport.ok ? [['Take back the last import…', undoImport]] : []), ['Earlier backups…', backups], ['Empty my collection…', emptyAll]];
     const m = h(`<div class="col-menu" role="menu">${items.map(([t], i) => `<button type="button" role="menuitem" data-i="${i}">${esc(t)}</button>`).join('')}</div>`);
     btn.parentNode.append(m);
     btn.setAttribute('aria-expanded', 'true');

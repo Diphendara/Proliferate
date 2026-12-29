@@ -39,6 +39,7 @@ public class FriendsLinkTests {
         String code;
         final List<Friend> friends = new ArrayList<>();
         WebSocketClientChannel table;
+        String tableUrl;
         final RandomPolicy hana = new RandomPolicy(7);
 
         Party(int friendSeats, int aiSeats, boolean online) throws Exception {
@@ -79,6 +80,8 @@ public class FriendsLinkTests {
         }
 
         volatile boolean hostPasses;
+        volatile java.util.function.Predicate<JsonObject> hostStopAt;   // the host's table doesn't answer this question ...
+        volatile JsonObject hostOpen;   // ... it is here
 
         /** The game starts: the host's table and every friend's, all answering by themselves. */
         void start() throws Exception {
@@ -86,8 +89,9 @@ public class FriendsLinkTests {
                     15000, () -> "all friends are ready: " + on.hostView().getAsJsonArray("seats"));
             JsonObject st = on.start(new JsonObject());
             check(st.has("ws"), "the game started: " + st);
+            tableUrl = st.get("ws").getAsString();
             WebSocketClientChannel ht = table = new WebSocketClientChannel(st.get("ws").getAsString(), 1);
-            Thread t = new Thread(() -> { JsonObject m; while ((m = ht.receive()) != null) { JsonObject r = hana.onMessage(m); if (hostPasses && r != null && "priority".equals(ScriptPolicy.str(m, "kind"))) onlyLands(m, r); if (r != null && !r.has("concede")) ht.send(r); } }, "host-table");
+            Thread t = new Thread(() -> { JsonObject m; while ((m = ht.receive()) != null) { if (hostStopAt != null && "decision".equals(ScriptPolicy.str(m, "type")) && hostStopAt.test(m)) { hostOpen = m; continue; } JsonObject r = hana.onMessage(m); if (hostPasses && r != null && "priority".equals(ScriptPolicy.str(m, "kind"))) onlyLands(m, r); if (r != null && !r.has("concede")) ht.send(r); } }, "host-table");
             t.setDaemon(true);
             t.start();
             for (Friend f : friends) {
@@ -98,6 +102,7 @@ public class FriendsLinkTests {
             }
         }
 
+        long hostSawTimes(String what) { synchronized (hana.received()) { return hana.received().stream().filter(m -> m.toString().contains(what)).count(); } }
         boolean hostSaw(String what) {
             synchronized (hana.received()) { for (JsonObject m : hana.received()) if (m.toString().contains(what)) return true; }
             return false;
@@ -126,7 +131,7 @@ public class FriendsLinkTests {
         volatile boolean passes;   // plays only lands (random players tap and untap for minutes)
         volatile java.util.function.Predicate<JsonObject> stopAt;   // stops answering at this question
         volatile boolean smart;   // turns the smart stops on with every answer, as the page does (only then the game tells them)
-        volatile JsonObject open, welcome, waiting, ended;
+        volatile JsonObject open, welcome, waiting, ended, board;   // board: the newest one
         volatile String error;
         final AtomicInteger asked = new AtomicInteger();
         final List<JsonObject> got = java.util.Collections.synchronizedList(new ArrayList<>());
@@ -153,6 +158,7 @@ public class FriendsLinkTests {
                     if (type.equals("hb")) { beats++; if (!dead) w.send(s); continue; }
                     if (dead) continue;
                     if (!type.equals("update")) got.add(m);
+                    if (m.has("state") && m.get("state").isJsonObject()) board = m.getAsJsonObject("state");
                     switch (type) {
                         case "welcome" -> { welcome = m; rejoined = m.has("rejoined"); }
                         case "waitingFor" -> waiting = m;
@@ -429,6 +435,29 @@ public class FriendsLinkTests {
         }
     }
 
+    /** 0.3.8: a player who is away opens the link on another device: the host reads it at the table (the button for the code was gone once the AI had the seat). */
+    static void friendWantsBack() throws Exception {
+        try (Party p = new Party(1, 0, false)) {
+            Friend g = p.join("Gus", false);
+            p.start();
+            OnlineTests.waitFor(() -> g.asked.get() >= 2, 90000, "Gus plays");
+            check("refused".equals(ScriptPolicy.str(new Friend("Gus", p.url(false)).hello(""), "type")), "somebody with Gus' name while he is here: refused");
+            Thread.sleep(500);
+            check(!p.hostSaw("\"type\":\"wantsBack\""), "and the host is not bothered");
+            g.lobby.abort();
+            g.ws.abort();
+            OnlineTests.waitFor(() -> { try { return room(p.on).guests.values().stream().allMatch(x -> x.lobby == null); } catch (Exception e) { return false; } }, 10000, "Gus is gone");
+            check(on(new Friend("Zed", p.url(false)).hello(""), "back"), "somebody else: refused");
+            check(!p.hostSaw("\"type\":\"wantsBack\""), "nobody of that name is missing: nothing is said");
+            check(on(new Friend("gus", p.url(false)).hello(""), "back"), "Gus from his phone: a return code would help");
+            OnlineTests.waitFor(() -> p.hostSaw("\"type\":\"wantsBack\",\"name\":\"Gus\",\"seat\":2"), 5000, "the host's table says so");
+            long told = p.hostSawTimes("\"type\":\"wantsBack\"");
+            for (int i = 0; i < 3; i++) check(on(new Friend("Gus", p.url(false)).hello(""), "back"), "again and again");
+            Thread.sleep(700);
+            check(told == 1 && p.hostSawTimes("\"type\":\"wantsBack\"") == 1, "said once in a minute");
+        }
+    }
+
     static OnlineHost.Room room(OnlineHost on) throws Exception {
         var f = OnlineHost.class.getDeclaredField("room");
         f.setAccessible(true);
@@ -636,7 +665,7 @@ public class FriendsLinkTests {
             List<JsonObject> after = lines(ben);
             System.out.println("  Ann answered " + (ann.asked.get() - 1) + " questions at once, Ben read " + before.size() + " lines; then: " + after.subList(before.size(), after.size()));
             for (JsonObject w : after) check(!w.has("kind"), "never what kind of question: " + w);
-            check(before.stream().noneMatch(w -> "Ann".equals(ScriptPolicy.str(w, "name")) && !w.has("disconnected") && w.has("for") && w.get("for").getAsInt() < 3), "quick answers show nothing: " + before);
+            check(before.stream().noneMatch(w -> "Ann".equals(ScriptPolicy.str(w, "name")) && !w.has("disconnected") && !w.has("first") /* (who starts: Ann won the toss) */ && w.has("for") && w.get("for").getAsInt() < 3), "quick answers show nothing: " + before);
             check(after.size() > before.size(), "a longer wait is told");
             JsonObject last = after.get(after.size() - 1);
             check("another player".equals(ScriptPolicy.str(last, "name")) && !last.has("seat"), "but not who holds an answer: " + last);

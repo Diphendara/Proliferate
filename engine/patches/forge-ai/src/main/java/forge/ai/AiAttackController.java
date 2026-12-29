@@ -474,7 +474,7 @@ public class AiAttackController {
     public static Player choosePreferredDefenderPlayer(Player ai, boolean forCombatDmg) {
         return choosePreferredDefenderPlayer(ai, forCombatDmg, ai.getOpponents());
     }
-    private static Player choosePreferredDefenderPlayer(Player ai, boolean forCombatDmg, PlayerCollection opponents) {
+    public static Player choosePreferredDefenderPlayer(Player ai, boolean forCombatDmg, PlayerCollection opponents) {
         if (opponents.size() < 2) {
             return opponents.getFirst();
         }
@@ -1252,8 +1252,287 @@ public class AiAttackController {
         refreshCombatants(defendingOpponent);
     }
 
+    /** Who surely dies from this attack, see {@link #chooseSureKill}; null when nobody does. */
+    private Player sure;
+
+    /**
+     * Proliferate 0.3.8: a rival who dies in combat even when every blocker stops one of the best attackers is attacked, before any
+     * thought about open players or players who were hit already. {@link #doAssault} also says yes when it needs damage from
+     * somewhere else (a burn spell, a trigger): somebody who dies without that comes first. Of several, the strongest board.
+     */
+    private void chooseSureKill(final Combat combat) {
+        sure = null;
+        if (nextTurn || !ai.getController().isAI() || ai.getOpponents().size() < 2) {
+            return;
+        }
+        final Player before = defendingOpponent;
+        int most = 0;
+        Player best = null;
+        for (final Player opp : ai.getOpponents()) {
+            AITimeoutTracker.check();
+            if (!combat.getDefenders().contains(opp) || !opp.canLoseLife() || opp.cantLoseForZeroOrLessLife()) {
+                continue;
+            }
+            defendingOpponent = opp;
+            refreshCombatants(opp);
+            if (surelyDies()) {
+                final int board = opp == before ? Integer.MAX_VALUE : ComputerUtil.evaluateBoardPosition(ai, opp);
+                if (best == null || board > most) {
+                    best = opp;
+                    most = board;
+                }
+            }
+        }
+        defendingOpponent = best == null ? before : best;
+        refreshCombatants(defendingOpponent);
+        sure = best;
+    }
+
+    private boolean surelyDies() {
+        if (attackers.isEmpty() || ComputerUtil.hasAFogEffect(defendingOpponent, ai, true)) {
+            return false;
+        }
+        final List<Card> sorted = new ArrayList<>(attackers);
+        CardLists.sortByPowerDesc(sorted);
+        final List<Integer> hits = new ArrayList<>();
+        int mana = -1;
+        for (final Card a : sorted) {
+            final int tax = attackTax(a);
+            if (tax > 0) {
+                mana = mana < 0 ? ComputerUtilMana.getAvailableManaEstimate(ai, !nextTurn) : mana;
+                if (tax > mana) {
+                    continue;
+                }
+                mana -= tax;
+            }
+            hits.add(Math.max(0, ComputerUtilCombat.damageIfUnblocked(a, defendingOpponent, null, false)));
+        }
+        Collections.sort(hits);
+        int sum = 0;
+        int stopped = 0;
+        for (final Card b : blockers) {
+            stopped += 1 + Math.max(0, b.canBlockAdditional());
+        }
+        for (int i = 0; i < hits.size() - stopped && sum < defendingOpponent.getLife(); i++) {
+            sum += hits.get(i);
+        }
+        return sum >= defendingOpponent.getLife();
+    }
+
+    /** So many pairs of attacker and blocker are not looked at one by one. */
+    private static final int MOST_PAIRS = 3000;
+
+    /**
+     * Proliferate 0.3.8 (owner's game of Dec 27, 2026: the AI ran into walls while another player had no creature at all): the AI
+     * goes for the strongest board, whether or not its attack does anything there. When the blockers stop most of it, and it does at
+     * least twice as much elsewhere, it goes there, more likely to a strong board or somebody close to dead. Equal ones by chance, so
+     * nobody is always the one. A player far behind is only attacked for a reason ({@link #worthHitting}): most of those attacks were
+     * pokes at somebody with 33 life and nothing on the table. Without one the attack goes to the next open player, or stays home. But
+     * nobody pays to attack the strongest while more damage is free elsewhere. What stays home to block is decided
+     * afterwards, against all rivals, as for every attack.
+     */
+    private void chooseOpen(final Combat combat) {
+        if (nextTurn || !ai.getController().isAI() || ai.getOpponents().size() < 2 || attackers.isEmpty() || canKill(combat)) {
+            return; // (canKill is also true for the one chooseSureKill found)
+        }
+        final Player before = defendingOpponent;
+        final double there = combat.getDefenders().contains(before) && before.canLoseLife() ? likelyDamage() : 0;
+        final double all = unblockedDamage();
+        // an attack that costs mana (Ghostly Prison) has to be worth it as well: whoever takes more damage for free comes first
+        final boolean taxed = attackers.stream().anyMatch(a -> attackTax(a) > 0);
+        if (there > 0.4 * all && !taxed) {
+            return;
+        }
+        final double average = averageBoard();
+        final boolean nothing = there <= 0.36 * all; // each attacker can be blocked: likelyDamage counts a safe one for 0.35
+        final boolean strict = SmartAi.on(ai, SmartAi.OPEN_STRICT);
+        final boolean spare = !strict && nothing && !taxed && MyRandom.getRandom().nextBoolean();
+        boolean spared = false;
+        Player paid = null;
+        List<Card> onlyThese = null;
+        final List<Player> open = new ArrayList<>();
+        double bestScore = 0;
+        for (final Player opp : ai.getOpponents()) {
+            AITimeoutTracker.check();
+            if (opp == before || !combat.getDefenders().contains(opp) || !opp.canLoseLife() || opp.cantLoseForZeroOrLessLife()) {
+                continue;
+            }
+            defendingOpponent = opp;
+            refreshCombatants(opp);
+            final double through = likelyDamage();
+            if (through < 2 || through < (taxed ? 1.2 : 2) * there) {
+                continue;
+            }
+            final int board = ComputerUtil.evaluateBoardPosition(ai, opp);
+            if (strict && !taxed && board < FAR_BEHIND * average && !worthHitting(opp, through)) {
+                spared |= nothing;
+                final List<Card> these = nothing ? paidAttackers() : List.of();
+                if (!these.isEmpty() && (onlyThese == null || these.size() > onlyThese.size())) {
+                    paid = opp; // only the creatures that get something for it go, and only when nobody is worth the whole attack
+                    onlyThese = these;
+                }
+                continue;
+            }
+            if (!strict && !taxed && board < FAR_BEHIND * average && through * 2 < opp.getLife()) {
+                spared |= spare;
+                if (!nothing || spare) {
+                    continue; // far behind, and not dead soon
+                }
+            }
+            final double score = through * Math.max(1, board) * (1 + 10.0 / Math.max(5, opp.getLife()));
+            if (score > bestScore * 1.15) {
+                open.clear();
+            }
+            if (score >= bestScore / 1.15) {
+                open.add(opp);
+            }
+            bestScore = Math.max(bestScore, score);
+        }
+        defendingOpponent = !open.isEmpty() ? Aggregates.random(open) : paid != null ? paid : before;
+        refreshCombatants(defendingOpponent);
+        if (open.isEmpty() && paid != null) {
+            attackers.retainAll(onlyThese);
+        } else if (open.isEmpty() && spared) {
+            stayHome(combat);
+        }
+    }
+
+    /** With less than this share of what the AI's opponents have on average, a player is far behind. */
+    private static final double FAR_BEHIND = 0.7;
+
+    /**
+     * Is a player who is far behind worth the attack? When he is dead in two of them, when he has the crown or the initiative, or when
+     * he is about to come back: something on the table that works for him every turn, or many cards with the mana for them. All of it
+     * is there for everybody to see.
+     */
+    private boolean worthHitting(final Player opp, final double through) {
+        if (through * 2 >= opp.getLife() || opp.isMonarch() && ai.canBecomeMonarch() || opp.hasInitiative()) {
+            return true;
+        }
+        if (opp.getCardsIn(ZoneType.Hand).size() >= 5 && opp.getLandsInPlay().size() >= 6) {
+            return true;
+        }
+        return opp.getCardsIn(ZoneType.Battlefield).anyMatch(c -> c.isPlaneswalker() || ComputerUtilCard.engineBonus(c) > 0);
+    }
+
+    /** What an attack or its damage has to give the AI for a creature to go at somebody it would leave alone otherwise. */
+    private static final java.util.Set<ApiType> PAID = java.util.EnumSet.of(ApiType.Draw, ApiType.Token, ApiType.PutCounter, ApiType.PutCounterAll,
+            ApiType.Discard, ApiType.ChangeZone, ApiType.Dig, ApiType.Destroy, ApiType.GainControl, ApiType.Play, ApiType.Mana, ApiType.CopyPermanent);
+
+    /** The attackers nobody there can block that get something for the attack, or for the damage to a player. */
+    private List<Card> paidAttackers() {
+        return CardLists.filter(attackers, a -> blockers.stream().noneMatch(b -> CombatUtil.canBlock(a, b)) && (pays(a, "Self")
+                || a.getAttachedCards().anyMatch(e -> pays(e, "EquippedBy") || pays(e, "EnchantedBy") || pays(e, "AttachedBy"))));
+    }
+
+    private boolean pays(final Card host, final String who) {
+        if (!ai.equals(host.getController())) {
+            return false;
+        }
+        for (final Trigger t : host.getTriggers()) {
+            final boolean attacks = t.getMode() == TriggerType.Attacks && t.getParamOrDefault("ValidCard", "").contains(who);
+            final boolean damages = (t.getMode() == TriggerType.DamageDone || t.getMode() == TriggerType.DamageDoneOnce)
+                    && t.getParamOrDefault("ValidSource", "").contains(who) && t.getParamOrDefault("ValidTarget", "Player").matches("(Player|Opponent).*");
+            final SpellAbility sa = attacks || damages ? t.ensureAbility() : null;
+            if (sa != null && PAID.contains(sa.getApi())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Only the creatures that have to attack, or are gone after this turn, still do. */
+    private void stayHome(final Combat combat) {
+        attackers = CardLists.filter(attackers, c -> c.getSVar("MustAttack").equals("True") || c.getSVar("EndOfTurnLeavePlay").equals("True")
+                || ai.getOpponents().anyMatch(p -> mustAttack(c, p, combat)));
+    }
+
+    /**
+     * Proliferate 0.3.8 (players: "the AIs gang up on me"): every AI measures the table the same way, so all of them chose the same
+     * player in the same round. Who was attacked by another opponent since the AI's own last turn isn't attacked again when he doesn't
+     * die from it, unless he is ahead of the others. The attack goes where it gets through, else the attackers stay home. It looks at
+     * what everybody saw, never at who is a person.
+     */
+    private void chooseCalm(final Combat combat) {
+        if (nextTurn || !ai.getController().isAI() || ai.getOpponents().size() < 2 || attackers.isEmpty()
+                || !hitThisRound(defendingOpponent) || leads(defendingOpponent) || canKill(combat)) {
+            return;
+        }
+        final Player before = defendingOpponent;
+        final List<Player> others = new ArrayList<>();
+        final double average = averageBoard();
+        double best = 0;
+        for (final Player opp : ai.getOpponents()) {
+            AITimeoutTracker.check();
+            if (opp == before || !combat.getDefenders().contains(opp) || !opp.canLoseLife() || opp.cantLoseForZeroOrLessLife()
+                    || hitThisRound(opp) && !leads(opp)) {
+                continue;
+            }
+            defendingOpponent = opp;
+            refreshCombatants(opp);
+            final double through = likelyDamage();
+            if (through < 2 || through <= 0.36 * unblockedDamage()) {
+                continue; // into blockers: no reason to attack him instead
+            }
+            if (SmartAi.on(ai, SmartAi.OPEN_STRICT) && ComputerUtil.evaluateBoardPosition(ai, opp) < FAR_BEHIND * average && !worthHitting(opp, through)) {
+                continue; // not from one weak player to the next
+            }
+            if (through > best * 1.15) {
+                others.clear();
+            }
+            if (through >= best / 1.15) {
+                others.add(opp);
+            }
+            best = Math.max(best, through);
+        }
+        defendingOpponent = others.isEmpty() ? before : Aggregates.random(others);
+        refreshCombatants(defendingOpponent);
+        if (others.isEmpty()) {
+            stayHome(combat);
+        }
+    }
+
+    /** Another opponent of the AI attacked this player on his last turn. */
+    private boolean hitThisRound(final Player opp) {
+        return ai.getOpponents().anyMatch(p -> p != opp && p.getAttackedPlayersMyLastTurn().contains(opp));
+    }
+
+    /** Clearly ahead of the AI's other opponents on the table. */
+    private boolean leads(final Player opp) {
+        final PlayerCollection rest = ai.getOpponents();
+        rest.remove(opp);
+        double sum = 0;
+        for (final Player p : rest) {
+            sum += ComputerUtil.evaluateBoardPosition(ai, p);
+        }
+        return ComputerUtil.evaluateBoardPosition(ai, opp) > 1.2 * sum / Math.max(1, rest.size());
+    }
+
+    /** The mana it costs to attack the chosen opponent with this creature (Ghostly Prison, Propaganda), 0 for most. */
+    private int attackTax(final Card attacker) {
+        final Cost tax = CombatUtil.getAttackCost(ai.getGame(), attacker, defendingOpponent);
+        return tax == null || !tax.hasManaCost() ? 0 : tax.getCostMana().getMana().getCMC();
+    }
+
+    private double averageBoard() {
+        double sum = 0;
+        for (final Player opp : ai.getOpponents()) {
+            sum += ComputerUtil.evaluateBoardPosition(ai, opp);
+        }
+        return sum / ai.getOpponents().size();
+    }
+
+    private double unblockedDamage() {
+        double damage = 0;
+        for (final Card a : attackers) {
+            damage += Math.max(0, ComputerUtilCombat.damageIfUnblocked(a, defendingOpponent, null, false));
+        }
+        return damage;
+    }
+
     private boolean canKill(final Combat combat) {
-        return !attackers.isEmpty() && combat.getDefenders().contains(defendingOpponent) && defendingOpponent.canLoseLife() && doAssault();
+        return !attackers.isEmpty() && combat.getDefenders().contains(defendingOpponent) && defendingOpponent.canLoseLife()
+                && (defendingOpponent == sure || doAssault());
     }
 
     /**
@@ -1308,10 +1587,21 @@ public class AiAttackController {
         CardLists.sortByPowerDesc(sorted);
         final List<Card> left = new ArrayList<>(blockers);
         double damage = 0;
+        int mana = -1;
         for (final Card a : sorted) {
             final int d = ComputerUtilCombat.damageIfUnblocked(a, defendingOpponent, null, false);
             if (d <= 0) {
                 continue;
+            }
+            final int tax = SmartAi.on(ai, SmartAi.OPEN) ? attackTax(a) : 0;
+            if (tax > 0) {
+                if (mana < 0) {
+                    mana = ComputerUtilMana.getAvailableManaEstimate(ai, !nextTurn);
+                }
+                if (tax > mana) {
+                    continue; // no mana left to attack with this one
+                }
+                mana -= tax;
             }
             Card blocker = null;
             int danger = 0;
@@ -1539,7 +1829,32 @@ public class AiAttackController {
         return false;
     }
 
+    /**
+     * Proliferate 0.3.8 (owner, Dec 27, 2026: "a lot of times it targets a planeswalker immediately ... is that planeswalker actually a
+     * problem, or is another player the problem?"): every attack that didn't kill went at the planeswalkers first. Not when the player
+     * would be dead in two such attacks, and not at one that survives while it is a small part of what its controller has or loses less than half. One that is
+     * about to use its last ability always counts. The attackers a planeswalker doesn't need go at the player, as before.
+     */
+    private List<Card> worthAttacking(final List<Card> walkers) {
+        if (walkers.isEmpty() || attackers.isEmpty() || !SmartAi.on(ai, SmartAi.WALKER) || attackers.size() * blockers.size() > MOST_PAIRS) {
+            return walkers;
+        }
+        final double through = likelyDamage();
+        final boolean dying = defendingOpponent.canLoseLife() && !defendingOpponent.cantLoseForZeroOrLessLife()
+                && through >= 1 && through * 2 >= defendingOpponent.getLife();
+        final int board = ComputerUtil.evaluateBoardPosition(ai, defendingOpponent);
+        return CardLists.filter(walkers, pw -> {
+            final int loyalty = pw.getCounters(CounterEnumType.LOYALTY);
+            return ComputerUtilCard.nearLastAbility(pw)
+                    || !dying && (through >= loyalty || through * 2 >= loyalty && (50 + 20 * pw.getCMC() + 10 * loyalty) * 4 >= board);
+        });
+    }
+
+    /** What {@link #worthAttacking} said for this attack: the attackers that are left over later follow it. */
+    private List<Card> worthy;
+
     private GameEntity chooseDefender(final Combat c, final boolean bAssault) {
+        worthy = null;
         final FCollectionView<GameEntity> defs = c.getDefenders();
         if (defs.size() == 1) {
             return defs.getFirst();
@@ -1554,6 +1869,7 @@ public class AiAttackController {
         // 2. attack the chosen opponent's planeswalkers (unless Sanctum Lurker keeps them alive)
         List<Card> pwDefending = c.getDefendingPlaneswalkers().filter(pw -> defendingOpponent.sharesTeamWith(pw.getController())
                 && pw.getCounters(CounterEnumType.LOYALTY) > 0);
+        pwDefending = worthy = worthAttacking(pwDefending);
         if (!pwDefending.isEmpty()) {
             final Card pwNearUlti = ComputerUtilCard.getBestPlaneswalkerToDamage(pwDefending);
             return pwNearUlti != null ? pwNearUlti : ComputerUtilCard.getBestPlaneswalkerAI(pwDefending);
@@ -1651,15 +1967,26 @@ public class AiAttackController {
                 refreshCombatants(defendingOpponent);
             }
 
+            sure = null;
+            if (cleared == null && SmartAi.on(ai, SmartAi.SURE_KILL)) {
+                chooseSureKill(combat);
+            }
             // not when the creatures left at home are offered to the next opponent (cleared): that attack is about him alone
-            if (cleared == null && SmartAi.on(ai, SmartAi.TARGET)) {
+            if (sure == null && cleared == null && SmartAi.on(ai, SmartAi.TARGET)) {
                 chooseTargetByAttack(combat);
-            } else if (cleared == null && SmartAi.on(ai, SmartAi.FINISH)) {
+            } else if (sure == null && cleared == null && SmartAi.on(ai, SmartAi.FINISH)) {
                 chooseKill(combat);
+            }
+            if (cleared == null && !SmartAi.on(ai, SmartAi.TARGET) && SmartAi.on(ai, SmartAi.OPEN)
+                    && attackers.size() * blockers.size() <= MOST_PAIRS) {
+                chooseOpen(combat);
+            }
+            if (cleared == null && SmartAi.on(ai, SmartAi.CALM) && attackers.size() * blockers.size() <= MOST_PAIRS) {
+                chooseCalm(combat);
             }
 
             // TODO ideally requirements and attackMax are calculated first. so AI knows which attackers can't contribute
-            final boolean bAssault = doAssault();
+            final boolean bAssault = doAssault() || sure != null && defendingOpponent == sure;
 
             // Determine who will be attacked
             GameEntity defender = chooseDefender(combat, bAssault);
@@ -1726,7 +2053,7 @@ public class AiAttackController {
             // because creatures not chosen can't attack.
             if (!nextTurn) {
                 ExecutorService executor = Executors.newFixedThreadPool(
-                    Runtime.getRuntime().availableProcessors(), r -> {
+                    forge.util.GameClock.tape() != null ? 1 : Runtime.getRuntime().availableProcessors(), r -> { // Proliferate: one after the other when a copy of the game plays along
                         Thread t = Executors.defaultThreadFactory().newThread(r);
                         t.setDaemon(true);
                         return t;
@@ -1803,7 +2130,10 @@ public class AiAttackController {
                 }
 
                 try {
-                    executor.invokeAll(tasks, Math.max(1L, AITimeoutTracker.remainingNanos(id, timeoutNanos)), TimeUnit.NANOSECONDS);
+                    final List<java.util.concurrent.Future<Integer>> ran = executor.invokeAll(tasks, forge.util.GameClock.patience(Math.max(1L, AITimeoutTracker.remainingNanos(id, timeoutNanos))), TimeUnit.NANOSECONDS);
+                    if (forge.util.GameClock.tape() != null && ran.stream().anyMatch(java.util.concurrent.Future::isCancelled)) {
+                        forge.util.GameClock.tape().broken("the AI's attack took too long");
+                    }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 } finally {
@@ -2154,7 +2484,7 @@ public class AiAttackController {
             FCollection<GameEntity> possibleDefenders = new FCollection<>(defendingOpponent);
             // a planeswalker with no loyalty left that stays in play (Sanctum Lurker) is a waste of an attack
             possibleDefenders.addAll(CardLists.filter(defendingOpponent.getPlaneswalkersInPlay(),
-                    pw -> pw.getCounters(CounterEnumType.LOYALTY) > 0));
+                    pw -> pw.getCounters(CounterEnumType.LOYALTY) > 0 && (worthy == null || worthy.contains(pw))));
 
             while (!left.isEmpty()) {
                 AITimeoutTracker.check();
@@ -2297,6 +2627,93 @@ public class AiAttackController {
         }
         aiAggression = aggressionBefore;
         defendingOpponent = chosen;
+    }
+
+    /**
+     * Proliferate (fb-0479): "whenever this attacks, you may put a creature card from your hand onto the battlefield" (Kaalia of the
+     * Vast, Preeminent Captain). The attack only counted the creature's own damage, so a 2/2 stayed home as soon as the chosen
+     * player had something to block it. Called last: it goes at a player who can't block and kill it, or, when nobody is that open, for
+     * a better creature that the mana left can't pay for and that the player's blockers don't kill either.
+     */
+    public final void attackToDropFromHand(final Combat combat) {
+        if (nextTurn || !ai.getController().isAI() || combat.getAttackConstraints().getGlobalRestrictions().getMax() != null
+                || (combat.getAttackers().size() == 1 && countExaltedBonus(ai) > 0)) {
+            return;
+        }
+        final AiController aic = ((PlayerControllerAi) ai.getController()).getAi();
+        for (final Card c : ai.getCreaturesInPlay()) {
+            final Card drop = combat.isAttacking(c) || isLostByAttacking(c) ? null : bestDropByAttacking(c);
+            if (drop == null || notNeededAsBlockers(combat.getAttackers(), Lists.newArrayList(c)).isEmpty()) {
+                continue;
+            }
+            AITimeoutTracker.check();
+            final PlayerCollection opponents = ai.getOpponents();
+            // where the others go first, then the weakest
+            opponents.sort((p1, p2) -> {
+                final int attacked = Boolean.compare(combat.getAttackersOf(p1).isEmpty(), combat.getAttackersOf(p2).isEmpty());
+                return attacked != 0 ? attacked : Integer.compare(p1.getLife(), p2.getLife());
+            });
+            final boolean worthLosing = drop.getCMC() > ComputerUtilMana.getAvailableManaEstimate(ai)
+                    && ComputerUtilCard.evaluateCreature(drop) > ComputerUtilCard.evaluateCreature(c);
+            Player target = null;
+            int leastPower = Integer.MAX_VALUE;
+            for (final Player opp : opponents) {
+                if (!canAttackWrapper(c, opp) || CombatUtil.getAttackCost(ai.getGame(), c, opp) != null) {
+                    continue;
+                }
+                if (aic.safeAgainstEveryBlock(c, opp, combat)) {
+                    target = opp;
+                    break;
+                }
+                if (!worthLosing) {
+                    continue;
+                }
+                int power = 0;
+                for (final Card blocker : opp.getCreaturesInPlay()) {
+                    if (CombatUtil.canBlock(drop, blocker)) {
+                        power += blocker.hasKeyword(Keyword.DEATHTOUCH) ? 100 : Math.max(0, blocker.getNetCombatDamage());
+                    }
+                }
+                if (power < drop.getNetToughness() && power < leastPower) {
+                    leastPower = power;
+                    target = opp;
+                }
+            }
+            if (target == null) {
+                continue;
+            }
+            final boolean legalBefore = CombatUtil.validateAttackers(combat);
+            combat.addAttacker(c, target);
+            if (legalBefore && !CombatUtil.validateAttackers(combat)) {
+                combat.removeFromCombat(c); // "can't attack alone" and the like
+            }
+        }
+    }
+
+    /** The best creature card the AI's hand holds for this creature's own attack trigger, or null; nothing from a trigger with a condition or a cost, or that only lends it for the turn. */
+    private Card bestDropByAttacking(final Card attacker) {
+        for (final Trigger trigger : attacker.getTriggers()) {
+            if (!TriggerType.Attacks.equals(trigger.getMode()) || !"Card.Self".equals(trigger.getParam("ValidCard"))
+                    || trigger.getMapParams().entrySet().stream().anyMatch(e -> CONDITION_KEYS.contains(e.getKey())
+                            && !("Attacked".equals(e.getKey()) && "Opponent".equals(e.getValue())))) {
+                continue;
+            }
+            final SpellAbility sa = trigger.ensureAbility();
+            if (sa == null || !ApiType.ChangeZone.equals(sa.getApi()) || !"Hand".equals(sa.getParam("Origin"))
+                    || !"Battlefield".equals(sa.getParam("Destination")) || !sa.hasParam("Attacking") || !sa.hasParam("ChangeType")
+                    || sa.hasParam("DefinedPlayer") || sa.getParam("ChangeType").contains("X")
+                    || sa.hasParam("Cost") || sa.hasParam("AtEOT")
+                    || sa.getMapParams().keySet().stream().anyMatch(key -> key.startsWith("Condition") || "UnlessCost".equals(key))) {
+                continue;
+            }
+            sa.setActivatingPlayer(ai);
+            final CardCollection creatures = CardLists.filter(AbilityUtils.filterListByType(ai.getCardsIn(ZoneType.Hand), sa.getParam("ChangeType"), sa),
+                    Card::isCreature);
+            if (!creatures.isEmpty()) {
+                return ComputerUtilCard.getBestCreatureAI(creatures);
+            }
+        }
+        return null;
     }
 
     private static boolean canAttackPlayerOrTheirs(final Card c, final Player p, final Combat combat) {

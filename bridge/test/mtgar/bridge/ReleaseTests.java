@@ -166,6 +166,44 @@ final class ReleaseTests {
         return (java.nio.channels.FileChannel) f.get(null);
     }
 
+    /** fb-0505: Edge is switched off (its program starts and ends at once): the app opens in another browser and the server stays. */
+    static void noEdgeWindow() throws Exception {
+        if (!ProliferateMain.isWindows()) return;
+        java.util.concurrent.atomic.AtomicInteger loads = new java.util.concurrent.atomic.AtomicInteger(), gone = new java.util.concurrent.atomic.AtomicInteger();
+        com.sun.net.httpserver.HttpServer s = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        s.createContext("/", ex -> {
+            if (ex.getRequestURI().getPath().equals("/api/app/window-gone")) gone.incrementAndGet();
+            byte[] b = ("{\"pageLoads\": " + loads.get() + "}").getBytes(StandardCharsets.UTF_8);
+            ex.sendResponseHeaders(200, b.length);
+            ex.getResponseBody().write(b);
+            ex.close();
+        });
+        s.start();
+        String base = "http://127.0.0.1:" + s.getAddress().getPort();
+        java.util.List<String> opened = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        var usual = ProliferateMain.Launcherless.elsewhere;
+        ProliferateMain.Launcherless.testBrowsers = java.util.List.of(System.getenv("SystemRoot") + "/System32/where.exe");
+        ProliferateMain.Launcherless.elsewhere = (url, failed) -> opened.add(url);
+        try {
+            Process window = ProliferateMain.Launcherless.openAppWindow(base + "/app/", null);
+            ProliferateMain.watchWindow(window, base, false);
+            check(opened.equals(java.util.List.of(base + "/app/")), "the browser ended at once: another one opens the app: " + opened);
+            check(gone.get() == 0, "and the server is not told that the window is gone: " + gone.get());
+            check(ProliferateMain.Launcherless.openAppWindow(base + "/app/#/game", null) == null && opened.size() == 2, "the next window goes there too: " + opened);
+            ProliferateMain.Launcherless.macFellBack = false;
+            opened.clear();
+            window = ProliferateMain.Launcherless.openAppWindow(base + "/app/", null);
+            loads.incrementAndGet();   // the browser handed the page to a window that was open already
+            ProliferateMain.watchWindow(window, base, false);
+            check(opened.isEmpty() && gone.get() == 0, "the page is there: no second one, and the server stays: " + opened + " " + gone.get());
+        } finally {
+            ProliferateMain.Launcherless.testBrowsers = null;
+            ProliferateMain.Launcherless.elsewhere = usual;
+            ProliferateMain.Launcherless.macFellBack = false;
+            s.stop(0);
+        }
+    }
+
     /** 0.3.3: a launcher that only opened one more window ends once the server is gone, its window open or not. */
     static void secondClickLeaves() throws Exception {
         long old = ProliferateMain.goneMillis;
@@ -190,6 +228,34 @@ final class ReleaseTests {
         } finally {
             window.destroyForcibly();
             ProliferateMain.goneMillis = old;
+        }
+    }
+
+    /** 0.3.8: the window is closed and the server never answers: the launcher ends it; one that answers is told and left alone. */
+    static void stuckServerIsEnded() throws Exception {
+        long old = ProliferateMain.stuckMillis;
+        ProliferateMain.stuckMillis = 7000;
+        java.util.List<String> sleep = java.util.List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-cp", System.getProperty("java.class.path"), "mtgar.bridge.ReleaseTests", "sleep");
+        Process stuck = new ProcessBuilder(sleep).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        Process well = new ProcessBuilder(sleep).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        Path lock = Files.createTempDirectory("stuck").resolve("lockfile");   // nobody holds it: the window is closed
+        com.sun.net.httpserver.HttpServer web = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        try (java.net.ServerSocket silent = new java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))) {   // connects, never answers
+            java.util.List<String> asked = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+            web.createContext("/", ex -> { asked.add(ex.getRequestURI().getPath()); ex.sendResponseHeaders(200, -1); ex.close(); });
+            web.start();
+            ProliferateMain.endIfStuck("http://127.0.0.1:" + web.getAddress().getPort(), () -> well, lock);
+            check(well.isAlive() && asked.contains("/api/app/window-gone"), "a server that answers hears that the window is gone and ends by itself: " + asked);
+            ProliferateMain.endIfStuck("http://127.0.0.1:" + silent.getLocalPort(), () -> stuck, null);
+            check(stuck.isAlive(), "without a window of its own nothing is ended");
+            ProliferateMain.endIfStuck("http://127.0.0.1:" + silent.getLocalPort(), () -> stuck, lock);
+            check(stuck.waitFor(5, java.util.concurrent.TimeUnit.SECONDS), "a server that never answers is ended");
+        } finally {
+            web.stop(0);
+            stuck.destroyForcibly();
+            well.destroyForcibly();
+            ProliferateMain.stuckMillis = old;
+            ProliferateMain.endedStuck = false;
         }
     }
 
@@ -497,8 +563,11 @@ final class ReleaseTests {
         int ok = http.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:" + port + "/api/run/cancel"))
                 .POST(java.net.http.HttpRequest.BodyPublishers.ofString("{}")).build(), java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode();
         check(ok == 200, "a small POST still answers 200 (" + ok + ")");
-        int st = http.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:" + port + "/api/status")).build(),
-                java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode();
+        java.net.http.HttpResponse<Void> status = http.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://127.0.0.1:" + port + "/api/status?t=1.1")).build(),
+                java.net.http.HttpResponse.BodyHandlers.discarding());
+        int st = status.statusCode();
         check(st == 200, "GET /api/status still 200 after the refused bodies (" + st + ")");
+        // 0.3.8 (Thor, fb-0415): a browser that keeps it shows a test long gone after a restart
+        check("no-store".equals(status.headers().firstValue("Cache-Control").orElse("")), "no browser keeps /api/status: " + status.headers().map());
     }
 }

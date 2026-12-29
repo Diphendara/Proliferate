@@ -41,7 +41,7 @@ async function table(b, messages, phone) {
 const cases = {}, wurm = token(500, 'Craw Wurm', { token: false, power: 6, toughness: 4 }), tribbles = n => some(n, 600, i => token(i, 'Tribble Token', { power: 1, toughness: 1 }));
 
 for (const phone of [false, true]) {
-  const at = phone ? 'phone: ' : '', open = phone ? 'open' : 'unblocked';   // (a small card has no room for more)
+  const at = phone ? 'phone: ' : '', open = 'unblocked', inChips = l => phone ? [] : l;   // (a phone says it on the cards alone: count, line and skull; the words hid the creatures)
   cases[at + 'mixed pile'] = async b => {
     // fb-0260: seven Zombies look alike, four of them have decayed and can't block
     const z = [...some(3, 101, i => token(i, 'Zombie Token', flying)), ...some(4, 104, i => token(i, 'Zombie Token', decayed))];
@@ -58,8 +58,8 @@ for (const phone of [false, true]) {
     await t.click(600); await t.click(101, 7); await t.shot('block-seven');
     eq(at + 'seven clicks on the pile: seven block', (await t.cards('Zombie'))[0].replace('− ', ''), '×7 ×7');
     eq(at + '... two Tribbles are still open, said on their pile', await t.cards('Tribble'), ['×9 2 ' + open]);
-    eq(at + '... and in the box', (await t.chips()).filter(x => /^Not blocked/.test(x)), ['Not blocked: Craw Wurm, Tribble Token ×2']);
-    eq(at + '... one line for the seven blocks', (await t.chips()).filter(x => /→/.test(x)).map(x => x.replace(/\s*☠\s*|\s+/g, ' ')), ['Zombie Token ×7 → Tribble Token ×7 7 Tribble Token die']);
+    eq(at + '... and in the box', (await t.chips()).filter(x => /^Not blocked/.test(x)), inChips(['Not blocked: Craw Wurm, Tribble Token ×2']));
+    eq(at + '... one line for the seven blocks', (await t.chips()).filter(x => /→/.test(x)).map(x => x.replace(/\s*☠\s*|\s+/g, ' ')), inChips(['Zombie Token ×7 → Tribble Token ×7 7 Tribble Token die']));
     await t.press(/^Block/);
     eq(at + '... each blocks another Tribble', await t.sent(), some(7, 0, i => `${101 + i}>${600 + i}`).join(' ')); await t.close();
     const u = await table(b, question(some(7, 101, i => token(i, 'Zombie Token', flying)), [wurm, ...tribbles(4)]), phone);
@@ -71,7 +71,7 @@ for (const phone of [false, true]) {
     const t = await table(b, question(some(5, 101, i => token(i, 'Zombie Token', flying)), [wurm, ...tribbles(5)], () => true, 4), phone);
     await t.click(500); await t.click(101); await t.click(600); await t.click(101); await t.shot('block-lethal');
     eq(at + 'four of five Tribbles unblocked', await t.cards('Tribble'), ['×5 4 ' + open]);
-    eq(at + 'the box says where the damage comes from', (await t.chips()).filter(x => /damage|Not blocked/.test(x)), ['4 damage to you — LETHAL', 'Not blocked: Tribble Token ×4']);
+    eq(at + 'the box says where the damage comes from', (await t.chips()).filter(x => /damage|Not blocked/.test(x)), ['4 damage to you — LETHAL', ...inChips(['Not blocked: Tribble Token ×4'])]);
     await t.click(101, 3); eq(at + 'one more is open', await t.cards('Tribble'), ['×5 1 ' + open]); await t.close();
   };
   cases[at + 'mixed attackers'] = async b => {
@@ -148,7 +148,7 @@ for (const phone of [false, true]) {
     const [q] = question([bear], [wurm]), t = await table(b, [stop(q, { canBlock: true, cantBlock: [] }), q], phone);
     await t.p.keyboard.press('Space'); await sleep(550); await t.p.keyboard.press('Space'); await sleep(300);
     eq(at + 'Space pressed twice does not run through the blocks', [await main(t), (await t.p.evaluate(() => window.__replies.length))], ['No blocks', 1]);
-    await sleep(700); await t.p.keyboard.press('Space'); await sleep(300); eq(at + '... a press you meant does', await t.p.evaluate(() => window.__replies.length), 2); await t.close();
+    await sleep(1400); await t.p.keyboard.press('Space'); await sleep(300); eq(at + '... a press you meant does (after a pause of 1.5 s)', await t.p.evaluate(() => window.__replies.length), 2); await t.close();
   };
 }
 

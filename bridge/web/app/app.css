@@ -64,6 +64,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; }
+#live { top: 0; }   /* (below the page it made every page 1 px too high) */
 body {
   margin: 0;
   font: 15px/1.5 var(--font);
@@ -139,6 +140,8 @@ kbd {
   color: var(--ink-dim); font-weight: 550;
   transition: background var(--fast) var(--ease-out), color var(--fast) var(--ease-out), transform var(--fast) var(--ease-out);
 }
+html:not(.store-copy) .nav a.store-only, html.phone .nav a.store-only { display: none; }   /* Rate Proliferate: the Microsoft Store copy only (common/ratenote.js) */
+@media (max-height: 700px) { html.store-copy:not(.phone, .tablet) .nav { gap: 1px; } html.store-copy:not(.phone, .tablet) .nav a.nav-item { padding-block: 8px; } }   /* one entry more: "Server ready" stays in a low window */
 .nav a.nav-item:hover { background: rgba(255, 255, 255, 0.045); color: var(--ink); text-decoration: none; }
 .nav a.nav-item[aria-current="page"] {
   color: var(--ink);
@@ -372,15 +375,6 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .hero:hover .fan-card:nth-child(3) { transform: translate(-50%, -50%) rotate(10deg) translateX(20px) translateY(-6px); }
 .hero:hover .fan-card:nth-child(4) { transform: translate(-50%, -50%) rotate(28deg) translateX(58px); }
 
-.support-banner {
-  display: flex; align-items: center; gap: 14px; margin: 0 0 22px;
-  padding: 11px 12px 11px 18px; border-radius: 14px;
-  background: linear-gradient(90deg, rgba(244, 184, 96, 0.13), rgba(143, 124, 255, 0.08));
-  border: 1px solid rgba(244, 184, 96, 0.26);
-  animation: view-in var(--slow) var(--ease-out);
-}
-.support-banner .ico { color: var(--accent); }
-.support-banner .txt { flex: 1; font-size: 14px; }
 
 .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .tile {
@@ -589,11 +583,12 @@ img.rv-pic { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 }
 .preview.on { opacity: 1; transform: none; }
 /* fb-0136: the Lab's Cards tab (views/labcards.js) */
-.lc-bar { display: flex; justify-content: flex-end; margin: -6px 0 8px; }
+.lc-bar { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin: -6px 0 8px; }
+.lc-art { order: -1; }
 .lc-group { margin-bottom: 22px; }
 .lc-group h4 { margin: 0 0 8px; }
 .lc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; }
-.lc-card { position: relative; aspect-ratio: 63 / 88; border-radius: 4.75% / 3.4%; background: rgba(255, 255, 255, .04); }
+.lc-card { position: relative; isolation: isolate; aspect-ratio: 63 / 88; border-radius: 4.75% / 3.4%; background: rgba(255, 255, 255, .04); }
 .lc-card .card-img { --w: 100%; width: 100%; height: 100%; border-radius: inherit; }
 .lc-pr { position: absolute; left: 6px; right: 6px; bottom: 6px; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 4px 6px; border: 1px solid var(--line-strong); border-radius: 9px; background: rgba(8, 12, 18, .9); color: var(--ink); font: 600 12px/1.15 var(--font); cursor: pointer; opacity: 0; transition: opacity var(--fast, .12s); }
 .lc-card:hover .lc-pr, .lc-pr:focus-visible, .lc-card:focus-within .lc-pr { opacity: 1; }
@@ -610,8 +605,13 @@ html:not(.touch) .lc-pr svg { display: none; }
 .lc.stacks .lc-group { margin: 0; }
 .lc.stacks .lc-cards { display: block; }
 .lc.stacks .lc-card + .lc-card { margin-top: -120%; }   /* a card is 140% as high as wide: 20% shows, its name */
-.lc.stacks .lc-card:hover, .lc.stacks .lc-card:focus-within { z-index: 2; }
-.lc-card .card-img:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; }
+/* the card pointed at stays in its place in the stack: lifted over the others it covered the next four, and they couldn't be picked */
+html.touch .lc.stacks .lc-card:hover, .lc.stacks .lc-card:has(> .lc-pr:focus-visible) { z-index: 2; }
+/* which one it is: a thin line around what is seen of that one card, the name strip in a stack */
+.lc-card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.lc.stacks .lc-card:not(:last-child)::after { bottom: auto; aspect-ratio: 100 / 20; border-radius: 8px 8px 2px 2px; }
+.lc-card:hover::after, .lc-card:has(> .card-img:focus-visible)::after { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.lc-card .card-img:focus-visible { outline: none; box-shadow: none; }
 .lc.stacks .lc-n { top: 1.5%; }
 .lc.stacks .card-img .frame { inset: 0; padding-top: 5px; border-top: 1px solid var(--line-2, var(--line)); }   /* no picture (yet): the name fits the strip that shows */
 .lc.stacks .card-img .frame .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -650,10 +650,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; font-vari
 .range-bar .fair { position: absolute; top: -6px; bottom: -6px; width: 0; border-left: 2px dashed var(--accent); }
 
 /* ---------------------------------------------------------------- settings */
-.settings { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 28px; align-items: start; }
-.settings nav { position: sticky; top: 0; display: flex; flex-direction: column; gap: 2px; }
-.settings nav a { padding: 8px 12px; border-radius: 9px; color: var(--ink-dim); font-weight: 550; font-size: 14px; }
-.settings nav a:hover { background: rgba(255,255,255,.05); color: var(--ink); text-decoration: none; }
+/* (the tabs and the groups: R9 below) */
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .set-row:last-child { border-bottom: 0; }
 .set-row .lbl b { display: block; font-weight: 600; font-size: 14.5px; }
@@ -729,8 +726,6 @@ dialog.modal.wide { width: min(760px, calc(100vw / var(--a11y-zoom, 1) - 40px));
   .lab .left { position: static; }
   .hero { grid-template-columns: 1fr; }
   .hero-art { display: none; }
-  .settings { grid-template-columns: 1fr; }
-  .settings nav { display: none; }
 }
 @media (max-width: 820px) {
   :root { --nav-w: 64px; }
@@ -1069,7 +1064,7 @@ body:has(#tableLayer:not([hidden])) #updateNotices { display: none !important; }
 
 /* ---- Home: a short hero band, the six modes in one row, one row of recent decks */
 .home .hero { grid-template-columns: minmax(0, 1fr) auto; gap: 24px; padding: clamp(16px, 2.4vh, 28px) clamp(22px, 2.4vw, 40px); }
-.home .brand-hero { width: clamp(170px, 12vw, 240px); margin: 0 0 2px; }
+.home .brand-hero { width: clamp(170px, 12vw, 240px); margin: 0 0 6px; }
 .home .hero .page-head .eyebrow { margin-bottom: 2px; }
 .home .hero h1 { font-size: clamp(30px, 4vh, 42px); }
 .home .hero p { margin: 4px 0 clamp(10px, 1.6vh, 16px); max-width: 1100px; font-size: 15.5px; }
@@ -1140,25 +1135,41 @@ body:has(#tableLayer:not([hidden])) #updateNotices { display: none !important; }
 .opt-more > summary:hover { color: var(--ink); }
 .opt-more[open] > summary { margin-bottom: 8px; }
 .start-bar { position: sticky; bottom: 8px; z-index: 5; }
+html:not(.phone) .view:has(> .start-bar) { padding-bottom: 12px; }   /* (the page scrolled 13 px at 1920 x 1080 for nothing but this room) */
 @media (max-width: 1100px) { .setup2 { grid-template-columns: 1fr; } }
 
 /* ---- Deck Lab: list left, analysis right, filling the screen */
 .lab { grid-template-columns: clamp(360px, 25vw, 520px) minmax(0, 1fr); gap: 18px; }
 .lab .left textarea { min-height: 300px; height: calc(100vh - 362px); max-height: none; }
 
-/* ---- Settings: two columns of panels beside the section list */
-.settings { grid-template-columns: 180px minmax(0, 1fr); gap: 24px; }
-.settings > .stack { display: block; }
-.set-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: start; }
-.set-col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
-.set-col > .panel + .panel { margin-top: 0; }
-@media (max-width: 1700px) {
-  .set-cols { display: block; column-count: 2; column-gap: 18px; }
-  .set-col { display: contents; }
-  .set-col > * { break-inside: avoid; margin: 0 0 18px; }
+/* ---- Settings: tabs; the heading and the tabs never move, the open group is laid out in what is left of the window and scrolls by itself */
+html:not(.phone) .main:has(> .view[data-route="settings"]) { display: flex; flex-direction: column; }
+html:not(.phone) .view[data-route="settings"] { flex: 1 1 auto; width: 100%; min-height: 0; display: flex; flex-direction: column; padding-bottom: 0; }
+html:not(.phone) .view[data-route="settings"] > .page-head { flex: none; }
+html:not(.phone) .settings { flex: 1 1 auto; min-height: 260px; display: flex; flex-direction: column; }
+.set-tabs { flex: none; margin-bottom: 0; }
+html:not(.phone) .set-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; container: setbody / inline-size;
+  --side: clamp(18px, 1.4vw, 36px); margin: 0 calc(-1 * var(--side)) 0 -6px; padding: 16px calc(var(--side) - 10px) clamp(16px, 2.6vh, 36px) 6px; }   /* (the scroll bar lies in the page's own margin) */
+.set-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+html:not(.phone) .set-group:not(.on) { display: none; }
+.set-group > .panel, .set-group > .panel + .panel { margin: 0; }
+@container setbody (min-width: 800px) {
+  .set-group { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #set-stops { grid-template-columns: minmax(0, 1fr); }
+  #set-display { grid-template-areas: "display sound" "access sound"; grid-template-rows: auto 1fr; }
+  #s-display { grid-area: display; } #s-access { grid-area: access; } #s-sound { grid-area: sound; }
+  #set-data { grid-template-areas: "data insights" "data support"; grid-template-rows: auto 1fr; }
+  #s-data { grid-area: data; } #s-insights { grid-area: insights; } #s-support { grid-area: support; }
+  #s-stops { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 22px; }   /* the explanation beside the heading: one line less to scroll */
+  #s-stops > h2 { margin-bottom: 8px; } #s-stops > p { flex: 1 1 0; min-width: 0; margin: 0; }
+  .stops-in { flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; }
+  .settings .stops-in .step-grid { grid-template-columns: minmax(0, 1fr); }   /* the steps in their order, one under the other */
 }
-@media (max-width: 1240px) { .set-cols { column-count: 1; } }
-@media (max-width: 1500px) { html[data-text-size="130"] .set-cols { column-count: 1; } }
+@container setbody (min-width: 1900px) {
+  .stops-in { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  .stops-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; align-content: start; }
+  .stops-rows > .set-row:nth-last-child(2) { border-bottom: 0; }
+}
 /* Deck Lab overview (R9): commander beside the two charts on a wide panel; stacked (with a rule) when narrower */
 .lab > .panel + .panel { margin-top: 0; }
 .ov-row.has-cmd { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 24px; align-items: start; }
@@ -1179,6 +1190,10 @@ body:has(#tableLayer:not([hidden])) #updateNotices { display: none !important; }
 .settings .set-row { padding: 10px 0; }
 .settings .step-grid label { padding: 4px 10px; }
 /* Support (R9): a shorter hero on short windows */
+.support-hero .support-ways { justify-content: center; gap: 14px; }
+.support-hero p.small { margin: 14px auto 0; font-size: 13px; }
+.supporter-toggle { display: inline-flex; gap: 8px; align-items: center; margin: 12px auto 0; cursor: pointer; }
+.support-hero .supporter-thanks { margin-top: 6px; color: var(--accent); }
 .support-hero { padding: clamp(24px, 4.5vh, 56px) 40px; }
 .support-hero p { max-width: 820px; margin: 10px auto clamp(14px, 2.4vh, 26px); }
 
@@ -1271,26 +1286,18 @@ html.phone .bk-table td { white-space: normal; }
 .legal-in select { margin-left: 6px; }
 .opt-sw { gap: 8px 22px; }
 
-/* R10 (owner: "not intrusive"): the support message is one slim line under the decks, not a banner on top */
-.support-banner.support-line {
-  margin: clamp(8px, 1.4vh, 14px) 0 0; padding: 4px 6px 4px 14px; gap: 10px; border-radius: 10px;
-  background: transparent; border: 1px solid rgba(244, 184, 96, 0.14); animation: none;
-}
-.support-line .heart { color: var(--accent); font-size: 13px; opacity: .85; }
-.support-line .txt { font-size: 13px; color: var(--muted, #a9b1c6); }
-.support-line [data-donate] { color: var(--accent); }
-/* it sits in the "Your decks" heading row (no extra height), pushed right next to "Open library" */
-.section-title .support-line { margin: 0 12px 0 auto; padding: 2px 4px 2px 12px; }
-.section-title .support-line .btn { padding-top: 2px; padding-bottom: 2px; }
-.tw-over-support { margin: 10px 0 0; font-size: 13px; color: var(--muted, #a9b1c6); text-align: center; }
-.tw-over-support a { color: var(--accent, #f4b860); text-decoration: none; }
-.tw-over-support a:hover { text-decoration: underline; }
-.tw-over-support-x { background: none; border: 0; color: inherit; opacity: .55; cursor: pointer; font-size: 14px; padding: 0 4px; }
-.tw-over-support-x:hover { opacity: 1; }
-.tw-over-support-already { background: none; border: 0; color: inherit; opacity: .6; cursor: pointer; font-size: 12px; padding: 0 4px; text-decoration: underline dotted; }
-.tw-over-support-already:hover { opacity: 1; }
-.tw-over-support-done { opacity: .8; }
-.support-line .already { font-size: 12px; opacity: .7; }
+/* the quiet support line: on the result screen after a win, under a deck test's win rate (table/supportnote.js) */
+.support-note { margin: 12px auto; max-width: 520px; font-size: 13px; line-height: 1.5; color: var(--t-dim, var(--ink-dim, #a9b1c6)); text-align: center; }
+.support-note p { margin: 0; }
+.support-note-btns { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px 18px; margin-top: 4px; }
+.support-note :is(a, button) { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0 4px; background: none; border: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: none; }
+.support-note a { color: var(--accent, #f4b860); font-weight: 600; }
+.support-note :is(a, button):hover { text-decoration: underline; }
+html.phone .support-note :is(a, button), .tw-m .support-note :is(a, button) { min-height: 44px; }
+#results .support-note { margin: 24px auto 6px; max-width: 620px; }
+.tw-over-rate { margin: 10px 0; font-size: 13px; color: var(--muted, #a9b1c6); text-align: center; }
+.tw-over-rate a { color: var(--accent, #f4b860); text-decoration: none; }
+.tw-over-rate a:hover { text-decoration: underline; }
 
 /* R10 real curve: Deck Lab "Real curve" tab (views/labcurve.js) */
 .rc { display: flex; flex-direction: column; gap: 14px; }
@@ -1378,13 +1385,6 @@ html.phone .bk-table td { white-space: normal; }
 .opt-grid > .opt-sw:not(:has(> #duelPreset:not([hidden]), > #matchWrap:not([hidden]))) { display: none; }
 /* Play setup: the sticky Start bar floated 8 px above the window's edge and the panels showed through that gap */
 .start-bar { box-shadow: var(--shadow), 0 14px 0 0 var(--bg0); }
-/* Settings, narrow window (< 1100 px): the section list hides, and the panels sat in its 180 px column (one word a line) */
-@media (max-width: 1100px) { .settings { grid-template-columns: minmax(0, 1fr); } }
-/* Settings, wide window (3 columns): the last panel of each column fills it, so the three columns end on one line */
-@media (min-width: 1701px) {
-  .set-cols { align-items: stretch; }
-  .set-col > .panel:last-child { flex: 1 1 auto; }
-}
 /* About: the logo + Back block took half the header and pushed the title to the far right (1920: a 480 px gap);
    the Back button sat 30 px lower than on every other screen. Now: Back, logo, then the text, from the top. */
 .about-brand { align-items: flex-start; }
@@ -1392,6 +1392,8 @@ html.phone .bk-table td { white-space: normal; }
 /* About, "Keys and mouse in a game": the key list and the mouse list are two grids; their text columns started at
    different places (key column ~120 px, mouse column ~70 px). One minimum width lines them up. */
 .about-cols .keys { grid-template-columns: minmax(128px, max-content) 1fr; }
+/* "The buttons in a game": one long name took nearly half the width and squeezed every text beside it; it wraps now */
+.about-cols .howto-dl.keys { grid-template-columns: minmax(96px, 26%) minmax(0, 1fr); }
 /* Update chip (sidebar): its first line was cut off ("Proliferate 0.3.0 is re…"); it wraps to a second line instead */
 #updateNotices .upd-chip .upd-line { align-items: flex-start; }
 #updateNotices .upd-chip .upd-line span { white-space: normal; overflow: visible; }

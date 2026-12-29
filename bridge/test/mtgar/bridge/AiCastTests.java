@@ -24,6 +24,9 @@ import forge.ai.SmartAi;
  *   aiCastMoments   Turnabout, Mandate of Peace, Reverse the Sands, Sacrifice, Summoner's Pact ...: each at its moment, not before
  *   aiCastChances   Desolation Giant, Moonmist, Storm King's Thunder ...: a board of their own each
  *   aiCastReturns   Unspeakable Symbol, Claws of Gix, Soulgorger Orgg, Cataclysm, Winnowing ...: no longer against their own player
+ *   aiCastWaits     Alchemist's Gambit, Quiet Speculation, Peer Pressure, Early Harvest, Dust of Moments ...: cast when their moment is there
+ *   aiCastFights    Outmaneuver, Dragonrage, Foul-Tongue Shriek, Bioshift, Reroute, Hallow ...: in a fight or on the stack
+ *   aiCastSense     Glorious End, Magus of the Bazaar, Volcano Hellion, Firestorm, Covetous Elegy ...: not against their own player
  */
 final class AiCastTests {
     private AiCastTests() {}
@@ -33,7 +36,8 @@ final class AiCastTests {
             { "aiCastAttack", "always" }, { "aiCastDefence", "always" }, { "aiCastX", "always" }, { "aiCastTwice", "always" }, { "aiCastRedirect", "always" },
             { "aiCastMana", "always" }, { "aiCastRisk", "always" }, { "aiCastCreatures", "always" },
             { "aiCastAbilities", "always" }, { "aiCastPrecons", "always" },
-            { "aiCastMoments", "always" }, { "aiCastChances", "always" }, { "aiCastReturns", "always" } };
+            { "aiCastMoments", "always" }, { "aiCastChances", "always" }, { "aiCastReturns", "always" },
+            { "aiCastWaits", "always" }, { "aiCastFights", "always" }, { "aiCastSense", "always" } };
 
     static void run(String name) throws Exception {
         try {
@@ -58,6 +62,9 @@ final class AiCastTests {
                 case "aiCastMoments" -> moments();
                 case "aiCastChances" -> chances();
                 case "aiCastReturns" -> returns();
+                case "aiCastWaits" -> waits();
+                case "aiCastFights" -> fights();
+                case "aiCastSense" -> sense();
                 default -> throw new IllegalArgumentException("no such test " + name);
             }
         } finally { SmartAi.test = null; }
@@ -421,6 +428,94 @@ final class AiCastTests {
         AiChoiceTests.Findings f = new AiChoiceTests.Findings();
         AiChoiceTests.Seat a = play(f, "Goblin Welder", 5, null, "p1battlefield=Goblin Welder;Pilgrim's Eye;Mountain", "p1graveyard=Wurmcoil Engine", "p0battlefield=Forest;Wall of Wood");
         f.check(a.on("Opponent", "Wurmcoil Engine") == 1, "Goblin Welder: Pilgrim's Eye for the Wurmcoil Engine: " + a.log);
+        f.done();
+    }
+
+    /** It is cast once or more on this board, and the AI without the rules leaves it in the hand. */
+    private static AiChoiceTests.Seat used(AiChoiceTests.Findings f, String card, int until, Brain you, String... lines) throws Exception {
+        AiChoiceTests.Seat s = play(f, card, until, you, lines);
+        f.check(!s.cast("Opponent", card).isEmpty(), card + " is used: " + s.log);
+        return s;
+    }
+
+    private static void waits() throws Exception {
+        AiChoiceTests.Findings f = new AiChoiceTests.Findings();
+        String lib = "p1library=" + many("Hill Giant", 25), bare = "p0battlefield=Forest", rich = "p0battlefield=Forest;Serra Angel;Colossal Dreadmaw;Wurmcoil Engine;Hill Giant;Sol Ring";
+        used(f, "Alchemist's Gambit", 3, null, "p1hand=Alchemist's Gambit", "p1battlefield=" + many("Island", 4) + ";" + many("Mountain", 4), "p1library=" + many("Island", 25), bare);
+        used(f, "Quiet Speculation", 3, null, "p1hand=Quiet Speculation", "p1battlefield=Island;Island", "p1library=" + many("Think Twice", 20), bare);
+        used(f, "Insidious Dreams", 3, null, "p1hand=Insidious Dreams;Swamp;Swamp;Swamp", "p1battlefield=" + many("Swamp", 4), lib, bare);
+        used(f, "Decree of Annihilation", 3, null, "p1hand=Decree of Annihilation", "p1battlefield=" + many("Mountain", 10), "p1library=" + many("Shock", 25), rich + ";" + many("Serra Angel", 6));
+        used(f, "Sway of the Stars", 3, null, "p1hand=Sway of the Stars", "p1battlefield=" + many("Island", 10), "p1library=" + many("Shock", 25), rich + ";" + many("Serra Angel", 6));
+        AiChoiceTests.Seat a = used(f, "Peer Pressure", 3, null, "p1hand=Peer Pressure", "p1battlefield=" + many("Island", 4) + ";Hill Giant;Hill Giant", lib, "p0battlefield=Forest;Inferno Titan");
+        f.check(a.on("Opponent", "Inferno Titan") == 1, "Peer Pressure takes the Titan with two Giants: " + a.log);
+        used(f, "Early Harvest", 3, null, "p1hand=Early Harvest;Colossal Dreadmaw;Colossal Dreadmaw", "p1battlefield=" + many("Forest", 9), "p1library=" + many("Shock", 25), bare);
+        AiChoiceTests.Seat b = used(f, "Kamahl's Summons", 3, null, "p1hand=Kamahl's Summons;Air Elemental;Air Elemental;Air Elemental", "p1battlefield=" + many("Forest", 4), "p1library=" + many("Shock", 25), bare);
+        f.check(b.on("Opponent", "Bear Token") + b.on("Opponent", "Bear") >= 3, "Kamahl's Summons makes three Bears: " + b.log);
+        used(f, "Spellbinder", 3, null, "p1hand=Spellbinder;Lightning Bolt", "p1battlefield=" + many("Mountain", 7) + ";Wind Drake", "p1library=" + many("Mountain", 25), bare);
+        AiChoiceTests.Seat c = used(f, "Dust of Moments", 3, null, "p1hand=Dust of Moments", "p1battlefield=" + many("Plains", 3), "p1exile=Ancestral Vision|Counters:TIME=3", lib, bare);
+        f.check(!c.cast("Opponent", "Ancestral Vision").isEmpty(), "Dust of Moments brings the Vision: " + c.log);
+        AiChoiceTests.Seat d = used(f, "Timecrafting", 3, null, "p1hand=Timecrafting", "p1battlefield=" + many("Mountain", 5), "p1exile=Ancestral Vision|Counters:TIME=4", lib, bare);
+        f.check(!d.cast("Opponent", "Ancestral Vision").isEmpty(), "Timecrafting brings the Vision: " + d.log);
+        used(f, "Sage of Ancient Lore", 3, null, "p1hand=Sage of Ancient Lore;Shock;Shock", "p1battlefield=" + many("Forest", 5), "p1library=" + many("Shock", 25), bare);
+        f.done();
+    }
+
+    /** Blocks with everything it can. */
+    private static com.google.gson.JsonObject blockAll(com.google.gson.JsonObject d) {
+        if (!BoardsQaTests.is(d, "block")) return null;
+        System.out.println("     block: " + d.get("options"));
+        int[] all = new int[d.getAsJsonArray("options").size()];
+        for (int i = 0; i < all.length; i++) all[i] = i;
+        return BoardsQaTests.pick(d, all);
+    }
+
+    private static void fights() throws Exception {
+        AiChoiceTests.Findings f = new AiChoiceTests.Findings();
+        String lib = "p1library=" + many("Mountain", 25);
+        AiChoiceTests.Seat a = used(f, "Outmaneuver", 3, () -> AiCastTests::blockAll, "p0life=6", "p1hand=Outmaneuver", "p1battlefield=" + many("Mountain", 3) + ";Craw Wurm", lib, "p0battlefield=Forest;Wall of Stone");
+        f.check(a.life("You") <= 0 || a.game.getPhaseHandler().getTurn() == 2, "Outmaneuver wins: " + a.log);
+        used(f, "Foul-Tongue Shriek", 3, null, "p1hand=Foul-Tongue Shriek", "p1battlefield=Swamp;Hill Giant;Hill Giant;Hill Giant", "p1library=" + many("Swamp", 25), "p0battlefield=Forest");
+        used(f, "Dragonrage", 3, null, "p1hand=Dragonrage", "p1battlefield=" + many("Mountain", 4) + ";Hill Giant;Hill Giant;Hill Giant", lib, "p0battlefield=Forest");
+        used(f, "Mercadia's Downfall", 3, null, "p1hand=Mercadia's Downfall", "p1battlefield=" + many("Mountain", 3) + ";Hill Giant", lib, "p0battlefield=" + many("Badlands", 6));
+        AiChoiceTests.Seat b = used(f, "Bioshift", 2, () -> AiChoiceTests.castAt("Murder", "Grizzly Bears"), "p0hand=Murder", "p1hand=Bioshift", "p1battlefield=Island;Forest;Grizzly Bears|Counters:P1P1=4;Serra Angel", "p1library=" + many("Forest", 25), "p0battlefield=Swamp;Swamp;Swamp");
+        System.out.println("  Bioshift " + b.cast("Opponent", "Bioshift"));
+        used(f, "Reroute", 2, () -> { boolean[] done = { false }; return d -> {
+            if (BoardsQaTests.is(d, "target") && BoardsQaTests.opt(d, "Llanowar Elves") >= 0) return BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Llanowar Elves"));
+            if (!done[0] && BoardsQaTests.is(d, "priority") && BoardsQaTests.opt(d, "Prodigal Pyromancer") >= 0) { done[0] = true; return BoardsQaTests.pick(d, BoardsQaTests.opt(d, "Prodigal Pyromancer")); }
+            return null; }; }, "p1hand=Reroute", "p1battlefield=Mountain;Mountain;Llanowar Elves", lib, "p0battlefield=Forest;Prodigal Pyromancer;Birds of Paradise");
+        AiChoiceTests.Seat c = used(f, "Hallow", 2, () -> AiChoiceTests.castAt("Lava Axe", "Opponent"), "p0hand=Lava Axe", "p1hand=Hallow", "p1battlefield=Plains", "p1library=" + many("Plains", 25), "p0battlefield=" + many("Mountain", 5));
+        f.check(c.life("Opponent") == 35, "Hallow turns the Lava Axe into life: " + c.life("Opponent") + " " + c.log);
+        AiChoiceTests.Seat d = used(f, "Stunning Reversal", 2, () -> AiChoiceTests.attackAll(), "p1life=5", "p1hand=Stunning Reversal", "p1battlefield=" + many("Swamp", 4), "p1library=" + many("Swamp", 25), "p0battlefield=Forest;Colossal Dreadmaw");
+        f.check(d.life("Opponent") == 1, "Stunning Reversal instead of losing: " + d.life("Opponent") + " " + d.log);
+        f.done();
+    }
+
+    private static void sense() throws Exception {
+        AiChoiceTests.Findings f = new AiChoiceTests.Findings();
+        String lib = "p1library=" + many("Mountain", 25), ge = "Glorious End", mb = "Magus of the Bazaar", vh = "Volcano Hellion", fs = "Firestorm", ce = "Covetous Elegy", gg = "Goblin Game";
+        AiChoiceTests.Seat a = AiChoiceTests.board(2, 2, AiChoiceTests.attackAll(), "p1life=9", "p1hand=" + ge, "p1battlefield=" + many("Mountain", 3), lib, "p0battlefield=Forest;Colossal Dreadmaw");
+        f.check(a.cast("Opponent", ge).isEmpty(), ge + " loses the game: not while the attack leaves it three life: " + a.log);
+        AiChoiceTests.Seat a2 = play(f, ge, 2, AiChoiceTests::attackAll, "p1life=6", "p1hand=" + ge, "p1battlefield=" + many("Mountain", 3), lib, "p0battlefield=Forest;Colossal Dreadmaw");
+        f.check(a2.cast("Opponent", ge).stream().filter(l -> l.contains("BLOCKERS")).count() == 1 && a2.life("Opponent") == 6, ge + " when the attack kills it: " + a2.log);
+        AiChoiceTests.Seat b = AiChoiceTests.board(2, 5, null, "p1hand=Colossal Dreadmaw;Colossal Dreadmaw", "p1battlefield=Island;" + mb, "p1library=" + many("Colossal Dreadmaw", 25), "p0battlefield=Forest");
+        f.check(b.cast("Opponent", mb).isEmpty(), mb + " doesn't throw its hand away: " + b.log);
+        AiChoiceTests.Seat c = play(f, vh, 3, null, "p1hand=" + vh, "p1battlefield=" + many("Mountain", 4), lib, "p0battlefield=Forest;Serra Angel");
+        f.check(c.on("You", "Serra Angel") == 0 && c.on("Opponent", vh) == 1 && c.life("Opponent") == 26, vh + " kills the Angel for four life: " + c.life("Opponent") + " " + c.log);
+        AiChoiceTests.Seat d = AiChoiceTests.board(2, 3, null, "p1hand=" + fs + ";Mountain;Mountain;Mountain", "p1battlefield=Mountain;Mountain", lib, "p0battlefield=Forest;Wind Drake");
+        f.check(d.cast("Opponent", fs).isEmpty(), fs + " doesn't pay three cards for a Wind Drake: " + d.log);
+        AiChoiceTests.Seat e = AiChoiceTests.board(2, 3, null, "p1hand=" + ce + ";Colossal Dreadmaw;Swamp", "p1battlefield=" + many("Scrubland", 6) + ";Serra Angel;Serra Angel;Air Elemental;Juggernaut", "p1library=" + many("Swamp", 25), "p0battlefield=Forest;Hill Giant");
+        f.check(e.cast("Opponent", ce).isEmpty(), ce + " doesn't give up its own creatures for a Treasure: " + e.log);
+        AiChoiceTests.Seat g = play(f, ce, 3, null, "p1hand=" + ce, "p1battlefield=" + many("Scrubland", 6), "p1library=" + many("Swamp", 25), "p0battlefield=Forest;Hill Giant;Hill Giant;Serra Angel;Air Elemental");
+        f.check(g.cast("Opponent", ce).size() == 1, ce + " on their side: " + g.log);
+        AiChoiceTests.Seat h = AiChoiceTests.board(2, 3, null, "p1life=12", "p1hand=" + gg, "p1battlefield=" + many("Mountain", 7), lib, "p0battlefield=Forest");
+        f.check(h.cast("Opponent", gg).isEmpty(), gg + " not when it is behind: " + h.log);
+        AiChoiceTests.Seat h2 = play(f, gg, 3, null, "p0life=15", "p1life=30", "p1hand=" + gg, "p1battlefield=" + many("Mountain", 7), lib, "p0battlefield=Forest");
+        f.check(h2.cast("Opponent", gg).size() == 1 && h2.life("Opponent") > 0, gg + " when it is far ahead: " + h2.life("Opponent") + " " + h2.log);
+        String de = "Desecration Elemental", swamps = many("Swamp", 4);
+        AiChoiceTests.Seat i = AiChoiceTests.board(2, 3, null, "p1hand=" + de, "p1battlefield=" + swamps + ";Serra Angel;Air Elemental", "p1library=" + many("Swamp", 25), "p0battlefield=Forest");
+        f.check(i.cast("Opponent", de).isEmpty(), de + " doesn't eat the Angel: " + i.log);
+        AiChoiceTests.Seat i2 = play(f, de, 3, null, "p1hand=" + de, "p1battlefield=" + swamps + ";Llanowar Elves;Llanowar Elves;Grizzly Bears", "p1library=" + many("Swamp", 25), "p0battlefield=Forest");
+        f.check(i2.on("Opponent", de) == 1, de + " with small ones to feed it: " + i2.log);
         f.done();
     }
 }

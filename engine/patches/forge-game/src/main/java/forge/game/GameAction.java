@@ -722,7 +722,7 @@ public class GameAction {
             timestamp = game.getNextTimestamp();
             cause.setSVar("StaticEffectTimestamp", String.valueOf(timestamp));
         }
-        String name = "Static Effect #" + cause.getId();
+        String name = "Static Effect #" + game.getEffectNumber(cause.getId()); // Proliferate (0.3.8): a number of this game, not of the program
         // check if this isn't the first card being moved
         Optional<Card> opt = IterableUtil.tryFind(cause.getActivatingPlayer().getZone(ZoneType.Command).getCards(), CardPredicates.nameEquals(name));
 
@@ -1065,6 +1065,10 @@ public class GameAction {
 
         // run Game Commands early
         c.runChangeControllerCommands();
+        if (game.getZoneOf(c) != oldBattlefield || !controller.equals(c.getController())) {   // Proliferate: one of them has moved it already, or it is somebody else's now
+            controllerChangeZoneCorrection(c);
+            return;
+        }
 
         game.getTriggerHandler().suppressMode(TriggerType.ChangesZone);
 

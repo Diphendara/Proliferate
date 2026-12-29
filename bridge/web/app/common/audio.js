@@ -80,7 +80,9 @@ function ensureContext() {
   music.connect(duck).connect(master);
   effects.connect(comp).connect(effectsBoost).connect(master);
   ui.connect(master);
-  buses = { master, music, duck, effects, effectsBoost, ui, limiter };
+  const away = ctx.createGain();                       // playAway: may be heard while the window is hidden
+  away.connect(limiter);
+  buses = { master, music, duck, effects, effectsBoost, ui, away, limiter };
   applyVolumes();
   return ctx;
 }
@@ -93,6 +95,7 @@ function applyVolumes() {
   set(buses.effects, Math.min(1, curve(settings.effects)));      // up to 100%: into the compressor, as before
   set(buses.effectsBoost, Math.max(1, curve(settings.effects))); // above 100%: after it, so the boost is heard
   set(buses.ui, curve(settings.ui));
+  set(buses.away, awayLevel());
 }
 /** R8: silent while the window is hidden or minimised (setting "muteInBackground", on by default). */
 let serverQuiet = false;   // a test server started with --quiet true: never any sound
@@ -230,6 +233,28 @@ export function play(name, opts = {}) {
     fetchBuffer(variantUrl(name, v)).then(buf => start(buf, name, m, opts, bus)).catch(e => note({ name, dropped: 'decode', error: String(e.message || e) }));
   });
   return true;
+}
+
+/**
+ * Somebody joins or answers while another window is in front (awaynote.js): one gentle bell. "Silent when Proliferate is in the background"
+ * counts for it too, unless the player ticked "Tell me when someone joins" (chosen). Muted, a volume at 0 and a --quiet server keep it silent. A room with friends starts at 5%,
+ * for the talk on Discord, and nobody would hear it: there it has the usual volume, unless the player chose one for games with friends.
+ */
+function awayLevel() {
+  const m = withPeople && settings.friendsMaster !== AUDIO_DEFAULTS.friendsMaster ? settings.friendsMaster : settings.master;
+  return settings.muted || serverQuiet ? 0 : curve(m) * curve(settings.ui);
+}
+export async function playAway(chosen = false) {
+  const name = 'turn_start';
+  await statusP;   // (a --quiet server is known)
+  const c = ensureContext(), silent = !c || leaving || awayLevel() === 0 || !chosen && hiddenMute();
+  note({ name, bus: 'away', silent: silent || undefined, ctx: c ? c.state : 'none' });
+  if (silent) return false;
+  if (c.state === 'suspended') c.resume().catch(() => {});
+  await manifests();
+  const m = sfxManifest[name];
+  if (!m) return false;
+  try { start(await fetchBuffer(variantUrl(name, 1)), name, m, { pitch: 0 }, 'away'); return true; } catch (e) { note({ name, dropped: 'decode', error: String(e.message || e) }); return false; }
 }
 
 function start(buf, name, m, opts, bus) {
@@ -412,7 +437,7 @@ const CLICKABLE = 'button, .btn, .nav-item, [role="button"], .tw-btn, .tw-primar
 addEventListener('pointerdown', e => {
   if (e.button !== 0) return;
   const b = e.target.closest?.(CLICKABLE);
-  if (!b || b.disabled || b.getAttribute('aria-disabled') === 'true') return;
+  if (!b || b.disabled || b.getAttribute('aria-disabled') === 'true' || b.closest('.ol-join-page')) return;   // (a friend's page in the browser has no click sounds)
   play('ui_click', { bus: 'ui', pitch: 60, gain: b.matches('.tw-primary-btn, .btn.primary, .primary') ? 1 : 0 });
 }, { capture: true, passive: true });
 let hoverEl = null;

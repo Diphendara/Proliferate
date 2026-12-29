@@ -39,6 +39,10 @@ async function lost(p, touch) {
   for (const c of await look()) seen.add(c);
   return Array.from({ length: n }, (_, i) => i).filter(i => !seen.has(i));
 }
+/** A very large board takes up to 3 s to open (phone, several hundred permanents), in two or three steps: wait until the hand has not moved for 1.2 s, 15 s at most. */
+async function settled(p) {
+  for (let was = '', same = 0, i = 0; i < 75 && same < 6; i++) { const now = await p.evaluate(() => [...document.querySelectorAll('.tw-hand > .tw-card')].map(e => { const r = e.getBoundingClientRect(); return Math.round(r.left / 4) + ',' + Math.round(r.top / 4); }).join(' ')); same = now && now === was ? same + 1 : 0; was = now; await sleep(200); }
+}
 const SIZES = [['1366x768', 1366, 768], ['1920x1080', 1920, 1080], ['900x620', 900, 620], ['390x844', 390, 844, true], ['844x390', 844, 390, true]];
 const cases = {};
 for (const [name, width, height, phone] of SIZES) for (const [what, o] of Object.entries({ plain: {}, tray: { tray: 3 }, board: { from: 'r14b-extreme' }, attack: { from: 'r18a-goad', keep: true }, large: { large: true, log: true } }))
@@ -47,7 +51,7 @@ for (const [name, width, height, phone] of SIZES) for (const [what, o] of Object
     await p.setViewportSize({ width, height });
     let m; await ctx.route('**/fixtures/made-up.json', r => r.fulfill({ json: m }));
     for (const n of [8, 12, 20, 30]) {
-      m = hand(n, o); await p.goto(`${ORIGIN}/app/table/standalone.html?fixture=made-up&steps=reply&n=${n}`); await sleep(1600);
+      m = hand(n, o); await p.goto(`${ORIGIN}/app/table/standalone.html?fixture=made-up&steps=reply&n=${n}`); await sleep(1000); await settled(p);
       if (o.log && !phone) { await p.locator('.tw-top button').filter({ hasText: 'Log' }).first().click(); await sleep(500); }
       const look = () => p.evaluate(() => [...document.querySelectorAll('.tw-hand > .tw-card')].map(e => Math.round(e.getBoundingClientRect().left / 4)).join()), at = [];
       for (let i = 0; i < 6; i++) { at.push(await look()); await sleep(70); }
@@ -81,13 +85,15 @@ for (const [name, width, height] of SIZES.filter(s => s[3])) cases[`${name} fing
   await close();
 };
 
-const b = await browser();
-try {
+// a fresh Chrome for each case: after some ten cases in one its page fell over (c0000005, a fault in Chrome), whatever the copy
+const errors = [];
+{
   for (const [name, run] of Object.entries(cases)) {
     if (only.length && !only.some(o => name.includes(o))) continue;
-    try { await run(b); } catch (e) { failed++; console.log(`FAIL ${name} stopped: ${e && e.message || e}`); }
+    const b = await browser();
+    try { await run(b); } catch (e) { failed++; console.log(`FAIL ${name} stopped: ${e && e.message || e}`); } finally { errors.push(...b.errors); await b.close(); }
   }
-  eq('no page errors', b.errors, []);
-} finally { await b.close(); }
+  eq('no page errors', errors, []);
+}
 console.log(failed ? `${failed} FAILED` : `ALL ${passed} PASSED`);
 process.exitCode = failed || !passed ? 1 : 0;

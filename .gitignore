@@ -14,6 +14,7 @@ data/keys.json
 
 # ---- Forge engine: re-cloned at the pinned commit (engine/FORGE_COMMIT), ~60k files / 700 MB ----
 engine/forge/
+engine/ordered-patches/
 engine/build.log
 engine/sim-game1.log
 

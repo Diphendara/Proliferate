@@ -392,7 +392,7 @@ public final class DeckImport {
                     || rest.matches(".*\\s#\\s*!\\s*[Cc]ommander.*")) target = DeckSection.Commander;
             String finish = Printings.finishOf(rest);   // only said ("Foil"), never drawn
             rest = rest.replaceAll("\\*[A-Za-z][A-Za-z-]*\\*", "").replaceAll("\\^[^^]*\\^", "").replaceAll("<[^>]*>", "")
-                    .replaceAll("\\s+#.*$", "").trim();
+                    .replaceAll("(?<![)\\]])\\s+#.*$|\\s+#(?!\\d+[a-z]?\\s*$).*$", "").trim();   // a comment, not the number in "(CLB) #47"
             rest = rest.replaceAll("\\s*\\[[^\\]]*[a-z ][^\\]]*\\]\\s*$", "").trim();   // Archidekt [Category] (not [SET])
             String set = null, number = null;
             // 0.3.3 (checklist A-158): a .dck line "1 Sol Ring|C21|[263]" says the exact printing: Forge reads it itself
@@ -409,7 +409,7 @@ public final class DeckImport {
             if (set == null && m.matches()) {
                 rest = m.group(1).trim();
                 set = m.group(2).toUpperCase();
-                number = m.group(3);   // 0.3.3 (checklist B-180): "(C21) 263": that printing, when the set has several
+                number = m.group(3) == null ? null : m.group(3).replaceFirst("^#", "");   // 0.3.3 (checklist B-180): "(C21) 263": that printing, when the set has several
             }
             if (rest.isEmpty()) {   // R15 screens-firstrun: only markers or tags ("1 <b>"): it used to be an HTTP 500
                 // 0.3.3 (checklist A-149): "1 (M21) 15": a count and no name is a card that got lost, so it is listed like a name
@@ -429,6 +429,7 @@ public final class DeckImport {
             }
             PaperCard card = dck ? FModel.getMagicDb().getCommonCards().getCard(rest) : null;
             if (card == null) card = find(rest, set, number, unknown < 30);   // R14 shell: no fuzzy search past 30 unknown names
+            if (card == null) card = dck ? byNumber(rest.split("\\|")) : byNumber(new String[] {rest, set, number});
             JsonObject info = new JsonObject();
             info.addProperty("line", lineNo);
             info.addProperty("typed", rest);
@@ -452,6 +453,7 @@ public final class DeckImport {
             info.addProperty("set", card.getEdition());   // the printing, for its picture (common/printings.js changes it)
             info.addProperty("number", card.getCollectorNumber());
             info.addProperty("art", card.getArtIndex());
+            if (card.getRules().getType().isBasicLand() || Optimizer.manyCopies(card.getRules())) info.addProperty("many", true);   // more than one is fine in a one-of-each deck
             if (!finish.isEmpty() || card.isFoil()) info.addProperty("finish", finish.isEmpty() ? "foil" : finish);
             if (!sawHeader && target == DeckSection.Main) {   // R15 screens-firstrun: sorted into sections below
                 loose.add(new Object[] {block, card, count, info});
@@ -824,6 +826,13 @@ public final class DeckImport {
         var e = FModel.getMagicDb().getEditions().get(p.getEdition());
         if (e == null || e.getDate() == null || e.getDate().after(new java.util.Date()) || !NORMAL.contains(e.getType())) return null;
         return "cards".equals(e.getSectionForCollectorNumber(p.getCollectorNumber())) ? e.getDate() : null;
+    }
+
+    /** fb-0374: a name in another language ("Fouille du Cellier (CLB) 47"): the card its set and number name, or null. at: name, set, number. */
+    private static PaperCard byNumber(String[] at) {
+        if (at.length < 3 || at[1] == null || at[2] == null) return null;
+        String number = at[2].replaceAll("[\\[\\]]", ""), name = CollectionCards.forge().at(at[1], "", number);
+        return name == null ? null : find(name, at[1], number, false);
     }
 
     static PaperCard find(String name, String set, String number, boolean fuzzy) {

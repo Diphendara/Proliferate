@@ -80,6 +80,7 @@ public final class AppServer {
     static final int DEFAULT_WS_PORT = 7779;
 
     private final File myDecks;
+    private final PhoneDecks phoneDecks;
     private final Path appDir, windowPage;
     private final List<Path> picDirs = new ArrayList<>(), tokenDirs = new ArrayList<>();
     private final int wsPort;
@@ -96,6 +97,7 @@ public final class AppServer {
     /** wsPort = the game WebSocket's port (TesterServer --ws-port, default 7779). */
     AppServer(File myDecks, Path webDir, int wsPort) {
         this.myDecks = myDecks;
+        this.phoneDecks = new PhoneDecks(myDecks);
         this.wsPort = wsPort;
         File parent = myDecks.getAbsoluteFile().getParentFile();
         this.prefs = new Prefs((parent == null ? myDecks.getAbsoluteFile() : parent).toPath().resolve("prefs.json"));
@@ -215,6 +217,15 @@ public final class AppServer {
                 out = path.equals("/api/online/link") ? joinLink(method.equals("POST") ? body(ex) : null) : online().api(ex, path, method);
             } catch (Exception e) {
                 out = error(e.getMessage() == null ? e.toString() : e.getMessage());
+            }
+            if (out == null) return false;
+            json(ex, out);
+        } else if (path.startsWith("/api/phone/")) {   // decks from the PC to the phone: PhoneDecks
+            JsonObject out;
+            try {
+                out = phoneDecks.api(ex, path, method, method.equals("POST") ? body(ex) : null);
+            } catch (Exception e) {
+                out = error(Notices.words(e, myDecks));
             }
             if (out == null) return false;
             json(ex, out);
@@ -797,12 +808,12 @@ public final class AppServer {
 
     /**
      * A deck name as saveDeck/renameDeck write it: letters (any language, R14 shell: accented names stay as typed),
-     * digits, space and _ . , ( ) ' & + - ; emoji are dropped; no ".."; max 80; Windows' reserved device names
+     * digits, space and _ . , ( ) ' & + - ! (fb-0484); emoji are dropped; no ".."; max 80; Windows' reserved device names
      * (CON, NUL, COM1...) get " deck" added. The same rules live in common/decksave.js cleanDeckName.
      */
     static String cleanDeckName(String raw) {
         String name = raw.replaceFirst("(?i)\\.(txt|dck|dec)$", "").replaceAll("[\\p{So}\\p{Sk}\\p{Cs}\\uFE0F\\u200D]", "")
-                .replaceAll("[^\\p{L}\\p{N}\\p{M} _.,()'&+\\-]", " ").replaceAll("( *- *){2,}", " - ").replaceAll("_{2,}", "_")
+                .replaceAll("[^\\p{L}\\p{N}\\p{M} _.,()'&+!\\-]", " ").replaceAll("( *- *){2,}", " - ").replaceAll("_{2,}", "_")
                 .replaceAll(" {2,}", " ").replaceAll("\\.{2,}", ".").replaceAll("^[ ._\\-]+|[ ._\\-]+$", "").trim();   // 2026-12-18 QA F5
         if (name.length() > 80) name = name.substring(0, 80).trim();
         if (name.matches("(?i)(con|prn|aux|nul|com[0-9]|lpt[0-9])(\\..*)?")) name = name.replaceFirst("^([^.]*)", "$1 deck");   // R14 shell
@@ -1408,7 +1419,7 @@ public final class AppServer {
     static String bannedProblem(String format, List<Deck> decks, List<JsonElement> specs, List<String> names, boolean houseRules, boolean practice) {
         if (decks.isEmpty()) return null;
         List<String> mine = HouseRules.banned(format, decks.get(0));
-        if (!mine.isEmpty() && !houseRules) return HouseRules.refusal("Your deck", mine);
+        if (!mine.isEmpty() && !houseRules) return HouseRules.refusal("Your deck", mine, format);
         if (practice) return null;   // the practice dummy has no real deck
         for (int i = 1; i < decks.size() && i < specs.size(); i++) {
             if (!HouseRules.ownList(specs.get(i))) continue;
@@ -1443,8 +1454,9 @@ public final class AppServer {
         JsonObject o = new JsonObject();
         o.addProperty("ready", LiveGame.forgeReady());
         OnlineHost room = online;
-        if (room != null && room.friendsHere() > 0) o.addProperty("friends", room.friendsHere());   // 0.3.6: common/leaveguard.js asks before the window closes
+        if (room != null && room.othersHere() > 0) o.addProperty("friends", room.othersHere());   // 0.3.6: common/leaveguard.js asks before the window closes
         GameSession s = game;
+        if (s != null && s.moved) s = null;   // 0.3.8: a table that moved here: its people, also this PC's own, come in as friends
         // QA #10/#25: "running" = a game is in progress (waiting for you to join, or being played). A finished game
         // (status "over": the result is shown, a rematch is possible) is NOT running; "over" + "winner" say how it
         // ended. "session" = the game socket is still open (Rejoin works: look at the board / rematch).
@@ -1626,6 +1638,7 @@ public final class AppServer {
     void closeRoom(String reason) {
         OnlineHost o = online;
         if (o == null || !o.hosting()) return;
+        if (o.handOver()) return;   // 0.3.8: the game goes on at a friend's
         try {
             o.stopHosting(reason);
             Thread.sleep(300);   // (their last message is on its way)
@@ -1679,6 +1692,72 @@ public final class AppServer {
         return o;
     }
 
+    /** 0.3.8 host switching: the copy this app plays along of the table its owner sits at as a friend (null = none). */
+    private volatile HostSwitch.Copy copy;
+
+    /** POST /api/online/heir {url, key}: this app's own page sits at that table; {stop:true}: not any more. */
+    synchronized JsonObject heir(JsonObject b) {
+        JsonObject o = new JsonObject();
+        o.addProperty("ok", true);
+        HostSwitch.Copy c = copy;
+        var at = java.util.regex.Pattern.compile("(?i)(wss?://.+)/g/([A-Z0-9]{4,12})/?").matcher(HostSwitch.str(b, "url"));
+        String key = HostSwitch.str(b, "key"), base = at.matches() ? OnlineHost.cleanRelay(at.group(1)) : null;
+        if (base != null && online().runs(at.group(2))) return o;   // (this very app is its host by now)
+        boolean same = c != null && base != null && c.serves(base, at.group(2), key);
+        if (c != null && !same && (b.has("stop") || base != null)) { copy = null; c.stop(); }
+        if (same && b.has("stop")) { copy = null; c.stop(); }
+        if (b.has("back")) { online().keepReturn(null, false); return o; }   // (the page has it now)
+        else if (!same && base != null && !key.isEmpty() && HostSwitch.on() && !Platform.ANDROID) copy = new HostSwitch.Copy(this, base, at.group(2).toUpperCase(java.util.Locale.ROOT), key);
+        return o;
+    }
+
+    JsonObject copyState() {
+        HostSwitch.Copy c = copy;
+        return c == null ? new JsonObject() : c.state();
+    }
+
+    /** Is this app needed for something else (a game or a room of its own)? Then it can't take a table over. */
+    boolean busy() {
+        GameSession s = game;
+        OnlineHost o = online;
+        return ending || o != null && o.hosting() || s != null && s.running() && !"over".equals(s.status);
+    }
+
+    /** Whoever's app runs a table that moved here wants to play again. */
+    void movedRematch() { GameSession s = game; if (s != null && s.moved && "over".equals(s.status)) s.rematch = true; }
+
+    /** A game played along: what HostSwitch may do with it. */
+    final class Heirloom {
+        private final GameSession s;
+        Heirloom(GameSession s) { this.s = s; }
+        boolean died() { return s.copyDied; }
+        List<String> tokens() { return s.tokens; }
+        void drop() { s.dropCopy(); }
+        void hurry(boolean on) { Thread t = s.runner; if (t != null) t.setPriority(on ? Thread.NORM_PRIORITY : Thread.MIN_PRIORITY + 1); }
+        /** It is this app's game from here on. away = the seats (0 = the first) whose player is gone. */
+        void takeOver(java.util.Set<Integer> away) throws Exception {
+            stopCurrent("Another game goes on here.");
+            s.goLive(away);
+            game = s;
+        }
+    }
+
+    Heirloom heirloom(JsonObject m, GameTape t) {
+        List<String> names = new ArrayList<>(), tokens = new ArrayList<>();
+        List<Deck> decks = new ArrayList<>();
+        for (JsonElement e : m.getAsJsonArray("seats")) {
+            JsonObject x = e.getAsJsonObject();
+            names.add(x.get("name").getAsString());
+            decks.add(HostSwitch.deck(x.get("deck").getAsString()));
+            tokens.add(x.get("person").getAsBoolean() ? online().randomId(24) : null);
+        }
+        GameSession s = new GameSession(names, decks, m.get("commander").getAsBoolean() ? GameType.Commander : GameType.Constructed, 0, false, m.get("aiThink").getAsInt(), tokens);
+        s.setup = HostSwitch.setup(m.getAsJsonObject("setup"));
+        s.houseRules = s.setup.houseRules();
+        s.follow(t);
+        return new Heirloom(s);
+    }
+
     private void stopCurrent(String reason) {
         if (game != null) game.stop(reason);
     }
@@ -1725,6 +1804,113 @@ public final class AppServer {
         final List<String> tokens;
         /** R10: per seat, the friend's channel (null = AI or you). */
         final List<StoppableChannel> remotes = new ArrayList<>();
+
+        /** 0.3.8 host switching: the game is written down for friends' apps, or is a copy of a game that runs (or ran) on another PC. */
+        volatile GameTape tape;
+        volatile boolean moved, copyDied, rematch;
+
+        /** What a copy needs to begin this game; null = nobody may, or one of the decks doesn't come back whole from its text. */
+        private JsonObject copyStart(List<Deck> same) {
+            JsonObject o = new JsonObject();
+            JsonArray a = new JsonArray();
+            for (int i = 0; i < names.size(); i++) {
+                JsonObject x = new JsonObject();
+                x.addProperty("name", names.get(i));
+                x.addProperty("deck", HostSwitch.text(same.get(i)));
+                x.addProperty("person", person(i));
+                a.add(x);
+            }
+            o.add("seats", a);
+            o.addProperty("commander", format == GameType.Commander);
+            o.addProperty("aiThink", aiThink);
+            o.add("setup", HostSwitch.setup(setup));
+            return o;
+        }
+
+        /** Plays along what is on the tape. Nobody is asked and nothing is sent until the tape goes live. */
+        void follow(GameTape t) {
+            WebSocketServer s = new WebSocketServer(WS_HOST, wsPort);
+            if (Files.exists(windowPage)) s.setPage(windowPage);
+            for (Path d : picDirs) s.addPicDir(d);
+            for (int i = 0; i < names.size(); i++) remotes.add(tokens.get(i) == null ? null : new StoppableChannel(s.seat(i + 1, names.get(i), tokens.get(i))));
+            human = remotes.get(0);
+            for (StoppableChannel r : remotes) if (r != null && r != human) r.host = human;
+            s.setGraceSeconds(OnlineHost.GRACE_SECONDS);
+            s.setAiTakesOver(true);
+            s.setTalk(() -> { OnlineHost o = online; return o == null ? null : o.tableTalk(); });
+            ws = s;
+            tape = t;
+            t.localSeat = 0;
+            moved = true;
+            runner = new Thread(() -> {
+                try {
+                    LiveGame.initForge();
+                    GameTape.next(t);
+                    List<LiveGame.Seat> seats = new ArrayList<>();
+                    for (int i = 0; i < names.size(); i++) seats.add(new LiveGame.Seat(names.get(i), decks.get(i).getName(), remotes.get(i), decks.get(i)));
+                    JsonObject result = LiveGame.play(myDecks.getPath(), seats, 0, null, format, 0, 0, new Shortcuts.Options(false, false, aiThink, false), setup, null);
+                    if (!t.isLive()) return;   // (the game ended while it was only played along)
+                    while (true) {
+                        JsonObject shown = result.deepCopy();
+                        shown.remove("stats");
+                        lastResult = shown;
+                        endedAt = System.currentTimeMillis();
+                        rematch = false;
+                        status = "over";
+                        Notices.gameRuns(false);
+                        OnlineHost o = online;
+                        int owner = o == null ? -1 : o.movedGameOver();
+                        StoppableChannel mine = owner < 0 || owner >= remotes.size() ? null : remotes.get(owner);
+                        if (mine != null) mine.send(OnlineHost.simple("waiting", "Send {\"type\":\"newGame\"} to play again"));
+                        while (!stopped && !rematch) Thread.sleep(200);
+                        if (stopped || o == null) return;
+                        // again, with the same people and decks: this app is the host, whoever else has one plays along
+                        lastResult = null;
+                        status = "playing";
+                        gameStartedAt = System.currentTimeMillis();
+                        o.movedGameBegins();
+                        Notices.gameRuns(true);
+                        HostSwitch.Sender sender = o.sender();
+                        List<Deck> same = sender == null ? null : HostSwitch.again(decks);
+                        tape = same == null ? null : sender.begin(copyStart(same));
+                        if (tape != null) tape.localSeat = 0;
+                        for (StoppableChannel r : remotes) if (r != null) r.game = null;
+                        seats = new ArrayList<>();
+                        for (int i = 0; i < names.size(); i++) { Deck d = same == null ? decks.get(i) : same.get(i); seats.add(new LiveGame.Seat(names.get(i), d.getName(), remotes.get(i), d)); }
+                        GameTape.next(tape);
+                        result = LiveGame.play(myDecks.getPath(), seats, new Random().nextInt(1 << 30), null, format, 0, 0, new Shortcuts.Options(false, false, aiThink, false), setup, null);
+                    }
+                } catch (InterruptedException e) {
+                    // dropped
+                } catch (Throwable e) {
+                    if (!stopped && t.reading() && t.differs() == null) System.err.println("[copy] stopped: " + e);
+                    if (!stopped && t.isLive()) { error = e.toString(); status = "failed"; stopped = true; ws.stop(failText(error)); }
+                } finally {
+                    copyDied = true;
+                }
+            }, "copy-game");
+            runner.setDaemon(true);
+            runner.setPriority(Thread.MIN_PRIORITY + 1);
+            runner.start();
+        }
+
+        void dropCopy() {
+            if (status.equals("playing")) return;   // (it is the game by now)
+            stopped = true;
+            tape.close();
+            runner.interrupt();
+        }
+
+        void goLive(java.util.Set<Integer> away) throws Exception {
+            for (int i = 0; i < 40 && !portFree(); i++) Thread.sleep(100);
+            GameTape t = tape;
+            ws.start();
+            ws.takenOver(n -> t.aiPlays(n - 1) || away.contains(n - 1));
+            status = "playing";
+            gameStartedAt = System.currentTimeMillis();
+            runner.setPriority(Thread.NORM_PRIORITY);
+            Notices.gameRuns(true);
+        }
 
         GameSession(List<String> names, List<Deck> decks, GameType format, long seed, boolean strongAi, int aiThink) {
             this(names, decks, format, seed, strongAi, aiThink, null);
@@ -1792,6 +1978,7 @@ public final class AppServer {
                     // 0.3.3: alone against the AI nobody is waiting, so the game waits for you (10 years = no limit; it conceded after 5 minutes away)
                     s.setGraceSeconds(tokens != null ? OnlineHost.GRACE_SECONDS : 10L * 365 * 24 * 3600);
                     s.setAiTakesOver(tokens != null);   // 0.3.6: friends who stay away: the AI plays for them
+                    if (tokens != null) s.setTalk(() -> { OnlineHost o = online; return o == null ? null : o.tableTalk(); });
                     try {
                         s.start();
                         ws = s;
@@ -1830,8 +2017,21 @@ public final class AppServer {
                     List<LiveGame.Seat> seats = new ArrayList<>();
                     seats.add(new LiveGame.Seat(names.get(0), decks.get(0).getName(), human, decks.get(0)));
                     for (int i = 1; i < names.size(); i++) seats.add(new LiveGame.Seat(names.get(i), decks.get(i).getName(), i < remotes.size() ? remotes.get(i) : null, decks.get(i)));
+                    OnlineHost o = online;   // 0.3.8: friends' apps may play this game along
+                    HostSwitch.Sender sender = tokens == null || strongAi || o == null ? null : o.sender();
+                    if (sender != null) {
+                        List<Deck> same = HostSwitch.again(decks);
+                        if (same != null) {
+                            tape = sender.begin(copyStart(same));
+                            tape.localSeat = 0;
+                            for (int i = 0; i < seats.size(); i++) seats.set(i, new LiveGame.Seat(names.get(i), decks.get(i).getName(), seats.get(i).channel(), same.get(i)));
+                        } else { tape = null; System.err.println("[copy] a deck can't be sent whole: nobody plays this game along"); }
+                    }
+                    GameTape.next(tape);
                     JsonObject result = LiveGame.play(myDecks.getPath(), seats, seed + n - 1, null, format, 0, 0,
                             new Shortcuts.Options(false, false, aiThink, strongAi), setup, fspec);   // R10 formats: fspec
+                    if (sender != null) sender.end();
+                    tape = null;
                     gamesPlayed = n;
                     if (!stopped) Notices.gameRuns(false);
                     JsonObject shown = result.deepCopy();
@@ -1962,7 +2162,7 @@ public final class AppServer {
                 if (fspec != null && fspec.commanderDecks() && d.getCommanders().isEmpty()) throw new IllegalArgumentException(noCommander);
                 String fmt = fspec != null ? fspec.format() : format == GameType.Commander ? "commander" : "constructed";
                 List<String> b = HouseRules.banned(fmt, d);
-                if (!b.isEmpty() && !allow) throw new IllegalArgumentException(i == 0 ? HouseRules.refusal(whose, b).replace("Allow banned cards", "Allow banned cards in Play setup") : HouseRules.rivalRefusal(names.get(i), b));
+                if (!b.isEmpty() && !allow) throw new IllegalArgumentException(i == 0 ? HouseRules.refusal(whose, b, fmt).replace("Allow banned cards", "Allow banned cards in Play setup") : HouseRules.rivalRefusal(names.get(i), b));
                 if (cardsOf(d).equals(cardsOf(next.get(i)))) { next.set(i, d); continue; }   // maybe another printing
                 String no = Formats.legality(fmt, d, allow);
                 if (no != null) throw new IllegalArgumentException(whose + " was changed and is not legal now: it " + no.trim().replaceAll(":\\s*\\n+\\s*", ": ").replaceAll("\\s*\\n+\\s*", ", ")
@@ -1997,6 +2197,7 @@ public final class AppServer {
          */
         void stop(String reason) {
             if (stopped && (runner == null || !runner.isAlive())) return;
+            if (tape != null) tape.close();   // 0.3.8: that everybody concedes now is no part of the game
             outBeforeStop = humanOut();   // R10 value pack: you had lost or conceded already = the game still counts
             stopped = true;
             if (human != null) WatchMode.leave(human);   // R18 watch: a paused or pacing watch game ends at once
@@ -2086,6 +2287,12 @@ public final class AppServer {
 
         @Override
         public boolean aiPlays() { return !stopped && inner.aiPlays(); }   // 0.3.6
+
+        @Override
+        public boolean friend() { return inner.friend(); }   // (missing in 0.3.6: LiveGame took every game with friends for one against the AI)
+
+        @Override
+        public void wake() { inner.wake(); }
 
         @Override
         public JsonObject takeConcede() { return stopped ? left() : inner.takeConcede(); }   // 0.3.3 (J-2)

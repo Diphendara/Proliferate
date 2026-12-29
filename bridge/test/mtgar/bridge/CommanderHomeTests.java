@@ -18,6 +18,7 @@ import java.util.List;
  * fb-0193, your commander goes back to the command zone. Registered in LiveTests.
  *   kiloTakenBack   a cancelled, half-paid or undone cast of your commander costs no tax and nothing you paid
  *   kiloWhy         the question about your commander's move says what countered, exiled or killed it
+ *   kiloOffStack    what took a commander off the stack is in everybody's table ("offStack"), and gone with its next cast
  */
 final class CommanderHomeTests {
     private CommanderHomeTests() {}
@@ -110,5 +111,49 @@ final class CommanderHomeTests {
             if (!player(asked[0].getAsJsonObject("state"), "You").get("commanders").toString().contains("\"tax\":2")) bad.add(w[0] + ": no tax in the box");
         }
         check(bad.isEmpty(), "why your commander left is said: " + bad);
+    }
+
+    /** Your commander's cast was countered, exiled or sent back: both players' tables say what did it and who cast that; a new cast clears it. */
+    static void kiloOffStack() throws Exception {
+        List<String> bad = new ArrayList<>();
+        for (String[] w : new String[][] { {"Counterspell", "countered"}, {"Remand", "countered"}, {"Spell Queller", "exiled"}, {"Unsubstantiate", "returned"} }) {
+            int[] casts = { 0 };
+            String[] saw = { null, null, null, null };   // while it is on the stack; after, yours; after, theirs; with the next cast on the stack
+            java.util.function.Function<JsonObject, String> off = d -> {
+                JsonObject k = player(d.getAsJsonObject("state"), "You").getAsJsonArray("commanders").get(0).getAsJsonObject();
+                return ScriptPolicy.str(k, "zone") + " " + k.get("offStack");
+            };
+            HuntStopsTests.Seat you = new HuntStopsTests.Seat("{'autoEndTurn':false}", d -> {
+                if (d.has("commanderMove")) return pick(d, opt(d, "Yes"));
+                if (BoardsQaTests.turn(d) > 6) return concede();
+                if (!is(d, "priority") || !stackEmpty(d)) return null;
+                if (casts[0] == 1 && saw[1] == null) saw[1] = off.apply(d);
+                if (casts[0] < 2 && opt(d, "Cast Kilo") >= 0) { casts[0]++; return pick(d, opt(d, "Cast Kilo")); }
+                return null;
+            });
+            BoardsQaTests.Bot opp = new BoardsQaTests.Bot(d -> {
+                if (is(d, "target")) return opt(d, "Kilo") >= 0 ? pick(d, opt(d, "Kilo")) : null;
+                if (!is(d, "priority")) return null;
+                if (!stackEmpty(d) && casts[0] == 1 && saw[0] == null) { saw[0] = off.apply(d); if (opt(d, "Cast " + w[0]) >= 0) return pick(d, opt(d, "Cast " + w[0])); bad.add(w[0] + " can't be cast"); }
+                return null;
+            }) {
+                @Override
+                public synchronized JsonObject onMessage(JsonObject m) {   // every table the other player gets, not only the ones that ask
+                    if (m.has("state")) {
+                        String o = off.apply(m);
+                        if (casts[0] == 1 && !o.endsWith(" null")) saw[2] = o;
+                        if (casts[0] == 2) saw[3] = o;   // (on the stack, then in play: it says nothing any more)
+                    }
+                    return super.onMessage(m);
+                }
+            };
+            HuntStopsTests.go(kilo("Island;Island;Mountain;Mountain;Plains;Plains;Sol Ring;Forest;Forest;Forest", w[0]), null, forge.game.GameType.Commander, 5, you, opp);
+            System.out.println("  " + w[0] + ": " + String.join(" | ", java.util.Arrays.asList(saw).stream().map(String::valueOf).toList()));
+            String want = "\"what\":\"" + w[1] + "\",\"by\":\"" + w[0] + "\",\"player\":";
+            if (saw[0] == null || !saw[0].endsWith(" null")) bad.add(w[0] + ": on the stack " + saw[0]);
+            for (int i = 1; i <= 2; i++) if (saw[i] == null || !saw[i].contains(want) || saw[i].contains("\"You\"")) bad.add(w[0] + ": afterwards " + saw[i]);
+            if (saw[3] == null || !saw[3].endsWith(" null")) bad.add(w[0] + ": cast again " + saw[3]);
+        }
+        check(bad.isEmpty(), "what took your commander off the stack is said to both: " + bad);
     }
 }

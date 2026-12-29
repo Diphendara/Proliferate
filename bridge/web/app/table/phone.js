@@ -23,7 +23,10 @@
 //   - root classes for the prompt banner: tw-p2-ask (you must decide: the banner shows), tw-p2-idle (nobody asks you)
 //   - Android: sticky immersive (status and navigation bars hidden) while the table is open (MainActivity.setImmersive)
 
+import { device } from '../common/device.js';
+
 const CSS_HREF = new URL('./phone.css', import.meta.url).href;
+const LIGHT_HREF = new URL('./phonelight.css', import.meta.url).href;
 const MODE_KEY = 'tw.phoneLayout';
 const DOTS = '<svg class="tw-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.2"/></svg>';
 const PIN = '<svg class="tw-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3zM12 14v6"/></svg>';
@@ -31,6 +34,7 @@ const ZOOM = '<svg class="tw-ic" viewBox="0 0 24 24" aria-hidden="true"><circle 
 const CLOSE = '<svg class="tw-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const FOLD = '<svg class="tw-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14l5-5 5 5"/></svg>';
 
+const SAYS_WHY = /^You can still play a card this turn|mana you make now stays/;   // SmartStops.CAN_STILL_PLAY, BridgeController.keptManaStop
 export function createPhone(ctx, { root, signal }) {
   const $ = s => root.querySelector(s);
   // after mlayout.css (table.js loads it first): phone.css wins ties. R29 (B3): a remount puts table.css / frame.css
@@ -39,6 +43,9 @@ export function createPhone(ctx, { root, signal }) {
     const l = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: CSS_HREF });
     l.setAttribute('data-tw-phone', '');
     document.head.append(l);
+    const t = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: LIGHT_HREF });   // after phone.css: the phone's tiles
+    t.setAttribute('data-tw-phone', 'light');
+    document.head.append(t);
   }
   // "?phone=classic" in the page address (or the stored key) keeps the R27 layout: before / after comparisons, an escape hatch
   const wanted = () => { try { return new URLSearchParams(location.search).get('phone') !== 'classic' && localStorage.getItem(MODE_KEY) !== 'classic'; } catch { return true; } };
@@ -277,7 +284,7 @@ export function createPhone(ctx, { root, signal }) {
     const field = land.closest('.tw-field');
     if (land.classList.contains('tw-p2-lstack')) {
       ev.stopImmediatePropagation(); ev.preventDefault();   // (R29 m6: never also "can't be targeted")
-      openLands.add(field); ctx.refit?.(); requestAnimationFrame(() => requestAnimationFrame(placeFolds));
+      openLands.add(field); ctx.refit?.(); requestAnimationFrame(() => requestAnimationFrame(placeFolds)); for (const t of [120, 350, 700]) setTimeout(placeFolds, t);   // (the boards share the height anew, and slide)
     } else if (land.classList.contains('tw-p2-lopen') && ev.target === land && openLands.has(field)) {
       ev.stopPropagation();
       openLands.delete(field); ctx.refit?.(); placeFolds();
@@ -302,6 +309,12 @@ export function createPhone(ctx, { root, signal }) {
       }
       b.hidden = false;
       // R30b (m4): right of the row when there is room, else just above its right end (it covered the last land)
+      if (root.classList.contains('tw-pf')) {   // tiles: right after the last land (phonefield.js keeps two tiles' room)
+        const q = land.lastElementChild.getBoundingClientRect(), px = Math.round(q.right - R.left + 6) + 'px', py = Math.round(q.top - R.top + (q.height - 44) / 2) + 'px';
+        if (b.style.left !== px) b.style.left = px;
+        if (b.style.top !== py) b.style.top = py;
+        continue;
+      }
       const room = r.right - R.left + 6 + 80 <= R.width;
       const x = Math.round(room ? r.right - R.left + 6 : Math.max(0, r.right - R.left - 80)) + 'px';
       const y = Math.round(room ? Math.max(0, r.top - R.top + Math.max(2, (r.height - 36) / 2)) : (r.top - R.top >= 42 ? r.top - R.top - 40 : r.bottom - R.top + 4)) + 'px';
@@ -357,12 +370,13 @@ export function createPhone(ctx, { root, signal }) {
     const opt = !!acts.querySelector('.tw-optrow')?.children.length;
     const chips = !!acts.querySelector('.tw-chips')?.children.length;
     const out = !!(ctx.isOut && ctx.isOut());
+    // (fb-0401, fb-0394: a stop you didn't ask for says why)
     // the banner: a question that is not a plain "you may play" stop, an offer (loop, hold-up), choices, or a notice
     // "Waiting…" / "X is thinking…" (also between your answer and the next question): no banner, no main button; the
     // thinking dot is on the opponent's chip. A stalled game ("Still waiting", Reconnect) or a loop running does show.
     const idleP = !d && !acts.querySelector('.tw-prompt.tw-loop-run, .tw-prompt.tw-out-prompt, .tw-prompt.tw-bad-prompt') && !dynN
       || (!!acts.querySelector('.tw-prompt.tw-idle:not(.tw-loop-run):not(.tw-out-prompt)') && !dynN);   // R29 (m3): no "Waiting…" banner
-    const ask = !idleP && (!!d && (d.kind !== 'priority' || opt || chips || d.canBlock != null) || out || dynN > 0 || !!acts.querySelector('.tw-prompt.tw-loop-run'));
+    const ask = !idleP && (!!d && (d.kind !== 'priority' || opt || chips || d.canBlock != null || SAYS_WHY.test(d.stop || '')) || out || dynN > 0 || !!acts.querySelector('.tw-prompt.tw-loop-run'));
     if (root.classList.contains('tw-p2-ask') !== ask) requestAnimationFrame(() => ctx.refit?.());   // R30 (M3): the hand's room changes with the banner
     root.classList.toggle('tw-p2-ask', ask);
     root.classList.toggle('tw-p2-idle', (!d || idleP) && !out);
@@ -433,8 +447,8 @@ export function createPhone(ctx, { root, signal }) {
     const free = btns && btns.width ? Math.floor(btns.left - leftEnd - 12) : 0;
     // R30b (M9): with less room (740 px wide) it still goes in the strip, folded to its card and count ("STACK 3"), rather
     // than hanging over the top right of the opponent's board
-    const mini = free >= 50 && free < 130;
-    const inStrip = free >= 130 || mini;
+    const mini = free >= 50 && free < (root.classList.contains('tw-pf') ? 150 : 130);
+    const inStrip = free >= 50;
     root.classList.toggle('tw-p2-pillstrip', inStrip);
     root.classList.toggle('tw-p2-pillmini', mini);
     if (inStrip) { set('--p2-pill-r', Math.round(rr.right - btns.left + 12) + 'px'); set('--p2-pill-w', Math.min(free, 300) + 'px'); }
@@ -462,7 +476,7 @@ export function createPhone(ctx, { root, signal }) {
       t.style.removeProperty('font-size'); tk.classList.remove('tw-tk-nofit');
       if (!on() || tk.hidden) return;
       let ok = false;
-      for (const px of [11.5, 11]) { t.style.setProperty('font-size', px + 'px', 'important'); if (t.scrollHeight <= t.clientHeight + 1 && t.scrollWidth <= t.clientWidth + 1) { ok = true; break; } }
+      for (const px of root.classList.contains('tw-pf') ? [12] : [11.5, 11]) { t.style.setProperty('font-size', px + 'px', 'important'); if (t.scrollHeight <= t.clientHeight + 1 && t.scrollWidth <= t.clientWidth + 1) { ok = true; break; } }
       tk.classList.toggle('tw-tk-nofit', !ok); };
     if (tk) { let raf = 0; const go = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fit); };
       const mo = new MutationObserver(go); mo.observe(tk, { childList: true, attributes: true, attributeFilter: ['hidden'] });
@@ -480,11 +494,12 @@ export function createPhone(ctx, { root, signal }) {
   /** table.js mobileMode: the phone classes changed (or the table mounted). */
   function sync() {
     const want = root.classList.contains('tw-m') && wanted();
+    root.classList.toggle('tw-pf', want && device.phone);   // square tiles: phones only, a tablet upright keeps whole cards
     if (want !== on()) { root.classList.toggle('tw-p2', want); if (!want) { closeSheet(); stack.classList.remove('tw-p2-sopen'); sclose.hidden = true; } }
     placeMore(); endTurnLabel();
     if (want) ctx.p2ScanLabels?.();   // R31 (6)
     if (!want) { for (const l of root.querySelectorAll('.tw-r-land')) { l.classList.remove('tw-p2-lstack', 'tw-p2-lopen'); delete l.dataset.n; delete l.dataset.open; } placeFolds(); }
   }
 
-  return { sync, landStack, after: () => { if (on()) classes(); }, closeSheet, placeFolds, get active() { return on(); } };
+  return { sync, landStack, after: () => { if (on()) classes(); }, closeSheet, placeFolds, get active() { return on(); }, get tiles() { return on() && device.phone; } };
 }

@@ -17,7 +17,7 @@ final class RowsPayTests {
         {"rowsPayWords", "always"}, {"rowsPayConversions", "always"}, {"rowsPayPain", "always"}, {"rowsPayGone", "always"}, {"rowsPayLife", "always"}, {"rowsPayUnknownLife", "always"}, {"rowsPayFewerLife", "always"},
         {"rowsPayKept", "always"}, {"rowsPayColours", "always"}, {"rowsPayAuras", "always"}, {"rowsPayCancel", "always"},
         {"rowsPayHelpers", "always"}, {"rowsPayBack", "always"}, {"rowsPayLeave", "always"},
-        {"rowsPayFilter", "always"}, {"rowsPayAuraBack", "always"}, {"rowsPayInner", "always"}, {"rowsPayTapOther", "always"}, {"rowsPayHidden", "always"}, {"rowsPayEmergeAi", "always"},
+        {"rowsPayFilter", "always"}, {"rowsPayAuraBack", "always"}, {"rowsPayInner", "always"}, {"rowsPayTapOther", "always"}, {"rowsPayHidden", "always"}, {"rowsPayEmergeAi", "always"}, {"rowsPayPower", "always"},
     };
 
     /** Failed checks of this test: every board is played and printed, and a test with a wrong one fails at its end. */
@@ -61,6 +61,7 @@ final class RowsPayTests {
             case "rowsPayTapOther" -> tapOther();
             case "rowsPayHidden" -> hidden();
             case "rowsPayEmergeAi" -> emergeAi();
+            case "rowsPayPower" -> power();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
@@ -1279,5 +1280,88 @@ final class RowsPayTests {
                 check(!undo.canUndo() && undo.whyNot().equals(r[1]), "after " + r[0] + ": " + undo.whyNot());
             }
         });
+    }
+
+    // ------------------------------------------------------------------ DDM Eric: The Great Henge, "costs {X} less, where X is the greatest power"
+
+    /**
+     * One board: the price on the card, the price the payment opens with, and how many of your permanents are tapped when it is there.
+     * zone: where it ends up. clicks: as in Play (none: Auto).
+     */
+    private static Play price(String title, String card, String price, int taps, String[] lines, String... clicks) throws Exception {
+        Play p = play(title, board(lines), new Play(card, clicks));
+        String name = card.substring(card.lastIndexOf(';') + 1);
+        JsonObject first = null;
+        for (JsonObject d : p.priorities) { JsonObject o = option(d, "Cast " + name); if (o != null) first = o; }
+        String shown = first == null ? "not offered" : first.has("costNow") ? ScriptPolicy.str(first, "costNow") : ScriptPolicy.str(first, "cost");
+        String asked = p.pays.stream().map(d -> ScriptPolicy.str(d, "prompt")).filter(t -> t.startsWith(name)).findFirst().orElse("nothing");
+        int tapped = 0;
+        if (p.end != null) for (JsonElement e : BoardsQaTests.player(p.end.getAsJsonObject("state"), "You").getAsJsonArray("battlefield"))
+            if (e.getAsJsonObject().has("tapped") && e.getAsJsonObject().get("tapped").getAsBoolean()) tapped++;
+        System.out.println("  == " + title + ": on the card " + shown + ", asked " + asked.replace("\n", " / ") + ", tapped " + tapped + ", there " + p.mine("battlefield", name));
+        check(shown.equals(price), title + ": the card shows " + price + ": " + shown);
+        check(asked.contains("Pay Mana Cost: " + price), title + ": the payment asks " + price + ": " + asked.replace("\n", " / "));
+        check(p.mine("battlefield", name) == 1, title + ": it is on the battlefield");
+        check(tapped == taps, title + ": " + taps + " tapped: " + tapped);
+        return p;
+    }
+
+    private static String[] henge(String mine, String... more) {
+        List<String> l = new ArrayList<>(List.of("p0hand=The Great Henge", "p0battlefield=" + mine));
+        l.addAll(List.of(more));
+        return l.toArray(String[]::new);
+    }
+
+    static void power() throws Exception {
+        String h = "The Great Henge", six = "Colossal Dreadmaw", f9 = BoardsQaTests.many("Forest", 9), one = "{1}{G}{G}", none = "{G}{G}";
+        price("a 6/6, Auto", h, one, 3, henge(six + ";" + f9));
+        price("a 6/6, by hand", h, one, 3, henge(six + ";" + f9), "Forest", "Forest", "Forest");
+        price("a 6/6, a Forest untapped again halfway", h, one, 3, henge(six + ";" + f9), "Forest", "Untap Forest", "Forest", "Forest", "Forest");
+        price("a 6/6, two Forests, the second one untapped again", h, one, 3, henge(six + ";" + f9), "Forest", "Forest", "Untap Forest", "Forest", "Forest");
+        price("a 6/6, cancelled with one Forest tapped, then again", h + ";" + h, one, 3, henge(six + ";" + f9), "Forest", "Cancel", "Forest", "Forest", "Forest");
+        price("the opponent has a 7/7", h, one, 3, henge(six + ";" + f9, "p1battlefield=Enormous Baloth"));
+        price("a Vehicle with power 7 is no creature", h, one, 3, henge(six + ";Consulate Dreadnought;" + f9));
+        price("two 6/6: the greatest, not the total", h, one, 3, henge(six + ";" + six + ";" + f9));
+        price("a 6/6 with a +1/+1 counter", h, none, 2, henge(six + "|Counters:P1P1=1;" + f9));
+        price("Dungrove Elder with seven Forests", h, none, 2, henge("Dungrove Elder;" + BoardsQaTests.many("Forest", 7)));
+        price("a 12/12: never the coloured mana", h, none, 2, henge("Ghalta, Primal Hunger;" + f9));
+        price("a 6/6 and Emerald Medallion", h, none, 2, henge(six + ";Emerald Medallion;" + f9));
+        price("a 6/6 and Ruby Medallion: for red spells only", h, one, 3, henge(six + ";Ruby Medallion;" + f9));
+        price("a 6/6 and Ancient Tomb", h, one, 3, henge(six + ";Ancient Tomb;Forest;Forest"), "Ancient Tomb", "Forest", "Forest");
+        price("a 6/6 and Sol Ring", h, one, 3, henge(six + ";Sol Ring;Forest;Forest"));
+        price("a 6/6, Mana Reflection: a Forest makes two", h, one, 2, henge(six + ";Mana Reflection;" + f9));
+        price("a 6/6, Phyrexian Altar takes the 6/6 while paying", h, one, 2, henge(six + ";Phyrexian Altar;" + f9), "Phyrexian Altar", "Forest", "Forest");
+        price("one Forest tapped before", "Tap Forest;" + h, one, 3, henge(six + ";" + f9));
+        // a 7/7 or a cost that isn't yours, or isn't there
+        price("a 6/6, and your 7/7 is phased out", h, one, 3, henge(six + ";Enormous Baloth|PhasedOut;" + f9));
+        price("a 6/6, and the opponent has taken your 7/7", h, one, 3, henge(six + ";" + f9, "p1battlefield=Enormous Baloth|Owner:P0"));
+        price("a 6/6, and your 7/7 is face down", h, one, 3, henge(six + ";Enormous Baloth|FaceDown;" + f9));
+        price("a 6/6, and the opponent has The Great Henge and a 7/7", h, one, 3, henge(six + ";" + f9, "p1battlefield=The Great Henge;Enormous Baloth"));
+        price("a 6/6 and Glorious Anthem", h, none, 2, henge(six + ";Glorious Anthem;" + f9));
+        price("a 6/6 and Giant Growth earlier this turn", "Giant Growth>" + six + ";" + h, none, 3, henge(six + ";" + f9, "p0hand=The Great Henge;Giant Growth"));
+        price("a 7/7 and Trinisphere", h, one, 3, henge(six + "|Counters:P1P1=1;Trinisphere;" + f9));
+        // mana: the price stays, what is tapped can be less
+        price("a 6/6, Sol Ring tapped and untapped again", h, one, 3, henge(six + ";Sol Ring;" + f9), "Sol Ring", "Untap Sol Ring", "Forest", "Forest", "Forest");
+        price("a 6/6, Sol Ring and a Forest untapped again", h, one, 3, henge(six + ";Sol Ring;" + f9), "Sol Ring", "Forest", "Untap Forest", "Forest", "Forest");
+        price("a 6/6 and Overgrowth: one Forest makes three", h, one, 1, henge(six + ";Forest|Id:900;Overgrowth|AttachedTo:900;" + f9), "Forest");
+        price("a 6/6 and Wild Growth", h, one, 2, henge(six + ";Forest|Id:900;Wild Growth|AttachedTo:900;Forest"));
+        price("a 6/6 that is tapped for mana itself", h, one, 3, henge("Llanowar Elves|Counters:P1P1=5;" + f9), "Llanowar Elves", "Forest", "Forest");
+        price("a 6/6, one Forest by hand, then Auto", h, one, 3, henge(six + ";" + f9), "Forest");
+        price("one Forest tapped before, cancelled with another tapped, then again", "Tap Forest;" + h + ";" + h, one, 3, henge(six + ";" + f9), "Forest", "Cancel");
+        price("one Forest tapped before, that one and another untapped halfway", "Tap Forest;" + h, one, 3, henge(six + ";" + f9), "Forest", "Untap Forest");
+        price("a 6/6 and a Treasure", h, one, 2, henge(six + ";T:c_a_treasure_sac;Forest;Forest"));
+        // the same words on other cards
+        price("The Skullspore Nexus", "The Skullspore Nexus", none, 2, new String[] { "p0hand=The Skullspore Nexus", "p0battlefield=" + six + ";" + f9 });
+        price("Ghalta the Unstoppable", "Ghalta the Unstoppable", "{2}{G}", 3, new String[] { "p0hand=Ghalta the Unstoppable", "p0battlefield=" + six + ";" + f9 });
+        price("Molten Monstrosity", "Molten Monstrosity", "{1}{R}", 2, new String[] { "p0hand=Molten Monstrosity", "p0battlefield=" + six + ";" + BoardsQaTests.many("Mountain", 9) });
+        // two players, Commander: Ghalta from the command zone, killed, and again with {2} more
+        price("Commander, a 6/6", h, one, 3, henge(six + ";" + f9, "p0command=The Wise Mothman|IsCommander", "p1command=Mister Fantastic|IsCommander", "p1battlefield=Enormous Baloth"));
+        Play tax = play("Commander tax", board("p0hand=Murder", "p0battlefield=" + six + ";" + BoardsQaTests.many("Forest", 15) + ";Swamp;Swamp;Swamp", "p0command=Ghalta, Primal Hunger|IsCommander",
+                "p1command=Mister Fantastic|IsCommander"), new Play("Ghalta, Primal Hunger;Murder>Ghalta, Primal Hunger;Ghalta, Primal Hunger"));
+        String[] asked = { "{4}{G}{G}", "{1}{B}{B}", "{6}{G}{G}" };
+        for (int i = 0; i < asked.length; i++) check(ScriptPolicy.str(tax.pay(i), "prompt").contains("Pay Mana Cost: " + asked[i]), "Ghalta, Murder, Ghalta again, payment " + (i + 1) + ": " + asked[i]);
+        String[] g = { "p0hand=Ghalta, Primal Hunger", "p0battlefield=" + six + ";" + f9 };
+        price("Ghalta with a 6/6", "Ghalta, Primal Hunger", "{4}{G}{G}", 6, g);
+        price("Ghalta with two 6/6: the total", "Ghalta, Primal Hunger", none, 2, new String[] { "p0hand=Ghalta, Primal Hunger", "p0battlefield=" + six + ";" + six + ";" + f9 });
     }
 }

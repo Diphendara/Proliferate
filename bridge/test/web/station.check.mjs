@@ -14,10 +14,10 @@ export default async ({ eq, page, root }) => {
   eq('the question says it', [ask(5).prompt, ask(5).station], [`Evendo, Waking Haven\nTap another creature: its power is added as charge counters. 5 of 12 so far, for: ${gives}`, true]);
   // the click on it, with the real code of decide.js
   const src = fs.readFileSync(path.join(root, 'bridge/web/app/table/decide.js'), 'utf8').replace(/\r/g, '');
-  const from = src.indexOf('        const real = handMana(d)'), to = src.indexOf('        // R15 live-practice: unless Auto-pay is');
+  const from = src.indexOf('        const real = handMana(d)'), to = src.indexOf('        // fb-0394 (the third to miss it');
   const click = (n, labels) => {
     const said = [], c = evendo(n), opts = labels.map((label, id) => ({ id, label, mana: label.startsWith('Tap'), card: { id: 1 } }));
-    const real = new Function('stationHow', 'planetMana', 'ctx', 'd', 'opts', 'id', 'handMana', `${src.slice(from, to)}; return real;`)(stationHow, planetMana, { me: 'You', findCard: () => c, player: () => ({ battlefield: [c] }), toast: t => said.push(t) }, {}, opts, 1, () => false);
+    const real = new Function('stationHow', 'planetMana', 'ctx', 'd', 'opts', 'id', 'handMana', 'ownUse', `${src.slice(from, to)}; return real;`)(stationHow, planetMana, { me: 'You', findCard: () => c, player: () => ({ battlefield: [c] }), toast: t => said.push(t) }, {}, opts, 1, () => false, () => false);
     return [said[0] || '', (real || []).map(o => o.label.replace(/^.*?#1\): /, ''))];
   };
   const G = 'Tap for mana: Evendo, Waking Haven (You, #1): {T}: Add {G}.', S = 'Activate Evendo, Waking Haven (You, #1): Station (Tap another creature)', M = `Tap for mana: Evendo, Waking Haven (You, #1): ${gives}`;
@@ -28,8 +28,11 @@ export default async ({ eq, page, root }) => {
   // the same card tapped on a phone: the buttons on its big picture (touch.js)
   const touch = fs.readFileSync(path.join(root, 'bridge/web/app/table/touch.js'), 'utf8').replace(/\r/g, '');
   const line = touch.match(/  const realOpts = .*/)[0];
-  const tap = n => new Function('planetMana', 'ctx', 'optsFor', `${line}\n return realOpts({}, 1);`)(planetMana, { decide: { handMana: () => false }, findCard: () => evendo(n) },
+  const tap = n => new Function('planetMana', 'ctx', 'optsFor', `${line}\n return realOpts({}, 1);`)(planetMana, { decide: { handMana: () => false, ownUse: () => false }, findCard: () => evendo(n) },
     () => [G, M, S].map(label => ({ label, mana: label.startsWith('Tap') }))).map(o => o.label.replace(/^.*?#1\): /, ''));
   eq('tapped on a phone: the mana next to Station', tap(12), [gives, 'Station (Tap another creature)']);
+  // fb-0394: a land with nothing else to do: its big picture has a "Tap for mana" button; a card in hand never gets one
+  const shown = touch.match(/  const shownOpts = .*/)[0], land = zone => new Function('planetMana', 'ctx', 'optsFor', `${line}\n${shown}\n return [shownOpts({}, 1, '${zone}').length, realOpts({}, 1).length];`)(() => false, { decide: { handMana: () => false, ownUse: () => false }, findCard: () => ({ name: 'Mountain' }) }, () => [{ label: 'Tap for mana: Mountain', mana: true }]);
+  eq('a land tapped on a phone: "Tap for mana" (the second tap still only puts it back)', [land('field'), land('hand')], [[1, 0], [0, 0]]);
   eq('tapped on a phone: it says how many counters are missing', /zone === 'field' && lifted\.e\.closest\('\.tw-myfield'\) && stationHow\(c\)/.test(touch), true);
 };

@@ -26,6 +26,15 @@ export default async ({ eq, root, page: load }) => {
   { const p = page({ sub: 12, conceded: true }); p.question(q()); eq('out of the subgame, the message was missed: in again', p.out, false); }
   { const p = page({ conceded: true }); p.question(q()); eq('out of the main game: stays out', p.out, true); }
 
+  // 0.3.8: play again in the same room: the same ticket, the same names; the turn you went out on is this game's
+  { const kept = new Map(), dollar = () => ({}), table = () => new Function('kept', '$', `
+      const sessionStorage = { getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: k => kept.delete(k) }, root = { classList: { toggle() {} } }, dialogs = { close() {} }, arrows = { stopAim() {} };
+      let outTurn = 0, outShown = false, gameOver = false, ended = false, concedeLater = null, out = false; const outKey = () => 'k', dropConcede = () => {}, ctx = { isOut: () => out };
+      ${fn('noteOutTurn')} ${fn('updateOut')}
+      return { at(turn, isOut) { ctx.state = { turn }; out = isOut; updateOut(); return outTurn; } };`)(kept, dollar);
+    const a = table(); a.at(9, false); eq('out on turn 10', a.at(10, true), 10); eq('... a reload still says so', table().at(12, true), 10);
+    const b = table(); b.at(1, false); eq('the next game in the same room: its own turn, not the last game\'s', b.at(13, true), 13); }
+
   // "What just happened" and the notes about you: one game's board is never compared with the other's
   const U = await load('table/util.js'), part = (from, to) => cut(from, to).slice(0, -to.length);
   const notes = first => {

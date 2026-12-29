@@ -130,7 +130,6 @@ html.phone.portrait .dgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 /* Home's recent decks: one row you swipe sideways (not a two-tile grid that hides the rest) */
 html.phone .dgrid.one-row { display: flex; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 6px; margin: 0 -14px; padding-left: 14px; padding-right: 14px; scrollbar-width: none; }
 html.phone .dgrid.one-row > * { flex: 0 0 150px; scroll-snap-align: start; }
-html.phone .support-line { flex-wrap: wrap; }
 
 /* ---------------------------------------------------------------- Deck Library / Play deck lists */
 html.phone .page-head .actions .btn { flex: 1 1 auto; }
@@ -157,9 +156,7 @@ html.phone .lab .tbl, html.phone .lab table { max-width: 100%; }
 html.phone .lab .tbl-scroll { overflow-x: auto; }
 
 /* ---------------------------------------------------------------- Settings: no side index; one column */
-html.phone .settings { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-html.phone .settings > nav { display: none; }
-html.phone .set-cols { column-count: 1 !important; }
+html.phone .set-tabs { display: none; }   /* every section folds instead (m-fold below): five tabs don't fit beside each other on 360 px */
 html.phone .set-row { gap: 12px; }
 html.phone .set-row .seg { flex-wrap: wrap; }
 html.phone .about-cols { column-count: 1 !important; }
@@ -271,7 +268,7 @@ html.phone.landscape .lab .left textarea { height: 60vh; }
    the app (no file manager to open), and a new APK brings app and card updates (no self-update, no card download). */
 html.android #openFolder,
 html.android #s-cards, html.android #s-updates,
-html.android a[href="#s-cards"], html.android a[href="#s-updates"] { display: none !important; }
+html.android #set-updates { display: none !important; }
 
 /* ================================================================ R22 mobileux: a native phone app (shell)
    The owner tried the R21 phone layout on a real Samsung and found it clunky ("the windows... everything"). Phones now
@@ -759,12 +756,12 @@ html.phone .m-fold-h::after {
 }
 html.phone [data-m-fold].m-open > .m-fold-h::after { transform: rotate(225deg); margin-bottom: -4px; }
 html.phone .m-fold-h:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 8px; }
-/* Settings: ten sections, each a row that opens */
+/* Settings: each section a row that opens */
 html.phone .settings section.panel[data-m-fold] { padding-top: 2px; padding-bottom: 2px; }
 html.phone .settings section.panel[data-m-fold].m-open { padding-bottom: 14px; }
 html.phone .settings section.panel[data-m-fold] > h2 { font-size: 18px; }
-html.phone .settings .stack, html.phone .settings .set-col { gap: 10px !important; }
-html.phone .settings .set-col > .panel { margin-bottom: 10px; }
+html.phone .set-group { gap: 10px; margin-bottom: 10px; }
+html.phone .set-group:not(:has(> .panel:not([hidden]))) { margin: 0; }
 /* Settings > Stops: the 20 step check boxes under "Advanced" */
 html.phone #s-stops:not(.m-adv-open) .m-adv { display: none; }
 html.phone .m-adv-btn { width: 100%; justify-content: space-between; margin: 12px 0 6px; }

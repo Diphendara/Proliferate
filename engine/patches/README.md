@@ -14,6 +14,12 @@ Copied over a fresh Forge checkout (the commit in `engine/FORGE_COMMIT`) before 
   (`android/app/build.gradle.kts`: `compileForgePatches`, `forgeGamePatched`).
 - `forge-game/.../ability/effects/DamageAllEffect.java` (0.3.6): Arcbond on a creature that dies of the damage broke off the whole game (its
   effect had already forgotten the creature); the trigger still knows it, so the damage is dealt. Test: `LiveTests aiCastChances`.
+- `forge-game/.../ability/effects/ChangeZoneEffect.java` (fb-0424): "return it" (Athreos, Pia's Revolution, Colossal Grave Reaver, about 15 cards)
+  leaves a card alone that is no longer where the text looks for it (`Origin$` with only open zones). Test: `leftTheGraveyard`.
+- `cardsfolder/s/sylvan_library.txt` (fb-0423): one question for each of the two cards, about that card; the ones not paid for go back together,
+  in the order you like. Test: `sylvanLibrary`.
+- `forge-game/.../ability/effects/CharmEffect.java` (fb-0421): a mode is possible as soon as one legal target is found. Counting all of them, each
+  time the card's text is read, made a pile of 2,000 landfall triggers beside Retreat to Kazandu take minutes. Test: `modesOnAFullTable`.
 - `forge-game/.../ability/effects/LifeLoseEffect.java` (0.3.3, F-2): the text on the stack uses the card's words only when
   they are about losing life; Exsanguinate said "each lose life equal to the life lost this way" (from its "You gain life
   equal to ...") and now says how much.
@@ -27,6 +33,9 @@ Copied over a fresh Forge checkout (the commit in `engine/FORGE_COMMIT`) before 
   the AI played alone): Slobad's indestructible only for an own artifact in danger (`aiSlobad`), a small token given up for a card (`aiTokenForCard`), Soul-Guide
   Lantern kept until it answers something (`aiLantern`), the game can be copied after the monarchy changed hands (`aiCopyAfterMonarch`). The attack that kills a
   rival for sure and mana kept for spells are in `AiAttackController.java`, `AiController.java` and `FlatMonteCarloPicker.java` (`aiFinish`, `aiUpkeepMana`).
+- `forge-ai/.../ComputerUtilCost.java` (fb-0486): X leaves the mana for a "counter it unless that player pays {1}" (Chancellor of the Annex, Nether Void); what that
+  costs is now one method, `spellTax`. `ability/SacrificeWorth.java` (new here, fb-0491): the AI gives up a permanent that would otherwise deal it deadly damage
+  (Enchanter's Bane). Plain Java. Tests: `LiveTests r27Tax r27Bane`.
 
 Card, token and edition files here are never replaced by a card update (0.3.3, `OurCards.java`): `setup` lists them in
 `forge-run/res/proliferate-cards.json`. When it overwrites such a file it adds the old version's hash to
@@ -540,6 +549,12 @@ run don't have the script patches, so those tests put the patched script in plac
   be cast or used when they don't: Unspeakable Symbol, Claws of Gix, Winnowing) and, when all of these and Forge's own AI say no, `SmartAny`: it adds up what each part of a spell or ability is worth and casts it when the
   sum is clearly good. `AiCostDecision` (new patch) keeps the right cards when a cost discards or reveals. `SmartAi.playsAnyway` tells
   tests and our own reports (never the player) which marked cards are played: this list, lands, counterspells, and the groups above. To add a card: screen it, add its name to the list, and give it a board in `AiCastTests` when it has a rule.
+- Next update: 86 more marked cards in `SmartCasts.PLAYS` (fogs, "draw a card" tricks, Cataclysm, Death Cloud, Gather Specimens, Bioshift,
+  Dust of Moments and Timecrafting for suspended cards ...), rules in `SmartMoments` and `SmartReturns`. The number for Volcano Hellion is what
+  kills its target (`PlayerControllerAi.announceRequirements` gave the mana left over). `AiController`: "the spell whose token pays for the
+  next one goes first" now looks at the mark and the rule: it cast Covetous Elegy for a Treasure and gave up the AI's own creatures. Tests
+  `aiCastWaits`, `aiCastFights`, `aiCastSense`. Off: cards that only change a word (Mind Bend ...), Tunnel Vision (its choice looks into the
+  opponent's deck), Mirror of Fate, Standardize, Valor Made Real, Desperate Gambit, Cultural Exchange.
 
 - `forge-ai/.../RepeatedTriggers.java` (0.3.4, new; fb-0162, fb-0183): an AI that passed on a trigger doesn't think in full about each of a
   big pile of the same ones, also when two kinds take turns or each one changes life. `ComputerUtil.filterCreaturesThatWillDieThisTurn`
@@ -579,6 +594,8 @@ run don't have the script patches, so those tests put the patched script in plac
   graveyard can be cast with it this turn (enough mana left, enough other cards to exile). Test: `LiveTests aiBreachWaits`.
 - `forge-ai/.../ComputerUtilCard.java` (`cantLoseBonus`; 0.3.6, fb-0258): removal takes what keeps its controller from losing (Platinum
   Angel) before creatures with better numbers, and before all else when that player is at 0 life or less. Test: `aiCantLoseFirst`.
+- `forge-game/.../Game.java` (`handsTogether`), `mulligan/MulliganService.java` (`Table`), `mulligan/AbstractMulligan.java`, `mulligan/LondonMulligan.java` (new copies; `shuffleHandAway`,
+  `newHand`, `putBack`: Forge's own steps, one by one): the bridge can ask several people for their opening hands at the same time (`OpeningHands`, friends' games only). Tests: `LiveTests handsTogether handsAnyOrder`.
 - `forge-game/.../GameRules.java` (0.3.6, new copy; `isFirstMulliganFree`), `mulligan/MulliganService.java` (`isFirstMulliganFree`; fb-0242):
   a two-player game can be played with a free first mulligan (Play setup). Off by default. Test: `mulliganFreeFirst`.
 - `forge-game/.../staticability/StaticAbilityContinuous.java` (0.3.6, new copy; `mayLookAtThis`): "each player may look at the cards they
@@ -617,3 +634,53 @@ run don't have the script patches, so those tests put the patched script in plac
   `combat/AttackConstraints.java`. `MassTriggers.enabled = false` plays every item on its own: the tests compare the two. Tests: `mass*`.
   `player/Player.java` (`updateZoneForView`). `forge-ai/.../ability/DamageDealAi.java` (new copy) and `ComputerUtil.java` (`predictNextCombat0`): the
   AI with a Lightning Bolt looks at one of a kind and at as many attackers as could matter, instead of thinking 5 seconds at every priority.
+- `forge-ai/.../ability/DamageAllAi.java`, `ability/DestroyAllAi.java` (`needsWipe`, fb-0357): a wipe spell (5 damage or more, or destroy all creatures) is kept while the
+  creatures it kills are small, few and no danger. Test: `LiveTests nightSmallWipe`. Plain Java.
+- `forge-ai/.../AiController.java` (`waitsToPayWard`, fb-0351): with the ward of its own target on the stack the AI pays before it casts anything else
+  (it answered with a second removal for the same creature). Tests: `LiveTests nightWard` and `AiReports036Tests`. Plain Java.
+- `forge-ai/.../AiAttackController.java` (new method `attackToDropFromHand`, called last from `AiController.declareAttackers`, fb-0479): a creature whose own
+  attack puts a creature card from the hand onto the battlefield (Kaalia of the Vast, Preeminent Captain) attacks a player who can't block and kill it, or any
+  player when the card is better than it, too expensive for the mana left and survives that player's blockers. Test: `LiveTests aiKaalia`. Plain Java.
+- `engine/FixedOrder.java` + `forge-core/.../util/FixedOrder.java` (0.3.8, host switching): after the patches are copied, the hash maps and sets of
+  forge-game and forge-ai are rewritten to the ones that keep the order things were put in (about 620 places). Equal things are then taken in the same
+  order on every PC and at every start. Nothing else changes.
+- `forge-core/.../util/GameClock.java` with `AITimeoutTracker`, `AiAttackController`, `AiController`, `RepeatedTriggers`, `StormSolver` (0.3.8): the AI's
+  "is my time up?" goes through one place, so the copy of a friends' game on another player's PC gets the host's answers. No tape = as before.
+- `forge-game/.../ability/effects/CharmEffect.java`, `forge-game/.../GameActionUtil.java`, `forge-ai/.../ComputerUtil.java` (`takeBackDilemma`, The Caretaker):
+  an entwined spell counts as a dilemma (CR 702.42a), and a modal spell or ability that is taken back before it is cast no longer does (CR 733.1).
+  Test: `LiveTests dilemmaCards dilemmaTurns`. Plain Java.
+- `forge-ai/.../AiAttackController.java` (`chooseOpen`, `SmartAi.OPEN`, 0.3.8): with three players or more the AI still goes for the strongest board, but when the
+  blockers there stop most of its attack and it does at least twice as much to somebody else, it attacks there; equal ones by chance. Who stays home to block is
+  decided as before, against all rivals. A player far behind is attacked only for a reason (`worthHitting`, `paidAttackers`, `SmartAi.OPEN_STRICT`), and an attack that costs mana (Ghostly Prison) counts what it can pay for. Test: `LiveTests aiOpenPlayer`. Plain Java.
+- `forge-ai/.../ability/DamageAllAi.java`, `CharmAi.java`, `PumpAllAi.java`, `DestroyAllAi.java` (`SmartAi.SWEEP`, 0.3.8): damage to each creature and
+  -X/-X for each creature count what every rival loses, not only the one with the least (or the most) life, and a sweep is asked before a card's other
+  modes when the AI is about to die. Test: `LiveTests aiSweepFirst`. Plain Java.
+- `forge-ai/.../ability/DamageDealAi.java`, `ComputerUtilCard.java` (`nearLastAbility`) (`SmartAi.BURN`, 0.3.8): burn weighs what it kills on all rivals' boards;
+  a planeswalker that survives is only worth a card when it is about to use its last ability. Test: `LiveTests aiBurnAnyRival`. Plain Java.
+- `forge-ai/.../AiAttackController.java` (`worthAttacking`), `ability/ControlGainAi.java` (`SmartAi.WALKER`, 0.3.8): no attack at a planeswalker when its controller
+  is dead in two attacks, or when it survives and is a small part of that board or loses less than half; stealing weighs it like any card. Test: `LiveTests aiWalkerOrPlayer`. Plain Java.
+- `forge-ai/.../ComputerUtilCard.java` (`engineBonus`) (`SmartAi.VALUE`, 0.3.8): removal sees repeated card draw, tokens, mana, doublers and anthems, read from
+  the card's own abilities; the danger of a rival's next attack counts for his creatures only. What only makes spells cheaper gets 20. Test: `LiveTests aiRemovalSeesEngines`. Plain Java.
+- `forge-ai/.../ability/LifeLoseAi.java`, `DiscardAi.java`, `SacrificeAi.java` (`SmartAi.WHO`, 0.3.8): "target player loses life, discards, sacrifices" goes to
+  who dies from it, else to the strongest board that has something to lose, by chance among nearly equal ones. Test: `LiveTests aiWhichPlayer`. Plain Java.
+- `forge-ai/.../ability/SacrificeAi.java` (`billEatsTheTurn`, `SmartAi.UPKEEP`, 0.3.8): "pay or sacrifice this" is no longer paid when the bill takes more than
+  half of the turn's mana and two mana or more of what could be cast. Test: `LiveTests aiPayOrLose`. Plain Java.
+- `forge-ai/.../ability/DamageDealAi.java` (`SmartAi.RIVAL_FIRST`, 0.3.8): damage that has to hit something goes at the rival himself before the
+  AI's own planeswalkers and creatures. Test: `LiveTests aiRivalFirst`. Plain Java.
+- `forge-ai/.../AiAttackController.java` (`chooseCalm`, `SmartAi.CALM`, 0.3.8): a player whom another opponent attacked since the AI's own last turn isn't attacked
+  again when he doesn't die from it, unless he clearly leads; the attack goes where it gets through, or stays home. Test: `LiveTests aiCalm`. Plain Java.
+- `forge-ai/.../AiAttackController.java` (`chooseSureKill`, `SmartAi.SURE_KILL`, 0.3.8): a rival who dies in combat even when each blocker stops one of the best
+  attackers is attacked before every other thought; before one who only dies with help from a spell or trigger. Test: `LiveTests aiSureKill`. Plain Java.
+- `forge-ai/.../AiBlockController.java` (`stopsCommander`, `SmartAi.COMMANDER_21`, 0.3.8): the last blocker isn't moved to an attacker without trample when it keeps a
+  trampling commander below 21 damage. Test: `LiveTests aiBlocksTrampler21`. Plain Java.
+- `forge-ai/.../ComputerUtilCard.java` (`holdsOwnCreature`, `SmartAi.FREE_OWN`, 0.3.8): a rival's Aura that shuts off the AI's own creature (no abilities, no attack and
+  block, no untap) is worth what that creature would be, a commander more, when removal chooses. Test: `LiveTests aiFreesOwn aiBrightPalm`. Plain Java.
+- `forge-game/.../card/Card.java` (`runChangeControllerCommands`), `GameAction.java` (`controllerChangeZoneCorrection`; 0.3.8): two permanents that hold control of each
+  other ("for as long as you control ..."), and one of them goes to a third player: the game ended with a stack overflow. Test: `LiveTests controlCircle`. Plain Java.
+- `forge-game/.../card/Card.java` (`isSplitCard`, 0.3.8): a token copy of a face-down split card or Room, or one that became a copy of something else, has no halves:
+  the game ended with an error. Test: `LiveTests halvesGone`. Plain Java.
+- `forge-ai/.../ability/ChooseGenericAi.java` (0.3.8, fb-0506, new patch): "your choice of a +1/+1 counter or two charge counters on target artifact" (Inspirit, Flagship
+  Vessel) names no AI logic, so the AI never chose a target. Now: charge counters where they do something, else +1/+1 on a creature. Test: `LiveTests r28Inspirit`. Plain Java.
+- `forge-ai/.../ability/PlayAi.java` (0.3.8): `Valid$` without `ValidZone$` means the hand, as in PlayEffect; it was null, and the AI's whole decision ended with an error.
+  `cardsfolder/t/the_face_of_boe.txt`: `+YouCtrl` added; it offered the suspend spells of every player's hand. Test: `LiveTests r28FaceOfBoe`. Plain Java.
+- `forge-game/.../card/Card.java` (`getChosenSector`, 0.3.8): "" instead of null before a sector is chosen (the AI with Space Beleren). Test: `LiveTests halvesGone`. Plain Java.

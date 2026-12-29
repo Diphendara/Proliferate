@@ -17,6 +17,10 @@
 .ol-check { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0; font-size: 14px; line-height: 1.45; cursor: pointer; }
 .ol-check input { margin-top: 3px; accent-color: var(--accent); }
 .ol-check input:disabled + span { opacity: 0.6; }
+.ol-tell { width: fit-content; margin: 14px 0 0; font-size: 13px; color: var(--ink-dim); }   /* "Tell me when someone joins" (common/awaynote.js) */
+@media (pointer: coarse) { .ol-tell { min-height: 44px; align-items: center; margin-top: 6px; } .ol-tell input { width: 22px; height: 22px; margin: 0; font-size: 16px; } }
+#tell { display: none; }
+#lobby:not([hidden]) ~ #tell, #door:not([hidden]) ~ #tell, #wait:not([hidden]) ~ #tell { display: block; }
 .ol-bad { color: var(--bad); }
 .ol-off { color: inherit; }   /* R17 finish: "no relay set up" is a normal state, not an error (was red) */
 /* R17 finish: internet outcomes that need the host to act (router said no / no answer / shared address): calm, not red */
@@ -27,6 +31,7 @@
 .ol-code-wrap { text-align: center; padding: 14px 0 18px; }
 .ol-code-label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--ink-dim); }
 .ol-code { font: 700 44px/1.1 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: 0.16em; color: var(--accent); user-select: all; }
+#h-olg { flex: none; }   /* (beside a long "your host's PC doesn't answer") */
 .ol-code.sm { font-size: 18px; letter-spacing: 0.12em; vertical-align: 1px; }
 .ol-where { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
 .ol-where-h { display: flex; align-items: center; gap: 8px; font-weight: 650; margin-bottom: 8px; }
@@ -59,8 +64,25 @@
 /* join.html (a friend's plain browser) */
 /* fb-0322: app.css locks the page (the app scrolls inside .main), so below the window's edge nothing could be reached: "I'm ready" with a pasted list. Not while the table is open. */
 body:has(> .ol-join-page:not([hidden])) { overflow-x: hidden; overflow-y: auto; }
-.ol-join-page { max-width: 760px; margin: 0 auto; padding: 32px 20px; }
-.ol-join-page.ol-in :is(#ownApp, #ownAppNo) { display: none; }
+.ol-join-page { max-width: 760px; margin: 0 auto; padding: 32px max(20px, env(safe-area-inset-right, 0px)) 32px max(20px, env(safe-area-inset-left, 0px)); }
+/* a deck for a friend's game: with pictures, or a pasted list (common/deckchoose.js) */
+.dk-top { margin-bottom: 14px; } .dk-top .search { flex: 1 1 200px; }
+.dk-grid { max-height: min(62vh, 640px); overflow-y: auto; padding: 4px; }
+.dk-dlg textarea { width: 100%; min-height: 240px; font: 13px/1.4 ui-monospace, Consolas, monospace; }
+html.phone .dk-grid { max-height: none; }
+html.phone .dk-dlg textarea { font-size: 16px; }
+/* they left the table and may go back: nothing about decks now */
+.ol-game-back { flex-wrap: wrap; } .ol-game-back > div { flex: 1 1 200px; } .ol-game-back > .btn { flex: none; }
+.ol-left > :is(#gameOn ~ :is(.ol-join-h:first-of-type, #deckNote, .ol-join-ready, #house, #versionNote, .ol-join-deck, #ownList, #preconF)) { display: none; }
+/* the first question of the link: the app or this browser (common/ownapp.js). Two of the same weight, on a narrow window one below the other */
+.ol-way { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 12px; }
+.ol-join-page .ol-way-b { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 104px; padding: 16px 18px; border-radius: 14px; white-space: normal; text-align: center; }
+.ol-way-b b { font-size: 18px; } .ol-way-b span { font-size: 13.5px; font-weight: 400; color: var(--muted, #a9b1c6); }
+.ol-way-row { margin-top: 12px; }
+.ol-way-back { margin: 0 0 12px; } .ol-way-more { margin: 12px 0 0; line-height: 1.7; }
+.ol-way-link { font: inherit; padding: 2px; border: 0; background: none; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.ol-way-url { user-select: all; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .ol-way { grid-template-columns: 1fr; } .ol-join-page .ol-way-b { min-height: 84px; } }
 .ol-join-page textarea { width: 100%; min-height: 160px; font: 13px/1.4 ui-monospace, Consolas, monospace; }
 
 /* R21 connect: the home-network invite as a QR code (common/qr.js), beside the address; light square so cameras read it */
@@ -78,9 +100,9 @@ body:has(> .ol-join-page:not([hidden])) { overflow-x: hidden; overflow-y: auto; 
 /* R27 screens: the join page (a friend's phone browser; it has no device classes or mobile.css): finger-sized buttons
    (quick chat was 30 px, Join / Ready 38 px) and a full-height name box */
 @media (pointer: coarse) {
-  .ol-join-page .btn { min-height: 44px; }
-  .ol-join-page .btn.sm { min-height: 40px; padding: 7px 12px; }
-  .ol-join-page input[type="text"], .ol-join-page textarea { font-size: 16px; }
+  .ol-join-page :is(.btn, .ol-way-link) { min-height: 44px; }
+  .ol-join-page .btn.sm { min-height: 44px; padding: 7px 12px; }
+  .ol-join-page input[type="text"], .ol-join-page textarea, .ol-join-page select { font-size: 16px; min-height: 44px; }   /* (smaller letters: an iPhone zooms in and stays there) */
 }
 /* a narrow phone: "Use this list" and "Let the host pick a random precon" were two widths on two ragged lines */
 @media (pointer: coarse) and (max-width: 520px) {
@@ -116,11 +138,11 @@ html.online-off .nav-item[data-route="online"] .label::after { content: "Soon"; 
 .ol-row .btn[data-mute] { flex: none; }
 .btn[data-mute][aria-pressed="true"] { opacity: 0.7; }
 @media (max-width: 520px) {
-  .ol-join-page { padding: 18px 12px 90px; }
+  .ol-join-page { padding: calc(18px + env(safe-area-inset-top, 0px)) 12px calc(90px + env(safe-area-inset-bottom, 0px)); }
   .ol-join-page .ol-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 0; padding-block: 8px; }
   .ol-join-page .ol-row > .ol-num, .ol-join-page .ol-row > .ol-main { grid-row: 1 / span 2; }
   .ol-join-page .ol-row > .ol-badges { grid-column: 3; }
-  .ol-join-page .ol-row > .btn[data-mute] { grid-column: 3; justify-self: end; min-height: 40px; }
+  .ol-join-page .ol-row > .btn[data-mute] { grid-column: 3; justify-self: end; min-height: 44px; }
   .ol-join-page.ol-in .page-head p { display: none; }
   .ol-join-page #nameRow .btn, .ol-join-page #codeRow .btn, .ol-join-page #sendDeck { flex: 1 1 100%; }
   .ol-join-ready { display: contents; }   /* the button stays in sight while the page scrolls */
@@ -132,33 +154,76 @@ html.online-off .nav-item[data-route="online"] .label::after { content: "Soon"; 
 .ol-row > .ol-main { flex: 1 1 190px; }
 .ol-acts { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 
-/* 0.3.6 Friends and Find a game (views/friends.js): the same panels and rows as the room */
-/* 0.3.6: the first page (three ways in), the one line that says what comes next, and what is folded away */
-.fr-you { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px 22px; }
+/* 0.3.6 Friends, Host a game and Join a game (views/friends.js): the same panels and rows as the room */
+/* the first page: who I am, two choices, a box for a link, and the rest folded away */
+.fr-you { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px 22px; margin-bottom: 18px; }
+.fr-you[hidden], .fr-paste[hidden], #frMore[hidden] { display: none; }
 .fr-you > p { grid-column: 1 / -1; margin: 0; }
-.fr-ways { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); gap: 18px; margin-top: 18px; }
-.fr-ways > .panel { margin: 0; }
-/* with friends in the list: the list on the left, the other two ways above each other */
-.fr-ways:has(.fr-list, .fr-news) { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
-@media (min-width: 1101px) { .fr-ways:has(.fr-list, .fr-news) > .panel:first-child { grid-row: 1 / span 2; } .fr-ways:has(.fr-list, .fr-news) { grid-template-rows: auto 1fr; } }
-.fr-ways .fr-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 350px), 1fr)); }
-@media (max-width: 1100px) { .fr-ways, .fr-ways:has(.fr-list, .fr-news) { grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 12px; } }
-.fr-ways .row { margin-top: 12px; }
-.fr-ways .field .row { margin-top: 0; flex-wrap: nowrap; }
-.fr-ways .field input { flex: 1; min-width: 0; }
-.fr-ways p { margin: 12px 0 0; line-height: 1.5; }
-.fr-start:not(:first-child) { margin-top: 12px; }
-.fr-start { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; }
-.fr-start > .row { margin: 0; }
-.fr-start > p { flex: 1 1 100%; margin: 0; }
-.fr-start > .notice { flex: 1; align-items: center; }
-.fr-start > .notice > div { flex: 1; }
+:is(#frErr, #frLinkErr):not(:empty) { margin: 12px 0; }
+.fr-stage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1.4fr); gap: 18px; }
+.fr-stage > :is(.fr-search, .fr-here) { grid-column: 1 / -1; }
+@media (max-width: 1160px) { .fr-stage { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .fr-stage > .fr-join { grid-column: 1 / -1; } }
+@media (max-width: 760px) { .fr-stage { grid-template-columns: minmax(0, 1fr); } }
+.fr-dl { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.fr-br { display: flex; margin-top: 10px; } .fr-br button { flex: 1 1 0; padding-inline: 0; }
+#olBracket .fr-br { flex: 0 1 300px; margin-top: 0; }   /* in a row with words beside it the six buttons shrank to their digits */
+.fr-card > .fr-says { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 14px; margin-top: 8px; font-size: 14px; color: var(--ink); }
+.fr-over { color: var(--warn); }
+.fr-size { display: flex; align-items: center; gap: 12px; margin-top: 12px; color: var(--ink-dim); } .fr-size .seg button { min-width: 42px; }
+.fr-open { display: grid; gap: 8px; margin-top: 8px; }
+.fr-t { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(0, 0, 0, .16); }
+.fr-t > .ol-main { flex: 1; min-width: 0; line-height: 1.4; } .fr-t .ol-who { overflow-wrap: anywhere; } .fr-t > .btn { flex: none; }
+.fr-tw { font-size: 14px; }
+.fr-card > .fr-all, .fr-open + .fr-all { margin: 10px 0 0; font-size: 14px; }
+.fr-card > .fr-warn { display: flex; gap: 8px; margin-bottom: 4px; color: var(--ink); } .fr-warn svg { flex: none; margin-top: 4px; color: var(--warn); }
+.fr-card > .fr-take { margin-top: 12px; }
+.fr-fits { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.btn.fr-fit { flex-direction: column; align-items: flex-start; gap: 2px; padding: 9px 14px; white-space: normal; text-align: left; line-height: 1.3; } .fr-fit span { font-size: 12.5px; font-weight: 400; color: var(--ink-dim); }
+.fr-search > :is(.fr-said, .fr-swap) { margin-top: 18px; max-width: 900px; } .fr-search > .fr-with { margin-top: 16px; } .fr-search > .ol-tell { margin-top: 14px; }
+.fr-said .ol-who { font-size: 17px; white-space: normal; } .fr-swap .field { margin-top: 12px; max-width: 420px; }
+.fr-bl { margin-right: 6px; } .fr-talk { margin-top: 6px; color: var(--ink); } .fr-write { gap: 8px; } .fr-write .btn { white-space: normal; text-align: left; }
+.fr-stage > .panel { margin: 0; }
+.fr-card { display: flex; flex-direction: column; padding: 28px 32px; }
+.fr-card h2, .fr-search h2 { margin: 0 0 6px; font-size: 26px; }
+.fr-card > p, .fr-search > p { margin: 0; color: var(--ink-dim); line-height: 1.55; font-size: 16px; }
+.fr-card > .row, .fr-search > .row { margin-top: 18px; }
+.fr-big { min-height: 48px; padding-inline: 26px; font-size: 16px; }
+.fr-mates { display: flex; flex-direction: column; gap: 2px; margin-top: 16px; } .fr-mates > p { margin: 0; }
+.fr-mate { display: flex; align-items: center; gap: 9px; min-height: 34px; } .fr-mn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; color: var(--ink); } .fr-mate > :is(.dim, .btn, .ol-good) { flex: none; }
+.fr-mate .btn.sm { min-height: 30px; padding: 3px 11px; }
+.fr-mlinks { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; font-size: 14px; }
+.fr-seat.kept { border-style: solid; border-color: var(--accent); color: var(--accent); } .fr-own-inv { max-width: 900px; margin-top: 18px; } .fr-own-inv:empty { display: none; }
+.fr-want { margin-top: 14px; }
+.fr-card > .fr-pick { margin-top: 10px; }
+.fr-post { margin: 12px 0 0; font-size: 13.5px; color: var(--ink-dim); }
+.fr-here .notice { margin: 0; align-items: center; } .fr-here .notice > div { flex: 1; }
+.fr-paste { margin-top: 18px; padding-block: 20px; }
+.fr-paste form { display: flex; align-items: center; gap: 14px; margin: 0; padding-inline: 8px; }
+.fr-paste label { white-space: nowrap; }
+.fr-paste input { flex: 1; min-width: 0; min-height: 44px; }
+.fr-paste .btn { min-height: 44px; padding-inline: 24px; }
+.fr-search { padding: 34px 36px; }
+.fr-search h2 .spinner { margin-right: 8px; }
+.fr-search > .fr-news { margin: 18px 0 0; max-width: 900px; }
+.fr-seats { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.fr-seat { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 1.5px dashed var(--line-strong); color: var(--ink-dim); }
+.fr-seat.on { border: 1.5px solid var(--accent); color: var(--accent-ink); background: var(--accent); }
+.fr-seats b { margin-left: 6px; font-weight: 600; }
+.fr-search > .fr-posted { margin-top: 14px; font-size: 13.5px; }
+.fr-more-l { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; }
+.fr-more-l > .btn { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 5px; padding: 13px 16px; white-space: normal; text-align: left; line-height: 1.35; }
+.fr-more-l span { font-size: 13px; font-weight: 400; color: var(--ink-dim); }
+.fr-how { margin: 14px 0 0; padding-left: 20px; line-height: 1.7; }
+#frMain > .fr-row, #frMain > .fr-add, #frMain > .ol-list { margin-bottom: 16px; }
+@media (max-height: 760px) and (min-width: 1101px) { .fr-you { margin-bottom: 14px; } .fr-card { padding: 20px 26px; } .fr-card > .row { margin-top: 14px; } .fr-mates { margin-top: 10px; }  .fr-mate { min-height: 32px; } .fr-mlinks { margin-top: 5px; } .fr-stage { gap: 14px; } .fr-paste { margin-top: 14px; padding-block: 16px; } }
+html.phone .fr-stage { gap: 12px; } html.phone .fr-card, html.phone .fr-search { padding: 20px 18px; } html.phone .fr-card h2, html.phone .fr-search h2 { font-size: 21px; }
+html.phone .fr-card .fr-big, html.phone .fr-search > .row > .btn { flex: 1 1 100%; white-space: normal; }
+html.phone .fr-paste { margin-top: 12px; } html.phone .fr-paste form { flex-wrap: wrap; gap: 10px; padding: 0; } html.phone .fr-paste label { flex: 1 1 100%; }
+html.phone .fr-stage .ol-way-link, html.phone .fr-post { min-height: 44px; } html.phone .fr-mate { min-height: 50px; } html.phone .fr-post { align-items: center; }
 .fr-fold { margin-top: 16px; }
 .fr-fold > summary { cursor: pointer; list-style: revert; color: var(--ink-dim); font-size: 14px; width: fit-content; padding: 4px 0; }
 .fr-fold > summary:hover, .fr-fold[open] > summary { color: var(--ink); }
 .fr-fold[open] > summary { margin-bottom: 8px; }
-.fr-how { margin-inline: 22px; }
-.fr-how ol { margin: 0; padding-left: 20px; line-height: 1.7; color: var(--ink-dim); }
 .fr-add { margin-top: 12px; }
 .ol-step { margin: 0 0 14px; font-size: 17px; font-weight: 600; line-height: 1.4; color: var(--ink); }
 #olLink .ol-copy { flex-wrap: nowrap; }
@@ -191,6 +256,17 @@ html.online-off .nav-item[data-route="online"] .label::after { content: "Soon"; 
 .ol-phone-note:has(+ [hidden]) { display: none; }
 select.ol-pick, select.ol-style { text-overflow: ellipsis; }
 @media (max-height: 760px) and (min-width: 1101px) { .ol-find > span { display: none; } .ol-room > .fr-fold { margin-top: 8px; } .ol-room .ol-step { margin-bottom: 10px; } .ol-room .divider { margin-block: 10px; } }
+/* an open table: who asks stands above the seats, and until then one line in the same place and height */
+.ol-players > .panel-title { justify-content: flex-start; } .ol-players #olCount { margin-left: auto; }
+.ol-still { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 10px 14px; border: 1px dashed color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 12px; line-height: 1.4; } .ol-still b { color: var(--ink); }
+.ol-says.ol-two { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; line-height: 1.35; }
+.ol-row.fr-ask > .ol-main > .small { white-space: normal; overflow: visible; }
+html:not(.phone) .ol-players .fr-ask > .ol-main { flex: 1 1 calc(100% - 40px); } html:not(.phone) .ol-players .fr-ask > .ol-acts { flex: 1 1 100%; padding-left: 22px; } html:not(.phone) .ol-players .fr-ask .fr-bl { margin-right: auto; }
+html:not(.phone) #olDoor > :is(.ol-still, .fr-ask) { min-height: 100px; }
+@media (max-width: 700px) { .fr-ask > .ol-acts { flex: 1 1 100%; flex-wrap: wrap; margin: 0; } .fr-ask .fr-bl { flex: 1 1 100%; } }
+.ol-p:has(.ol-warn) > .ol-kind { margin-left: auto; }
+.ol-table { animation: ol-in .25s ease-out; } @keyframes ol-in { from { opacity: 0; } } @media (prefers-reduced-motion: reduce) { .ol-table { animation: none; } }
+@media (max-height: 760px) and (min-width: 1101px) { .ol-players .ol-p { padding-block: 5px; min-height: 52px; } .ol-players .ol-list { gap: 5px; } .ol-players .fr-news { margin-bottom: 8px; } .ol-players .ol-more { margin-top: 8px; } .ol-players .ol-startrow { margin-top: 10px; } .ol-players .ol-tell { margin-top: 10px; } .ol-room > .fr-seek { margin-bottom: 8px; } .ol-room .fr-gone { display: none; } .ol-room .fr-seek .notice { padding-block: 9px; } .ol-room #olInvite:not(:empty) { margin: 6px 0 10px; } .ol-room .ol-chat-log { max-height: 72px; } .ol-room #olChat { row-gap: 6px; } }
 .ol-choice { display: flex; gap: 8px; flex-wrap: wrap; }
 .ol-again { flex: 1 1 100%; display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; padding-top: 6px; }
 .ol-players .ol-more { margin-top: 10px; }
@@ -230,7 +306,6 @@ html.phone .ol-choice > .btn { flex: 1 1 0; }
 html.phone #olLink .ol-copy { flex-wrap: wrap; }
 html.phone #olLink code { flex: 1 1 100%; }
 html.phone #olLink .btn { flex: 1 1 0; }
-html.phone .fr-how { margin-inline: 12px; }
 html.phone .fr-fold > summary { min-height: 40px; display: list-item; padding: 9px 0; }
 
 .fr-grid { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
@@ -239,10 +314,6 @@ html.phone .fr-fold > summary { min-height: 40px; display: list-item; padding: 9
 .fr-side > .panel + .panel { margin-top: 0; }
 .fr-side > .panel:last-child { flex: 1; }
 .fr-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 430px), 1fr)); align-items: start; }
-.fr-tables { grid-template-columns: minmax(0, 1fr); }
-.fr-tables > .ol-row { flex-wrap: nowrap; }
-.fr-tables > .ol-row > .ol-badges { flex-wrap: nowrap; white-space: nowrap; }
-html.phone .fr-tables > .ol-row > .ol-badges { flex-wrap: wrap; }
 html:not(.phone) .ol-seat > .ol-aideck { flex: 1 1 180px; width: auto; max-width: 260px; }
 .fr-news { margin-bottom: 12px; }
 .fr-news[hidden] { display: none; }
@@ -292,20 +363,29 @@ html.phone .fr-seek .notice { flex-wrap: wrap; }
 html.phone .fr-seek .notice > .btn { flex: 1 1 100%; }
 .ol-anyone > .fr-seek { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .ol-room > .fr-seek { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(0, 0, 0, .16); }
-.ol-room > .fr-seek:has(> .notice) { padding: 0; border: 0; background: none; }
+.ol-room > .fr-seek:has(> :is(.notice, .fr-fold)) { padding: 0; border: 0; background: none; } .fr-seek > .fr-fold { margin-top: 0; } .fr-seek > p + .fr-fold { margin-top: 4px; }
 .ol-chat-form[hidden] { display: none; }
-html.phone .page-head .actions .ol-tabs { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; width: 100%; }
-html.phone .fr-row:not(.fr-hot, .fr-table) > .ol-acts { flex: 0 0 auto; grid-column: auto; }
-html.phone .fr-row:not(.fr-hot, .fr-table) > .ol-main { flex: 1 1 120px; }
-html.phone .fr-mine .fr-seg, html.phone .ol-anyone .fr-seg, html.phone .fr-seek .fr-seg { display: grid; grid-auto-flow: column; width: 100%; }
-html.phone .fr-seg:has(> :nth-child(4)) { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+html.phone .fr-row:not(.fr-hot) > .ol-acts { flex: 0 0 auto; grid-column: auto; }
+html.phone .fr-row:not(.fr-hot) > .ol-main { flex: 1 1 120px; }
+html.phone .fr-card .fr-seg, html.phone .fr-mine .fr-seg, html.phone .ol-anyone .fr-seg, html.phone .fr-seek .fr-seg { display: grid; grid-auto-flow: column; width: 100%; }
+html.phone .fr-br { grid-template-columns: repeat(6, 1fr); }
+html.phone .fr-seg:not(.fr-br):has(> :nth-child(4)) { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
 #olInvite:not(:empty) { margin: 10px 0 14px; padding-top: 2px; border-top: 1px solid var(--line); }
-#olInvite .fr-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
-html.phone .fr-tables .ol-row.fr-row.fr-table { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; }
-html.phone .fr-tables .ol-row.fr-row.fr-table > .ol-badges { grid-area: 2 / 1 / 3 / 3; justify-content: flex-start; }
-html.phone .fr-tables .ol-row.fr-row.fr-table > .ol-acts { grid-area: 1 / 2; margin: 0; }
+.fr-inv-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 4px; font-size: 14px; } .fr-inv-h > .fr-h { margin: 0; }
 html.phone .ol-sizes > span { display: none; }
 #door { flex-wrap: wrap; }
 #door > div { flex: 1 1 200px; }
 html:not(.phone) #olMyDeckF select { max-width: 270px; }   /* a long ready-made deck name pushed "Close the room" to a second line */
 #gameOn > * { margin-bottom: 14px; }
+
+/* Send to phone (common/decklink.js) */
+.sp-row { display: flex; align-items: center; gap: 8px; padding: 6px 4px; }
+.sp-list { max-height: min(46vh, 420px); overflow-y: auto; border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.sp-go { display: flex; gap: 24px; align-items: center; flex-wrap: wrap; } .sp-go > div:last-child { flex: 1; min-width: 220px; }
+.sp-qr { background: #fff; padding: 10px; border-radius: 14px; line-height: 0; }
+.sp-code { font: 700 34px/1.1 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: 0.16em; color: var(--accent); user-select: all; margin: 6px 0 10px; }
+.sp-state { font-weight: 600; }
+.sp-help { color: var(--ink-dim); max-width: 46ch; }
+.sp-pc { overflow-wrap: anywhere; }
+.sp-names { margin: 8px 0 0; padding-left: 20px; max-height: 40vh; overflow-y: auto; overflow-wrap: anywhere; }
+html:not(.mobile) .page-head:has(#toPhone) { flex-wrap: nowrap; } html:not(.mobile) .page-head:has(#toPhone) .actions { flex: none; flex-wrap: nowrap; }   /* four buttons beside the title, also at 1366 */

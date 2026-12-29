@@ -237,7 +237,24 @@ public final class BuilderMoreTests {
         quick(1800, 0, false); quick(1800, 40, false); quick(400, 0, false); quick(1800, 0, true); quick(1800, 40, true);
     }
 
-    /** The quick number against decks really built, for the first commanders of three, four and five colors, at most two each: once 28 too high with cards to buy, and without the basic lands written down. */
+    /** fb-0378: the quick number of a commander whose own text bars cards (Nikya: creatures only) counts what its deck does. With cards to buy only "too high" is this bug: too low is how far any single deck can be off. */
+    private static void barred() {
+        java.util.Random r = new java.util.Random(11);
+        JsonObject own = new JsonObject();
+        List<BuilderPool.Card> all = BuilderPool.cards();
+        for (int i = 0; i < 1200; ) { BuilderPool.Card c = all.get(r.nextInt(all.size())); if (c.basic || c.rules.getType().isCreature() && r.nextInt(12) > 0 || r.nextDouble() > 0.02 + c.pop * c.pop) continue; own.addProperty(c.name, 1); i++; }   // few creatures
+        for (boolean only : new boolean[] { true, false }) for (String who : List.of("Nikya of the Old Ways", "Gaddock Teeg")) {
+            JsonObject z = q(only ? "{'budget':0}" : "{}"), w = q("{'mine':true,'size':20,'text':'" + who + "'" + (only ? ",'budget':0" : "") + "}");
+            z.add("owned", own); w.add("owned", own);
+            com.google.gson.JsonArray l = new com.google.gson.JsonArray(); l.add(who); z.add("commanders", l);
+            int quick = list(BuilderApi.call("commanders", w, data), "commanders").stream().filter(x -> s(x, "name").equals(who)).findFirst().orElseThrow().getAsJsonObject("yours").get("have").getAsInt();
+            int exact = list(BuilderApi.call("yours", z, data), "yours").get(0).get("have").getAsInt();
+            System.out.println("  " + who + (only ? ", only my cards" : "") + ": quick/exact " + quick + "/" + exact);
+            check("the quick number of " + who + (only ? " with only my cards" : "") + " is near", quick - exact <= 12 && (!only || exact - quick <= 12), quick + "/" + exact);
+        }
+    }
+
+    /** The quick number against decks really built, for the first commanders of three, four and five colors, at most five each (with two each one odd deck decided it): once 28 too high with cards to buy, and without the basic lands written down. */
     private static void quick(int size, int basics, boolean only) {
         java.util.Random r = new java.util.Random(size + 7);
         JsonObject own = new JsonObject();
@@ -251,7 +268,7 @@ public final class BuilderMoreTests {
         com.google.gson.JsonArray who = new com.google.gson.JsonArray();
         for (JsonObject x : list(BuilderApi.call("commanders", w, data), "commanders")) {
             int c = s(x, "colours").replaceAll("[^WUBRG]", "").length();
-            if (c < 3 || n[c]++ >= 2) continue;
+            if (c < 3 || n[c]++ >= 5) continue;
             who.add(s(x, "name")); guess.put(s(x, "name"), x.getAsJsonObject("yours").get("have").getAsInt());
         }
         z.add("commanders", who);
@@ -313,7 +330,7 @@ public final class BuilderMoreTests {
         if (part.matches("all|3")) early();
         BuilderPool.warm();
         if (part.matches("all|1")) { commanders(); styles(); }
-        if (part.matches("all|2")) { ways(); cuts(); compared(); yours(); }
+        if (part.matches("all|2")) { ways(); cuts(); compared(); yours(); barred(); }
         if (part.matches("all|4")) honest();
         System.out.println(bad == 0 ? "ALL " + ok + " CHECKS AROUND THE DECK PASSED" : bad + " FAILED, " + ok + " passed");
         System.exit(bad == 0 ? 0 : 1);

@@ -69,4 +69,22 @@ final class AiReports036Tests {
         }
         f.done();
     }
+
+    /** fb-0351: with ward {2} on the stack the AI cast its second removal at the same creature instead of paying: the first one was countered. */
+    static void paysWardFirst() throws Exception {
+        AiChoiceTests.Findings f = new AiChoiceTests.Findings();
+        String hand = "p1hand=Swords to Plowshares;Path to Exile", felix = "p0battlefield=Island;Felix Five-Boots";
+        for (boolean strong : new boolean[] { false, true }) {
+            String who = strong ? "Strong: " : "Standard: ";
+            AiChoiceTests.Seat s = board(strong, 2, hand, "p1battlefield=Plains;Plains;Sol Ring", felix);
+            f.check(s.cast("Opponent", "").size() == 1 && s.on("You", "Felix Five-Boots") == 0, who + "one removal spell, its ward paid, and Felix is gone: " + s.cast("Opponent", ""));
+            // no mana for the ward of either: both are kept
+            AiChoiceTests.Seat poor = board(strong, 2, hand, "p1battlefield=Plains", felix);
+            f.check(poor.cast("Opponent", "").isEmpty() && poor.on("You", "Felix Five-Boots") == 1, who + "the ward can't be paid: nothing is cast " + poor.cast("Opponent", ""));
+            // two creatures: the second spell still comes once the first is through
+            AiChoiceTests.Seat two = board(strong, 2, hand, "p1battlefield=Plains;Plains;Plains;Plains;Sol Ring", felix + ";Colossal Dreadmaw");
+            f.check(two.on("You", "Felix Five-Boots") + two.on("You", "Colossal Dreadmaw") == 0, who + "with mana for both, both creatures go: " + two.cast("Opponent", ""));
+        }
+        f.done();
+    }
 }

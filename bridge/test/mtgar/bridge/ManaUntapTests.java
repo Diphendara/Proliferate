@@ -95,6 +95,9 @@ final class ManaUntapTests {
         check(tapped(d3, "Sol Ring") && "C".equals(manaPool(d3, "You")), "Sol Ring paid {1}, one {C} floats: pool=" + manaPool(d3, "You"));
         check(str(d4, "prompt").contains("{1}{G}") && !tapped(d4, "Sol Ring") && manaPool(d4, "You").isEmpty(), "Untap Sol Ring: untapped, pool empty, cost {1}{G}: pool="
                 + manaPool(d4, "You"));
+        // each says the mana it gave: the page shows it (Store review, Dec 26: which colour did my dual land give?)
+        check("{R}".equals(str(paidEntry(d1, "Mountain"), "mana")) && "{C}{C}".equals(str(paidEntry(d3, "Sol Ring"), "mana")) && "{U}".equals(str(paidEntry(pays.get(5), "Tropical Island"), "mana")) && str(pays.get(5), "prompt").contains("Cost: {G}"),
+                "what each source gave (the Island's {U} paid the {1}: {G} is left): " + d1.get("paidWith") + d3.get("paidWith") + pays.get(5).get("paidWith"));
         // the dual
         JsonObject d5 = pays.get(5), d6 = pays.get(6);
         check(tapped(d5, "Tropical Island") && paid(d5, "Tropical Island", true), "Tropical Island tapped for the payment");

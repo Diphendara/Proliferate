@@ -140,9 +140,15 @@ public final class HeadlessGui implements InvocationHandler {
         Card c = now != null ? now : host;
         if (!castingByMe(sa, c) && !CardView.get(c).canBeShownTo(me())) return null;
         String text = AbilityText.of(sa);
-        if (text == null) return null;
-        JsonObject j = new JsonObject();
+        JsonObject j = new JsonObject(), by = Granted.json(game(), sa, me(), true);   // fb-0380: the card another card's ability comes from
+        if (by != null) {
+            j.add("grantedBy", by);
+            int[] n = controller.grantCount();
+            if (n != null) { j.addProperty("grantN", n[0]); j.addProperty("grantOf", n[1]); }
+        }
+        if (text == null) return by == null ? null : j;
         j.addProperty("abilityText", text);
+        if (controller.anyCard()) j.addProperty("anyCard", true);   // fb-0442: a kept answer holds for every card that sets it off
         String trig = AbilityText.triggerOf(sa);
         if (trig != null && !trig.equals(text)) j.addProperty("abilityTrigger", trig);
         return j;
@@ -305,7 +311,7 @@ public final class HeadlessGui implements InvocationHandler {
     private Object dialog(String name, Object[] a, Class<?> returnType) {
         // 0.3.6: no list says in which order somebody else drew their cards (Ids.fair); not where the order itself is the question
         if (a != null && !name.equals("insertInList") && !name.equals("manipulateCardList") && !name.equals("order"))
-            for (int i = 0; i < a.length; i++) if (a[i] instanceof List<?> l) a[i] = Ids.fair(l, me());
+            for (int i = 0; i < a.length; i++) if (a[i] instanceof List<?> l) a[i] = Ids.fair(l, me(), decider.tape());
         switch (name) {
             case "getChoices": {   // (message, min, max, choices, selected, display)
                 List choices = withoutHeaders((List) a[3]);   // R14 sweep (G-6): Forge's group headers are not choices
@@ -680,6 +686,8 @@ public final class HeadlessGui implements InvocationHandler {
                 // 0.3.3 (H-11: Luminous Broodmoth with two creatures: nothing said which trigger brings back which)
                 if ("trigger".equals(kindOf)) for (SpellAbility sa : controller.ordering()) {
                     if (sa.getView() != x) continue;
+                    JsonObject by = Granted.json(game(), sa, me(), false);   // fb-0380
+                    if (by != null) opt.add("grantedBy", by);
                     if (OrderAbout.asksTarget(sa, controller.getPlayer())) opt.addProperty("asksTarget", true);   // fb-0097
                     com.google.gson.JsonArray about = OrderAbout.of(game(), sa, me());
                     if (about.isEmpty()) break;
@@ -1065,7 +1073,9 @@ public final class HeadlessGui implements InvocationHandler {
             // Those you may look at go by their real name; the others stay apart, one tile each
             String name = c.isFaceDown() ? ViewJson.downName(c, me()) : c.getName();
             if (name == null || name.isBlank()) continue;
-            keys[i] = "g:" + name + (c.isFaceDown() ? " (face down)" : "");
+            // fb-0356: the same card of two players (a graveyard each) is two tiles: which of them you take matters
+            String whose = c.getOwner() == null || c.getOwner().getView().equals(me()) ? "" : " (" + c.getOwner().getName() + ")";
+            keys[i] = "g:" + name + (c.isFaceDown() ? " (face down)" : "") + whose;
             count.merge(keys[i], 1, Integer::sum);
         }
         for (int i = 0; i < keys.length && i < o.json.size(); i++) {
@@ -1354,6 +1364,19 @@ public final class HeadlessGui implements InvocationHandler {
                 }
             }
             if (offer != null) extra = offer;
+            Card asked = offer == null && input instanceof InputConfirm ? sylvanCard(input) : null;   // fb-0423: which of the two cards
+            if (asked != null) {
+                if (extra == null) extra = new JsonObject();
+                extra.addProperty("important", true);   // asked each time: a kept answer would pay for every card
+                extra.add("card", ViewJson.card(asked, me()));
+            }
+            if (offer == null && (input instanceof InputConfirm && !(input instanceof InputConfirmMulligan) || input instanceof InputPayMana)) {
+                Card about = UnlessAbout.of(game(), currentSa(), me());   // fb-0490: which creature died
+                if (about != null) {
+                    if (extra == null) extra = new JsonObject();
+                    if (!extra.has("card")) extra.add("card", ViewJson.card(about, me()));
+                }
+            }
             // R15 live-practice: surveil 1 asks "Put Island on the top of library or graveyard?" about YOUR library's top card
             // (Forge shows it to you for the question); only the source (Consider) was sent, so the card itself never showed
             if (offer == null && input instanceof InputConfirm sc && !(input instanceof InputConfirmMulligan)) {
@@ -1548,6 +1571,7 @@ public final class HeadlessGui implements InvocationHandler {
             String ask = prompt;
             if (input instanceof InputPayMana) {
                 ask = unlessPrompt(input, options, extra, ask);   // R15 boards-c
+                if (!Boolean.TRUE.equals(field(input, "effect")) && field(input, "saPaidFor") instanceof SpellAbility psa) ask = PayHelp.notKnownYet(psa, ask);   // fb-0368
                 // 0.3.3: Forge's hint says to click your life total; here it is an option
                 if (ask != null) ask = PayHelp.lifePaid(ask.replace("Click on your life total to pay life", "Choose \"Pay 2 life\" to pay life"));   // PC-13
                 // 0.3.3 (A90): lands tapped first pay the black symbols, and life can't pay the generic rest
@@ -1572,6 +1596,7 @@ public final class HeadlessGui implements InvocationHandler {
                 if (moved != ask) { ask = moved; extra = merge(extra, cm); }
             }
             ask = plainerPrompt(input, ask);   // 0.3.3 (staples audit #8)
+            if (asked != null) ask = "Sylvan Library: pay 4 life to keep " + asked.getName() + "? (No: it goes back on top of your library.)";
             if (input instanceof InputSelectTargets && field(input, "sa") instanceof SpellAbility aim) {   // 0.3.3 (F-18, F-22)
                 Player by = aim.getActivatingPlayer();
                 if (by != null) ask = ChoiceWords.caster(ask, by.getName(), by == controller.getPlayer());
@@ -1584,6 +1609,11 @@ public final class HeadlessGui implements InvocationHandler {
             ask = CastQuestions.withoutReminder(input instanceof InputSelectTargets && field(input, "sa") instanceof SpellAbility part ? part
                     : input instanceof InputPayMana && field(input, "saPaidFor") instanceof SpellAbility paid ? paid : null, ask);   // 0.3.3 (row CA-25)
             if (mustTarget != null) ask = ask + "\n" + mustTarget;   // 0.3.3 (row E-6)
+            // fb-0425: a sacrifice follows, so the page says that this click is the target
+            if (input instanceof InputSelectTargets && controller.retargetFrom == null && field(input, "sa") instanceof SpellAbility aims && ChoiceWords.sacrificeNext(aims, controller.getPlayer())) {
+                if (extra == null) extra = new JsonObject();
+                extra.addProperty("sacrificeNext", true);
+            }
             if (kindOf(input).equals("convoke")) ask = helpersNeeded(input, ask);   // 0.3.3 (A106)
             if (input instanceof InputConfirmMulligan) ask = teamFirst(input, ask);   // 0.3.3 (D216)
             if (refusedIn == input && refusal != null) {   // R15 sweep (G-9): why Forge refused the last click
@@ -2369,7 +2399,9 @@ public final class HeadlessGui implements InvocationHandler {
         // takes the cast back, so it is marked as the way back (castBack) Undo uses
         boolean castCost = controller.castBack.active() && !controller.castBack.pending();
         String cancelName = controller.search != null ? controller.search.stopLabel() : controller.cancelLabel != null ? controller.cancelLabel : button2;   // 0.3.3 (row PC-21): "Back"
-        int cancel = canCancel ? options.add(cancelName, castCost ? controller.castBack.option(button("cancel")) : button("cancel")) : -1;
+        JsonObject no = castCost ? controller.castBack.option(button("cancel")) : button("cancel");
+        if ("Cancel".equals(cancelName) && !controller.castBack.active()) no.addProperty("declines", true);   // fb-0370, as in describe
+        int cancel = canCancel ? options.add(cancelName, no) : -1;
         String range = min == max ? String.valueOf(min) : min + " to " + max;
         // QA #9: "max" is the real limit (Land Tax: up to 3). The Cancel button is chosen on its own, so it never
         // counts towards the limit (it used to be max + 1, which let "All" pick 4).
@@ -2394,7 +2426,8 @@ public final class HeadlessGui implements InvocationHandler {
         } catch (RuntimeException e) {
             // only a running total
         }
-        List<Integer> ids = decider.ask("select", plainerPrompt(list, prompt) + (few != null ? "" : " (choose " + range + ")"), options,   // 0.3.3: plainer words
+        String both = String.valueOf(prompt).contains(" to sacrifice") && field(list, "sa") instanceof SpellAbility pays ? ChoiceWords.targetToSacrifice(pays, choices) : null;   // fb-0425
+        List<Integer> ids = decider.ask("select", plainerPrompt(list, prompt) + (both == null ? "" : "\n" + both) + (few != null ? "" : " (choose " + range + ")"), options,   // 0.3.3: plainer words
                 canCancel ? Math.min(min, 1) : min, canCancel ? Math.max(max, 1) : max, false, pickExtra);
         if (decider.hasConceded()) return;
         if (ids.contains(cancel) && ids.size() > 1) {   // Cancel plus cards: treat as cards only
@@ -2448,7 +2481,10 @@ public final class HeadlessGui implements InvocationHandler {
         }
         if (button2On && !button2.isEmpty()) {
             // 0.3.3 (undo audit #6): a cost's yes/no while casting: No takes the cast back (castBack, for Undo / Z)
-            options.add(button2, input instanceof InputConfirm && controller.castBack.here() ? controller.castBack.option(button("cancel")) : button("cancel"));
+            JsonObject two = input instanceof InputConfirm && controller.castBack.here() ? controller.castBack.option(button("cancel")) : button("cancel");
+            // fb-0370: outside a cast nothing is cancelled: Forge's "Cancel" is the "no" to an offer (a reveal land, "you may sacrifice")
+            if (button2.equals("Cancel") && !controller.castBack.active() && !(input instanceof InputPayMana)) two.addProperty("declines", true);
+            options.add(button2, two);
             clicks.add(input::selectButtonCancel);
         }
 
@@ -2495,7 +2531,7 @@ public final class HeadlessGui implements InvocationHandler {
         // tapped only at the end); the next question listed them like the others, and choosing one again untaps it
         java.util.Set<?> convoked = field(input, "chosenCards") instanceof Map<?, ?> m ? m.keySet() : java.util.Set.of();
         Collection<?> targeted = input instanceof InputSelectTargets && field(input, "targets") instanceof Collection<?> t ? t : List.of();
-        for (Card c : (List<Card>) Ids.fair(new ArrayList<>(cards), me())) {   // 0.3.6
+        for (Card c : (List<Card>) Ids.fair(new ArrayList<>(cards), me(), decider.tape())) {   // 0.3.6
             JsonObject extra = new JsonObject();
             extra.add("card", ViewJson.card(c, me()));
             if (convoked.contains(c)) extra.addProperty("selected", true);
@@ -3018,6 +3054,18 @@ public final class HeadlessGui implements InvocationHandler {
             return "Auto would " + what + ": " + total + " damage or life to you at " + me.getLife() + " life is lethal. Pay your own way, or Cancel.";
         } catch (RuntimeException e) {
             return null;
+        }
+    }
+
+    /** fb-0423: the card Sylvan Library asks 4 life for right now (its script imprints one at a time), or null. */
+    private Card sylvanCard(Input input) {
+        try {
+            SpellAbility sa = field(input, "sa") instanceof SpellAbility s ? s : controller.currentSource();
+            if (sa == null || sa.getHostCard() == null || !sa.getHostCard().getName().equals("Sylvan Library") || !"Imprinted".equals(sa.getParam("RememberObjects"))) return null;
+            Card c = com.google.common.collect.Iterables.getFirst(sa.getHostCard().getImprintedCards(), null);
+            return c == null ? null : game().findById(c.getId());
+        } catch (RuntimeException e) {
+            return null;   // the plain question
         }
     }
 

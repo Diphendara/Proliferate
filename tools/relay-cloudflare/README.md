@@ -9,10 +9,11 @@ protocol"). It never knows the rules of the game and decides nothing.
 |---|---|
 | `src/worker.js` | the front door: health check, join page, everything that is no relay traffic is refused here |
 | `src/relay.js` | the rooms: one Durable Object |
+| `src/count.js` | the totals of each day, off unless `COUNT_DAYS` is set ("How many", below) |
 | `src/address.js` | whose limits count (an IPv6 home counts as one address) |
 | `scripts/build-public.mjs` | puts the join page and the table's files from `bridge/web/app` into `public/` |
 | `wrangler.jsonc` | the settings; names and addresses are placeholders |
-| `test/` | `relay.test.mjs` (own tests), `serve.mjs` (the relay on this PC), `load.mjs` (many rooms at once) |
+| `test/` | `relay.test.mjs` (own tests), `switch.test.mjs` (host switching), `serve.mjs` (the relay on this PC), `load.mjs` (many rooms at once) |
 
 ## Try it on this PC
 
@@ -49,6 +50,8 @@ A Durable Object is one small program with its own memory. All rooms are in **on
 - **Restart or move.** All links drop. Stored per open room: code, the host's key, times, bytes; per closed code: until when it is known or
   refused. So the host takes its room back with its key, nobody else can, and friends who are quicker are told to wait. The app and the page
   reconnect by themselves; seats are kept by the host, not here.
+- **Host switching** (`HOST_SWITCH`, "on"; "" = off; docs/MULTIPLAYER.md, "The host is gone"). A friend's app may take the room over. In the room's row are then also: hashes of the tickets
+  (never the tickets), the turn, the former keys, whether the host said that it leaves. All of it goes with the room; turn and former keys stay for the closed code's 30 minutes.
 - **Update.** `code_update_strategy` lets a running object finish: the new version starts when nobody has said anything for ten seconds.
 
 ## The friends' lines and the open list (0.3.6, `src/friends.js`)
@@ -81,7 +84,7 @@ PC serves (`OnlineHost.staticAllowed`), as static files, which cost nothing. Car
 
 The relay writes no log and stores no messages, names or addresses. In memory: each link's address for the limits, gone at the latest a day
 after its last use. Stored: see "Restart" (deleted when the room ends; a closed code after 30 minutes, 12 hours if it ran over its traffic). It could
-read the messages passing through, like every relay (`docs/MULTIPLAYER.md`); it doesn't. `observability` is off, so Cloudflare keeps no
+read the messages passing through, like every relay (`docs/MULTIPLAYER.md`); it doesn't. With `COUNT_DAYS` it also keeps the totals below. `observability` is off, so Cloudflare keeps no
 log of single requests for us. Cloudflare itself handles every visitor's address and counts requests, errors, bytes and running time for
 the account's statistics (and, for the domain, visits by country and address-based security events).
 
@@ -108,6 +111,16 @@ a day: look at the first real day in the dashboard. <https://developers.cloudfla
 <https://developers.cloudflare.com/durable-objects/platform/limits/>, <https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/>,
 <https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/>
 
+**Host switching** costs little (rows counted by `test/switch.test.mjs`, the rest calculated from the rules above; free plan: 100,000 requests and 100,000 written rows a day). In a game of four:
+
+| | Requests | Rows written |
+|---|---|---|
+| a new list of tickets | 1/20 | 1, and only if it changed; after 20 in ten minutes at most one every 30 seconds |
+| the host leaves, a friend's app takes over | 1 for each knock of an heir | 2 |
+| waiting for an heir, for each minute | about 18 (three friends look every ten seconds) + 2 looks | 2 (the timer) |
+
+So a game with ten lists and one takeover after three minutes: about 65 requests and 20 rows. Nobody comes: 15 minutes, about 300 requests and 30 rows. Without a break only the lists: 1 request, 10 rows.
+
 ## Putting it online
 
 Online since Dec 24, 2026 at `relay.proliferatemtg.com` (free plan). For a copy of this project, or an update (steps 2 and 3):
@@ -126,7 +139,31 @@ wrangler asks for the value and does not show it. Whoever has this address can w
 feature off: `npx wrangler secret delete DISCORD_TABLES_WEBHOOK`. If the address got out: delete the webhook in Discord, make a new one, put the new address here. `TABLES_CHANNEL` in `wrangler.jsonc` is only the channel's
 name in the app's words. Without the secret the apps show nothing of all this.
 
+`TABLES_ROLE` in `wrangler.jsonc` is the number of the role that players give themselves on Discord when they want to hear of new tables ("Looking to play"; Discord, Developer Mode, right click on the role, Copy
+Role ID). Empty = nobody is pinged. Each table pings at most once, also when it looks again, and between two pings of all tables `PING_PAUSE_MIN` minutes go by; the messages in between come without a ping.
+
 What is stored: one row for each search (the host's public id, the end, the message's number, no name and no address), and for an hour salted numbers that stand for person and address, for the limits.
 Cost: about 25 row writes and 15 requests for a search (a look each minute); each person who opens the link costs 3 requests. A thousand searches a day stay far inside the free plan (100,000 of each).
 
 Known gap: if Cloudflare moves the object in the moment between "Discord has the message" and "its number is here", that one message stays until somebody deletes it. Its countdown and link are over.
+
+## How many (`src/count.js`)
+
+Is "Play with friends" used, and does it work? With `COUNT_DAYS` above 0 the relay keeps one row for each day (US Eastern) with the totals in `KEYS`, for so many days, and nothing else: no name, code, address, id,
+or time of a single event. `"0"` (as it comes) counts nothing and deletes what was counted. **The privacy text comes first, then the switch.**
+
+- Rooms opened; rooms a friend joined; the most people in them at once (2 to 6 or more); friends in a web browser or in the app (does the page come from this relay?); how long, in five steps.
+- How rooms ended; hosts and friends whose connection broke and who came back within two minutes, or (friends) didn't; restarts of the relay with rooms open.
+- Tries to join refused, by reason; rooms that could not be opened because of a limit; presses on the voice room link; searches for players on Discord and seats asked for through them.
+
+How far it can be trusted. No message is read, so links are counted: a friend = an internet address with a link in the room for ten seconds (at the table each friend has two links). Two friends in one home are one; somebody who waits at the door of an
+open table is a friend for that room, let in or not. Whoever comes into a room within two minutes after a friend was lost counts as that friend coming back. "By the host's app" can be another version, no free seat, a running game or the host's no: the relay doesn't know which. "New code" opens a second room.
+A page that tries again by itself is one try in ten minutes, unless the relay slept in between.
+
+While a room is open its own row has a few numbers more (most friends, how many of them in a browser, first and last seen, breaks not yet over); they go with the room.
+
+Cost: no request more, except each look at the numbers. About 4 rows written more for a room with three friends (measured: 7 instead of 3), at most one save every 20 seconds. The timer for it can keep the object awake up to 20 seconds longer. A restart loses what came in the last 20 seconds.
+Whatever goes wrong while counting is swallowed.
+
+`GET /numbers` with `Authorization: Bearer <key>` says them. The key is the secret `NUMBERS_KEY` (32 letters or more); without the secret, or with a wrong key, the address is a page that isn't there (404).
+Put it there together with the deploy, `wrangler deploy --secrets-file <file>` (the other secrets stay): `wrangler secret put` deploys at once by itself.
