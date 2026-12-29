@@ -636,11 +636,19 @@ public class Launcher {
         int pi = rest.indexOf("--prefs");   // Round 9: the settings mirror; Forge runs from its own folder, so make it absolute
         if (pi >= 0 && pi + 1 < rest.size()) rest.set(pi + 1, Path.of(rest.get(pi + 1)).toAbsolutePath().toString());
         String port = rest.contains("--port") && rest.indexOf("--port") + 1 < rest.size() ? rest.get(rest.indexOf("--port") + 1) : "7778";
+        String url = "http://127.0.0.1:" + port + "/app/";
+        // A server already answers on this port (the app started twice, or the window was closed less than 2.5 min
+        // ago): starting another one would only fail to bind the port, so open a window on the running one.
+        if (open && serverAnswers(url)) {
+            System.out.println("Proliferate is already running on port " + port + ": opening a window on it."
+                    + " (If it is another Proliferate, e.g. the Store app, close it or use --port.)");
+            openAppWindow(url, prefsFile(rest));
+            return 0;
+        }
         List<String> cmd = javaCommand("mtgar.bridge.TesterServer");
         cmd.addAll(withFolders(rest, "--page", root.resolve("bridge/web/tester.html").toString(), "--app", "true"));
         if (!rest.contains("--idle-exit-seconds")) cmd.addAll(List.of("--idle-exit-seconds", "150"));   // the server exits when the window has been closed a while
         Process server = new ProcessBuilder(cmd).directory(forgeCwd().toFile()).inheritIO().start();
-        String url = "http://127.0.0.1:" + port + "/app/";
         if (open) {
             HttpClient http = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(2)).build();
             boolean up = false;
@@ -654,6 +662,20 @@ public class Launcher {
             if (up) openAppWindow(url, prefsFile(rest));
         }
         return server.waitFor();
+    }
+
+    /** True when something already answers url (a quick check: nothing listening fails at once). */
+    static boolean serverAnswers(String url) {
+        try {
+            HttpClient http = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(2)).build();
+            return http.send(HttpRequest.newBuilder(URI.create(url)).timeout(java.time.Duration.ofSeconds(5)).build(),
+                    HttpResponse.BodyHandlers.discarding()).statusCode() < 500;
+        } catch (IOException e) {
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
     }
 
     /** Where the app server mirrors the page's settings: --prefs, else prefs.json next to the decks folder (as TesterServer). */
@@ -709,6 +731,7 @@ public class Launcher {
         try {
             if (java.awt.Desktop.isDesktopSupported() && java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.BROWSE)) {
                 java.awt.Desktop.getDesktop().browse(URI.create(url));
+                System.out.println("Opened the app in the default browser: " + url);   // app.bat waits for an "Opened" line
                 return;
             }
         } catch (Exception | Error e) {
