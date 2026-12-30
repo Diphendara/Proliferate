@@ -475,7 +475,7 @@ public class LiveTests {
         run("mayCastChandraDecline", only, EngineQaTests::chandraDecline);
         run("mayCastCascade", only, EngineQaTests::cascadeCast);
         run("mayCastCascadeDecline", only, EngineQaTests::cascadeDecline);
-        run("liveOwnerCastFromLibrary", only, LiveOwnerTests::castFromLibraryShowsCard);   // R15 live-table
+        run("liveTableCastFromLibrary", only, LiveTableTests::castFromLibraryShowsCard);   // R15 live-table
         run("promptAbilityText", only, PromptTests::abilityText);   // R16 prompt: target questions say what the ability does
         run("promptAbilityTextMore", only, PromptTests::abilityTextMore);   // R16 prompt: copies, divided damage, graveyard, sacrifice
         run("choicesPalm", only, ChoicesTests::palmAlone);   // R17 choices: Deflecting Palm source on the board, 3 prevented and dealt back

@@ -56,7 +56,7 @@ final class R19RulesTests {
     /** A player's hand (#9): after the Plains nothing is castable, so the main phases pass by themselves. */
     static void autoAdvanceOwnerHand() throws Exception {
         ScriptPolicy you = smart(null, "{'kind':'priority','pick':'Play Plains'}", "{'concede':true,'if':{'turn':3}}");
-        game("r19-autoadvance-owner.state", you, policy("{'concede':true,'if':{'turn':4}}"));
+        game("r19-autoadvance-table.state", you, policy("{'concede':true,'if':{'turn':4}}"));
         List<String> stops = mainStops(you, 1, "Plains");
         System.out.println("  turn 1 main stops=" + stops + " caption=" + idleCaption(you, 1));
         // 0.3.3 (undo audit #1, on purpose): Command Tower is still in hand, so the Plains could be a misclick: one more question
@@ -132,7 +132,7 @@ final class R19RulesTests {
             @Override
             public int intentsLeft() { return base.intentsLeft(); }
         };
-        game("r19-autoadvance-owner.state", you, policy("{'concede':true,'if':{'turn':4}}"));
+        game("r19-autoadvance-table.state", you, policy("{'concede':true,'if':{'turn':4}}"));
         List<String> stops = mainStops(you, 1, "Plains");
         System.out.println("  turn 1 main stops with Hold=" + stops);
         check(stops.size() >= 2, "Hold kept the stop after the land: " + stops);
@@ -361,7 +361,7 @@ final class R19RulesTests {
 
     static void probeOwner() throws Exception {
         ScriptPolicy you = smart(null, "{'kind':'priority','pick':'Play Plains'}", "{'concede':true,'if':{'turn':3}}");
-        game("r19-autoadvance-owner.state", you, policy("{'concede':true,'if':{'turn':4}}"));
+        game("r19-autoadvance-table.state", you, policy("{'concede':true,'if':{'turn':4}}"));
         dump(you);
     }
 }
