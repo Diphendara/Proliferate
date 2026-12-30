@@ -17,8 +17,7 @@ import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
 
 /**
- * R18 undo (owner: "Can't cancel... there's no back button... I just want to back out"; casual play: "we untap all our
- * mana and retry"). Every question asked while YOU cast a spell or activate an ability at priority offers a way back that
+ * R18 undo. Every question asked while YOU cast a spell or activate an ability at priority offers a way back that
  * takes the whole cast back: the card returns where it came from, everything tapped for it untaps (except mana with a side
  * effect that can't be undone: a sacrificed Treasure, a pain land's damage; that mana stays in the pool), nothing is paid.
  *

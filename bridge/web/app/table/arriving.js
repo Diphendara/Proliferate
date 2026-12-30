@@ -1,6 +1,6 @@
 // A commander being cast lies on its player's board while it is on the stack, the same for everybody's. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 //
-// Owner: "just put it directly on the board, but also put it on the stack just in case anybody has any responses". With Fast and
+// With Fast and
 // Normal an opponent's commander nearly always resolved while its entrance was still playing, so it flew straight to the board; your
 // own waited on the stack for the others first. Now the picture doesn't depend on how long that takes.
 // Only the picture: the state's battlefield is never touched, so nothing counts it, taps it or offers it as a permanent.

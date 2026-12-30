@@ -7,7 +7,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /**
- * R15 table-polish (docs/QA-R14/review-table-polish.md): server sides of the game-table leftovers.
+ * R15 table-polish: server sides of the game-table leftovers.
  */
 final class TablePolishTests {
     private TablePolishTests() {}

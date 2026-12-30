@@ -21,7 +21,7 @@ import com.google.gson.JsonParser;
  * R15 boards-b: combo and extreme-board scenarios through the real protocol (a scripted human seat): mandatory and optional
  * loops, huge boards and numbers, many triggers, extra turns, eliminations mid-stack, replacement ordering, "repeat this?".
  * Each test checks: no crash / hang / desync, every decision reaches the right seat and is answered, the result follows the
- * rules; the big ones also print bytes per message and serialisation time (docs/QA-R14/review-boards-b.md).
+ * rules; the big ones also print bytes per message and serialisation time.
  */
 final class BoardsQaTests {
     private BoardsQaTests() {}
@@ -822,7 +822,7 @@ final class BoardsQaTests {
         check(life.get("You") == youLife && life.get("Opponent") == oppLife, first + " first: You " + youLife + ", Opponent " + oppLife + ": " + life);
     }
 
-    // ------------------------------------------------------------------ 2026-12-17: Pariah's Shield (owner question)
+    // ------------------------------------------------------------------ 2026-12-17: Pariah's Shield (asked)
 
     /** Four attackers at once: all their damage goes to the equipped creature; with a first striker, the rest gets through. */
     static void pariah(String file, boolean firstStrike) throws Exception {

@@ -121,7 +121,7 @@ export async function render(view) {
     quick.disabled = true;
     quick.innerHTML = `<span class="spinner"></span> Starting…`;
     try {
-      // 2026-12-18 owner: always a Commander game (the deck's last format is not remembered). A deck file with no
+      // 2026-12-18: always a Commander game (the deck's last format is not remembered). A deck file with no
       // commander cannot start one: Play setup opens with that deck and its Commander box (views/play.js ?pickcmd=1).
       const m = last.file ? deckMeta(last.file) : null;
       if (m && (m.cards != null || m.top) && !m.commander && !(m.commanders || []).length) { noCommander(last); return; }
@@ -236,7 +236,7 @@ export async function render(view) {
   return () => { alive = false; fitObs.disconnect(); sizeObs.disconnect(); window.removeEventListener('decks-changed', onChange); window.removeEventListener('records-changed', drawNumbers); };
 }
 
-/** R15 screens-firstrun (a Constructed deck played as a duel) until 2026-12-18. 2026-12-18 owner: the quick start is always a four-player Commander game (the deck's last format is not remembered). */
+/** R15 screens-firstrun (a Constructed deck played as a duel) until 2026-12-18. 2026-12-18: the quick start is always a four-player Commander game (the deck's last format is not remembered). */
 const quickRivals = () => 3;
 
 /** 0.3.3: the saved deck a recent list with unsaved changes belongs to, for Play setup; null once that deck's file has changed. */
@@ -260,7 +260,7 @@ async function openSetup(last, query = '') {
   location.hash = '#/play' + query;
 }
 
-/** 2026-12-18 owner: the last deck has no commander: say so and open Play setup on it with the Commander box. */
+/** 2026-12-18: the last deck has no commander: say so and open Play setup on it with the Commander box. */
 async function noCommander(last) {
   const textFrom = await editedOf(last);
   // 0.3.3 (hunt): the notice lay over Start for 8 seconds. Play setup's own note says it for a deck file (?pickcmd=1)

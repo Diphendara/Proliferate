@@ -6,7 +6,7 @@ import { esc, icon, glyph, debounce, capFirst, toast } from './ui.js';
 import { legalInFor, legalInBody } from './legalin.js';   // fb-0024
 import { readJson, writeJson } from './store.js';
 
-/** Said quietly wherever a list is pasted (2026-12-25 owner): what a plain name gets, and how to name one exact printing. */
+/** Said quietly wherever a list is pasted: what a plain name gets, and how to name one exact printing. */
 export const ART_HINT = 'Want exact card art? Add the set and number: <code>1 Sol Ring (LEA) 269</code>. A plain name gets its normal picture.';
 const PLACEHOLDER = `Paste a list, one card per line, e.g.
 Commander
@@ -317,7 +317,7 @@ function parseLine(s) {
   return { count: m ? Math.max(0, parseInt(m[1], 10)) : 1, name, hasCount: !!m };
 }
 /**
- * 2026-12-18 owner, final QA (A): write the commanders picked in the Commander box into the list itself, so a saved file
+ * 2026-12-18, final QA (A): write the commanders picked in the Commander box into the list itself, so a saved file
  * and Play this deck keep them, whatever shape the list has. The list is read the way DeckImport.java reads it: a
  * "Commander" section, *CMDR* / Archidekt [Commander{top}] / Deckstats "# !Commander" marks, or (nothing marked) an
  * MTGO-style 1-2 card sideboard or headerless last / first block. When those already name exactly the picks, the text

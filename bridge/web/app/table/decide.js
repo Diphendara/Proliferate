@@ -220,7 +220,7 @@ export function createDecider(ctx) {
   const panelOf = name => ctx.playerPanel(name);
 
   /**
-   * R14 final (owner: targeting was "clunky"): Forge's target prompt repeats the source and all its rules text before
+   * R14 final: Forge's target prompt repeats the source and all its rules text before
    * the instruction ("The Wise Mothman - The Wise Mothman: Whenever one or more … [Amount: 6]\n\nSelect up to X target
    * creatures\n(6 more can be targeted)"), so the dock showed only the start of the rules text. Lead with the
    * instruction, with X replaced by the amount; the full text stays in the tooltip (and on the card).
@@ -229,7 +229,7 @@ export function createDecider(ctx) {
     const s = String(p || '');
     const cut = s.indexOf('\n\n');
     if (cut < 0) return s;
-    // "Targeted: A B" repeats the Chosen chip below it (and runs the names together): left out. R15 live-owner: Forge's
+    // "Targeted: A B" repeats the Chosen chip below it (and runs the names together): left out. R15 live-table: Forge's
     // "Parent Targeted:[A, B]" on later slots of a multi-slot spell too (it left a stray "Parent" in the dock)
     const head = s.slice(0, cut), rest = s.slice(cut + 2).replace(/\s*\n\s*/g, ' ').replace(/\s*(?:Parent\s+)?Targeted:.*?(?=\(\d+ more can be targeted\)|$)/, ' ').replace(/\s+/g, ' ').trim();
     if (!/^(select|choose)\b/i.test(rest)) return s;
@@ -294,8 +294,7 @@ export function createDecider(ctx) {
     return ar.bottom - parseFloat(cs.borderBottomWidth) - parseFloat(cs.paddingBottom) - p.getBoundingClientRect().top - used;
   }
   /**
-   * R19 layout (owner: the panel said "Foundry Helix deals 4 damage to any target. …" on one line, cut, with a big empty
-   * space under it): R16's check put the ability text on ONE line whenever the prompt overflowed once (e.g. while the
+   * R19 layout: R16's check put the ability text on ONE line whenever the prompt overflowed once (e.g. while the
    * panel was still being laid out) and never took it back. Now, every time: the whole text on up to 4 lines (Forge's
    * line up to 3, 2 under an ability text); if that does not fit, the same a little smaller (at most 2 px); then fewer
    * lines (Forge's line first), and only then a shorter text that ends at a sentence boundary, with "…". A line that
@@ -352,8 +351,7 @@ export function createDecider(ctx) {
     } finally { p.style.flex = flex; }
   }
   /**
-   * R16 prompt (owner: the dock said "Choose a target / Balefire Liege: select target player or planeswalker" and not what
-   * the card does; "I had to hover over the card to find out"): the server's "abilityText" leads, a little larger
+   * R16 prompt: the server's "abilityText" leads, a little larger
    * ("Balefire Liege deals 3 damage to target player or planeswalker."), with the card's name in front when the text does
    * not say it ("Ravenous Chupacabra: Destroy target creature an opponent controls."). Its tooltip has the whole text (a
    * trigger's with its condition). Null without abilityText (an older server): the dock shows Forge's prompt as before.
@@ -597,7 +595,7 @@ export function createDecider(ctx) {
   /**
    * QA3 N3 / N6: why the order of this "order" question cannot matter (or null): every item comes from the same
    * card, the items read the same, the cards go into exile (a public, unordered zone), or every trigger only
-   * gains/loses life or draws cards (the owner's Irulan + Queza + Crawler + Font of Mythos draw steps).
+   * gains/loses life or draws cards (a player's Irulan + Queza + Crawler + Font of Mythos draw steps).
    */
   function orderDoesNotMatter(d) {
     const items = d.options.filter(o => !o.button);
@@ -706,7 +704,7 @@ export function createDecider(ctx) {
     return ctx.lastSourceCard?.name || null;
   }
   const targetName = o => o.player ? o.player : o.card ? o.card.name : null;
-  // R15 live-owner (Lorehold Command: after "3 damage to Corvina" the table offered "Always target Corvina" for "target player
+  // R15 live-table (Lorehold Command: after "3 damage to Corvina" the table offered "Always target Corvina" for "target player
   // gains 3 life"): a source whose text names more than one target (modal / multi-part spells) has slots that mean different
   // things, so "always target X" is neither offered nor applied for it, nor on a later slot of the same spell.
   function multiTargetSource(d) {
@@ -968,7 +966,7 @@ export function createDecider(ctx) {
     const opts = d?.kind === 'priority' ? d.options.filter(o => o.card?.id === id && !o.mana && o.kindOf !== 'mana') : [];
     // the server's own reason (e.g. "Not enough mana (needs 2 more)") wins over the table's guess
     if (opts.length) return opts.every(o => o.affordable === false) ? (cardWhy(opts) || (c || cz).cantCast || 'Not enough mana') : '';
-    // R16 castable (owner: Jaya's Immolating Inferno "wasn't even an option"): the server's reason from Forge's own checks
+    // R16 castable: the server's reason from Forge's own checks
     // ("Legendary sorcery: you need a legendary creature or planeswalker", "No legal targets"...), sent for this very step
     if ((c || cz).cantCast) return capFirst((c || cz).cantCast);
     if (!c) return '';
@@ -983,7 +981,7 @@ export function createDecider(ctx) {
     const flash = (c.keywords || []).some(k => /^flash$/i.test(String(k)));
     if (!flash && d && !isType(c, 'Instant') && !(mine && main && empty)) return 'Only at sorcery speed (your main phase, empty stack)';
     if (!d || d.kind !== 'priority') return '';
-    // R16 castable (owner: "say WHICH condition"): an older server sends no "cantCast": quote the card's own condition
+    // R16 castable: an older server sends no "cantCast": quote the card's own condition
     const cond = String(c.text || '').replace(/\([^)]*\)/g, ' ').split(/(?<=[.!])\s*|\n+/).map(t => t.trim())
       .find(t => /\bonly (if|during|before|after|when|as|while|on)\b|can't be cast|cast this spell only/i.test(t));
     return cond ? `Only when its condition is met: "${cond}"` : "Can't be cast right now (no legal target, or a condition isn't met)";
@@ -1004,7 +1002,7 @@ export function createDecider(ctx) {
   function onCardClick(id, ev) {
     const d = ctx.decision;
     if (!d) {
-      // R16 castable (owner: "I couldn't click it to even try"): a hand / commander card that can't be played says why at
+      // R16 castable: a hand / commander card that can't be played says why at
       // once, on an opponent's turn or while waiting too; anything else is kept for the next question as before
       const why = !(ctx.isOut && ctx.isOut()) && whyNot(id, null);
       if (why) { ctx.anim.shake(cardEl(id), 0.5); ctx.toast(why); return; }
@@ -1043,7 +1041,7 @@ export function createDecider(ctx) {
         return openMenu(ev, real, id);
       }
       case 'payMana': {
-        // R17 mana (owner: "a click taps the mana and a click untaps it"): a source you tapped for THIS payment, clicked
+        // R17 mana: a source you tapped for THIS payment, clicked
         // again, untaps and its mana comes off the cost (server option "untap":true). A pile: the card itself first.
         const self = opts.find(x => x.untap && x.card?.id === id);
         // 0.3.3 (split B #48): a double-click tapped the land and untapped it again: the second click is not a change of mind
@@ -1199,7 +1197,7 @@ export function createDecider(ctx) {
     if (d.mustTarget && !d._must) { d._must = true; d.prompt = targetText(d); }
     const targets = [], placed = new Set();
     if (targetSession && d.source?.id != null && targetSession.srcCard != null && targetSession.srcCard !== d.source.id) targetSession = null;   // another spell
-    // R26 loops (owner: "Chosen: Ashling, Ashling, Ashling, …"): the server's "chain" counts stack resolutions, so the next
+    // R26 loops: the server's "chain" counts stack resolutions, so the next
     // trigger of the same card (Vito, once per drain) starts its own question instead of adding to the last one's picks
     if (targetSession && d.chain != null && targetSession.chain != null && targetSession.chain !== d.chain) targetSession = null;
     if (!targetSession) targetSession = { sourceId: null, picked: [], names: [], srcCard: d.source?.id ?? null, seqs: [], chain: d.chain ?? null };
@@ -1235,7 +1233,7 @@ export function createDecider(ctx) {
     const ok = d.options.find(o => o.button === 'ok');
     const cancel = d.options.find(o => o.button === 'cancel');
     const onStack = d.options.some(o => o.stackId != null && ctx.stackEl(o.stackId));
-    // R8 (owner): cards the table does not show (graveyard, exile, library, someone's hand, command zone) are chosen
+    // R8: cards the table does not show (graveyard, exile, library, someone's hand, command zone) are chosen
     // in a card gallery with full, readable images; cards on the battlefield keep the click-on-the-table arrow
     const off = d.options.filter(o => o.card && !o.button && !placed.has(o.id));
     if (loopPick && loopPick.seq === d.seq && d.loopOffer?.players) { renderLoopPick(d); return; }   // R26 loops: drain order
@@ -1288,7 +1286,7 @@ export function createDecider(ctx) {
     const tp = instr ? '' : tp0;
     let why = d.retarget ? 'New targets?' : instr ? instr.replace(/\.$/, '') + (d._slots ? ` (${d._step} of ${d._slots})` : '') : d._slots ? `Choose a target (${d._step} of ${d._slots})` : 'Choose a target';
     if (d.sacrificeNext && !d._slots && !d.retarget) why = why.replace(/^(Choose|Select) an? (.+)$/i, (m, c, x) => /\btarget\b/i.test(x) ? m : `${c} the target: ${/^[aeiou]/i.test(x) ? 'an' : 'a'} ${x}`);   // fb-0425
-    // R29 phone (owner: "I couldn't target a player"): the banner says plainly what to tap
+    // R29 phone: the banner says plainly what to tap
     const pOpts = ctx.phone?.active && !d.retarget ? d.options.filter(o => o.player && !o.button && !ctx.player(o.player)?.eliminated) : [];
     if (pOpts.length) {
       const meToo = pOpts.some(o => o.player === ctx.me), them = pOpts.some(o => o.player !== ctx.me);
@@ -1306,7 +1304,7 @@ export function createDecider(ctx) {
       : `${tp}${!targets.length ? ' (no target is on the table: use the buttons)' : onStack ? ' Targets on the stack are marked in the stack column.' : ''}${parked ? `${!tp || /[.!?)]\s*$/.test(tp) ? '' : '.'} Arrow put away: click a highlighted target (Tab brings the arrow back). Esc ${d.retarget ? 'keeps the current target' : 'cancels'}.` : ''}`)).trim(), 'tw-aim-prompt', what);
     if (tp !== d.prompt) els.prompt.title = d.prompt || '';
     // R8: what is already chosen for this spell stays visible in the dock
-    if (pickedNames.length) chip(`${icon('check')} Chosen: ${pickedNames.map(n => n === '(none)' ? 'skipped' : esc(n)).join(', ')}`, 'tw-chip-ok tw-picked-chip');   // R15 live-owner: skipped slots read "skipped", as in the gallery
+    if (pickedNames.length) chip(`${icon('check')} Chosen: ${pickedNames.map(n => n === '(none)' ? 'skipped' : esc(n)).join(', ')}`, 'tw-chip-ok tw-picked-chip');   // R15 live-table: skipped slots read "skipped", as in the gallery
     if (d.mustTarget) chip(`${icon('warn')} ${esc(d.mustTarget)}`, 'tw-chip-warn tw-unclamp');
     if (d._err) chip(`${icon('warn')} ${esc(capFirst(d._err))}`, 'tw-chip-bad').title = 'Forge refused the last click: choose another target';   // R15 table-prompts (G-9)
     for (const o of d.options.filter(o => !o.card && !o.player && !o.button)) {
@@ -1340,7 +1338,7 @@ export function createDecider(ctx) {
     };
     basePrimary();
     // QA3 N3: the same card targeted this player/card last time: offer to always do that (one tick = picked now too)
-    const srcName = !ok && !d.retarget && (d.max ?? 1) <= 1 && !someTargeted(d) && !multiTargetSource(d) ? targetSourceName(d) : null;   // R15 live-owner: see multiTargetSource
+    const srcName = !ok && !d.retarget && (d.max ?? 1) <= 1 && !someTargeted(d) && !multiTargetSource(d) ? targetSourceName(d) : null;   // R15 live-table: see multiTargetSource
     const last = srcName ? lastTargetBySource.get(srcName) : null;
     const lastOpt = last && d.options.find(o => !o.button && (last.player ? o.player === last.player : o.card && o.card.name === last.card));
     if (lastOpt && !ctx.settings.rememberedTargets[srcName] && !d.loopOffer) {   // R30b (F1): not beside a loop offer (no room; the offer repeats it)
@@ -1483,8 +1481,7 @@ export function createDecider(ctx) {
     ctx.arrows.stopAim();
     render();
   }
-  // R2-24: exactly one legal target and only one to choose: it is picked for you. 0.3.6 (owner: Swiftfoot Boots on the only
-  // creature "took like a second"): at once; only what would hurt you or yours is lit up for a short pause first
+  // R2-24: exactly one legal target and only one to choose: it is picked for you. 0.3.6: at once; only what would hurt you or yours is lit up for a short pause first
   // (Esc or right-click cancels in that time). Setting: "Auto-pick a single legal target" (default on).
   let autoPick = null;                    // {seq, timer, el}
   const AUTOPICK_MS = 900;
@@ -1531,7 +1528,7 @@ export function createDecider(ctx) {
   function cancelTarget() {
     const d = ctx.decision;
     if (!d || d.kind !== 'target') return false;
-    // R8 (owner): Esc first puts a live arrow (or a pending auto-pick) away; the next Esc cancels the spell
+    // R8: Esc first puts a live arrow (or a pending auto-pick) away; the next Esc cancels the spell
     if ((ctx.arrows.aiming || autoPick) && !(ctx.dialogs.current === d && !ctx.dialogs.minimized)) { parkAim(); ctx.toast('Arrow put away: click a highlighted target, or press Esc again to cancel'); return true; }
     cancelAutoPick();
     const cancel = d.options.find(o => o.button === 'cancel');
@@ -1550,7 +1547,7 @@ export function createDecider(ctx) {
 
   // ---------------------------------------------------------------- R26 loops: "This looks like a loop. Keep repeating?"
   /**
-   * R26 loops (owner: Vito + Exquisite Blood, "Ashling" clicked dozens of times while the AI runs the same loop at once).
+   * R26 loops.
    * The server (LoopRepeat.java) marks the 4th repeat of the same question in one chain ("loopOffer": source, count, kind,
    * answer, answerLabel, players for a player target). One compact banner in the dock offers: repeat until that player is
    * out, then the next (or an order clicked on the opponents), repeat 10 times, or keep choosing. An accepted loop runs on
@@ -1735,8 +1732,7 @@ export function createDecider(ctx) {
 
   // ---------------------------------------------------------------- R17 choices: "choose a source" on the table
   /**
-   * R17 choices (owner, Deflecting Palm: "It should be the same as choosing a target: I just pick the source that is
-   * attacking me, with an arrow. This window shouldn't come up."): the server marks Forge's "choose a source" question
+   * R17 choices: the server marks Forge's "choose a source" question
    * ("sourceChoice") and ranks every option (0 = attacking you / blocking your creature, 1 = other combatants and opponents'
    * stack items, 2 = other creatures and planeswalkers, 3 = lands, other permanents, the spell itself). The likely ones
    * (rank 0-2) glow on the table and the stack, and an arrow from the spell picks one, as for a target. Nothing legal is
@@ -1858,11 +1854,9 @@ export function createDecider(ctx) {
 
   // ---------------------------------------------------------------- attacks
   function defenders(d) { return [...new Set(d.options.map(o => o.defender))]; }
-  // R18 attack (owner: "I have to think 1, 2, 3, 4, 5, hitting it 5 times, and if I accidentally click it 6 times it goes
-  // completely off"): a stack of identical tokens is one card; each click adds ONE more attacker from it and stops at the
+  // R18 attack: a stack of identical tokens is one card; each click adds ONE more attacker from it and stops at the
   // stack's size (the old click took the whole stack back out on the 6th). A red count above the yellow ×N says how many
-  // attack; its − takes one back. Blocks work the same way (blue count). Goad (owner: "All → Corvina did not pick all of the
-  // things that had to attack"): Forge offers no "attacks Corvina" option for a creature Corvina goaded while another player
+  // attack; its − takes one back. Blocks work the same way (blue count). Goad: Forge offers no "attacks Corvina" option for a creature Corvina goaded while another player
   // can be attacked; the server marks why a creature must attack ("mustWhy") and where that is satisfied ("mustBest").
   // Must-attack creatures are pre-assigned when the question opens, and "All → X" sends them to a legal player.
   let atkSeq = null;                      // R18 attack: the attack question the must-attack creatures were pre-assigned for
@@ -2009,7 +2003,7 @@ export function createDecider(ctx) {
     }
     goadRoom(atk, d.options, rules);
     for (const id of ids) { const e = cardEl(id); if (e && !atk.has(id)) mark(e, 'tw-choosable'); }
-    // R19 combat (owner #7): the sword stands alone (no defender's letter); its tooltip names the defender ("Attacking
+    // R19 combat: the sword stands alone (no defender's letter); its tooltip names the defender ("Attacking
     // Ashling"; a stack: "Attacking Ashling (3)")
     const swordSays = new Map();
     for (const [cid, oid] of atk) {
@@ -2900,7 +2894,7 @@ export function createDecider(ctx) {
     // R18 attack: several members of one stack aimed at the same place share one line that says how many ("3 attacking")
     const add = (from, to, kind, verb) => {
       const s = out.find(a => a.from === from && a.to === to && a.kind === kind);
-      if (s) { s.n++; return; }   // R19 combat: no "N attacking" pill (the red ×N on the stack counts them; owner #2)
+      if (s) { s.n++; return; }   // R19 combat: no "N attacking" pill (the red ×N on the stack counts them)
       out.push({ from, to, kind, cls: 'tw-pending', n: 1 });
     };
     if (d.kind === 'attack') for (const [cid, oid] of atk) {

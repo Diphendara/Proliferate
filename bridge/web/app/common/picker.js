@@ -10,7 +10,7 @@ import { deckTile } from './decktile.js';
  *     tiles: deck tiles with the commander's picture (items need precon, commanders), as in My decks: a choice stays marked, nothing folds,
  *     beside: html next to the search box}
  * Returns {set(value), value(), setItems(items)}.
- * 0.3.6 (owner: "it doesn't just pick the deck and then go back to a small format"): a choice folds the list to one row with
+ * 0.3.6: a choice folds the list to one row with
  * "Change"; the row opens it again, Esc folds it without a new choice.
  * Keyboard: type in the box, ArrowDown into the list, arrows move, Enter/Space picks.
  */

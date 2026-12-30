@@ -1,4 +1,4 @@
-# R17 mana (owner: "a click should tap the mana and a click should untap the mana"). p0 = "You": Forest, Mountain,
+# R17 mana. p0 = "You": Forest, Mountain,
 # Tropical Island (a dual), Sol Ring, a Treasure, Mystic Gate (a filter land: {W/U},{T}: add WW/WU/UU), Island, Plains;
 # Grizzly Bears ({1}{G}) and Endless One ({X}) in hand. Mid-payment, a source tapped for the payment is clicked again:
 # it untaps and its mana comes off the cost; a sacrificed Treasure says it can't.

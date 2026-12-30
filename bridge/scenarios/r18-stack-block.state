@@ -1,4 +1,4 @@
-# R18 attack (owner report A, blockers): Corvina's (p1) Craw Wurm (6/4) attacks You (p0); You have five identical Slug
+# R18 attack (reported): Corvina's (p1) Craw Wurm (6/4) attacks You (p0); You have five identical Slug
 # tokens (one stack on the table). Blocking with 3 of the 5 (by option id, as the stack counter does) blocks with exactly 3.
 turn=2
 activeplayer=p1

@@ -73,7 +73,7 @@ export class Counts {
     if (!old) for (const [x] of [...this.kv.list({ prefix: 'count:', end: 'count:' + day(now - this.days * DAY) })]) this.kv.delete(x);
   }
 
-  /** For the owner's PC: {day: {key: number}}. */
+  /** For the test PC: {day: {key: number}}. */
   answer() {
     const days = {};
     for (const [k, v] of [...this.kv.list({ prefix: 'count:' })]) days[k.slice(6)] = sum(v, {});

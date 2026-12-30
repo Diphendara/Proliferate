@@ -213,7 +213,7 @@ final class EngineQaTests {
                 "{'kind':'target','pick':'Chandra Nalaar'}", "{'concede':true,'if':{'turn':3}}");
     }
 
-    /** Owner report: Reconstruct History returned none of the chosen cards. Picks are label words, null = skip that slot (OK). */
+    /** Reported: Reconstruct History returned none of the chosen cards. Picks are label words, null = skip that slot (OK). */
     static void reconstruct(String[] picks, String[] expectHand) throws Exception {
         List<String> intents = new ArrayList<>(List.of("{'kind':'priority','pick':'Cast Reconstruct History'}"));
         for (String p : picks) intents.add("{'kind':'target','pick':'" + (p == null ? "OK" : p) + "'}");
@@ -440,7 +440,7 @@ final class EngineQaTests {
         }
     }
 
-    /** Owner report: Find // Finality. picks = label words per target question ("OK" = done / skip). */
+    /** Reported: Find // Finality. picks = label words per target question ("OK" = done / skip). */
     static void find(String[] picks, String[] expectHand, String[] notInHand) throws Exception {
         List<String> intents = new ArrayList<>(List.of("{'kind':'priority','pick':'Cast Find'}"));
         for (String p : picks) intents.add("{'kind':'target','pick':'" + p + "'}");

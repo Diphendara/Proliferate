@@ -6,7 +6,7 @@ import { startGame } from '../common/game.js';
 import { rivalNames } from '../common/store.js';   // the same rival names as Play setup
 
 
-/** 2026-12-18 owner: what to say when the list has no commander in a Commander-style format (null otherwise). */
+/** 2026-12-18: what to say when the list has no commander in a Commander-style format (null otherwise). */
 export function noCommanderText(r, format) {
   if (format === 'constructed' || !r || !(r.problems || []).some(p => /^no commander/i.test(String(p)))) return null;
   return 'No commander chosen: a Commander game needs one. Pick it in the Commander box under the list (or mark it *CMDR*), then try again.';

@@ -8,7 +8,7 @@ Proliferate lets friends play one game together with no paid game servers:
 - **Home network** (stage 1). Friends on the same Wi-Fi or router type the host's address, for example
   `192.168.1.20:7780/K7QP4M`. Nothing leaves the house.
 - **Online** (stage 2). Friends anywhere type just the code, `K7QP4M`. Both sides connect *out* to a tiny relay that
-  passes messages between them, so nobody has to forward ports. The relay is a single Java file the owner can run on
+  passes messages between them, so nobody has to forward ports. The relay is a single Java file that you can run on
   a free or cheap server (see "Running the relay" below). With no relay set up, online codes are simply off and the
   app says so.
 
@@ -710,7 +710,7 @@ roughly 50 MB per online friend today, so the defaults leave plenty of room; sti
 
 A small VM handles hundreds of rooms: a turn-based game sends a few messages per action, each a few KB to ~100 KB.
 
-### Cheap ways to host it (the owner does this; nothing is deployed by the app)
+### Cheap ways to host it (nothing is deployed by the app)
 
 Any small always-on machine with a public address works. Use TLS (`wss://`): players' browsers and the app connect
 with it, and it keeps game messages private on the way.

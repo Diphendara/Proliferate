@@ -60,7 +60,7 @@ cases['dice and coins'] = async b => {   // fb-0336
     await t.close();
   }
 };
-cases['waiting for a friend'] = async b => {   // owner's review: the bar covered the top of the host's board
+cases['waiting for a friend'] = async b => {   // review: the bar covered the top of the host's board
   for (const size of SIZES) for (const text of ['100', '130']) for (const msg of [{ for: 168, offer: 120 }, { for: 40, nudge: true }, { disconnected: true, graceLeft: 200, ai: true }]) {
     const st = board(() => {}).findLast(x => x.state).state, name = st.players.find(p => p.name !== st.you).name;
     const t = await table(b, [{ type: 'update', state: st }, { type: 'waitingFor', seat: 2, name, ...msg }], size, text);

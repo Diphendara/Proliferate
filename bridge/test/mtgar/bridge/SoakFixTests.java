@@ -278,7 +278,7 @@ final class SoakFixTests {
         JsonObject second = r.pays.size() >= 2 ? r.pays.get(1) : null;
         check(second != null && canPay(second) && button(second, "ok") != null, "after Plains by hand: canPay true, Auto offered");
         check(onBattlefield(r, "Knight of the White Orchid"), "Auto paid the rest: Knight of the White Orchid cast");
-        // the chain by hand (owner's report) still works
+        // the chain by hand (a player's report) still works
         Run m = run("soakfix-r5-mothman-owner-report.state", "Cast The Wise Mothman", "Darkwater Catacombs", "Island", "Overflowing Basin", "Forest");
         print(m);
         check(onBattlefield(m, "The Wise Mothman"), "The Wise Mothman paid by hand through both filter lands");

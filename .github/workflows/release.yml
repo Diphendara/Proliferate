@@ -1,8 +1,8 @@
 # Builds, tests, signs and publishes a Proliferate release. By hand only: Actions -> Release -> Run workflow.
-# The owner normally makes releases on his own PC (docs/GITHUB-SETUP.md, Part 3 option A). Pushing a version tag starts nothing.
+# Releases are normally made on a PC. Pushing a version tag starts nothing.
 #
 # UNTESTED: written before the repository's first CI run. Expect to fix small things on the first run
-# (Actions tab -> the failed run -> read the red step). docs/GITHUB-SETUP.md explains the setup.
+# (Actions tab -> the failed run -> read the red step). the project notes explains the setup.
 #
 # It never touches a release that exists: it stops before any build when there is one (also a draft) for this version.
 # It never publishes a latest.json without the Mac entry: Mac players would be told they are up to date.
@@ -58,7 +58,7 @@ jobs:
           if ($forge -notmatch '^[0-9a-f]{40}$') { throw "engine/FORGE_COMMIT must hold one full commit id" }
           $pub = (Get-Content release.properties | Where-Object { $_ -match '^\s*publicKey\s*=' }) -replace '^\s*publicKey\s*=\s*', ''
           if (-not $pub.Trim()) { throw "release.properties has no publicKey: apps could not verify this release. Run tools/release/keygen.ps1 and paste the line." }
-          if ($env:HAS_SIGNING_KEY -ne "true") { throw "The repository secret PROLIFERATE_SIGNING_KEY is missing (docs/GITHUB-SETUP.md)." }
+          if ($env:HAS_SIGNING_KEY -ne "true") { throw "The repository secret PROLIFERATE_SIGNING_KEY is missing." }
           "VERSION=$v" >> $env:GITHUB_ENV
           "FORGE_COMMIT=$forge" >> $env:GITHUB_ENV
           git config --global core.longpaths true

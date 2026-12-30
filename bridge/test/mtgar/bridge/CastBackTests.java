@@ -13,7 +13,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /**
- * R18 undo (owner: "Can't cancel... I just want to back out"): every question asked while casting a spell or activating
+ * R18 undo: every question asked while casting a spell or activating
  * an ability offers a way back that takes the whole cast back; number questions tied to a mana cost (multikicker,
  * replicate, X) say the most you can afford.
  */
@@ -279,7 +279,7 @@ final class CastBackTests {
     static String str(JsonObject o, String k) { return ScriptPolicy.str(o, k); }
 
     /**
-     * r18-undo-chalice.state (the owner's report): 5 lands + a Treasure. Everflowing Chalice's multikicker question says
+     * r18-undo-chalice.state (a player's report): 5 lands + a Treasure. Everflowing Chalice's multikicker question says
      * "up to 3" (affordableMax) and has a way back; backing out of it, of Fireball's X and of Lightning Bolt's target leaves
      * everything untapped and in hand. Then Chalice is cast with the most kicks: 3 charge counters, all 6 mana used.
      */

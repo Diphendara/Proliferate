@@ -126,7 +126,7 @@ So a game with ten lists and one takeover after three minutes: about 65 requests
 Online since Dec 24, 2026 at `relay.proliferatemtg.com` (free plan). For a copy of this project, or an update (steps 2 and 3):
 
 1. In `wrangler.jsonc` set the real address in `routes` and `workers_dev` to false.
-2. `npm run check`, then `wrangler login` (the owner approves in the browser) and `wrangler deploy`. Cloudflare makes the DNS record and the certificate.
+2. `npm run check`, then `wrangler login` (approve it in the browser) and `wrangler deploy`. Cloudflare makes the DNS record and the certificate.
 3. `https://<relay>/health` says `ok`; play a test game; then `relay=wss://<relay>` in `release.properties` with the next release.
 
 ## Look for players on Discord

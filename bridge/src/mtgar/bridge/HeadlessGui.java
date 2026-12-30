@@ -109,11 +109,11 @@ public final class HeadlessGui implements InvocationHandler {
         if (host == null) return null;
         Card now = game().findById(host.getId());
         Card c = now != null ? now : host;
-        return ViewJson.card(c, me(), castingByMe(sa, c));   // R15 live-owner: see castingByMe
+        return ViewJson.card(c, me(), castingByMe(sa, c));   // R15 live-table: see castingByMe
     }
 
     /**
-     * R15 live-owner (owner's deck: Velomachus Lorehold cast Lorehold Command from the top of the library): a spell this
+     * R15 live-table (a player's deck: Velomachus Lorehold cast Lorehold Command from the top of the library): a spell this
      * player is casting from a hidden zone (library, cast "without paying" from among cards they looked at) is still in
      * that zone while Forge asks for its modes, X and targets, so the question showed "(hidden)" as its card and
      * "(hidden card): ..." on every mode, and the table could not read "Choose two". The caster knows the card.
@@ -591,8 +591,7 @@ public final class HeadlessGui implements InvocationHandler {
     }
 
     /**
-     * R17 choices (owner, Deflecting Palm: "It's only going to be a source that's going to be dealing me damage, so I'm not
-     * sure why it was showing me lands"): Forge's "choose a source" (ChooseSource: Deflecting Palm, Circle of Protection,
+     * R17 choices: Forge's "choose a source" (ChooseSource: Deflecting Palm, Circle of Protection,
      * Healing Salve's kin) lists every permanent, every stack item and the command zone. Every one stays choosable; each
      * option gets "rank" (0 = attacking you or your planeswalker / blocking your creature, 1 = other attackers and blockers
      * and opponents' spells on the stack, 2 = other creatures and planeswalkers and your own stack items, 3 = everything else:
@@ -646,7 +645,7 @@ public final class HeadlessGui implements InvocationHandler {
     }
 
     /**
-     * R17 choices (owner: "It should just show what is going to happen"): the items of an "order" question (replacement
+     * R17 choices: the items of an "order" question (replacement
      * effects, simultaneous triggers) only had Forge's label ("Deflecting Palm's Effect - The next time ..."), so the table
      * showed text boxes. Each item now gets "card" (the card it comes from; for an effect object such as "Deflecting Palm's
      * Effect", the card that made it) and "effect" (its text without the card's name), plus "itemKind" ("replacement" or
@@ -1149,7 +1148,7 @@ public final class HeadlessGui implements InvocationHandler {
         return String.valueOf(o);
     }
 
-    /** R15 live-owner: "(hidden card): mode text" for a spell this player is casting reads with the card's name. */
+    /** R15 live-table: "(hidden card): mode text" for a spell this player is casting reads with the card's name. */
     private String knownHost(Object o, String label) {
         if (label == null || !label.startsWith("(hidden card)") || !(o instanceof SpellAbilityView sv) || sv.getHostCard() == null) return label;
         try {
@@ -2610,7 +2609,7 @@ public final class HeadlessGui implements InvocationHandler {
                     clicks.add(() -> PayHelp.usePool(pay, color));   // 0.3.3 (A47): mana that only pays certain spells goes first
                 }
             }
-            // R17 mana (owner: "a click taps the mana and a click untaps it"): a source tapped for THIS payment, clicked
+            // R17 mana: a source tapped for THIS payment, clicked
             // again, untaps and its mana comes off the cost ("untap":true; listed after every other option). Sources that
             // can't be untapped (a sacrificed Treasure...) are only listed in "paidWith", with the reason.
             paidWith = untap.sources(pay);

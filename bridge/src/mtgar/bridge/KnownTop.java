@@ -21,7 +21,7 @@ import forge.game.player.Player;
 import forge.game.zone.ZoneType;
 
 /**
- * R19 rules (#11, owner: "Enlightened Tutor... it did not go to my hand"): the top card(s) of a player's library that
+ * R19 rules (#11): the top card(s) of a player's library that
  * this player knows, because they put them there themselves (a tutor's "shuffle and put that card on top", Brainstorm's
  * cards put back, a scry kept on top). ViewJson adds the known top card to the player's OWN view as "nextDraw"
  * {"id","name"} (never to anyone else's: it is hidden information); the table shows "Next draw: NAME" by the library.

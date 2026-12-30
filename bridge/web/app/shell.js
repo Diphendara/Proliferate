@@ -260,7 +260,7 @@ async function pollServer() {
   try {
     const s = await api.status();
     pollFails = 0;
-    // 0.3.1 (owner: a dead end saying "server has stopped"): it answers again (Proliferate was started again, or it
+    // 0.3.1: it answers again (Proliferate was started again, or it
     // restarted): reload, so every screen reconnects to it
     if (wasOffline) { allowLeave(); noticesRestart(); location.reload(); return; }
     markPlatform(s.platform, s.os);   // R21 android: "android" hides the PC-only items (mobile.css)

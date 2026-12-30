@@ -1,4 +1,4 @@
-// Owner's Urza game, Dec 24 2026: Wurmcoil Engine's two tokens had no picture: Scryfall files them as plain "Wurm"
+// A player's Urza game, Dec 24 2026: Wurmcoil Engine's two tokens had no picture: Scryfall files them as plain "Wurm"
 export default async ({ eq, page }) => {
   const { tokenMatches } = await page('table/images.js');
   const wurm = (tokenText, tokenPT = '3/3') => ({ name: 'Phyrexian Wurm Token', token: true, colors: [], tokenPT, tokenText });

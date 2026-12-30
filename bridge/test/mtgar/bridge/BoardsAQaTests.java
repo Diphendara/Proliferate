@@ -13,7 +13,7 @@ import com.google.gson.JsonObject;
 
 /**
  * R15 boards-a: re-verification of the R14 engine audit's safety nets (planar die AI hook, GameWatchdog, auto-advance).
- * See docs/QA-R14/review-boards-a.md. (BoardsQaTests.java belongs to reviewer boards-b.)
+ * See the project notes (more in BoardsQaTests.java)
  */
 final class BoardsAQaTests {
     private BoardsAQaTests() {}

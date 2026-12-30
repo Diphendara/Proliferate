@@ -27,9 +27,7 @@ import forge.game.spellability.SpellAbilityStackInstance;
 import forge.game.zone.ZoneType;
 
 /**
- * 0.3.6 "Smart" speed (owner: "if an ai declares attackers on another ai it shouldn't sit there ... the player literally has
- * nothing to do with that ... but if they are casting a board wipe it could take just a little longer so you can see it
- * resolve"): how long an action stays on screen depends on how much it matters to this seat. The seat watched in Watch the AI
+ * 0.3.6 "Smart" speed: how long an action stays on screen depends on how much it matters to this seat. The seat watched in Watch the AI
  * counts as "you". Slow weighs the same way, with longer times. Normal and Fast don't: every action has its own fixed time.
  *
  *   QUICK    what other players do to each other in combat while nobody dies, lands, mana, ramp, creatures for 2 mana or less,
@@ -57,8 +55,7 @@ final class PaceWeight {
     static long ms(boolean slow, W w, int base) { return Math.min(MOST_MS, Math.round(base * factor(slow, w))); }
 
     /**
-     * The same for an action of this kind. A quick card still comes from a hand (owner: "they're not going to slam a card down
-     * and then slam a card down: they tap mana, they play a card, and then they move on"): a land, a mana rock, ramp or a small
+     * The same for an action of this kind. A quick card still comes from a hand: a land, a mana rock, ramp or a small
      * creature lies there about a second before the next thing (with the beat between two things). A repeated one (its base is
      * cut already), triggers and combat keep the plain rule.
      */

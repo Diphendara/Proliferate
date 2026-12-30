@@ -34,7 +34,7 @@ import io.netty.handler.codec.http.HttpVersion;
 import mtgar.bridge.TesterServer;
 
 /**
- * The app's HTTP server on Android (docs/ANDROID-PLAN.md A2): Netty instead of the JDK's com.sun.net.httpserver, with
+ * The app's HTTP server on Android (the project notes A2): Netty instead of the JDK's com.sun.net.httpserver, with
  * the same routes (TesterServer.dispatch) and the same limits. Listens on 127.0.0.1 only. Every request is answered on a
  * worker thread (routes block: card lookups, deck checks), never on Netty's event loop.
  *

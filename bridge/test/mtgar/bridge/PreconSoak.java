@@ -93,7 +93,7 @@ public class PreconSoak {
         ExecutorService pool = Executors.newFixedThreadPool(replay ? 1 : threads, r -> {
             Thread t = new Thread(r, "preconsoak-worker");
             t.setDaemon(true);
-            t.setPriority(Thread.MIN_PRIORITY);   // the owner's PC stays usable
+            t.setPriority(Thread.MIN_PRIORITY);   // the test PC stays usable
             return t;
         });
         long t0 = System.currentTimeMillis();

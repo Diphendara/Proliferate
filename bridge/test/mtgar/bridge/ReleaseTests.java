@@ -11,7 +11,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /**
- * R14 release audit (docs/QA-R14/release.md): the launcher's helpers (heap size, log rotation, port file, log tail),
+ * R14 release audit: the launcher's helpers (heap size, log rotation, port file, log tail),
  * the game WebSocket's origin guard (a web page from another site must not get a seat), and the update unpacker
  * cleaning up after a bad zip. No network, no Forge game; ports 7970-7979 only.
  */

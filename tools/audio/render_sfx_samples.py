@@ -5,8 +5,7 @@
 # Needs: numpy, scipy (not required), soxr (high-quality resampling for pitch/tape shifts), ffmpeg on PATH (or $FFMPEG).
 # Sources: tools/audio/sources/ (not in the repo; fetch them with tools/audio/fetch_sources.py - see SOURCES.md).
 #
-# R11 palette ("recorded"): owner feedback on R10 - "still way too generic, way too cartoonish... simple MIDI chimes...
-# I want refined, actually distinguished sounds, really resonating with the action". So every effect is now carried
+# R11 palette ("recorded"): every effect is now carried
 # by real recorded material, layered 2-4 deep and processed lightly:
 #   - cards: real cards (Kenney Casino Audio) on a table - slides, shoves, a riffle shuffle, a card laid down
 #   - lands: a real card laid down + a recorded colour texture (W air + a triangle ting, U water drops, B a slow bubble,

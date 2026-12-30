@@ -792,7 +792,7 @@ public class ComputerUtilCard {
     }
 
     /**
-     * Proliferate 0.3.8 (owner's game of Dec 27, 2026: with Darksteel Mutation on its commander the AI destroyed a Curse): what a
+     * Proliferate 0.3.8 (a player's game of Dec 27, 2026: with Darksteel Mutation on its commander the AI destroyed a Curse): what a
      * rival's Aura takes from the AI's own creature. All of that creature, as it is printed, when it loses its abilities, can neither
      * attack nor block, or doesn't untap; half of it when it only can't attack, block or use abilities; the lost power otherwise. More
      * for a commander: it may not even go back to the command zone. Read from the Aura's own effects. 0 = it takes nothing.

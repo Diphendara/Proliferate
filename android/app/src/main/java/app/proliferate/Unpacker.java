@@ -18,7 +18,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 /**
- * First start and after each update (docs/ANDROID-PLAN.md 3.5): the APK's assets/forge-res.zip and assets/web.zip go to
+ * First start and after each update: the APK's assets/forge-res.zip and assets/web.zip go to
  * files/forge/res and files/web. Each is unpacked into a ".new" folder first and then renamed over the old one, so a
  * half-unpacked folder is never used; files/.content (a copy of assets/content.properties) is written last. Forge's
  * profile and cache (files/forge/data, files/forge/cache) and the player's files (files/user) are never touched.

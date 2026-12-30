@@ -207,7 +207,7 @@ final class GameWatchdog {
     private static volatile long lastAndroidGc = 0;
 
     /**
-     * R21 android (docs/ANDROID-PLAN.md A6): Android has no java.lang.management, so the live heap is measured from
+     * R21 android (the project notes A6): Android has no java.lang.management, so the live heap is measured from
      * Runtime: used = total - free; only when that looks high, one System.gc() (at most every 5 s) and measure again.
      */
     private static long androidLiveHeap(long max, double low) {

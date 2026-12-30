@@ -9,7 +9,7 @@ import static mtgar.bridge.LiveTests.policy;
 import com.google.gson.JsonObject;
 
 /**
- * R15 live-owner: regressions found playing the owner's own deck (firesong-v6b) through the real table.
+ * R15 live-table: regressions found playing a player's own deck (firesong-v6b) through the real table.
  */
 final class LiveOwnerTests {
     private LiveOwnerTests() {}

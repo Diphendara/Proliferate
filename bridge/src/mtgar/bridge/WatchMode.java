@@ -34,7 +34,7 @@ import forge.game.spellability.SpellAbilityStackInstance;
 import forge.game.zone.ZoneType;
 
 /**
- * R18 watch ("Watch the AI": the owner loves watching an AI pilot their deck from behind its seat, as NeoForge does).
+ * R18 watch ("Watch the AI": an AI pilots your deck and you watch from behind its seat).
  *
  * Seat 1 of a watch game is Forge's AI, but its Decider still streams the game to the client from that seat's point of view
  * (its hand face up, everything else as that player sees it). The Decider never asks anything: the seat's controller is

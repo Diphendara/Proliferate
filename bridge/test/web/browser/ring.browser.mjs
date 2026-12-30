@@ -9,7 +9,7 @@ const eq = (name, got, want) => { if (JSON.stringify(got) === JSON.stringify(wan
 const b = await browser(), { page: p } = await b.open(fakeServer(), { web: WEB, ctx: { deviceScaleFactor: 3 } });
 await p.setViewportSize({ width: 1920, height: 1080 });
 await p.goto(`${ORIGIN}/app/table/standalone.html?fixture=bigboard`); await p.waitForSelector('.tw-playgrp button'); await sleep(900);
-await p.locator('.tw-playgrp button', { hasText: 'Fast' }).click();   // (the owner's: with Smart lit up the bar beside Pause is under it)
+await p.locator('.tw-playgrp button', { hasText: 'Fast' }).click();   // (a player's: with Smart lit up the bar beside Pause is under it)
 const shot = async n => { if (!SHOTS) return; const r = await p.evaluate(() => { const a = document.querySelector('.tw-viewsel').getBoundingClientRect(), z = document.querySelector('.tw-playgrp').getBoundingClientRect(); return { x: a.left - 12, y: Math.max(0, a.top - 8), width: z.right - a.left + 24, height: a.height + 16 }; }); await p.screenshot({ path: path.join(SHOTS, `C-${TAG}-${n}.png`), clip: r }); };
 const ring = () => p.evaluate(() => {
   const e = document.activeElement, s = getComputedStyle(e), r = e.getBoundingClientRect(), on = s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0, out = parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset);

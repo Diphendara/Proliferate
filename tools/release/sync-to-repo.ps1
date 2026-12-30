@@ -1,5 +1,5 @@
 # Copies the publishable source of Proliferate from this working folder into the GitHub repository folder
-# (default E:\Proliferate), so GitHub Desktop can show the changes, commit and push them. docs\GITHUB-SETUP.md.
+# (default E:\Proliferate), so GitHub Desktop can show the changes, commit and push them.
 #
 # Usage:  powershell -ExecutionPolicy Bypass -File tools\release\sync-to-repo.ps1 [-Repo E:\Proliferate] [-WhatIf]
 #   -WhatIf  only list what would change (nothing is copied or deleted)
@@ -29,7 +29,7 @@ $started = Get-Date
 $common = @("/XF", "*.class", "*.log", "*.key", "*.pem", "*.tmp", "Thumbs.db", "desktop.ini", "/XD", "target", ".git")
 $folders = [ordered]@{
     "bridge"   = @("/XD", "build", "build-*", "out")    # R14 release: also the parallel QA build folders (build-qa-*)
-    "docs"     = @("/XF", "EMAIL.txt", "README - how to send.md", "/XD", "QA-R14")   # R14 release: private outreach drafts; R15 release: internal QA notes (.gitignore)
+    "docs"     = @("/XF", "EMAIL.txt", "README - how to send.md", "/XD", "QA-R14")
     "tools"    = @("/XD", "apache-maven-*", "jdk-*", "sources", "__pycache__", "/XF", ".price-cache.json", "*.pyc")
     "engine"   = @("/XD", "forge")                      # FORGE_COMMIT, decks\, scripts; never the engine itself
     ".github"  = @()

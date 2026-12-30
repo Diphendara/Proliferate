@@ -1,4 +1,4 @@
-# R16 castable (owner report): the opponent's turn, with Krenko out: Jaya's Immolating Inferno is a sorcery, so it can't be
+# R16 castable (reported): the opponent's turn, with Krenko out: Jaya's Immolating Inferno is a sorcery, so it can't be
 # cast now; the hand card says "sorcery speed". Lightning Bolt (an instant) is castable.
 turn=2
 activeplayer=p1

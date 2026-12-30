@@ -1,4 +1,4 @@
-# R19 combat (owner fix #1/#2): your attack with a 16-Slug-token stack and 5 creatures. You (p0) vs Corvina (p1, a
+# R19 combat: your attack with a 16-Slug-token stack and 5 creatures. You (p0) vs Corvina (p1, a
 # planeswalker) and Brannoc (p2). Click "All -> X" (or the Slug stack 16x) and attack: one motion per stack, arrows steady.
 turn=3
 activeplayer=p0

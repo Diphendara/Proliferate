@@ -64,8 +64,7 @@ public final class Release {
     }
 
     /**
-     * 0.3.2 (owner: "once it's been updated, let them know with their next use ... this version happened and then release
-     * notes"): this version's release notes, for the one-time "What's new" panel. bridge.jar's mtgar/bridge/release-notes.md
+     * 0.3.2: this version's release notes, for the one-time "What's new" panel. bridge.jar's mtgar/bridge/release-notes.md
      * (tools/package-app.ps1 and tools/package-mac.sh copy docs/release-notes/<version>.md there), else the project's
      * docs/release-notes/<version>.md when running from the project; "" when there are none.
      */

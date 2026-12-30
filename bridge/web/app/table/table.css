@@ -1,5 +1,5 @@
 /* The game table. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
-   Colours and timings come only from the app's design tokens (docs/APP-PLAN.md). The --t-* aliases
+   Colours and timings come only from the app's design tokens. The --t-* aliases
    below fall back to built-in values so the table also works on its own (standalone.html).
    Card images are never filtered, blurred or cropped: every state is a ring, tick, badge or overlay. */
 
@@ -232,7 +232,7 @@
 .tw-st-ctr i { font-size: .74em; background: rgba(8, 10, 14, .84); color: var(--t-good); border: 1px solid color-mix(in srgb, var(--t-good) 55%, transparent); }
 .tw-card.tw-incombat-a:not(.tw-attacking) > .tw-face > .tw-ring::after, .tw-card.tw-incombat-b:not(.tw-blocking) > .tw-face > .tw-ring::after { box-shadow: 0 0 7px 0 var(--rc); opacity: .55; }
 .tw-card.tw-def-out > .tw-ov .tw-b-sword { opacity: .45; filter: grayscale(.7); }
-/* R19 combat (owner #7): the sword / shield badges carry no letters; hovering one says whom it attacks / blocks */
+/* R19 combat: the sword / shield badges carry no letters; hovering one says whom it attacks / blocks */
 .tw-card:is(.tw-attacking, .tw-incombat-a) > .tw-ov .tw-b-sword, .tw-card:is(.tw-blocking, .tw-incombat-b) > .tw-ov .tw-b-shield { pointer-events: auto; cursor: help; }
 .tw-b-sword { padding: 0; }
 .tw-card.tw-def-out > .tw-face > .tw-ring { opacity: .35; }
@@ -259,7 +259,7 @@
 .tw-table:not(.tw-m) .tw-row > .tw-card:has(> .tw-ov .tw-st-pt) > .tw-countb { left: auto; translate: none; right: min(max(calc(50% - 1.15em), 2.75em), calc(100% - 2em)); }
 .tw-table .tw-countb:hover { background: var(--t-ink); color: var(--t-bg0); }
 .tw-table .tw-countb.tw-countb-open { background: var(--t-panel); color: var(--t-ink); border-color: var(--t-line); }
-/* R18 attack (owner): while you declare attackers / blockers, a stack of identical tokens shows how many of it you chose: a
+/* R18 attack: while you declare attackers / blockers, a stack of identical tokens shows how many of it you chose: a
    red (attack) / blue (block) oval sitting right above the yellow ×N, with a small − that takes one back. Sized from the
    same scale as the ×N pill (--cbf), so it never reaches the art or the Goaded / counter chips in the middle of the card. */
 .tw-stackn { --cbf: clamp(12.5px, calc(var(--cw, 80px) * .19), 16px); position: absolute; z-index: 4; left: 50%; bottom: calc(var(--cbf) * 1.65 - 8px); translate: -50% 0;
@@ -273,7 +273,7 @@
   color: #fff; font: inherit; font-size: .95em; line-height: 1; cursor: pointer; }
 .tw-stackn-minus:hover, .tw-stackn-minus:focus-visible { background: #fff; color: var(--t-bg0); }
 .tw-tuck > .tw-card .tw-stackn { display: none; }
-/* R9 (owner): attachments fan out above their host. Each shows a strip --ts tall (its title bar, with a readable name
+/* R9: attachments fan out above their host. Each shows a strip --ts tall (its title bar, with a readable name
    tab over it) that hovers / right-clicks / clicks / targets as the attachment. Strip i sits i steps above the host's
    top edge and a little to the left; nearer strips paint on top (--tz, set by table.js tuck()). The host is raised
    (.tw-hosting) so neighbouring rows never cover its strips. */
@@ -347,16 +347,16 @@
 .tw-table:not(.tw-m) .tw-oppfield .tw-r-cre.tw-two { flex-wrap: wrap; align-content: center; row-gap: 6px; padding-left: calc(4px + var(--ov, 0px)); }   /* a crowded opponent (table.js twoLines) */
 .tw-table:not(.tw-m) .tw-oppfield .tw-r-cre.tw-two > :first-child { margin-left: calc(-1 * var(--ov, 0px)); }
 .tw-r-pw { flex: none; justify-content: center; position: relative; margin-left: 8px; padding-left: 14px; }
-/* 2026-12-17 (owner: "weird golden lines on everybody's battlefield ... very distracting"): no divider line before the
+/* 2026-12-17: no divider line before the
    planeswalker zone any more; the zone keeps its place (R33 layout), it just has no line. */
 .tw-field.tw-nopw .tw-r-pw { display: none; }
-/* R14 table (owner: "any planeswalker should go in its own spot, not where the creatures are"): with no creatures
+/* R14 table: with no creatures
    the empty creature area keeps its width, so planeswalkers / battles stay in their own area at the right end with
    the divider, never centred where the creatures go (Round 6 collapsed it to 0 and centred them). */
 .tw-field.tw-nocre .tw-r-cre { padding: 0; }
 .tw-offer-info { margin-top: 10px; line-height: 1.8; }   /* R14 table: "Cast X?" cost / "If you don't" lines */
 .tw-tiles.tw-offer { --cw: clamp(120px, min(13vw, 26vh), 230px); justify-content: center; }   /* R14 table: the offered card, big */
-/* R14 table (owner: lands jumped left when an artifact came out): fixed back-band zones. Lands always sit in the
+/* R14 table (lands jumped left when an artifact came out): fixed back-band zones. Lands always sit in the
    centre column, artifacts / enchantments / other permanents in the left column next to them; an empty zone keeps
    its place, so nothing re-centres when the other zone gains or loses a card. */
 .tw-r-oth { grid-column: 1; justify-content: flex-end; }
@@ -369,7 +369,7 @@
 .tw-myfield { --cw: clamp(58px, 5.6vw, 104px); padding: 2px 0; border-radius: var(--t-radius); }
 .tw-myfield .tw-r-oth { --cw: clamp(48px, 4.5vw, 86px); }
 .tw-myfield .tw-r-land { --cw: clamp(46px, 4.2vw, 80px); }
-/* R19 layout (owner: lands / artifacts row "almost touching" the creatures, then a big gap to the hand): the two bands
+/* R19 layout: the two bands
    share the space evenly down to the top of your hand's arc: equal gaps above the creatures, between the bands and
    above the hand. The spacer's bottom margin (--hand-dy, table.js placeBack) reaches the arc, or stops so the row
    ends above your life / commander box and the decision panel. */
@@ -668,7 +668,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-arrow-stack .tw-aline { stroke-width: 2.5; stroke-dasharray: none; animation: none; opacity: .9; filter: drop-shadow(0 0 4px color-mix(in srgb, var(--ac) 65%, transparent)); }
 .tw-arrow-stack .tw-ashadow { stroke-width: 5.5; stroke: rgba(0, 0, 0, .32); }
 .tw-aflow { fill: none; stroke: #fff; stroke-opacity: .6; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 2 46; animation: tw-flow-calm 2.2s linear infinite; }
-/* R16 arrows (owner: "a little bit bigger ... like an oval moving through the line"): the spark is a short rounded
+/* R16 arrows: the spark is a short rounded
    dash, ~8x2.8 px, stretched along the line so it reads as an oval travelling toward the head */
 .tw-aflow { stroke-width: 2.8; stroke-dasharray: 5 45; stroke-opacity: .68; }
 @keyframes tw-flow-calm { to { stroke-dashoffset: -50; } }
@@ -716,7 +716,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-float { position: absolute; font-weight: 900; font-size: 30px; font-variant-numeric: tabular-nums; text-shadow: 0 2px 0 rgba(0, 0, 0, .7), 0 0 12px rgba(0, 0, 0, .8); white-space: nowrap; translate: -50% -50%; }
 .tw-float-dmg { color: var(--t-bad); }
 .tw-float-heal { color: var(--t-good); }
-/* R19 commander (owner #14): .tw-spark / .tw-ringfx (the resolve burst) removed; the commander entrance is commander-fx.css */
+/* R19 commander: .tw-spark / .tw-ringfx (the resolve burst) removed; the commander entrance is commander-fx.css */
 .tw-card.tw-hit > .tw-face { box-shadow: 0 0 0 3px var(--t-bad), 0 0 22px var(--t-bad); }
 .tw-opp.tw-hit, .tw-me-chip.tw-hit { box-shadow: 0 0 0 2px var(--t-bad), 0 0 30px color-mix(in srgb, var(--t-bad) 50%, transparent); }
 .tw-card.tw-activated > .tw-face { box-shadow: 0 0 0 3px var(--t-accent), 0 0 24px var(--t-accent); }
@@ -985,7 +985,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-over-more span b { color: var(--t-ink); }
 .tw-over-elim { list-style: none; padding: 0; margin: 0 0 16px; color: var(--t-dim); font-size: 12.5px; line-height: 1.7; }
 .tw-over-elim-h { margin: 0 0 2px; font-size: 11px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--t-dim); }   /* R15 table-polish (N13) */
-/* R17 mana (owner: "Look at the board and Exit sit higher than Rematch; make it symmetrical"): one row of equal columns,
+/* R17 mana: one row of equal columns,
    every button as tall as Rematch (the row stretches them), labels centred on one baseline */
 .tw-over-btns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; align-items: stretch; }
 .tw-over-btns > button { min-width: 0; white-space: normal; line-height: 1.2; }   /* 2026-12-18 (QA F9): a long label wraps, never cut */
@@ -1046,7 +1046,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-look-box { width: min(1180px, 94%); max-height: 92%; box-sizing: border-box; display: flex; flex-direction: column; padding: 18px 22px 16px; border-radius: 18px; border: 1px solid var(--t-line); box-shadow: var(--t-shadow); background: linear-gradient(var(--t-panel), var(--t-panel)), var(--t-bg1); animation: tw-dlgin var(--t-med) var(--t-ease); }
 .tw-look-box:has([data-n="1"]), .tw-look-box:has([data-n="2"]) { width: max-content; min-width: min(680px, 94%); max-width: 94%; }
 .tw-look-box header { flex: none; display: flex; gap: 14px; align-items: center; }
-/* 0.3.6 (owner: "I couldn't read the card it came from"): the card that made you look stands beside what you see, two thirds as high */
+/* 0.3.6: the card that made you look stands beside what you see, two thirds as high */
 .tw-look-box { --lw: clamp(120px, min(15vw, 27vh), 220px); }
 .tw-look-box:has([data-n="1"]), .tw-look-box:has([data-n="2"]) { --lw: clamp(150px, min(38vw, 42vh), 300px); }
 .tw-look-box:has([data-n="9"]) { width: min(1360px, 94%); --lw: clamp(100px, min(11vw, 23vh), 170px); }
@@ -1587,7 +1587,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 
 /* game-over recap: life chart + biggest hits (recap.js) */
 .tw-over-box:has(.tw-recap) { width: min(640px, 94%); max-height: 94%; overflow: auto; }
-/* R15 table-visual: at 1280x720 - 2000x790 (the owner's size) the recap pushed Rematch / Exit below the box's fold: the
+/* R15 table-visual: at 1280x720 - 2000x790 (a player's size) the recap pushed Rematch / Exit below the box's fold: the
    button row stays pinned to the bottom of the scrolling box, on the panel colour */
 .tw-over-box:has(.tw-recap) .tw-over-btns { position: sticky; bottom: -22px; z-index: 2; margin: 0 -30px -22px; padding: 10px 30px 14px; background: linear-gradient(var(--t-panel), var(--t-panel)), var(--t-bg1); border-top: 1px solid var(--t-line); }
 .tw-recap { margin: 0 0 14px; text-align: left; display: grid; gap: 10px; }
@@ -1983,7 +1983,6 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 .tw-table.tw-m-land .tw-pin { top: 42px; }
 .tw-table.tw-m-land .tw-drawer { top: 38px; width: min(420px, 60%); }
 /* ================================================================== R22 mobileux: the table as a phone app
-   (owner, after installing the APK: "clunky ... the windows ... not anywhere close to what I want to release").
    Phones only (tw-m*, set by table.js from common/device.js): safe areas for the status bar and gesture bar, no
    floating desktop windows (the More menu is an action sheet; the card preview, log, settings, card details, zone
    viewer and game over are full-screen pages with a close button in one place), 12 px as the smallest label, 40 px
@@ -2127,7 +2126,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 /* the attack chip is hidden when the per-player attack buttons show the counts; its row kept a 22 px empty strip */
 .tw-table.tw-m .tw-actions:has(.tw-btn-atk + .tw-btn-atk + .tw-btn-atk) .tw-chips:not(:has(> :not(.tw-chip-atk))) { display: none; }
 @media (max-height: 820px) { .tw-table.tw-m .tw-actions:has(.tw-btn-atk) .tw-chips:not(:has(> :not(.tw-chip-atk))) { display: none; } }
-/* ------------------------------------------------------------------ R23 table: the phone on its side (owner: "cramped")
+/* ------------------------------------------------------------------ R23 table: the phone on its side
    The opponents' tab row took a 30 px band of a 412 px screen, right above the opponent's own header line, whose middle
    is empty: the tabs now sit IN that header line (between the name / life and the hand / graveyard counts), so both
    boards gain the height (opponent's cards ~26 -> ~38 px wide on a 3-opponent pod). */
@@ -2321,7 +2320,7 @@ button.tw-stat:hover { border-color: var(--t-dim); }
 /* ------------------------------------------------------------------ R30b: desktop dock (F1 / F2)
    The dock's row takes what the dock holds when that is more than the usual row (table.js fitDock sets --dock-row and
    .tw-dock-grow only then); the loop offer's line wraps instead of ending in "..."; dock scroll areas get a dark bar */
-/* R33 layout (owner: "the windows and the borders around there, they'll move up and down"): the grown dock no longer
+/* R33 layout: the grown dock no longer
    changes the table's rows (every board above moved up and shrank for one long question). It rises over the corner
    of your board instead, like a pop-up, and goes back to its usual size with the next decision. */
 .tw-table:not(.tw-m) .tw-bottom { position: relative; }

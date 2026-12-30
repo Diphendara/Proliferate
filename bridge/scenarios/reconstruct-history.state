@@ -1,4 +1,4 @@
-# R14 engine: Reconstruct History (owner report): graveyard with one or more of each type; cast it and return a
+# R14 engine: Reconstruct History (reported): graveyard with one or more of each type; cast it and return a
 # planeswalker, an instant and a sorcery (and in other tests an artifact and an enchantment).
 turn=1
 activeplayer=p0

@@ -15,7 +15,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
- * QA 0.2.1 (agent a8, docs/QA-PLAN-0.2.1.md M8 / M10): mana and payment through the human seat's bridge (castable options,
+ * QA 0.2.1 (reviewed): mana and payment through the human seat's bridge (castable options,
  * auto-pay, alternative / optional costs, X, cost changers, commander tax) and the most-played Commander cards, each on a
  * scripted board (bridge/scenarios/qa-cards-*.state). "You" is always a scripted bridge seat (the human seat's protocol:
  * "Cast X" options with their "affordable" flag, payMana with Auto, targets, modes, numbers); "Opponent" is a scripted

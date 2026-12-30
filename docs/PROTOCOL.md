@@ -806,7 +806,7 @@ state; a message of another type (`autoPassed`, `notice`, ...) ends a run, so th
 Clients: when an update has no `state`, keep the board you have and show its event with the next update's state (the
 table queues it for one frame, at most 250 ms; `window.html` and the old `/play` client simply skip the missing state).
 A `decision` always carries `state`; `welcome` (rejoin) carries the newest state sent. `-Dmtgar.oneStatePerBatch=false`
-restores a state on every update. Measured (`docs/QA-R14/review-wire.md`): a 26-turn 4-player Commander game 12.4 ->
+restores a state on every update. Measured: a 26-turn 4-player Commander game 12.4 ->
 8.4 MB, a 300-token Kiki-Jiki loop 459 -> 271 MB, one combat on a 900-permanent board 208 -> 13 MB.
 
 **Compression (R15 wire):** the game WebSocket and the friends' home-network listener (OnlineHost) accept the standard

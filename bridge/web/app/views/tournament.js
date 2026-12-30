@@ -1,5 +1,5 @@
 // Proliferate: Deck Lab "Simulate a tournament" (0.3.2). Its own screen, opened from the button beside Test vs AI's
-// Run buttons (owner: "available, but not forced"). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
+// Run buttons. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 import { decks, get, post, askAgainIn } from '../common/api.js';
 import { esc, icon, toast, isDeckFile, deckTitle, confirmDialog } from '../common/ui.js';
 import { makePicker } from '../common/picker.js';

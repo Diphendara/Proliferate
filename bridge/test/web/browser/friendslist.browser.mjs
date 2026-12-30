@@ -600,7 +600,7 @@ cases['table: the chat is in sight'] = async b => {
     await x.close();
   }
 };
-/** The pictures for the owner, and nothing may be cut off or scroll. */
+/** The pictures, and nothing may be cut off or scroll. */
 for (const [w, h, phone] of [[1920, 1080], [1366, 700], [390, 844, true]]) cases['pictures ' + w] = async b => {
   const shot = async (x, what, still = true) => { await sleep(250); eq(`${w}: ${what} fits`, await misfits(x.p), []); if (still && !phone) eq(`${w}: ${what} does not scroll`, await x.p.evaluate(() => { const m = document.querySelector('#main'); return Math.max(0, m.scrollHeight - m.clientHeight); }), 0); if (SHOTS) await x.p.screenshot({ path: path.join(SHOTS, `${what} ${w}.png`), fullPage: false }); if (SHOTS && phone && !still) { await x.p.evaluate(() => { document.querySelector('#main').scrollTop = 9999; }); await sleep(200); await x.p.screenshot({ path: path.join(SHOTS, `${what} ${w} end.png`) }); await x.p.evaluate(() => { document.querySelector('#main').scrollTop = 0; }); } };
   const x = await finding(b, { w, h, phone, tables: OPEN, seek: SEEK }), { s, p } = x; await x.step(/Smiles/); await sleep(300); await shot(x, '1 join, three tables', false);

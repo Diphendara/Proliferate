@@ -90,7 +90,7 @@ public class ReleaseTool {
         System.out.println("  PRIVATE key: " + priv);
         System.out.println("     -> back this file up somewhere safe (a USB stick, your password manager). Never put it in the");
         System.out.println("        project folder, never upload it, never send it to anyone. If CI signs releases, add its");
-        System.out.println("        contents as the GitHub secret PROLIFERATE_SIGNING_KEY (docs/GITHUB-SETUP.md).");
+        System.out.println("        contents as the GitHub secret PROLIFERATE_SIGNING_KEY.");
         System.out.println();
         System.out.println("  Public key (safe to share). Paste this line into release.properties, replacing the publicKey= line:");
         System.out.println();

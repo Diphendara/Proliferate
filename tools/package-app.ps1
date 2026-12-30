@@ -112,7 +112,7 @@ robocopy "$root\engine\forge\forge-run\res" "$home2\forge-run\res" /E /NFL /NDL 
 # R14 release: also Forge's desktop music (16 MB) and Swing skins (18 MB), unused by the web UI (checked: start + a full
 # 4-player AI game, no errors). res\quest must stay: Forge's precons (random opponents) live there.
 if ($OwnerDecks) { Copy-Item "$root\my-decks\*" "$home2\decks-seed\" -Force }
-# R14 release: public builds seed only the published example deck (the old "first 3 *.txt" picked the owner's own decks)
+# R14 release: public builds seed only the published example deck (the old "first 3 *.txt" picked private decks)
 else { Copy-Item "$root\my-decks\example-mutant-menace.txt" "$home2\decks-seed\" }
 Copy-Item "$root\bridge\LICENSE" "$out\LICENSE-GPL3.txt"
 Copy-Item "$root\tools\release\THIRD-PARTY-NOTICES.txt" "$out\THIRD-PARTY-NOTICES.txt"

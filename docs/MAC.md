@@ -54,7 +54,7 @@ Nothing is published by this workflow.
   and start Java with the address as its one argument (`JoinLink.code(args)` reads that already). For both chips (`lipo`), signed again, and tried on a real Mac. About a day; it changes how the app starts, so it needs the whole Mac test. To check once it works: the app running and not running (then Home and the join screen both open), and Safari as the asking browser.
 - Decks: `~/Documents/Proliferate` (macOS asks once whether Proliferate may use the Documents folder).
 
-## Releasing a Mac build (when the owner says so)
+## Releasing a Mac build
 
 1. Run the "Mac app" workflow on the release commit (Actions > Mac app > Run workflow), or let a push run it.
 2. Download the `Proliferate-<version>-mac` artifact (a zip holding the `.dmg`); it is there only when the whole run is green.
@@ -81,7 +81,7 @@ CI installs the app with it (from a local latest.json) and checks that a wrong S
 
 ## Signing later (Developer ID, $99/year)
 
-Owner decision 2026-12-20: no Apple Developer account for now. The app ships ad-hoc signed; the hooks below stay
+No Apple Developer account for now. The app ships ad-hoc signed; the hooks below stay
 so it can be switched on later.
 
 Without a Developer ID the app is ad-hoc signed: macOS shows "can't check it" once, and the user allows it in

@@ -1,4 +1,4 @@
-# R19 rules (#9): the owner's hand: a Plains to play, then nothing castable with 1 white mana (Starstorm / Banefire are X
+# R19 rules (#9): a player's hand: a Plains to play, then nothing castable with 1 white mana (Starstorm / Banefire are X
 # spells needing red, Command Tower is a second land). After the land drop main phase 1 must pass by itself.
 turn=1
 activeplayer=p0

@@ -15,7 +15,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /**
- * R17 mana (owner: "a click should tap the mana and a click should untap the mana"): while paying, a source tapped for
+ * R17 mana: while paying, a source tapped for
  * the payment is offered again as "Untap <card>" ("untap":true); choosing it untaps the source, takes its mana off the
  * cost, and the payment asks again. A sacrificed Treasure is listed in "paidWith" with canUntap false and a reason.
  */

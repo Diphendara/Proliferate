@@ -147,7 +147,7 @@ export function createWatch(ctx, { root, signal, send, exit, addLog }) {
   }
   // 2026-12-18 (QA F18): Leave and the result's Back both go back to where the watch started (Deck Lab or Play), Home
   // when that is not known (Leave went Home, Back to Play)
-  // 0.3.3 (owner): leaving keeps the game running, like the browser's Back; Resume watching opens it again. Back on the results
+  // 0.3.3: leaving keeps the game running, like the browser's Back; Resume watching opens it again. Back on the results
   // closes the finished game.
   async function leave() { goBack(); }
   async function back() { await stopGame(); goBack(); }

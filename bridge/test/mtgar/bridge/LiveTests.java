@@ -71,7 +71,7 @@ public class LiveTests {
         run("cardLookup", only, LiveTests::cardLookup);
         run("snapshotGame", only, LiveTests::snapshotGame);
         run("deckImport", only, LiveTests::deckImport);
-        run("deckImportFormats", only, ShellQaTests::importFormats);   // R14 shell: export formats, odd text (docs/QA-R14/shell.md)
+        run("deckImportFormats", only, ShellQaTests::importFormats);   // R14 shell: export formats, odd text
         run("deckFileRoutes", only, ShellQaTests::deckRoutes);         // R14 shell: deck routes stay inside the decks folder
         run("deckTesterBatch", only, LiveTests::deckTesterBatch);
         run("testerServer", only, LiveTests::testerServer);
@@ -450,7 +450,7 @@ public class LiveTests {
         run("insightsCache", only, OptimizerTests::insightsCache);
         run("insightsCombos", only, OptimizerTests::insightsCombos);
         run("optimizerSynergy", only, OptimizerTests::synergyBaseline);
-        // R14 lab (LabQaTests.java): Deck Lab pre-release audit regressions (docs/QA-R14/lab.md)
+        // R14 lab (LabQaTests.java): Deck Lab pre-release audit regressions
         run("labLadderSwaps", only, LabQaTests::ladderSwaps);
         run("labNoCommander", only, LabQaTests::noCommander);
         run("labDownNote", only, LabQaTests::downNote);
@@ -475,7 +475,7 @@ public class LiveTests {
         run("mayCastChandraDecline", only, EngineQaTests::chandraDecline);
         run("mayCastCascade", only, EngineQaTests::cascadeCast);
         run("mayCastCascadeDecline", only, EngineQaTests::cascadeDecline);
-        run("liveOwnerCastFromLibrary", only, LiveOwnerTests::castFromLibraryShowsCard);   // R15 live-owner
+        run("liveOwnerCastFromLibrary", only, LiveOwnerTests::castFromLibraryShowsCard);   // R15 live-table
         run("promptAbilityText", only, PromptTests::abilityText);   // R16 prompt: target questions say what the ability does
         run("promptAbilityTextMore", only, PromptTests::abilityTextMore);   // R16 prompt: copies, divided damage, graveyard, sacrifice
         run("choicesPalm", only, ChoicesTests::palmAlone);   // R17 choices: Deflecting Palm source on the board, 3 prevented and dealt back
@@ -508,14 +508,14 @@ public class LiveTests {
         run("phoneClosesWithWindow", only, PhoneDeckTests::closesWithTheWindow);
         run("phoneSilentCallers", only, PhoneDeckTests::silentCallers);
         run("phoneHidden", only, PhoneDeckTests::hiddenUntilSwitchedOn);
-        run("platformSeams", only, PlatformTests::seams);     // R21 arch: Platform + ForgeHeadlessGui (docs/ANDROID-PLAN.md)
+        run("platformSeams", only, PlatformTests::seams);     // R21 arch: Platform + ForgeHeadlessGui
         run("platformGuiDefaults", only, PlatformTests::guiDefaults);   // R22 artsweep: IGuiGame defaults without invokeDefault (Android)
         run("netFacade", only, NetTests::facade);             // R21 android: Net (JdkNet / PortableNet), IoCompat, stackHas
-        run("reconstructHistoryThree", only, EngineQaTests::reconstructThree);   // R14: owner report, multi-group "up to one" targets
+        run("reconstructHistoryThree", only, EngineQaTests::reconstructThree);   // R14: reported, multi-group "up to one" targets
         run("reconstructHistoryAll", only, EngineQaTests::reconstructAll);
         run("reconstructHistoryNone", only, EngineQaTests::reconstructNone);
         run("multiTargetSpells", only, EngineQaTests::multiTarget);
-        run("findFinalityTwo", only, EngineQaTests::findTwo);   // R14: owner report, "up to two target creature cards"
+        run("findFinalityTwo", only, EngineQaTests::findTwo);   // R14: reported, "up to two target creature cards"
         run("findFinalityOne", only, EngineQaTests::findOne);
         run("mandatoryLoopDraw", only, EngineQaTests::mandatoryLoopDraw);   // R14: GameWatchdog
         run("gontiFaceDownLabel", only, EngineQaTests::gontiLabel);
@@ -618,7 +618,7 @@ public class LiveTests {
         run("aiPaysWardFirst", only, AiReports036Tests::paysWardFirst);   // fb-0351
         run("mulliganFreeFirst", only, FreeMulliganTests::freeFirst);   // fb-0242
         for (String[] t : AiChoiceTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> AiChoiceTests.run(t[0]));
-        for (String t : List.of("dilemmaCards", "dilemmaTurns", "dilemmaFreeCast")) run(t, only, () -> DilemmaTests.run(t));   // the owner, Dec 26: The Caretaker
+        for (String t : List.of("dilemmaCards", "dilemmaTurns", "dilemmaFreeCast")) run(t, only, () -> DilemmaTests.run(t));   // a player, Dec 26: The Caretaker
         for (String t : List.of("exiledTop", "rareStarTrek", "rarePopular", "rareMore")) run(t, only, () -> RareCommanderTests.run(t));   // rare commander mechanics
         for (String t : List.of("punchDrawsOnce", "freeWithCommander", "keptOwnTurn", "modesOnAFullTable", "leftTheGraveyard", "sylvanLibrary", "targetAndSacrifice", "xIsZero", "meldedLooks")) run(t, only, () -> Reports037Tests.run(t));   // fb-0418 to 0421, 0423 to 0426, 0428
         for (String t : MutateLooksTests.TESTS) run(t, only, () -> MutateLooksTests.run(t));   // fb-0438
@@ -695,7 +695,7 @@ public class LiveTests {
         if (!only.isEmpty()) run("probeChain3", only, EngineLeftoversTests::probeChain3);   // R15 engine-leftovers: debug probe, only when named
         if (!only.isEmpty()) run("probeSweepCards", only, EngineLeftoversTests::probeSweepCards);   // R15 engine-leftovers: debug probe, only when named
         if (!only.isEmpty()) run("castableProbe", only, CastableTests::probe);   // R16 castable: debug probe, only when named
-        run("castableJayaLegend", only, CastableTests::jayaWithLegend);       // R16 castable: owner report, X max, lands before Treasures
+        run("castableJayaLegend", only, CastableTests::jayaWithLegend);       // R16 castable: reported, X max, lands before Treasures
         run("castableJayaNoLegend", only, CastableTests::jayaWithoutLegend);  // R16 castable: legendary sorcery reason
         run("castableJayaOppTurn", only, CastableTests::jayaOpponentsTurn);   // R16 castable: sorcery-speed reason on their turn
         run("castableTreasures", only, CastableTests::treasureAffordable);    // R16 castable: Treasures / Birds / Gold count, "needs 1 more"
@@ -703,7 +703,7 @@ public class LiveTests {
         run("castableReasons", only, CastableTests::reasons);                 // R16 castable: no targets, card condition, land drop, Gaddock Teeg
         if (!only.isEmpty()) run("castBackProbe", only, CastBackTests::probe);   // R18 undo: debug probe, only when named
         run("castBackEverywhere", only, CastBackTests::backOutEverywhere);   // R18 undo: a way back from every casting question
-        run("castBackChalice", only, CastBackTests::chaliceMaxAndBack);   // R18 undo: owner report: multikicker max + back-outs
+        run("castBackChalice", only, CastBackTests::chaliceMaxAndBack);   // R18 undo: reported: multikicker max + back-outs
         run("castBackCommander", only, CastBackTests::commanderBack);   // R18 undo: a commander backs out to the command zone
         run("goadAllToGoader", only, AttackStackTests::goadAllToGoader);   // R18 attack: "All -> Corvina" sends Corvina's goaded creatures elsewhere
         run("goadAllToOther", only, AttackStackTests::goadAllToOther);     // R18 attack: "All -> Brannoc" with a creature Brannoc goaded
@@ -711,7 +711,7 @@ public class LiveTests {
         run("goadOnlyOpponent", only, AttackStackTests::goadOnlyOpponent); // R18 attack: goaded by the only opponent: attacks them
         run("stackAttackThreeOfFive", only, AttackStackTests::stackAttackThreeOfFive);   // R18 attack: N of M stacked tokens attack
         run("stackBlockThreeOfFive", only, AttackStackTests::stackBlockThreeOfFive);     // R18 attack: N of M stacked tokens block
-        run("r19AutoAdvanceOwnerHand", only, R19RulesTests::autoAdvanceOwnerHand);   // R19 rules (#9): owner's hand, nothing castable: moves on
+        run("r19AutoAdvanceOwnerHand", only, R19RulesTests::autoAdvanceOwnerHand);   // R19 rules (#9): a player's hand, nothing castable: moves on
         run("r19AutoAdvanceKeepsXSpell", only, R19RulesTests::autoAdvanceKeepsXSpell);   // R19 rules (#9): Banefire for X = 1 still stops
         run("r19AutoAdvanceKeepsAbility", only, R19RulesTests::autoAdvanceKeepsAbility);   // R19 rules (#9): an affordable ability still stops
         run("r19AutoAdvanceXZero", only, R19RulesTests::autoAdvanceXZero);   // R19 rules (#9): Banefire only for X = 0 is not a play

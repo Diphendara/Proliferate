@@ -45,7 +45,7 @@ import io.netty.handler.ssl.SslContextBuilder;
 import io.netty.handler.ssl.SslProvider;
 
 /**
- * R21 android: Net without java.net.http (docs/ANDROID-PLAN.md A4/A5): requests over HttpURLConnection (on Android
+ * R21 android: Net without java.net.http (the project notes A4/A5): requests over HttpURLConnection (on Android
  * backed by OkHttp: redirects, timeouts, TLS), WebSockets over Netty's client (no Origin header, like the JDK client;
  * wss:// with the platform's TLS through Netty's JDK SSL engine). The listener's callbacks run one at a time on a
  * worker pool, never on Netty's event loop, so a slow callback (a deck check) cannot stall other sockets.

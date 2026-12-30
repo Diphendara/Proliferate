@@ -42,7 +42,7 @@ import { arrivals, offStackText } from './arriving.js';
 import { createCommanderFx } from './commander-fx.js';   // R19 commander: the commander entrance (the only special card display)
 import { createHoldUp } from './holdup.js';   // R26 mana: "Keep mana open for this card"
 import { createTouch } from './touch.js';   // R27 touch: tap lifts a card, a second tap / its button / a drag up plays it
-import { createPhone } from './phone.js';   // R28 phone: the phone table v2 (phone.css / phone.js, docs/MOBILE-TABLE-V2.md)
+import { createPhone } from './phone.js';   // R28 phone: the phone table v2 (phone.css / phone.js, the project notes)
 import { device, onDeviceChange } from '../common/device.js';   // R21 mtable: the app's one phone / tablet / touch detector (R21 mscreens)
 
 // Round 6: every battlefield has two bands. The front band (nearest the table centre) holds creatures and, in
@@ -358,7 +358,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   ctx.playerAnchor = name => {
     if (name === ctx.me) return $('.tw-me [data-anchor]');
     const p = oppPanel(name);
-    // R29 (owner: "I couldn't target a player"): on the phone table an opponent IS their chip (the board's own header is
+    // R29: on the phone table an opponent IS their chip (the board's own header is
     // hidden): targets, attack lines and arrows end at the chip, never at a hidden (0 x 0) avatar
     if (ctx.phone?.active) { const t = oppTab(name); return t && chipShown(t) ? t.querySelector('[data-anchor]') : (p?.querySelector('[data-anchor]') || null); }
     return p && !p.hidden ? p.querySelector('[data-anchor]') : (oppTab(name)?.querySelector('[data-anchor]') || p?.querySelector('[data-anchor]') || null);
@@ -1262,7 +1262,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   // server that attaches the state to the last message of a burst only) joins the next state, waiting at most 250 ms;
   // then its event is shown against the board as it is. Anything that is not an update (a decision, game over, ...)
   // first draws what is queued, so the order never changes. A hidden window draws at once (no frames come then).
-  // Measured (R15 review, docs/QA-R14/review-table-visual.md): bigboard, bursts of 4: 132 -> 43-47 ms per burst at full
+  // Measured (R15 review, the project notes): bigboard, bursts of 4: 132 -> 43-47 ms per burst at full
   // speed, 582 -> 66-258 ms at 4x CPU throttle; the 438-card board is unchanged (its 3.6 MB messages parse between frames).
   let upQ = [], upRaf = 0, upTimer = 0;
   // 2026-12-18 perf: messages that may wait in the queue behind the update they followed (onMessage). 2 = it also ends
@@ -1333,7 +1333,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
    * R19 finish (#3): a permanent spell that has resolved is not shown on the stack any more. The server sends the
    * "SpellResolved" state (and an opponent's short resolve beat) before Forge takes the item off the stack, while its card
    * is already on the battlefield: the stack item showed the permanent's P/T and summoning-sick chip for ~1.5 s (it is
-   * the same card element). Done means gone, as for everything else (owner #13).
+   * the same card element). Done means gone, as for everything else.
    */
   function dropResolved(s) {
     if (!s?.stack?.length) return;
@@ -1397,7 +1397,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       anim.ghost(e, old.get(id), dest.rect, dest.rect ? 'fly' : 'fade');
     }
     anim.flip(cards.cardEls, old, entryHints(old));
-    // R19 commander (owner #14): no burst where a resolved stack item was (a gold pop in empty space when the stack panel
+    // R19 commander: no burst where a resolved stack item was (a gold pop in empty space when the stack panel
     // was covered); ordinary cards just leave the stack. A commander being cast gets the entrance instead:
     if (!gameOver) cmdFx.state(s);
     lifeChanges();
@@ -1414,7 +1414,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     updateOut();
     decide.render();
     updateDock();
-    // R19 combat (owner #13: "the arrow lingers ~2 s after the damage"): the line of a target you just picked (arrows.settle)
+    // R19 combat: the line of a target you just picked (arrows.settle)
     // goes as soon as the spell is on the stack (the stack's own line takes over) or is done, not up to 2.5 s later
     if (evs.some(u => u.event === 'SpellAbilityCast' || u.event === 'SpellResolved' || u.event === 'DamageDealt')) arrows.clearSettled();
     arrows.follow(anim.instant() ? 30 : 480);
@@ -1473,7 +1473,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     conceded = false; outShown = false; outTurn = 0;
     try { sessionStorage.removeItem(outKey()); } catch { /* ignore */ }
   }
-  // R15 live-owner: + this game's seat token. The names are the same in every game (You|Ashling|Brannoc|Corvina), so a new
+  // R15 live-table: + this game's seat token. The names are the same in every game (You|Ashling|Brannoc|Corvina), so a new
   // game started from Home read the last game's saved turn: "You were eliminated (conceded, turn 23)" at the mulligan.
   const outKey = () => 'tw.outTurn.' + wsUrl + '#' + (myToken() || '') + '#' + (ctx.state?.players || []).map(p => p.name).join('|');
   /** QA3 N9: the turn you went out on, recorded once (kept across a reload), never the current turn. */
@@ -1745,7 +1745,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     }
     for (const t of outs) lines.push(`<li class="tw-feed-info">${esc(t)}</li>`);
     if (!lines.length) return;
-    // 0.3.6 (owner: "it says While you were away even after I press one button"): asked again within a few seconds, or a wait in
+    // 0.3.6: asked again within a few seconds, or a wait in
     // which nobody's turn ended, is no news by itself: then only what matters to you is told (a loss, less life, a warning, a player out)
     const passed = (ctx.state.turn || 0) > base.turn, matters = lostN || myD < 0 || notices.length || outs.length || passed && handNow < base.hand;
     if (!matters && !(long && (et || passed))) return;
@@ -1851,7 +1851,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if ($('.tw-reveal').hidden) nextReveal();
   }
   /**
-   * 0.3.6 (owner, first game with a friend: "it auto-timed out before I had a chance to even see what that card was"): cards
+   * 0.3.6: cards
    * you look at (the top of a library, a hand) are shown big in the middle, and stay until you press the button.
    */
   const lookQueue = [];
@@ -2145,7 +2145,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   function pickFocus(s, live) {
     const names = new Set(live.map(p => p.name));
     const ok = n => n != null && names.has(n);
-    // R16 arrows (owner: the attack line came from Brannoc's portrait while Corvina's board was shown): while an
+    // R16 arrows (the attack line came from Brannoc's portrait while Corvina's board was shown): while an
     // opponent attacks you (declare attackers through combat damage) their board is shown, so every attack line starts
     // at its creature, even over a pinned tab. A tab you click during that combat wins (combatTab); the pin comes back
     // by itself once the combat is over.
@@ -2487,7 +2487,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       setMarks(panel.querySelector('.tw-opp-marks'), p.eliminated ? '' : marksHtml(p));   // R10: status markers
       // stats: hand, library, graveyard, exile, poison, commander damage to you
       const dmgToMe = myDmg.filter(d => d.owner === p.name && d.damage);
-      // 2026-12-17 (owner: "I hit this person with my commander and it didn't show any commander damage on them"):
+      // 2026-12-17:
       // the combat damage your commander(s) dealt this player, on their panel (it was only on the game log)
       const dmgFromMe = (p.commanderDamage || []).filter(d => d.owner === ctx.me && d.damage);
       const stats = panel.querySelector('.tw-opp-stats');
@@ -2530,7 +2530,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   /**
    * Round 6: the commander, readable. In the command zone it is the real card (click it to cast it);
    * anywhere else a dimmed copy says where it is. The caption gives the commander tax and how often it was cast.
-   * Round 8 (owner): it lives in a small framed command box beside the player's stats, never next to the board.
+   * Round 8: it lives in a small framed command box beside the player's stats, never next to the board.
    */
   const CMD_ZONE = { Battlefield: 'On the battlefield', Graveyard: 'In the graveyard', Exile: 'In exile', Hand: 'In hand', Library: 'In the library', Stack: 'Being cast', Command: 'In the command zone' };
   function cmdCaption(cm, where) {
@@ -2581,7 +2581,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   function rowOf(c) {
     if (isCreature(c)) return 'cre';
     if (isWalker(c)) return 'pw';
-    // R14 table (owner: "my lands should stay in front of me, artifacts off to the left"): only lands sit in the centre
+    // R14 table: only lands sit in the centre
     // zone. Mana rocks (Round 6 put them with the lands) now sit at the right end of the left zone, next to the lands,
     // so a Sol Ring arriving no longer pushes the lands sideways either.
     if (isLand(c)) return 'land';
@@ -2768,7 +2768,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     e.classList.toggle('tw-pile2', n > 2);
   }
   /**
-   * R9 (owner: "attached equipment can't be hovered"): attachments fan out ABOVE their host, each showing a strip
+   * R9: attachments fan out ABOVE their host, each showing a strip
    * (its title bar plus a readable name tab) that hovers, inspects (right-click) and clicks / targets as the attachment
    * itself. The first attachment sits nearest the host; strips never cover each other (nearer ones paint on top).
    */
@@ -2824,8 +2824,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     return u;
   };
   /**
-   * R33 layout (owner, desktop: "my card sizes change from big to small", "boxes shifting", "all the artifacts have their
-   * spots, all the enchantments, all the creatures, all the mana, all the planeswalkers"): the desktop board's geometry
+   * R33 layout: the desktop board's geometry
    * depends on the board's own size only. Every card on a board has one width, set by the board's height (front band:
    * creatures + planeswalkers; back band: artifacts / enchantments left, lands centred, both at SMALL). Every zone is
    * always there, empty or not, at a fixed place and width: a planeswalker zone one card wide at the right end of the
@@ -2855,7 +2854,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     // two or more planeswalkers overlap too (each still shows 45% of itself)
     const short = np > 1 ? uc * cw + 6 * Math.max(0, nc - 1) - (W - pad - 22 - pwW - 20) : 0;
     if (short > 0) pwW = Math.max(Math.round(cw * (1 + 0.45 * (np - 1))), Math.round(pwW - short));
-    // 0.3.6 (owner: sizes looked wrong in Focus, Split and All): a crowded zone first takes the empty room beside it, exactly as
+    // 0.3.6 (sizes looked wrong in Focus, Split and All): a crowded zone first takes the empty room beside it, exactly as
     // much as it needs, so its first card stays where it was: creatures the planeswalkers' empty place, lands the empty
     // third right of them. Only what still does not fit overlaps
     const lend = np ? 0 : Math.round(clamp(uc * cw + 6 * Math.max(0, nc - 1) - (W - pad - 22 - pwW - 20), 0, pwW));
@@ -2882,10 +2881,10 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const pad = 12;                        // row padding (vertical) and breathing room
     const split = np ? 22 : 0;             // the gap (and divider) before the planeswalkers (R14 table: also with no creatures)
     const OVERLAP_OK = ctx.phone?.active ? 1 : 0.78;
-    // R33 layout (owner: "everything needs its own sizing and positions where it's going to stay at, no matter what"):
+    // R33 layout:
     // on a desktop a board's geometry follows the window only, never what is in play (fixedField)
     if (!root.classList.contains('tw-m')) return fixedField(field, max, min, W, H, dims, { cre, pw, oth, land, back, uc, up, uo, ul, nc, np });   // a crowded row may overlap ~22% before its cards get smaller (R31 M12: on the phone cards shrink first: overlap hid names)
-    // R23 table (owner: the phone on its side is "cramped"): a 915x412 board is ~110 px high and 900 px wide, and the two
+    // R23 table: a 915x412 board is ~110 px high and 900 px wide, and the two
     // bands stacked made every card ~24-38 px wide. On a phone on its side the bands may sit side by side in ONE line
     // (creatures, then other permanents and lands: table.css .tw-line1), so the cards take the board's whole height;
     // a board so wide that one line would make its creatures smaller keeps the two bands.
@@ -2919,7 +2918,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     // the lands you must tap were 22 x 31
     const payBig = !!paying && !!ctx.phone?.active && hasTop && hasBottom;
     if (payBig) { cwB = Math.min(cw, max * 0.8); cw = Math.max(min, Math.floor(cw * SMALL / 2) * 2); }
-    // R14 table (owner: "my lands shift left as soon as I put an artifact out"): the back band has fixed zones. Lands
+    // R14 table: the back band has fixed zones. Lands
     // (with mana rocks, Round 6) stay centred in front of the player; artifacts, equipment, enchantments and other
     // permanents have their own zone to the LEFT. The lands' size and place depend on the lands only, so a permanent
     // arriving in or leaving the other zone never moves or resizes them (it used to re-centre the band as one group).
@@ -3132,8 +3131,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const oppFs = [...root.querySelectorAll('.tw-opp:not(.tw-out):not([hidden]) .tw-oppfield')];
     if (ctx.phone?.tiles) sharePhone();
     const dims = new Map([myF, ...oppFs].filter(Boolean).map(f => { const oc = f === myF ? null : f.parentElement.querySelector('.tw-opp-cmd'); return [f, { W: f.clientWidth, H: f.clientHeight, cmdW: oc?.offsetWidth ? oc.offsetWidth + 14 : 0, cmdH: oc?.offsetHeight || 0 }]; }));
-    // R19 layout (owner: the lands / artifacts row must never reach under your life / commander box or the decision
-    // panel; "it narrows instead"): your back band sits between them, centred under your creatures (equal margins)
+    // R19 layout: your back band sits between them, centred under your creatures (equal margins)
     // 0.3.6: on a desktop the row always ends above those boxes (placeBack), so it has the board's whole width
     if (myF && dims.get(myF).W && root.classList.contains('tw-m') && !root.classList.contains('tw-m-port') && !root.classList.contains('tw-m-land')) {   // R23 table: one line on a phone on its side   // R21 mtable: upright, your life row and the panel are below the board
       const fr = myF.getBoundingClientRect(), me = $('.tw-me'), act = $('.tw-actions');
@@ -3160,7 +3158,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const myMax = small ? 130 : Math.round(clamp(Math.max((dims.get(myF)?.W || 0) / 11.6, Math.min(130, innerWidth / 14.7)), 80, 200));   // (130: a plane's box beside your board takes width)
     const jobs = [...sizeField(myF, myMax, pmin ?? (small ? 30 : 54), paying, dims.get(myF))];
     // #13 / R2-1: shown live opponents only (eliminated seats are slim strips or tabs); bigger cards when fewer show
-    // R33 layout (owner: "look at my battlefield compared to the other people's: my cards are so super small"): on a desktop
+    // R33 layout: on a desktop
     // an opponent's cards are never bigger than your own
     const myCw = !small && myF ? myF.querySelector('[data-row="cre"]')?._cw : 0;
     const oppMax = small ? Math.min(n === 1 ? 150 : n === 2 ? 126 : 110, myCw || Infinity) : (myCw || myMax) * (n === 1 ? 1 : n === 2 ? 0.9 : 0.8);
@@ -3250,8 +3248,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   }
 
   /**
-   * R19 layout (owner: "the lands / artifacts row sits right under the creatures, almost touching, then a big empty
-   * gap down to the hand"): your battlefield spreads its two bands evenly between the top of your board and the top
+   * R19 layout: your battlefield spreads its two bands evenly between the top of your board and the top
    * of your hand's arc (which sits lower than the board's own box): the same gap above the creatures, between the
    * creatures and the lands / artifacts row, and between that row and the hand (table.css: auto margins and a spacer
    * whose bottom margin is --hand-dy). Sideways the row stays between your life / commander box and the decision
@@ -3871,7 +3868,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     fitStackText();
   }
   /**
-   * R19 layout (owner: text cut with "…" while the panel has room; "applies to every prompt"): a stack item's text was
+   * R19 layout: a stack item's text was
    * always clamped (2 lines below 820 px of height, 4 above), even with one item in an empty panel. Now the items show
    * their whole text when the list has room for it, else up to 6 lines, 4, then the CSS clamp (the list scrolls). A
    * text still clamped has its full text as the tooltip.
@@ -3910,7 +3907,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const ch = combatHoverKey(e.target);   // R14 final: a hovered attacker / blocker / defender shows its own combat lines
     if (sids.join() !== hoverSids.join() || ch !== combatHover) { hoverSids = sids; combatHover = ch; arrows.redraw(); }
   }, { signal });
-  // 2026-12-17 (owner: "hover over this and it tell me what those icons mean"): the counters in the player corners
+  // 2026-12-17: the counters in the player corners
   // (library, graveyard, exile, poison, commander damage...) explain themselves at once on hover. One floating label
   // for every [data-tip]; the browser's own title tooltip waited about a second and only said "Library".
   const nCards = n => n === 1 ? '1 card' : `${n} cards`;   // 2026-12-18 (QA F13): "1 card", not "1 cards"
@@ -3954,7 +3951,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (ch !== combatHover) { combatHover = ch; arrows.redraw(); }
   }, { signal });
   root.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch' && (hoverSids.length || combatHover)) { hoverSids = []; combatHover = ''; arrows.redraw(); } }, { signal });
-  // R14 final (owner: combat was "clunky"): the attacker's badge already names its defender, so combat draws no line per
+  // R14 final: the attacker's badge already names its defender, so combat draws no line per
   // attacker by default: one calm bundled arrow per defender ("5 attacking"). Hovering an attacker, a blocker or a
   // defender (avatar, tab, planeswalker) draws that one's lines. Nothing points at a player who is out of the game.
   // R16 arrows: superseded by thin converging lines, one per attacker (see combatArrows); hovering still leads one.
@@ -3978,7 +3975,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     return name ? 'p:' + name : '';
   }
   const defOut = c => { const d = c.attackingId != null ? ctx.controllerOf(c.attackingId) : c.attacking; return !!(d && ctx.player(d)?.eliminated); };
-  // R19 combat (owner #13: "the arrow must disappear as soon as the damage is done"): once this combat's damage has
+  // R19 combat: once this combat's damage has
   // landed (the hit of the combat-damage beat, see combatHit), its lines go; the sword / shield badges stay until it ends.
   let combatDone = '';
   const combatKey = s => `${s?.turn}|${s?.activePlayer}`;
@@ -3992,14 +3989,13 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const [k, v] = combatHover ? [combatHover.slice(0, 1), combatHover.slice(2)] : ['', ''];
     const hit = c => k === 'a' ? String(c.id) === v : k === 'b' ? (c.blockedBy || []).some(b => String(b.id ?? b) === v)
       : k === 'c' ? String(c.attackingId) === v : k === 'p' ? c.attackingId == null && defKey(c) === v : false;
-    // R16 arrows (owner: "separate lines going from each creature that is attacking, converging on the arrow to the
-    // person"): one thin calm line per attacker (per pile when identical tokens are stacked), all ending on the
+    // R16 arrows: one thin calm line per attacker (per pile when identical tokens are stacked), all ending on the
     // defender under ONE head, with the "N attacking" pill near it. Past COMBAT_LINES origins the rest share one line
     // from their middle ("+N"), and many lines draw lighter (tw-amany). Attackers on a board that is not shown get one
     // line from their controller's tab / portrait naming them (pickFocus shows the attacker's board while they attack you).
     const shown = e => !!e && e.getClientRects().length > 0;
     const nm = c => c.name || ctx.findCard(c.id)?.name || 'a creature';
-    // 0.3.6 (owner: "how do I know which creature is blocking which creature through the whole evolution?"): once it is
+    // 0.3.6: once it is
     // blocked, an attacker's long line to its defender gives way to the lines of who blocks it, until the damage is done.
     // One that is hovered or tapped, or whose damage reaches the defender anyway (trample), keeps its own line too.
     const held = c => (c.blockedBy || []).length > 0 || !!c.blocked;
@@ -4025,7 +4021,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       }
       const many = lines.length + (extra.length ? 1 : 0) > 5;
       const clsOf = lead => (lead ? 'tw-alead' : 'tw-aconv') + (many && !lead ? ' tw-amany' : '');   // 0.3.6: the others stay as they are (nothing fades to mark one)
-      // R19 combat (owner #2): every line has its own head, arriving spread a little along the defender in nested lanes
+      // R19 combat: every line has its own head, arriving spread a little along the defender in nested lanes
       // (arrows.js lanes()). The floating "N attacking" pill is gone: it sat mid-air on the bundle; the caption says who
       // attacks whom with how many, a stack shows its ×N, and the sword's tooltip names the defender.
       const line = l => ({ from: l.e, to, kind: 'attack', calm: true, key: `ca:${g}:${l.ac[0].id}`, cls: clsOf(l.lead) });
@@ -4138,7 +4134,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   function combatMarks() {
     root.querySelectorAll('.tw-card.tw-incombat-a, .tw-card.tw-incombat-b').forEach(x => x.classList.remove('tw-incombat-a', 'tw-incombat-b', 'tw-def-out'));
     root.querySelectorAll('.tw-cblk').forEach(x => x.remove());
-    // R19 combat (owner #7: the defender's letter on the sword "looks a little bit ridiculous"): the sword stands alone;
+    // R19 combat: the sword stands alone;
     // its tooltip says "Attacking Ashling" (a stacked pile: "3 attacking Ashling"). Blocks the same way: a shield chip
     // on the attacker (with ×N for several blockers), "Blocked by …" in its tooltip; the blocker's shield says whom it
     // blocks. One badge per card, however many stacked tokens it stands for.
@@ -4189,7 +4185,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     }
   }
 
-  // R19 combat (owner: "a stack of 16 Slugs hops 16 times in a row ... and keeps gyrating after the attack is done"):
+  // R19 combat:
   // combat damage plays as ONE beat per damage step. Each card that deals damage lunges once toward what it hits (a
   // stacked pile of tokens is one card, so one lunge), all at the same moment; then each thing hit shakes once, with
   // the total. Before, every DamageDealt event queued its own lunge + shake one after another (16 tokens = 16 hops, a
@@ -4616,7 +4612,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     if (seenCards.size > 1500) seenCards.delete(seenCards.keys().next().value);
   }
   /**
-   * R9 (owner: "a quick log I could click to see what happened in that round"): one engine line in plain English.
+   * R9: one engine line in plain English.
    * Returns {k: kind, t: text, d: detail} or {k, skip: true} for noise (steps, mana, draws, spells moving to the
    * graveyard after resolving), which "Details" shows again as the engine wrote it.
    */
@@ -4933,7 +4929,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
       if (v !== 'pick') s.payMode = v;
       ctx.saveSettings();
     };
-    // 0.3.3 (owner): the game's state, the open question and the last log lines, with names replaced (common/bugreport.js)
+    // 0.3.3: the game's state, the open question and the last log lines, with names replaced (common/bugreport.js)
     panel.querySelector('.tw-bugreport').onclick = () => import('../common/bugreport.js')
       .then(m => m.reportBug({ state: ctx.state, decision: ctx.decision, log: logData.entries, me: ctx.me }))
       .catch(() => toast('Could not build the report.', 'bad'));
@@ -5079,7 +5075,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   }
   function exit() { if (onExit) onExit(); else toast('No exit handler'); }
 
-  // 2026-12-17 (owner: "a non-intrusive way to download a log" to read the play-by-play or give it to an AI): the whole
+  // 2026-12-17: the whole
   // game as a text file from this computer's server (GET /api/game/log). Not for a friend's table (their server has
   // the game) nor in the phone app (no download folder there).
   async function downloadGameLog() {
@@ -5250,7 +5246,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
     const since = performance.now() - lastPress;
     lastPress = performance.now();
     if (windowOpen()) return;   // 0.3.3 (hunt): reading a graveyard or exile: Space / Enter passed priority behind it
-    // R8 (owner: "Space doing nothing"): Space presses a question window's main button, like Enter
+    // R8: Space presses a question window's main button, like Enter
     if (dialogs.current && !dialogs.minimized) { if (dialogs.confirmDefault()) ctx.metrics.clicks++; return; }
     if (ctx.isOut() || gameOver || ended) return;
     if (arrows.aiming && decide.pickSnapped()) { ctx.metrics.clicks++; return; }   // R8: Space picks the snapped target
@@ -5347,7 +5343,7 @@ export function mountTable(container, { ws, onExit, remote } = {}) {
   let resizeRaf = 0;
   const ro = new ResizeObserver(() => { cancelAnimationFrame(resizeRaf); resizeRaf = requestAnimationFrame(() => { mobileMode(); if (ctx.state) ctx.renderPlayZone?.(ctx.decision); variants.refit(); fitRows(); arrows.follow(60); rowGuide.fitted(); }); });   // R15 table-visual: tray width, variants strip
   ro.observe(root);
-  // R15 live-owner: also the battlefield itself. After a reload mid-game the first fit sometimes measured my field before
+  // R15 live-table: also the battlefield itself. After a reload mid-game the first fit sometimes measured my field before
   // the hand area had its height (field ~330 px instead of 226): creatures at the 130 px maximum overlapped the lands
   // until the next update, which never comes while the table waits for my answer. The root's size does not change then.
   { const mf = $('.tw-myfield'); if (mf) ro.observe(mf); }

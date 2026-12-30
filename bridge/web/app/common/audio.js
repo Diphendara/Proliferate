@@ -16,7 +16,7 @@ const KEY = 'app.audio';
 // loud). 0.3.3 (a viewer: "painfully loud on first launch"): every slider started at 100%, the boost, and the buses
 // multiply (master x effects = four times the old full level). They start at 50% now: exactly the old 100%, no boost.
 // Only settings never changed follow the defaults (save() keeps the differences), so a level a player chose stays.
-// 0.3.6 (owner, first game with a friend on Discord: "to hear his voice ... I had to drop it all the way down to 5%"): a game with
+// 0.3.6: a game with
 // friends has a master volume of its own, and it starts at 5%. The volume of games against the AI is left alone.
 export const AUDIO_DEFAULTS = Object.freeze({ master: 0.5, friendsMaster: 0.05, music: 0.5, effects: 0.5, ui: 0.5, muted: false, track: 'auto', heartbeat: false, muteInBackground: true });
 const OLD_DEFAULTS = { master: 0.8, music: 0.35, effects: 0.7, ui: 0.4 };   // before the boost (saved settings without "vol2")
@@ -175,7 +175,7 @@ function preload(names) {
 }
 
 // ---------------------------------------------------------------- effects
-// Owner rule (R6): small and rare. At most ONE sound per category per 150 ms, at most 2 effects sounding at once
+// Rule (R6): small and rare. At most ONE sound per category per 150 ms, at most 2 effects sounding at once
 // (the newest replaces the oldest with a fast fade), 1 interface sound. Some sounds have longer personal gaps.
 const CATEGORY = name => /^(cast|ability|loyalty|equip|resolve)/.test(name) ? 'cast'
   : /^(attack|block)/.test(name) ? 'combat'   // hits are their own kind: damage after a block still thuds
@@ -204,7 +204,7 @@ export function play(name, opts = {}) {
   const cat = bus === 'ui' ? name : CATEGORY(name);
   const lastN = lastPlayed.get(name) || -1e9, lastC = lastCategory.get(cat) || -1e9;
   if (now - lastC < CATEGORY_GAP || now - lastN < (GAPS[name] || 0)) { note({ name, dropped: 'rate' }); return false; }
-  // R6 QA (owner: no "boom bang bing" pile-ups): never two effects started within 150 ms, whatever their kind (the result
+  // R6 QA: never two effects started within 150 ms, whatever their kind (the result
   // stingers excepted); a hover tick never follows another interface sound that closely
   const lastBus = lastOnBus.get(bus) ?? -1e9;
   if (now - lastBus < CATEGORY_GAP && (bus === 'effects' ? !/^(victory|defeat)$/.test(name) : name === 'ui_hover')) {

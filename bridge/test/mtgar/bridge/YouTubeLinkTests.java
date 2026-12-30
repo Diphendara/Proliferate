@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * 2026-12-20 owner: the app links back to the Proliferate YouTube channel (Home, About & Help, Support, What's new and
+ * 2026-12-20: the app links back to the Proliferate YouTube channel (Home, About & Help, Support, What's new and
  * the "New here? Watch a quick walkthrough" prompt, common/welcome.js). Registered in LiveTests.
  *   youtubeLinksOpen   the channel and walkthrough links in common/store.js are links the PC app opens in the browser
  *                      (TesterServer.outsideUrl: without youtube.com on its list every button silently did nothing on

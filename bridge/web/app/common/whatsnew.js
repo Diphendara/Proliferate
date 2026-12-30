@@ -1,14 +1,12 @@
 // Proliferate: the one-time "What's new" panel after an update (0.3.2). Copyright (C) 2026 Smiles; see NOTICE.md.
 // GPL-3.0-or-later.
 //
-// Owner (2026-12-21): "once it's been updated, just let them know that it's with their next use. Show like this version
-// happened and then release notes, and then they can just click out of that and it won't be shown again."
 //   - Shown once, on the first start of a version this person has not seen yet (the Store's silent updates included).
 //   - Never on a fresh install: someone new gets the first-run tour; the version is only recorded.
 //   - Never during a game or on top of another dialog or the tour: it waits for a calm moment.
 //   - The seen version is localStorage "app.whatsNewSeen" (common/prefsync.js mirrors app.* keys into prefs.json, so the
 //     app's own window profile keeps it).
-// 0.3.3 (owner): only the big points, grouped by idea. A release's notes start with a section "## In short"; the panel shows
+// 0.3.3: only the big points, grouped by idea. A release's notes start with a section "## In short"; the panel shows
 //   that section and a link to the full notes. Notes without it (0.3.2 and older) are shown as before.
 import { get } from './api.js';
 import { dialog, esc } from './ui.js';

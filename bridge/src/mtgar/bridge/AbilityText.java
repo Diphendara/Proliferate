@@ -10,8 +10,7 @@ import forge.game.trigger.Trigger;
 import forge.game.trigger.WrappedAbility;
 
 /**
- * R16 prompt (owner: "the panel says 'Choose a target - Balefire Liege: select target player or planeswalker' and does not
- * tell me what I actually need to do"): the rules text of the spell / ability a question is about, with the card's name,
+ * R16 prompt: the rules text of the spell / ability a question is about, with the card's name,
  * as the decision's "abilityText": "Balefire Liege deals 3 damage to target player or planeswalker." Forge's own target
  * prompt only carries the restriction ("Select target player or planeswalker").
  *

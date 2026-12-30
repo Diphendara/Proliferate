@@ -14,7 +14,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
- * 0.3.2 tournament mode (owner: "available, but not forced"). Registered in LiveTests.
+ * 0.3.2 tournament mode. Registered in LiveTests.
  *   tournamentSchedule     pod sizes (4s, then 3s; 5 refused), every deck once per round, round 2 seats by points,
  *                          the planned game count (no Forge)
  *   tournamentRanking      points, then wins, then the earlier average winning round (no Forge)
@@ -87,7 +87,7 @@ final class TournamentTests {
         JsonObject none = Tournament.estimateBasis(results.toFile());
         LiveTests.check(none.get("gameThreadSeconds").getAsDouble() == Tournament.DEFAULT_GAME_THREAD_SECONDS && none.get("fromRuns").getAsInt() == 0,
                 "no runs yet: the measured default (88 s per game-thread): " + none);
-        // the owner's PC: 8 games, 2 at once, 351 s; a Real curve run and a tournament are not counted
+        // the test PC: 8 games, 2 at once, 351 s; a Real curve run and a tournament are not counted
         write(results.resolve("2026-12-21_09-43-35_x"), "{\"source\":\"test\",\"games\":8,\"players\":4,\"seconds\":351,\"threads\":2}");
         write(results.resolve("2026-12-21_09-50-00_y"), "{\"source\":\"curve\",\"games\":8,\"players\":4,\"seconds\":10,\"threads\":2}");
         write(results.resolve("2026-12-21_10-00-00_t"), "{\"source\":\"tournament\",\"games\":8,\"players\":4,\"seconds\":10,\"threads\":2}");
@@ -571,7 +571,7 @@ final class TournamentTests {
             JsonObject r = s.run(JsonParser.parseString("{\"deck\":\"precon:" + p.get(2) + "\",\"opponents\":[\"random\",\"random\",\"random\"],\"games\":60,\"maxRounds\":8,"
                     + "\"threads\":2,\"quiet\":true,\"source\":\"test\"}").getAsJsonObject());
             LiveTests.check(!r.has("error"), "a 60-game test starts: " + r);
-            // one game at a time on a small machine: then game 1 alone decides how long this takes. Two at once on the owner's PC:
+            // one game at a time on a small machine: then game 1 alone decides how long this takes. Two at once on the test PC:
             // game 2 (33 turns) was the first to end in all 7 runs of Dec 21, after 5 to 60 s, with game 1 still being played.
             JsonObject st = s.status();
             while (st.get("done").getAsInt() < 1 && List.of("starting", "running").contains(st.get("status").getAsString()) && log.seconds() < 600) {

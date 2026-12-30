@@ -1,4 +1,4 @@
-# 2026-12-17 owner question: Pariah's Shield ("All damage that would be dealt to you is dealt to equipped creature
+# 2026-12-17 question: Pariah's Shield ("All damage that would be dealt to you is dealt to equipped creature
 # instead") on your only creature (Hulking Goblin, 2/2, can't block). The opponent's AI attacks with four creatures, no
 # first strike: combat damage is dealt at once, so ALL of it goes to the Goblin and you stay at 20.
 turn=2

@@ -165,7 +165,7 @@ for (const [what, state, want, w] of [   // 0.3.6: the four speeds; Smart for wh
   }
   await close();
 }
-// 0.3.6 (owner: "I don't need a pause when I equip it to my commander"): the only legal target is picked at once; only what may hurt
+// 0.3.6: the only legal target is picked at once; only what may hurt
 // you or yours is lit up for a moment first
 for (const [what, prompt, name, text, foe, quick] of [
   ['equip, your only creature', 'Equip - Select target creature you control', 'Swiftfoot Boots', 'Equipped creature has hexproof and haste.\nEquip {1}', false, true],
@@ -181,7 +181,7 @@ for (const [what, prompt, name, text, foe, quick] of [
   await sleep(1500); const took = await t.p.evaluate(() => window.__took);
   eq(`${what}: ${quick ? 'picked at once' : 'shown first'} (${Math.round(took)} ms)`, took != null && (quick ? took < 250 : took > 700), true); await t.close();
 }
-// 0.3.6 (owner: "While you were away" came after one press of a button): "What just happened", and only when something did
+// 0.3.6: "What just happened", and only when something did
 for (const [what, wait, change, shown, first] of [
   ['asked again after 7 seconds of the same turn, an opponent cast something', 7000, s => s, false],
   ['... a turn went by', 7000, s => { s.turn++; }, true],

@@ -12,7 +12,7 @@ import java.util.List;
 import com.google.gson.JsonObject;
 
 /**
- * R16 prompt (owner: "the panel says 'select target player or planeswalker' and does not say what the card does"): every
+ * R16 prompt: every
  * target question carries "abilityText", the ability's own words with the card's name and X filled in.
  * Env R16_DUMP=folder: each target decision is also written there as a fixture (for the table's standalone page).
  */

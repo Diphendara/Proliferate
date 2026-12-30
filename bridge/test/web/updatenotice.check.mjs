@@ -1,4 +1,4 @@
-// the new version's own notice on Home (common/updates.js; owner, Dec 22: a clearer notice before the update, naming the version)
+// the new version's own notice on Home (common/updates.js; a player, Dec 22: a clearer notice before the update, naming the version)
 import fs from 'node:fs'; import path from 'node:path';
 export default async ({ eq, root }) => {
   const js = fs.readFileSync(path.join(root, 'bridge/web/app/common/updates.js'), 'utf8').replace(/\r/g, '');

@@ -140,7 +140,7 @@ export async function render(view, params = {}) {
 
   // ------------------------------------------------------------------ tabs
   // the first page (two choices and a box for a link, friends.js friendsTab); behind its "More options": people, find, host, join, each with a way back
-  // R18 lab (owner: screens reopen at the start): the same page first on every visit (without online rooms: Host); a room you are in still opens its own
+  // R18 lab (screens reopen at the start): the same page first on every visit (without online rooms: Host); a room you are in still opens its own
   const lite = document.documentElement.classList.contains('lite');   // the light version for phones only joins
   let tab = lite ? 'join' : relay() ? 'friends' : 'host', F = null;
   if (!lite && ['friends', 'people', 'find', 'host', 'join'].includes(params?.tab)) tab = params.tab;

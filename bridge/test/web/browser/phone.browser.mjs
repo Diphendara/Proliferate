@@ -1,7 +1,6 @@
 // The table on a phone's browser: holding a card, tapping, the rows upright, turning the phone. No Java.  Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 //   node bridge/test/web/browser/phone.browser.mjs [hold tap rows turn smooth why]      WEB=<another copy's bridge/web> runs it on that copy
-// Owner, in a game from an Android phone's browser: "If I hold a card down to see what it looks like, it flashes for a second and
-// then goes away." Android sends a contextmenu ~0.5 s into a hold, to whatever is under the finger by then: hold() does the same.
+// Holding a card on an Android phone showed the picture for a second only. Android sends a contextmenu ~0.5 s into a hold, to whatever is under the finger by then: hold() does the same.
 import fs from 'node:fs'; import path from 'node:path';
 import { browser, fakeServer, sleep, root, ORIGIN } from './fake.mjs';
 const WEB = process.env.WEB || path.join(root, 'bridge/web'), only = process.argv.slice(2), want = n => !only.length || only.includes(n);

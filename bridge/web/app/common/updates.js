@@ -104,7 +104,7 @@ export async function applyUpdate(version) {
   setTimeout(() => { try { window.close(); } catch { /* not allowed: the message stays */ } }, 4000);
 }
 
-/** 2026-12-18 (owner): "Restart now" after a card update: the launcher starts the server again (the new cards go in as
+/** 2026-12-18: "Restart now" after a card update: the launcher starts the server again (the new cards go in as
  *  it starts) and this page reloads when it answers. Without the launcher (a dev server) it says to restart by hand. */
 export async function restartApp() {
   const ends = await endsNow();
@@ -160,7 +160,7 @@ export function noticesToShow(list, home) {
     .filter(n => home || n.kind === 'bad');
 }
 const onHome = () => /^(#\/?(home.*)?)?$/.test(location.hash);
-let appNotice = null;   // a new version of the app, said on Home by its number (owner, Dec 22: clearer than the chip in the menu)
+let appNotice = null;   // a new version of the app, said on Home by its number (clearer than the chip in the menu)
 /** The Home notice for this chip of render() (key "app:<version>"), or null. */
 export function updateNotice(chip, version, now, manual) {
   if (!chip || !version || !/^app:/.test(chip.key) || !(chip.actions || []).some(a => !a.dim)) return null;
@@ -219,7 +219,7 @@ import { mixedVersion } from './mixedversion.js';
 let box = null, timer = null, busyKey = null;
 const hiddenNow = new Set();   // R8: progress notices closed with × stay away for this session
 
-// R15 shell-polish (U1, owner: nothing on top of a screen, nothing that pushes it down): the notices are a small, calm
+// R15 shell-polish (nothing on top of a screen, nothing that pushes it down): the notices are a small, calm
 // chip in the left sidebar's footer, above the "Server ready" line. They cover nothing and move nothing in the main
 // area. Two lines: what it is, then small text buttons (Install / Later ...). More than one: one chip "2 updates" that
 // opens Settings. With the sidebar collapsed (narrow window: the footer is hidden) a dot on Settings says the same,

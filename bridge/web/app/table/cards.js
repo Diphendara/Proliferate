@@ -147,7 +147,7 @@ export function createCards(ctx) {
   /** Update everything that depends on the card's data (only touches the DOM when something changed). */
   function update(e, c) {
     e._card = c;
-    // R19 commander (owner #10): a face-down permanent, or a card the viewer may not see, shows the Proliferate card back
+    // R19 commander: a face-down permanent, or a card the viewer may not see, shows the Proliferate card back
     // (frame.css); its "Face down" chip and P/T stay on top, and hover / inspect still show the real card when allowed
     const back = !!c.faceDown || !c.name || c.name === '(hidden)';
     if (e._back !== back) { e._back = back; e.classList.toggle('tw-facedown', back); }

@@ -58,7 +58,7 @@ export function loadPlaySettings() {
 export function savePlaySettings(s) { write('play.settings', s); }
 
 // ------------------------------------------------------------------ shell preferences (app.settings)
-// 2026-12-20 owner: the way back to the Proliferate YouTube channel (Home, About & Help, Support, What's new and the
+// 2026-12-20: the way back to the Proliferate YouTube channel (Home, About & Help, Support, What's new and the
 // walkthrough prompt, common/welcome.js). Plain links that open only when clicked; no embeds, nothing is counted.
 export const YOUTUBE_CHANNEL_URL = 'https://www.youtube.com/@ProliferateMTG';
 // The 3-minute how-to video (unlisted on the Proliferate channel).
@@ -71,7 +71,7 @@ export const KOFI_PLACEHOLDER = 'https://ko-fi.com/';
 export const SPONSORS_PLACEHOLDER = 'https://github.com/sponsors/';
 
 export const APP_DEFAULTS = {
-  donateUrl: 'https://ko-fi.com/smiles7888',   // the owner's Ko-fi page (primary; 2026-12-10)
+  donateUrl: 'https://ko-fi.com/smiles7888',   // the Ko-fi page
   sponsorsUrl: SPONSORS_PLACEHOLDER, // GitHub Sponsors (backup)
   showSupportBanner: true,
   animSpeed: 1,                      // 0.5 | 1 | 2 | 0 (instant)
@@ -107,7 +107,7 @@ export function linkIsSet(url, placeholder) {
     const u = new URL(url);
     if (u.protocol !== 'https:') return false;
     const ph = new URL(placeholder);
-    if (u.host !== ph.host) return true;   // some other https page the owner chose
+    if (u.host !== ph.host) return true;   // some other https page that was set
     return u.pathname.replace(/\/+$/, '').length > ph.pathname.replace(/\/+$/, '').length;
   } catch { return false; }
 }

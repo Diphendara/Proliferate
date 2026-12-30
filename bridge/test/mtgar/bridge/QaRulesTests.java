@@ -22,7 +22,7 @@ import mtgar.bridge.BoardsQaTests.Bot;
 import mtgar.bridge.BoardsQaTests.S;
 
 /**
- * QA 0.2.1 (agent a7, docs/QA-PLAN-0.2.1.md section 6, M3 / M4 / M5 / M6): rules checks on small scripted boards
+ * QA 0.2.1 (reviewed): rules checks on small scripted boards
  * (bridge/scenarios/qa-rules-*.state; each file's first line says what it proves). Both seats are scripted bridge seats
  * ("You" = p0, "Opponent" = p1), so every attack, block, target and answer is chosen by the test, and the result (life,
  * poison, zones, counters, damage) is checked exactly. Unanswered questions get ScriptPolicy's defaults (pass, no attack,

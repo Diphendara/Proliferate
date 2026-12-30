@@ -10,7 +10,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /**
- * R14 lab: regressions from the pre-release Deck Lab audit (docs/QA-R14/lab.md). Network stubbed throughout.
+ * R14 lab: regressions from the pre-release Deck Lab audit. Network stubbed throughout.
  *   labLadderSwaps   every bracket-ladder step adds as many cards as it cuts (the "up" steps used to list adds only)
  *   labNoCommander   a list without a commander gets no suggestions (it used to get cards of every colour) and a note
  *   labDownNote      a goal the plan cannot reach in its swaps says so ("Still Bracket N ...")

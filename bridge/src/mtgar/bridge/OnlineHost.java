@@ -774,7 +774,7 @@ final class OnlineHost {
             return error(e.getMessage() == null ? e.toString() : e.getMessage());
         }
         if (!hostBanned.isEmpty() && !houseRules) return error(HouseRules.refusal("Your deck", hostBanned));
-        // 0.3.6 (owner: "pick the AIs to play like one of their decks or one of their buddies' decks"): read now, so a problem is said here
+        // 0.3.6: read now, so a problem is said here
         for (SeatPlan p : plan) {
             String no = aiDeck(room, p, commander, houseRules);
             if (no != null) return error(no);

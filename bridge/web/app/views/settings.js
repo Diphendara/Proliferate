@@ -26,7 +26,7 @@ const sw = (id, label, sub, on) => `<div class="set-row"><div class="lbl"><b id=
 const seg = (id, label, sub, options, value) => `<div class="set-row"><div class="lbl"><b>${label}</b>${sub ? `<span>${sub}</span>` : ''}</div>
   <div class="seg" role="group" aria-label="${esc(label)}" data-seg="${id}">${options.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${String(v) === String(value)}">${l}</button>`).join('')}</div></div>`;
 
-// 0.3.7 (owner, fb-0395 Kevin Hendranata: "like a browser tab"): one group in view at a time. The heading and the tabs stand still, only
+// 0.3.7: one group in view at a time. The heading and the tabs stand still, only
 // what is under them changes (it scrolls by itself if it has to). A phone shows no tabs: there every section folds (common/mobile.js).
 // The table's settings window has the same names (table.js renderSettings).
 const GROUPS = [['stops', 'Stops'], ['playing', 'Playing'], ['display', 'Display &amp; sound'], ['updates', 'Updates'], ['data', 'Data &amp; support']];

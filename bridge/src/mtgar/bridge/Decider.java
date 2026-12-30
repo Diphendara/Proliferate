@@ -1534,7 +1534,7 @@ public class Decider {
     boolean takePileStopped() { boolean s = pileStopped; pileStopped = false; return s; }
 
     /**
-     * R14 engine safety net (owner: Reconstruct History "returned nothing"): this seat's targeted spells and abilities,
+     * R14 engine safety net: this seat's targeted spells and abilities,
      * by spell ability id -> {name, targets chosen}. When one resolves without effect (fizzled: no legal targets left) or
      * with no target chosen at all (every "up to one" slot skipped), the player is told: a "notice" plus a log line, so a
      * silent nothing never happens.
@@ -1600,7 +1600,7 @@ public class Decider {
     private boolean restoring = false;
 
     /**
-     * Round 10 (owner: "never allow undo after hidden information was revealed or after another player acted"): on top of
+     * Round 10: on top of
      * Forge's own barriers (new step, draw, mill, randomness, scry/surveil/reveal, an opponent acting), nothing before
      * these moments can be undone: another player gets priority (the AI may have learned something from your play),
      * something on the stack resolves, or a card leaves a library (it may have been seen).
@@ -1711,7 +1711,7 @@ public class Decider {
 
     /**
      * R15 wire: attach the state only to the last update of a coalesced run (default). -Dmtgar.oneStatePerBatch=false =
-     * the old way, every update carries the (same) full state. Measured in docs/QA-R14/review-wire.md.
+     * the old way, every update carries the (same) full state. Measured in the project notes
      */
     static final boolean ONE_STATE_PER_BATCH = !"false".equals(System.getProperty("mtgar.oneStatePerBatch"));
 
@@ -1806,9 +1806,7 @@ public class Decider {
     // ------------------------------------------------------------------ Round 8/9: opponent pacing
 
     /**
-     * Round 8 (owner: "the AI decides fast, but attacking, targeting and the stack resolving move way too fast for me to
-     * process"); Round 9 longer times (owner: "their thinking can be fast, but their actual movement... it can take 5 or
-     * 10 seconds. Playing a land doesn't need to take 5 or 10 seconds"). The AI still THINKS at full speed; only the
+     * Round 8; Round 9 longer times. The AI still THINKS at full speed; only the
      * visible EXECUTION of opponent actions is paced, on the game thread, with a pause per action long enough to follow
      * it (Normal pace, ms; the PACE_* constants below):
      *   land played 700; spell cast 1800 (creature spell 1500); spell or ability with targets 2800 (the arrow is on
@@ -1835,7 +1833,7 @@ public class Decider {
             PACE_TRIGGER = 1300, PACE_RESOLVE = 1000, PACE_ATTACK = 3000, PACE_ATTACK_EACH = 350, PACE_ATTACK_MAX = 5000,
             PACE_BLOCK = 2500, PACE_DAMAGE = 1800, PACE_BEAT = 400;
     /**
-     * R19 pause (fix #13, owner: "as soon as the damage/effect is done, the arrow disappears and the game continues"): an
+     * R19 pause: an
      * opponent's spell or ability resolving was held 400 ms (the beat, with its finished effect already on screen and its
      * arrow still up) and then 1500 ms more: ~1.9 s after the damage before anything moved. Now no beat before a
      * resolution (the cast's own pause already separated it), 1000 ms to see the result, and 600 ms when its targets were
@@ -1988,8 +1986,7 @@ public class Decider {
     }
 
     /**
-     * 0.3.6 (owner: "I know what I want to do ... things don't need to be slow on my turn"; Norin the Wary across the table
-     * held Swiftfoot Boots for 2 s): what an opponent's cards do by themselves because of your play (a trigger that isn't
+     * 0.3.6: what an opponent's cards do by themselves because of your play (a trigger that isn't
      * aimed at you or yours) has no time of its own, at any speed: your card is on the table at once. What an opponent
      * decides to do in answer, and a trigger that costs you something, keep their time.
      */
@@ -2025,7 +2022,7 @@ public class Decider {
     }
 
     /**
-     * R14 final (owner: 8 identical Zurgo Stormrender triggers each resolving with a full pause was "slow and noisy"):
+     * R14 final:
      * the same trigger / resolution again in a row gets a shorter pause: the first one full, the second 60%, then
      * PACE_REPEAT_MS each (the client counts them up in one caption, "triggers ×8").
      */

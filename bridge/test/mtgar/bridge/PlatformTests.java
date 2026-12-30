@@ -8,7 +8,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 /**
- * R21 arch (docs/ANDROID-PLAN.md): the seams for the Android app. Platform's VM detection, and ForgeHeadlessGui (Forge's
+ * R21 arch: the seams for the Android app. Platform's VM detection, and ForgeHeadlessGui (Forge's
  * IGuiBase without Swing) behaving like Swing's event thread, which HeadlessGui.flushUiThread relies on. The whole
  * game path on ForgeHeadlessGui is checked by running the game tests with -Dproliferate.forgeGui=headless (see the
  * R21 arch report). Run: java bridge/Launcher.java test platformSeams

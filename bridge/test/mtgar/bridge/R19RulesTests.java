@@ -53,7 +53,7 @@ final class R19RulesTests {
         }
     }
 
-    /** The owner's hand (#9): after the Plains nothing is castable, so the main phases pass by themselves. */
+    /** A player's hand (#9): after the Plains nothing is castable, so the main phases pass by themselves. */
     static void autoAdvanceOwnerHand() throws Exception {
         ScriptPolicy you = smart(null, "{'kind':'priority','pick':'Play Plains'}", "{'concede':true,'if':{'turn':3}}");
         game("r19-autoadvance-owner.state", you, policy("{'concede':true,'if':{'turn':4}}"));
@@ -117,7 +117,7 @@ final class R19RulesTests {
         check(!idleCaption(you, 1), "no auto-advance caption");
     }
 
-    /** Hold: the owner's hand, but Hold pressed with the land: main phase 1 still stops once (Hold is respected). */
+    /** Hold: a player's hand, but Hold pressed with the land: main phase 1 still stops once (Hold is respected). */
     static void autoAdvanceRespectsHold() throws Exception {
         ScriptPolicy base = smart(null, "{'kind':'priority','pick':'Play Plains'}", "{'concede':true,'if':{'turn':3}}");
         ScriptPolicy you = new ScriptPolicy(new ArrayList<>()) {

@@ -340,7 +340,7 @@ export function createDialogs(ctx) {
   }
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (!modal.hidden) evenRows(); }).observe(modal);   // (a plain Node check has none)
   for (const ev of ['input', 'click', 'change']) modal.addEventListener(ev, e => { if (e.target.closest?.('.tw-dlg-body :is(input, select, button)')) requestAnimationFrame(evenRows); });   // the finder hides cards
-  /** 0.3.6 (owner: "I couldn't read the card it came from"): the card a question is about, big enough to read where that makes nothing scroll. */
+  /** 0.3.6: the card a question is about, big enough to read where that makes nothing scroll. */
   function roomySource(dlg) {
     const tile = dlg?.querySelector('.tw-src-tile'), body = dlg?.querySelector('.tw-dlg-body');
     if (!tile || !body || root.classList.contains('tw-p2')) return;
@@ -424,7 +424,7 @@ export function createDialogs(ctx) {
     f.left.append(n);
   }
   /**
-   * R18 undo (owner: "there's no back button... I just want to back out"): the option that takes the whole cast back
+   * R18 undo: the option that takes the whole cast back
    * ("castBack":true, server) is a "Back" button at the left end of the footer (OK stays on the right); Esc presses it.
    * Its tooltip says what it does ("Cancels the spell: Everflowing Chalice goes back to your hand...").
    */
@@ -471,7 +471,7 @@ export function createDialogs(ctx) {
   }
   /** A card the table shows right now (battlefield, stack): those are clicked on the table, not in a gallery. */
   const onTable = c => !!c && (!!ctx.visibleEl(c.id) || (ctx.state?.stack || []).some(x => x.source?.id === c.id && ctx.stackEl(x.id)));
-  /** Name (and zone) under a gallery tile: the owner could not read little name chips (R8). */
+  /** Name (and zone) under a gallery tile: a player could not read little name chips (R8). */
   function caption(t, o, d) {
     if (!o.card) return;
     const z = zoneOf(o.card, d);
@@ -480,7 +480,7 @@ export function createDialogs(ctx) {
   }
 
   /**
-   * R8 (owner): a target question whose legal targets are cards the table does not show (graveyard, exile, library,
+   * R8: a target question whose legal targets are cards the table does not show (graveyard, exile, library,
    * a hand, the command zone): a gallery with full card images. Click selects (double-click picks at once), the big
    * button picks, Cancel / Esc cancels, "Done" stops choosing more targets. Targets that ARE on the table stay
    * clickable there (View battlefield).
@@ -529,7 +529,7 @@ export function createDialogs(ctx) {
     }
     for (const o of others) f.left.append(button(esc(capFirst(cleanLabel(o.label))), '', () => ctx.choose([o.id])));
     if (cancel) f.right.append(optButton(d, cancel, '', () => ctx.choose([cancel.id])));
-    // R14 table (owner: Reconstruct History returned nothing): with an "up to one" slot Forge's OK means "no target
+    // R14 table (Reconstruct History returned nothing): with an "up to one" slot Forge's OK means "no target
     // here". It used to sit next to Choose as a second gold button labelled "OK", so selecting a card and pressing OK
     // skipped the slot. Now it says "Skip this one", is never the primary button, and a selected card goes first.
     // R15 table-prompts (G-11): decide.js says what OK means here ("skip" this slot, "none" at all, or "done" after picks)
@@ -753,7 +753,7 @@ export function createDialogs(ctx) {
   }
 
   /**
-   * R14 table (owner: Chandra's +1 cast the exiled card without showing it): an optional cast / play / put of a card.
+   * R14 table (Chandra's +1 cast the exiled card without showing it): an optional cast / play / put of a card.
    * Finds the card (server "offer.card" / "offerCard", else the id or name in the prompt, else the question's card),
    * the source that offers it, the cost, and what happens if you decline ("If you don't, Chandra deals 2 damage to each
    * opponent", read from the server's "ifNot" or from the source's rules text). Null when it is not such a question.
@@ -954,7 +954,7 @@ export function createDialogs(ctx) {
     }
     // R7 QA: "affordable" is an estimate (cost reducers, treasures and mana creatures can beat it), so it guides
     // (Max jumps there, a warning shows above it) but never blocks a bigger number the rules allow.
-    // R18 undo (owner: "it calculates for me the max amount of times I could kick"): a headline "You can afford up to N",
+    // R18 undo: a headline "You can afford up to N",
     // "Max (N)", and + stops there (a bigger number can still be typed, with the warning).
     const max = d.max > 1e6 ? null : d.max;
     const phoneX = !!ctx.phone?.active && /\bX\b/.test(d.prompt || '') && aff != null;
@@ -1055,7 +1055,7 @@ export function createDialogs(ctx) {
     const ids = () => units.flatMap(u => u.members.slice(0, count.get(u.key)).map(o => o.id));
     // a shared "Card Name : " / "Card Name - " prefix on every row is said once, above the list
     let prefix = '';
-    // R15 live-owner (Deafening Clarion, "choose one or both"): Forge's second mode question is "<the other mode>" + "None".
+    // R15 live-table (Deafening Clarion, "choose one or both"): Forge's second mode question is "<the other mode>" + "None".
     // "None" never carries the prefix, so it no longer stops the prefix from being found (one named row is enough when it
     // starts with the source's own name), and it keeps its own word.
     const noneRow = o => /^none$/i.test(String(o.label || '').trim());
@@ -1078,7 +1078,7 @@ export function createDialogs(ctx) {
     if (d.kind === 'choose' && !isCards) {
       const key = promptKey(d.prompt);
       const labels = items.map(rowText);
-      if (modeRun && modeRun.key === key && modeRun.chosen.length && d.seq === modeRun.seq + 1 && labels.filter(l => !/^none$/i.test(l)).every(l => modeRun.all.includes(l))) modeRun.step++;   // R15 live-owner: + "None"
+      if (modeRun && modeRun.key === key && modeRun.chosen.length && d.seq === modeRun.seq + 1 && labels.filter(l => !/^none$/i.test(l)).every(l => modeRun.all.includes(l))) modeRun.step++;   // R15 live-table: + "None"
       else modeRun = { key, all: labels, chosen: [], step: 1 };
       modeRun.seq = d.seq;
       const want = d.max > 1 ? (d.min === d.max ? `Choose ${NUM[d.max] || d.max}` : `Choose ${d.min ? NUM[d.min] || d.min : 'up to'}${d.min ? ' to ' : ' '}${NUM[d.max] || d.max}`) : '';
@@ -1087,9 +1087,9 @@ export function createDialogs(ctx) {
       const srcCard = d.source || ctx.lastSourceCard || ctx.findCard(Number((/\((\d+)\)/.exec(d.prompt || '') || [])[1])) || {};
       const srcText = srcCard.text || srcCard.oracleText || ctx.inspect?.textFor?.(srcCard) || '';
       const cm = /choose (one or more|one or both|two|three|four)\b/i.exec(srcText);
-      const n = cm ? (/one or both/i.test(cm[1]) ? 2 : NUM.indexOf(cm[1].toLowerCase())) : -1;   // R15 live-owner: "one or both" = up to 2 modes
+      const n = cm ? (/one or both/i.test(cm[1]) ? 2 : NUM.indexOf(cm[1].toLowerCase())) : -1;   // R15 live-table: "one or both" = up to 2 modes
       if (want) g.innerHTML = `<b>${want}</b> <span class="tw-guide-n"></span>`;
-      else if (n > 1) {   // R15 live-owner: a "None" row means a mode was already chosen (also right after a reload)
+      else if (n > 1) {   // R15 live-table: a "None" row means a mode was already chosen (also right after a reload)
         const st = modeRun.step === 1 && items.some(noneRow) ? 2 : modeRun.step;
         g.innerHTML = `<b>Choose ${cm[1].toLowerCase()} (${st}/${n})</b> <span class="tw-dim">— ${st === 1 ? 'first' : st === 2 ? 'second' : 'next'} mode${items.some(noneRow) ? ', or None to stop here' : ''}</span>`;
       }
@@ -1437,8 +1437,7 @@ export function createDialogs(ctx) {
   }
   // ---------------------------------------------------------------- ordering (order, scry, mulligan bottom, ordered picks)
   /**
-   * R17 choices (owner: "It should just show what is going to happen, and I put them in order 1, 2, 3 by clicking them in
-   * the order I want them to resolve ... And it should have an Auto button so it just handles it if you don't care"): one
+   * R17 choices: one
    * clean list instead of the drag strip. Each item shows its card; replacement effects and triggers also say what they do
    * (the server's "effect", R17). A click gives an item the next number (1, 2, 3...); a click on a numbered item takes its
    * number back (the later ones move up). Reset clears; Confirm sends (when everything must be ordered, unnumbered items
@@ -1563,7 +1562,7 @@ export function createDialogs(ctx) {
     f.hint.dataset.extra = `<kbd>1</kbd>${n > 1 ? `–<kbd>${Math.min(n, 9)}</kbd>` : ''} ${which ? 'choose' : 'number'} · <kbd>Tab</kbd> <kbd>Space</kbd> any row, again takes it back${pickSome || deadly ? '' : ' · <kbd>A</kbd> Auto'}`;
 
     /**
-     * R17 choices (owner: "It should just show what is going to happen"): one line for the case the owner hit, when it can
+     * R17 choices: one line for the case a player hit, when it can
      * be said for sure (rule 616.1): damage that is fully prevented first is gone, so a doubling no longer applies; damage
      * doubled first is prevented doubled. A prevention card that "deals that much damage" (Deflecting Palm) deals back the
      * amount it prevented. Amounts are not known here, so no numbers. Null otherwise (the plain order line is shown).
@@ -1735,7 +1734,7 @@ export function createDialogs(ctx) {
     pressKey(k) {                  // single-letter buttons (scry 1: B = bottom, T = keep on top)
       const b = modal.querySelector(`footer [data-key="${k}"]:not([disabled]):not(.tw-arming)`) || modal.querySelector(`.tw-piles [data-key="${k}"]:not([disabled])`);   // R10: pile buttons
       if (b) { b.click(); return true; }
-      // R15 live-owner: 1-9 choose the nth row of a text option list (a spell's modes; table.md lists "digits for modes",
+      // R15 live-table: 1-9 choose the nth row of a text option list (a spell's modes; table.md lists "digits for modes",
       // but they did nothing). Same as clicking the row; swallowed while the dialog is still arming (450 ms).
       if (/^[1-9]$/.test(k)) {
         if (modal.querySelector('footer .tw-arming')) return true;

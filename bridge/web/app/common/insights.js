@@ -83,7 +83,7 @@ export function overviewLine(r, ourBracket) {
 
 // ------------------------------------------------------------------ store links
 // Scryfall's purchase links are used as-is (they carry Scryfall's own referral, which supports Scryfall).
-// The owner may add his own affiliate IDs later: this is the ONE place to do it (AFFILIATE below).
+// Affiliate IDs would go in this ONE place (AFFILIATE below).
 // Disclosure placeholder (no UI text yet): if affiliate IDs are added, the app must say so plainly near the Buy links
 // and in the About / credits panel before shipping.
 export const STORES = { tcgplayer: 'TCGplayer', cardkingdom: 'Card Kingdom', cardmarket: 'Cardmarket' };

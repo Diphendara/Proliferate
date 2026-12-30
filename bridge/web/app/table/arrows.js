@@ -109,7 +109,7 @@ export function createArrows(root, svg, signal) {
   }
 
   /**
-   * R19 combat (owner: "every targeting line, always, has an arrowhead pointing at what it targets"): one barbed head for
+   * R19 combat: one barbed head for
    * every kind. The round "friendly" head (blocks, your own targets) read as no head at all; the colour already says
    * friend or foe.
    */
@@ -167,7 +167,7 @@ export function createArrows(root, svg, signal) {
   // (R19 combat: table.js also clears it as soon as the spell is on the stack or has resolved, see clearSettled)
   let settled = [];
   const FADE_MS = 320;
-  // R19 combat (owner: "the line stutters, stops, pauses and restarts" once combat starts): redraw() runs every frame
+  // R19 combat: redraw() runs every frame
   // while cards slide (follow), and it rebuilt the whole layer with innerHTML, which restarted every spark's CSS
   // animation from the line's start on each frame of every state update. Now each arrow keeps its own node while its
   // drawing is unchanged, and a new, redrawn or moved node takes the shared phase of the clock (sync), so a spark
@@ -281,9 +281,8 @@ export function createArrows(root, svg, signal) {
     group.forEach((g, i) => { if (i) g.noHead = true; });   // one head for all of them
   }
   /**
-   * R19 combat (owner: "all arrows to the same target share one look ... nested in order like lanes ... no crossings,
-   * no mirrored outliers"): the lines of one target bend to the SAME side, picked once for the group (up first, then
-   * right: the owner's "right-to-left swoop", an arc over the table like most lines already had; the other side when
+   * R19 combat: the lines of one target bend to the SAME side, picked once for the group (up first, then
+   * right: a player's "right-to-left swoop", an arc over the table like most lines already had; the other side when
    * that would leave the screen), with the same bow, ordered across the bundle so lane i starts and ends inside lane
    * i+1, and arriving spread a little along the target instead of one pinch point. A single line follows the same rule,
    * so every arrow on the table bends the same way.
@@ -316,7 +315,7 @@ export function createArrows(root, svg, signal) {
     let w = { x: -ty / tl, y: tx / tl };
     if (w.x * n.x + w.y * n.y < 0) w = { x: -w.x, y: -w.y };
     group.sort((p, q) => (p.a.x * n.x + p.a.y * n.y) - (q.a.x * n.x + q.a.y * n.y));
-    // R20 arrows (owner: "all lines going to the same target converge into one arrow"): the lines of one family (one
+    // R20 arrows: the lines of one family (one
     // kind: attacks, blocks, stack lines, your pending declaration) share ONE arrival and ONE head. R19's fan of heads
     // around the rim / across the card is kept only between families (an attack and a spell aimed at the same player).
     const fams = new Map();
@@ -356,8 +355,7 @@ export function createArrows(root, svg, signal) {
       const Of = centroid(F.map(g => g.a));
       const c0 = { x: (Of.x + E.x) / 2 + n.x * k, y: (Of.y + E.y) / 2 + n.y * k };
       const ul = Math.hypot(c0.x - E.x, c0.y - E.y) || 1, u = { x: (c0.x - E.x) / ul, y: (c0.y - E.y) / ul };
-      // R20 coordinator (owner: "they should converge on the actual end of the arrow, not a line that extends from the
-      // arrow"): no stem. The lines meet exactly at the shared head's notch, so they run straight into the arrowhead.
+      // R20 coordinator: no stem. The lines meet exactly at the shared head's notch, so they run straight into the arrowhead.
       const o0 = (F.find(g => /\btw-alead\b/.test(g.o.cls || '')) || F[0]).o;
       const hShort = round && o0.short == null ? 6 : (o0.short ?? 10);
       const hSize = (F[0].it.kind === 'stack' || !!o0.calm ? 11 : 13) + 3;
@@ -512,7 +510,7 @@ export function createArrows(root, svg, signal) {
   }
 
   let fingerDown = false;   // R23 table2
-  // R29 (B1b, owner: "dragging to an opponent doesn't target"): a finger that drags the arrow and lets go on a legal target
+  // R29: a finger that drags the arrow and lets go on a legal target
   // picks it. Only a drag that starts at the arrow's origin (or ends on a player's chip), so a swipe across the board
   // (another opponent) never picks the card it ends on. A tap still picks on its click, as before.
   // R30b (F3): the mouse too (left button): press on the arrow's card, drag onto a lit target, release: it is picked (the

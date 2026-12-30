@@ -1,5 +1,4 @@
 # Proliferate: what is NOT published to GitHub. (tools\release\sync-to-repo.ps1 follows the same rules.)
-# Owner: anything listed here can be published later by deleting its line.
 
 # ---- NEVER publish: signing keys and secrets -------------------------------------------------
 # The release PRIVATE key lives in %USERPROFILE%\.proliferate-release\ (outside the project); these lines are a
@@ -46,7 +45,7 @@ logs/
 # ---- Backups made while developing (can be large; private history) ------------------------------
 backups/
 
-# ---- Personal folders (owner's own decks, test notes, research, an old nested copy) -------------
+# ---- Personal folders (private decks, test notes, research, an old nested copy) -------------
 # my-decks: only the example deck (the Java tests and the public build's starter decks use it) is published.
 my-decks/*
 !my-decks/example-mutant-menace.txt
@@ -63,24 +62,14 @@ MTGsimV2/
 Thumbs.db
 desktop.ini
 .DS_Store
-.claude/
 
 # ---- R14 release audit -----------------------------------------------------------------------------
 # Python caches (tools/audio)
 __pycache__/
 *.pyc
-# Private outreach drafts (an e-mail to EDHREC and how to send it); the screenshots next to them stay public
-docs/edhrec-pitch/EMAIL.txt
-docs/edhrec-pitch/README - how to send.md
-
-# ---- R15 release review ----------------------------------------------------------------------------
-# Overnight QA round reports, reviewer briefs and coordinator notes: internal working notes that contain this PC's
-# absolute paths (Windows user folder, scratch folders, the assistant's memory files). Nothing in them is needed to
-# build or run Proliferate. (bridge/build-qa-*/ is already covered by bridge/build-*/, backups/ by backups/.)
-docs/QA-R14/
 
 # ---- 2026-12-18 pre-publish scan --------------------------------------------------------------------
-# Mobile / desktop audit screenshots: about 3,700 files, 2.2 GB, and some reports name this PC's user folder. Only the
+# Mobile / desktop audit screenshots: about 3,700 files, 2.2 GB. Only the
 # few images the website build reads (site/scripts/copy-assets.mjs) are kept.
 docs/mobile-audit-r29/
 docs/mobile-audit-r30/
@@ -96,6 +85,3 @@ docs/mobile-audit-r31/desktop/screens/*
 !docs/mobile-audit-r31/desktop/screens/home-1920-after.png
 !docs/mobile-audit-r31/desktop/screens/play-1920-after.png
 !docs/mobile-audit-r31/desktop/screens/online-1920-after.png
-# QA working notes that contain this PC's absolute paths (same rule as docs/QA-R14/ above). The results file has none.
-docs/QA-PLAN-0.2.1.md
-docs/QA-HANDOFF-2026-12-17.md

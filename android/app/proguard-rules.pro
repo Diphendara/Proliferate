@@ -1,5 +1,5 @@
 # Proliferate for Android. v1 ships with minify off (app/build.gradle.kts). These are the rules for when R8 is switched
-# on (docs/ANDROID-PLAN.md 2): Forge and the bridge use reflection and enum lookups, so they are kept whole.
+# on: Forge and the bridge use reflection and enum lookups, so they are kept whole.
 -dontobfuscate
 -keep class forge.** { *; }
 -keep class mtgar.** { *; }

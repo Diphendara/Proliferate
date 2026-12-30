@@ -16,7 +16,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /**
- * R18 attack (owner reports A and B).
+ * R18 attack (reported).
  * A: a stack of identical tokens: the table sends N of M members (one option per member); Forge attacks / blocks with exactly N.
  * B: goad. "All -> Corvina" did not pick the creatures Corvina had goaded (Forge offers no "Toxrill attacks Corvina" option while
  *    another player can be attacked). The server marks why a creature must attack ("mustWhy") and its best defenders

@@ -134,7 +134,7 @@ You're welcome to. Smarter AI, a tablet version, a fix for a card you love: that
 
 ## For developers
 Architecture: **Forge** (open-source rules engine) → thin **bridge server** (`bridge/`) → the app's web pages
-(`bridge/web/app/`). Releases: `docs/GITHUB-SETUP.md`. Version: `version.txt`. Update location: `release.properties`.
+(`bridge/web/app/`). Version: `version.txt`. Update location: `release.properties`.
 
 ## Quick start (any OS)
 Needs only Temurin JDK 17 and Git. Step-by-step for Windows: **`docs/PC-SETUP.md`**.
@@ -205,7 +205,7 @@ Speed (box, 8 CPUs, 4-player Commander): 2 threads ran 8 games in 118 s (4.1 gam
   punishers out; per game, commander activations, casts, times it left the battlefield, life opponents lost to your
   spells and abilities (and which cards did it), and ability uses per card.
 - The per-card "win % when cast" columns now say they show correlation, not card strength.
-- Forge AI fixes (in `engine/patches/`, see its README, and `docs/TESTER-REVIEW-2026-12-09.md`): draw engines may draw past
+- Forge AI fixes (in `engine/patches/`, see its README): draw engines may draw past
   7 cards; "you and target opponent draw" aims at the opponent it hurts; Mind Over Matter untaps your own permanents;
   "tap enchanted creature" no longer taps your own. `AI:RemoveDeck:All` was removed from Freed from the Real,
   Magewright's Stone, Mind Over Matter, Jace's Archivist, Psychosis Crawler, Windfall, Whispering Madness, Dark Deal,
@@ -229,8 +229,7 @@ Forge still plays every game and decides every rule; these only stop hopeless ga
 - **Batch mode** (`--batch true|false`, alias `--quiet`; `--forge-log file` keeps the messages): Forge's console
   chatter is dropped. Batch games already run without the bridge's view/snapshot tracking (no bridge seats, so no
   `update` messages or final views); the only listeners are the results counters.
-Measured on the box (6 games, 4-player Commander, Mutant Menace vs 3 random precons, 2 threads, round cap 15): see
-progress.md "Deck tester speed-ups".
+Measured on the box (6 games, 4-player Commander, Mutant Menace vs 3 random precons, 2 threads, round cap 15): below.
 
 ## Layout
 - `engine/forge/` – shallow clone of https://github.com/Card-Forge/forge (gitignored)

@@ -21,7 +21,7 @@ import mtgar.bridge.Platform;
 import mtgar.bridge.TesterServer;
 
 /**
- * The bridge + Forge inside the app process (docs/ANDROID-PLAN.md 3.2): unpack the bundled content, point the bridge at
+ * The bridge + Forge inside the app process: unpack the bundled content, point the bridge at
  * the app's private folders, start the app server on 127.0.0.1 (AndroidHttpFront) and load the cards in the background.
  * One per process; MainActivity waits for READY, then loads the web app.
  *

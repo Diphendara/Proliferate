@@ -13,7 +13,7 @@ import com.google.gson.JsonObject;
 import forge.deck.DeckSection;
 
 /**
- * R14 shell audit (docs/QA-R14/shell.md): deck lists pasted in the formats people really use (DeckImport), and the
+ * R14 shell audit: deck lists pasted in the formats people really use (DeckImport), and the
  * deck-file routes (AppServer save / rename / delete / restore) refusing every name that could reach outside the
  * decks folder. No game, no network; deck files only in a temporary folder.
  */
@@ -66,7 +66,7 @@ final class ShellQaTests {
         long ms = System.currentTimeMillis() - t0;
         check(!many.ok() && many.problems().size() >= 120 && ms < 20000, "120 unknown names in " + ms + " ms");
 
-        // R15 screens-firstrun (docs/QA-R14/review-screens-firstrun.md): lists without section lines, in blocks
+        // R15 screens-firstrun: lists without section lines, in blocks
         String spells = "1 Sol Ring\n1 Arcane Signet\n1 Llanowar Elves\n", lands = "96 Forest\n";
         DeckImport.Result top = DeckImport.parse("r1", "1 The Wise Mothman\n\n" + spells + lands, true);
         check(top.ok() && top.deck().getCommanders().size() == 1 && top.deck().getMain().countAll() == 99, "commander, blank line, the 99: " + top.problems());

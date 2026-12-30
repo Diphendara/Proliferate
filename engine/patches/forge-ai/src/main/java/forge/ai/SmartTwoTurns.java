@@ -31,7 +31,7 @@ import forge.game.zone.ZoneType;
 import forge.util.AITimeoutTracker;
 
 /**
- * Proliferate (smarter AI, owner Dec 26, 2026: "I can play this card, but should I actually play this card right now?"). The AI takes the
+ * Proliferate. The AI takes the
  * first play it approves of; this looks at that play once more, together with its own next turn. All ways to spend this turn's mana and the
  * next one's (with the land in hand, or the chance to draw one) are compared on what they are worth, and the play waits when the best plan
  * without it now is clearly better ({@link #MARGIN}). Reasons to wait, all read from what the cards do, never from their names:
