@@ -85,16 +85,12 @@ docs/mobile-audit-r31/desktop/screens/*
 !docs/mobile-audit-r31/desktop/screens/home-1920-after.png
 !docs/mobile-audit-r31/desktop/screens/play-1920-after.png
 !docs/mobile-audit-r31/desktop/screens/online-1920-after.png
-<<<<<<< HEAD
-# QA working notes that contain this PC's absolute paths (same rule as docs/QA-R14/ above). The results file has none.
-docs/QA-PLAN-0.2.1.md
-docs/QA-HANDOFF-2026-12-17.md
-
 # ---- The player's own win-loss records (RecordsStore writes them when running from the project) ----
 records.json*
+
+# ---- The Deck Lab's measured games per deck (CurveStats writes it, with .tmp / .broken, when running from the project) ----
+/real-curve.json*
 
 # ---- Personal preferences that dev runs write in the project root ----
 /prefs.json*
 /precon-brackets.json
-=======
->>>>>>> upstream/main
