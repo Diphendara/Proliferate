@@ -39,12 +39,14 @@ import forge.item.PaperCard;
  *   a file path ("my-decks/elves.txt", a .dck or a text list), a file name in the my-decks folder ("elves.txt"),
  *   a precon name ("Mutant Menace" or "precon:Mutant Menace"),
  *   "random" (a random Commander precon, picked again for every game) or "random:UG" (only precons whose
- *   commander's colors include U and G).
+ *   commander's colors include U and G),
+ *   "random:mine" (one of your own decks from the my-decks folder, picked again for every game; see minePool).
  *
  * CLI: DeckTester --deck elves.txt [--opponents 3] [--opp1 "The Fantastic Four"] [--opp2 random:R] [--games 20]
  *                 [--format commander|constructed] [--max-rounds 25] [--seed 1] [--threads 2] [--max-minutes 20]
  *                 [--early-end true] [--concede true] [--ai-think-seconds 2] [--strong-ai false] [--batch true] [--forge-log file]
  *                 [--my-decks dir] [--results dir]
+ *                 (--opp2 random:mine = one of the decks in --my-decks, new each game)
  */
 public final class DeckTester {
 
@@ -83,6 +85,12 @@ public final class DeckTester {
         /** 0.3.3 (checklist B-107): a game the engine failed on is played once more with another seed (tournaments: every deck
          *  of the pod would be a result short). Test vs AI leaves it out and says so. */
         public boolean replayFailed = false;
+        /** The format's name for the banned list ("commander", "constructed", ...); null = from commander. */
+        public String format;
+        /** The deck files a "random:mine" seat picks from (see minePool); null = not worked out yet. */
+        public List<String> minePool;
+        /** How many deck files minePool left out because they do not fit this test's format. */
+        public int mineSkipped;
     }
 
     /** Live progress, read by the /tester page. */
@@ -184,6 +192,86 @@ public final class DeckTester {
         return s.equalsIgnoreCase("random") || s.regionMatches(true, 0, "random:", 0, 7);
     }
 
+    /** "random:mine": one of your own decks (the my-decks folder), picked again for every game. */
+    static final String RANDOM_MINE = "random:mine";
+
+    static boolean isRandomMine(String spec) {
+        return spec != null && spec.trim().equalsIgnoreCase(RANDOM_MINE);
+    }
+
+    /**
+     * The deck files a "random:mine" seat picks from, worked out once per run and kept in the config: every deck file in the
+     * my-decks folder that loads, has a commander in a Commander test, passes Forge's check for the format and holds no
+     * card on the format's banned list (AI rivals play legal decks). The deck under test is left out (the same file, or a
+     * deck with the same name). Empty when no deck fits.
+     */
+    synchronized List<String> minePool() {
+        if (cfg.minePool != null) return cfg.minePool;
+        String fmt = cfg.format != null ? cfg.format : cfg.commander ? "commander" : "constructed";
+        String first = cfg.seats.isEmpty() ? "" : cfg.seats.get(0).trim();
+        File testedFile = null;
+        String testedName = null;
+        if (!first.isEmpty() && !isRandom(first)) {
+            if (!cfg.inline.containsKey(first) && !first.startsWith("precon:")) testedFile = findFile(first);
+            try { testedName = resolve(first, null).getName(); } catch (RuntimeException e) { /* reported when the games start */ }
+        }
+        List<String> pool = new ArrayList<>();
+        int skipped = 0;
+        File[] files = new File(cfg.myDecks).listFiles(f -> f.isFile() && f.getName().matches("(?i).+\\.(txt|dck|dec)"));
+        if (files != null) {
+            java.util.Arrays.sort(files, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+            for (File f : files) {
+                if (testedFile != null && sameFile(f, testedFile)) continue;
+                DeckImport.Result r;
+                try {
+                    r = DeckImport.read(f, cfg.commander);
+                } catch (RuntimeException e) {
+                    skipped++;
+                    continue;
+                }
+                Deck d = r.ok() ? r.deck() : null;
+                if (d == null || r.legality() != null || (cfg.commander && d.getCommanders().isEmpty())
+                        || !HouseRules.banned(fmt, d).isEmpty()) {
+                    skipped++;
+                    continue;
+                }
+                if (testedName != null && testedName.equalsIgnoreCase(d.getName())) continue;
+                String spec = f.getPath();
+                synchronized (loaded) { loaded.putIfAbsent(spec, d); }
+                pool.add(spec);
+            }
+        }
+        cfg.mineSkipped = skipped;
+        cfg.minePool = List.copyOf(pool);
+        return cfg.minePool;
+    }
+
+    private static boolean sameFile(File a, File b) {
+        try {
+            return a.getCanonicalFile().equals(b.getCanonicalFile());
+        } catch (java.io.IOException e) {
+            return a.getAbsoluteFile().equals(b.getAbsoluteFile());
+        }
+    }
+
+    /** One of your decks for a "random:mine" seat: not one already at this table (taken = deck names), unless all are. */
+    Deck resolveMine(Random random, List<String> taken) {
+        List<String> pool = minePool();
+        if (pool.isEmpty()) throw new IllegalArgumentException("none of your decks fits this test (" + RANDOM_MINE + ")");
+        List<String> free = new ArrayList<>();
+        for (String spec : pool) {
+            Deck d = resolve(spec, null);
+            boolean used = false;
+            for (String t : taken) if (t.equalsIgnoreCase(d.getName())) used = true;
+            if (!used) free.add(spec);
+        }
+        List<String> from = free.isEmpty() ? pool : free;
+        // the games' seeds follow each other (seed, seed + 1, ...): the first nextInt of such Randoms is nearly the same for a
+        // small pool (2 decks: the same deck every game), so the pick goes through SplittableRandom, which mixes its seed
+        int k = new java.util.SplittableRandom(random.nextLong()).nextInt(from.size());
+        return resolve(from.get(k), random);
+    }
+
     /** Turn a spec into a deck. random specs pick with the given Random. Throws with a clear message on problems. */
     Deck resolve(String spec, Random random) {
         return resolve(spec, random, null);
@@ -192,6 +280,7 @@ public final class DeckTester {
     /** Same; a random spec never picks the precon named notThis (the deck under test), unless it is the only one with the colors. */
     Deck resolve(String spec, Random random, String notThis) {
         String s = spec.trim();
+        if (isRandomMine(s)) return resolveMine(random, notThis == null ? List.of() : List.of(notThis));
         if (isRandom(s)) {
             String colors = s.contains(":") ? s.substring(s.indexOf(':') + 1).trim() : "";
             List<String> pool = randomPool(colors, notThis);
@@ -348,6 +437,8 @@ public final class DeckTester {
         if (!progress.cancelled) progress.status = "running";
         // Resolve the fixed decks now, so a bad deck fails before any game runs.
         for (String spec : cfg.seats) if (!isRandom(spec)) resolve(spec, null);
+        if (cfg.seats.stream().anyMatch(DeckTester::isRandomMine) && minePool().isEmpty())
+            throw new IllegalArgumentException("none of your decks fits this test, so \"Random from my decks\" has nothing to pick");
         String[] names = new String[cfg.seats.size()];
         names[0] = "You";
         for (int i = 1; i < names.length; i++) names[i] = "Opponent " + i;
@@ -452,7 +543,9 @@ public final class DeckTester {
         List<LiveGame.Seat> seats = new ArrayList<>();
         try {
             for (int i = 0; i < names.length; i++) {
-                Deck d = resolve(cfg.seats.get(i), random, i == 0 ? null : decks.get(0));   // a random opponent is never your deck
+                String spec = cfg.seats.get(i);
+                // a random opponent is never your deck; one of your decks at random is not one already at this table
+                Deck d = i > 0 && isRandomMine(spec) ? resolveMine(random, decks) : resolve(spec, random, i == 0 ? null : decks.get(0));
                 // R35 review: opponents never play a card banned since their precon was printed (house rules: as printed)
                 if (i > 0 && cfg.commander && !cfg.houseRules) d = HouseRules.legalForRival("commander", d);
                 decks.add(d.getName());

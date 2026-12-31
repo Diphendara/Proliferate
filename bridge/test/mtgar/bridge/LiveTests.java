@@ -77,6 +77,7 @@ public class LiveTests {
         run("testerServer", only, LiveTests::testerServer);
         run("labTilesSumToGames", only, MirrorSeatTests::labTilesSumToGames);     // 2026-12-19: Won + Lost + Draw = games (MirrorSeatTests)
         run("randomSkipsYourDeck", only, MirrorSeatTests::randomSkipsYourDeck);   // 2026-12-19: a random opponent is never the deck under test
+        run("randomMine", only, RandomMineTests::randomMine);                     // Test vs AI's "Random from my decks" seat (RandomMineTests)
         run("aiVsAiSeatStandings", only, AiVsAiTests::aiVsAiSeatStandings);      // 0.3.2: one standings row per seat, mirrors included (AiVsAiTests)
         run("aiVsAiHistory", only, AiVsAiTests::aiVsAiHistory);                  // 0.3.2: Past runs lists Test vs AI's saved runs
         run("aiVsAiRefusesBadSeat", only, AiVsAiTests::aiVsAiRefusesBadSeat);    // 0.3.2: every seat's deck is checked up front

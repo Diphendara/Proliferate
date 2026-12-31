@@ -162,13 +162,15 @@ export function renderTest(body, ctx) {
     for (let i = 0; i < n; i++) {
       // 0.3.2: your own decks can sit in any seat too, mirrors included
       const sel = h(`<select aria-label="Opponent ${i + 1} (seat ${i + 2})"><option value="random">Random precon (new each game)</option>
+        ${mine.length ? '<option value="random:mine">Random from my decks (new each game)</option>' : ''}
         ${mine.length ? `<optgroup label="My decks">${deckItems(mine).map(f => `<option value="${esc(f.value)}">${esc(f.label)}</option>`).join('')}</optgroup>` : ''}
         ${preconOptions(precons, esc)}</select>`);
       sel.value = o.opps[i] || 'random';
       // 0.3.3 (hunt): a deck that is gone showed "Random precon" while the test still asked for the old file
-      const gone = sel.value || !(String(o.opps[i]).startsWith('precon:') ? precons.length : loaded) ? '' : preconTitle(deckTitle(String(o.opps[i]).replace(/^precon:/, '')));
+      const gone = sel.value || o.opps[i] === 'random:mine' || !(String(o.opps[i]).startsWith('precon:') ? precons.length : loaded) ? '' : preconTitle(deckTitle(String(o.opps[i]).replace(/^precon:/, '')));
       if (!sel.value) sel.value = 'random';
       if (gone) { sel.value = 'random'; o.opps[i] = 'random'; save(); }
+      if (o.opps[i] === 'random:mine' && loaded && !mine.length) { o.opps[i] = 'random'; save(); }   // no deck files left to pick from
       const goneNote = document.createElement('div');
       goneNote.className = 'small dim';
       const noteBox = document.createElement('div'), notes = savedDeckView(noteBox, { format: ctx.format, notesOnly: true });
@@ -522,9 +524,11 @@ function table(head, rows, numeric = []) {
 
 /** R18 lab: the settings a run really used (from its summary), e.g. "50 games · 3 random precons · round cap 8 · 2 min per game · seed 1". */
 function settingsLine(m) {
-  const opp = (m.seatSpecs || []).slice(1), rnd = opp.filter(x => /^\s*random\s*(:|$)/i.test(String(x))).length;
+  const isMine = x => /^\s*random:mine\s*$/i.test(String(x));
+  const opp = (m.seatSpecs || []).slice(1), rnd = opp.filter(x => /^\s*random\s*(:|$)/i.test(String(x)) && !isMine(x)).length;
   const nOpp = opp.length || Math.max(0, (m.players || 1) - 1);
-  const oppTxt = opp.length && rnd === opp.length ? `${nOpp} random precon${nOpp === 1 ? '' : 's'}` : `${nOpp} opponent${nOpp === 1 ? '' : 's'}`;
+  const oppTxt = opp.length && rnd === opp.length ? `${nOpp} random precon${nOpp === 1 ? '' : 's'}`
+    : opp.length && opp.every(isMine) ? `${nOpp} random deck${nOpp === 1 ? '' : 's'} of yours` : `${nOpp} opponent${nOpp === 1 ? '' : 's'}`;
   const planned = m.gamesPlanned || (m.games + (m.errors || 0));
   return [nGames(planned), oppTxt, m.maxRounds ? `round cap ${m.maxRounds}` : 'no round cap', `${m.maxMinutes} min per game`,
     `seed ${m.seed}`, m.speedUps && m.speedUps.strongAi ? 'strong AI' : ''].filter(Boolean).join(' · ');

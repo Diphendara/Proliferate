@@ -635,7 +635,12 @@ public class Launcher {
     static List<String> absolute(List<String> args) {
         List<String> out = new ArrayList<>();
         for (String a : args) {
-            boolean file = !a.startsWith("--") && Files.exists(Path.of(a));
+            boolean file;
+            try {
+                file = !a.startsWith("--") && Files.exists(Path.of(a));
+            } catch (java.nio.file.InvalidPathException e) {   // "random:UG" on Windows: not a path
+                file = false;
+            }
             out.add(file ? Path.of(a).toAbsolutePath().toString() : a);
         }
         return out;

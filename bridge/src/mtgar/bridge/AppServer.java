@@ -1119,7 +1119,8 @@ public final class AppServer {
         if (spec.isJsonPrimitive()) {
             String s = spec.getAsString().trim();
             d = new JsonObject();
-            if (DeckTester.isRandom(s)) d.addProperty("random", s.contains(":") ? s.substring(s.indexOf(':') + 1) : "");
+            if (DeckTester.isRandomMine(s)) d.addProperty("mine", true);
+            else if (DeckTester.isRandom(s)) d.addProperty("random", s.contains(":") ? s.substring(s.indexOf(':') + 1) : "");
             else if (s.startsWith("precon:")) d.addProperty("precon", s.substring(7));
             else d.addProperty("file", s);
         } else {
@@ -1187,6 +1188,21 @@ public final class AppServer {
             JsonObject p = new JsonObject();
             p.addProperty("precon", pool.get(random.nextInt(pool.size())));
             return resolveDeck(p, commander, random, seatName, taken);
+        }
+        if (d.has("mine")) {   // one of your own decks at random, fit for the format (Deck Lab's "Random from my decks")
+            DeckTester.Config c = new DeckTester.Config();
+            c.myDecks = myDecks.getPath();
+            c.commander = commander;
+            List<String> pool = new DeckTester(c, null).minePool();
+            if (pool.isEmpty()) throw new IllegalArgumentException(seatName + ": none of your decks fits this format, so \"Random from my decks\" has nothing to pick");
+            List<String> free = new ArrayList<>();   // not a deck already at this table, unless every one is
+            for (String p : pool) if (taken == null || !taken.contains(new File(p).getName().replaceFirst("(?i)\\.(txt|dck|dec)$", ""))) free.add(p);
+            if (free.isEmpty()) free = pool;
+            String pick = new File(free.get(new java.util.SplittableRandom(random.nextLong()).nextInt(free.size()))).getName();   // see DeckTester.resolveMine
+            if (taken != null) taken.add(pick.replaceFirst("(?i)\\.(txt|dck|dec)$", ""));
+            JsonObject f = new JsonObject();
+            f.addProperty("file", pick);
+            return resolveDeck0(f, commander, random, seatName, taken);
         }
         throw new IllegalArgumentException(seatName + ": a deck needs \"file\", \"text\", \"precon\" or \"random\"");
     }
@@ -1351,6 +1367,7 @@ public final class AppServer {
                 decks.add(practice && i > 0 ? SandboxSupport.dummyDeck(commander)   // R10 goldfish
                         : resolveFor(fspec, specs.get(i), random, names.get(i), taken));   // R10 formats
                 if (i == 0 && !practice) taken.addAll(preconsLedBy(decks.get(0)));   // P-6: a file copy of a precon is that precon
+                if (i == 0 && !practice && decks.get(0) != null) taken.add(decks.get(0).getName());   // a "random:mine" rival is not your deck
             }
             // 2026-12-17: the format's banned list. Your deck: only with the house rule. An AI rival's list you pasted or
             // picked from your files: never (house rules cover your own deck); precons and random decks are as before.
