@@ -206,6 +206,7 @@ final class Report {
             java.util.Set<String> names = seatDecks.get(i);
             String spec = i < cfg.seats.size() ? cfg.seats.get(i) : "";
             String name = names.size() == 1 ? names.iterator().next()
+                    : DeckTester.isRandomMine(spec) ? "Random from my decks"
                     : DeckTester.isRandom(spec) ? "Random precon" : names.isEmpty() ? spec : names.size() + " decks";
             JsonObject o = perSeat.get(i).json(name);
             o.addProperty("seat", i + 1);

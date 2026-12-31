@@ -1180,6 +1180,14 @@ public final class TesterServer {
 
     /** event = a tournament's decks: precons are skipped everywhere, the refusal names the deck, not a seat. */
     static JsonObject checkSeats(DeckTester.Config cfg, String fmt, JsonObject out, boolean event) {
+        if (LiveGame.forgeReady() && !event && cfg.seats.stream().anyMatch(DeckTester::isRandomMine)
+                && new DeckTester(cfg, new DeckTester.Progress()).minePool().isEmpty()) {
+            out.addProperty("error", "\"Random from my decks\" has no deck to pick: none of your decks"
+                    + (cfg.mineSkipped > 0 ? " fits this format (" + cfg.mineSkipped + " left out: no commander, a banned card or not a legal deck)" : " other than the one under test")
+                    + ". Pick another opponent for that seat.");
+            for (int i = 1; i < cfg.seats.size(); i++) if (DeckTester.isRandomMine(cfg.seats.get(i))) { out.addProperty("seat", i + 1); break; }
+            return out;
+        }
         if (LiveGame.forgeReady()) {
             for (int i = 0; i < cfg.seats.size(); i++) {
                 String spec = cfg.seats.get(i).trim();
@@ -1305,6 +1313,7 @@ public final class TesterServer {
         // "houseRules":true (the run is then tagged and kept out of the deck's measured games); rivals are unchanged
         cfg.houseRules = HouseRules.flag(req);
         String fmt = req.has("format") ? req.get("format").getAsString().toLowerCase() : "commander";
+        cfg.format = fmt;   // the banned list a "random:mine" seat's decks are checked against
         // 2026-12-18: a Commander-format test never runs your deck without its commander: say so at once (a deck
         // file with none used to fail only inside the test thread; a precon / .dck file without one was played as is).
         // 0.3.2 (AI vs AI with your decks): every seat that holds one of your decks is checked, not only seat 1, and the
