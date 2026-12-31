@@ -271,7 +271,7 @@ html.android #s-cards, html.android #s-updates,
 html.android #set-updates { display: none !important; }
 
 /* ================================================================ R22 mobileux: a native phone app (shell)
-   The owner tried the R21 phone layout on a real Samsung and found it clunky ("the windows... everything"). Phones now
+   Phones now
    get: a top app bar (Back + screen name, safe-area aware), a 5-tab bottom bar, pages without the desktop heading
    block, dialogs as full-screen pages (text boxes, wide ones) or bottom sheets with a close button in one fixed place,
    sticky Deck Lab tabs, no scroll areas inside the page, and 12 px as the smallest label. Scoped to html.phone /
@@ -521,7 +521,7 @@ html.phone.landscape .start-bar .btn.lg { flex: 0 0 auto; min-height: 44px; padd
 html.phone.landscape .start-bar:has(#startErr:not(:empty)) { flex-wrap: wrap; }
 html.phone.landscape.m-kbd .start-bar { position: static; }
 
-/* ------------------------------------------------------------------ R27 screens: phone pass over the menus (docs/MOBILE-SCREENS-AUDIT.md)
+/* ------------------------------------------------------------------ R27 screens: phone pass over the menus
    phone / touch scoped like everything above: the desktop gets none of it */
 /* Test vs AI (Home's focused page): "Use the list open in the Deck Lab: <name>" ran 105 px past the screen (a sideways
    scroll of the whole page); it wraps now, a long deck name included */
@@ -578,7 +578,7 @@ html.touch .settings .linklike[data-reset]::after { content: ""; position: absol
    like everything above: the desktop gets none of it. */
 html:not(.phone) .ph-only { display: none !important; }   /* phone-only elements the views add (class ph-only) */
 .m-pick-field, .m-ed { display: none; }
-/* 0.3.6 (owner: a picked deck "stays elongated"): a chosen deck is one row; "Change" opens the list again (common/picker.js) */
+/* 0.3.6: a chosen deck is one row; "Change" opens the list again (common/picker.js) */
 html:not(.phone) .pick-folded > .m-pick-field { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
   background: rgba(255, 255, 255, .04); color: var(--ink); font: inherit; font-size: 15px; font-weight: 600; text-align: left; cursor: pointer; }
 html:not(.phone) .pick-folded > .m-pick-field:hover { background: rgba(255, 255, 255, .08); }

@@ -28,7 +28,7 @@ import forge.util.FSerializableFunction;
 import forge.util.ImageFetcher;
 
 /**
- * R21 arch: Forge's IGuiBase without java.awt / javax.swing, for the Android app (docs/ANDROID-PLAN.md) and for
+ * R21 arch: Forge's IGuiBase without java.awt / javax.swing, for the Android app and for
  * checking that path on the PC (-Dproliferate.forgeGui=headless, see Platform). The desktop app keeps GuiDesktop.
  *
  * What the bridge needs from Forge's GUI layer is small: Forge's "UI thread" (FThreads.invokeInEdt*: HeadlessGui

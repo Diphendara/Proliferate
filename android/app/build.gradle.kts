@@ -1,4 +1,4 @@
-// Proliferate for Android: the app module (docs/ANDROID-PLAN.md 5.2).
+// Proliferate for Android: the app module.
 //
 // The bridge (bridge/src) and Forge come from the PC build, nothing is ported to Gradle:
 //   compileBridge/bridgeJar  javac on bridge/src (minus the 3 desktop CLI tools) -> build/bridge/bridge.jar
@@ -45,7 +45,7 @@ val friends: Boolean = (findProperty("friends") as String?)?.trim()?.lowercase()
 android {
     namespace = "app.proliferate"
     compileSdk = 36
-    buildToolsVersion = "36.0.0"   // the SDK set in docs/ANDROID-PLAN.md 5.1 (AGP would fetch its own default otherwise)
+    buildToolsVersion = "36.0.0"   // the SDK set in the project notes (AGP would fetch its own default otherwise)
 
     defaultConfig {
         applicationId = "app.proliferate"

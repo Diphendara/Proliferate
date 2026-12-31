@@ -948,7 +948,7 @@ public final class ProliferateMain {
     }
 
     /**
-     * 40% of the physical memory, at least 1536 MB, at most 2560 MB. R14 perf (docs/QA-R14/perf.md): a 4-player
+     * 40% of the physical memory, at least 1536 MB, at most 2560 MB. R14 perf: a 4-player
      * Commander game peaks at 570-730 MB live heap (1.0-1.3 GB committed); this audit measured 922 MB in a 3-game
      * deck test. 2560 MB leaves plenty of room without reserving 4 GB.
      */
@@ -1119,13 +1119,11 @@ public final class ProliferateMain {
     }
 
     /**
-     * 2026-12-17 (owner: unzipping a new version over the folder failed, "being used by another process", with the app
-     * closed): the app window runs in its own browser process (its own profile, see Launcherless). When that process
+     * 2026-12-17: the app window runs in its own browser process (its own profile, see Launcherless). When that process
      * ends after the window was really open, tell the server straight away, so it exits within seconds and frees the
      * files. The page's pagehide beacon alone can be missed, and then the server waited 2.5 min (15 with a game open).
      * A window that joined an app window already open ends its own process at once: that is not a close.
-     * 2026-12-17 evening (owner: Watch AI sat on "Connecting..." for ever, the server had exited 13 s after the game
-     * started): Edge relaunches itself. The process started here often ends at once and another Edge process keeps the
+     * 2026-12-17 evening: Edge relaunches itself. The process started here often ends at once and another Edge process keeps the
      * window, and Edge can do that again later in a session. The ended process is not the window, so the window counts as
      * closed only once the app profile's lockfile (held by the browser while any of its windows is open) has been free
      * for 3 s. With the shared profile (no lockfile of ours) only the page's beacon tells the server.
@@ -1359,7 +1357,7 @@ public final class ProliferateMain {
     /**
      * Opens a URL as an app window (Edge, then Chrome, with --app=), else the default browser.
      *
-     * Round 9 (owner: the music must start when the app opens, without a click): Edge's autoplay switch only applies when
+     * Round 9 (the music must start when the app opens, without a click): Edge's autoplay switch only applies when
      * it starts a NEW browser process; with Edge already running (startup boost) the window joined it and the switch was
      * ignored. So the window gets its own profile folder (%LOCALAPPDATA%\Proliferate\window-profile) = its own process,
      * where the switches apply. A new profile has an empty localStorage, so this is done only once the settings mirror
@@ -1556,7 +1554,7 @@ public final class ProliferateMain {
         static volatile boolean macFellBack;
 
         /**
-         * 2026-12-20 Mac app (owner: Mac users must never be left with nothing on screen): the Chromium app window must
+         * 2026-12-20 Mac app (Mac users must never be left with nothing on screen): the Chromium app window must
          * take its profile within 60 s. If its browser ends at once or never gets that far, the app opens in the
          * default browser (Safari) instead, like a Mac without Chrome or Edge.
          */
@@ -1598,7 +1596,7 @@ public final class ProliferateMain {
             List<String> flags = new ArrayList<>(List.of("--app=" + url, "--window-size=1440,900",
                     "--autoplay-policy=no-user-gesture-required"));
             Path profile = windowProfile();
-            // R9c (owner: music still waited for a click): always the own profile now. The settings mirror exists for every
+            // R9c (music still waited for a click): always the own profile now. The settings mirror exists for every
             // install that ran the R9 build once; with no mirror there is nothing to carry over (a fresh install).
             if (profile != null && env("SHARED_PROFILE") == null) {
                 flags.add("--user-data-dir=" + profile);

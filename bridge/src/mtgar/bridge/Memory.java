@@ -27,7 +27,7 @@ final class Memory {
     }
 
     /**
-     * Heap one game needs on top of what is live, per seat (measured, docs/QA-R14/r21-memory.md: a 45-turn 4-player pod
+     * Heap one game needs on top of what is live, per seat (measured, the project notes: a 45-turn 4-player pod
      * with undo peaked ~110 MB above the idle heap; a 4-AI game ~70 MB).
      */
     static final long PER_SEAT = Long.getLong("mtgar.memPerSeatMb", 30) * MB;

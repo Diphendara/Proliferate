@@ -24,7 +24,7 @@ import forge.deck.Deck;
 
 /**
  * R13 "Online deck insights": the ONE gate for every deck-insight request, the shared User-Agent, and the Commander
- * Spellbook client (docs/DECK-DATA-SOURCES.md, "Implemented").
+ * Spellbook client (the project notes, "Implemented").
  *
  * The gate: the app's Settings switch "Online deck insights" (app.settings.onlineInsights in the page) is sent with each
  * insight request as "online": true. allowed(req) is false for anything else, and then NOTHING here touches the network:

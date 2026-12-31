@@ -1,6 +1,6 @@
 // R19 pause: Pause / Play and the game's speed (Smart / Slow / Normal / Fast), one compact group in the top bar beside
 // Focus / Split / All. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
-// Owner: "I'm trying to talk to you right now but the AI keeps playing in the background" (fix #3). The group replaces the
+// The group replaces the
 // old animation-speed button (1×) and Watch the AI's Pause / speed row, so there is one speed control in every game.
 //   - Pause / Play (P; Space too in Watch the AI): a normal game sends {"type":"settings","smartStops":{"pause":bool}}
 //     (server: GamePause; the AIs stop at their next action, no timer counts the wait); a watch game uses its own
@@ -230,7 +230,7 @@ export function createPace(ctx, { root, signal, send, anim, watch, look, isRemot
     /** Game over (or a new game at the same table). */
     gameOver(isOver) { over = !!isOver; if (over) paused = false; draw(); },
     /**
-     * R21 android: the app went to the background (docs/ANDROID-PLAN.md 3.10): pause a game this table may pause (vs the
+     * R21 android: the app went to the background: pause a game this table may pause (vs the
      * AI, Watch the AI, a game it hosts). No auto-resume: the player presses Play when back. True = it paused now.
      */
     pauseForBackground() {

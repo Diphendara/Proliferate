@@ -105,7 +105,7 @@ export function deckTile(input, opts = {}) {
   const recentOnly = !manage && !!opts.recent;
   // 0.3.6 my-cards: a deck owned on paper that is no file here (it came with a collection, or is a precon) has the same menu
   const paperOnly = !manage && !recentOnly && !!opts.paper;
-  // 2026-12-18 owner: a deck file known to have no commander says so plainly (it showed a bare letter and looked
+  // 2026-12-18: a deck file known to have no commander says so plainly (it showed a bare letter and looked
   // broken); on Home and in the Library a click opens it in the Deck Lab, where the Commander box picks one
   // 0.3.3 (hunt): not on a 60-card Constructed list (several copies of its most-played card): it needs no commander
   const noCmd = !!d.file && pic.kind !== 'commander' && (d.cards > 0 || !!d.top) && !d.sixty;
@@ -479,7 +479,7 @@ window.addEventListener('collection-changed', () => ensureExtras(true));
 let wasInGame = document.documentElement.classList.contains('in-game');
 new MutationObserver(() => {
   const now = document.documentElement.classList.contains('in-game');
-  // R15 live-owner: the server files a conceded / left game in records.json only when that game has really ended (the AIs
+  // R15 live-table: the server files a conceded / left game in records.json only when that game has really ended (the AIs
   // play on, or the stop takes a moment), often after this first look: the tile kept the old "1–1". Look again later too.
   if (wasInGame && !now) for (const ms of [500, 4000, 12000, 30000]) setTimeout(() => ensureExtras(true), ms);
   wasInGame = now;

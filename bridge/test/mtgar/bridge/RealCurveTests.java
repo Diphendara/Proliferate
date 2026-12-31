@@ -98,7 +98,7 @@ final class RealCurveTests {
         LiveTests.check(info("Craterhoof Behemoth").role().equals(RealCurve.WINCON), "Craterhoof is a finisher");
         LiveTests.check(info("Grizzly Bears").role().equals(RealCurve.PROACTIVE) && info("Grizzly Bears").effective() == 2, "Grizzly Bears: a plain 2-drop");
         LiveTests.check(info("Solemn Simulacrum").role().equals(RealCurve.RAMP), "Solemn: ramp");
-        // R10 real curve (R11): fixes found on the owner's decks: modal spells read every mode, spell bounce, Treasure, free casts, split cards
+        // R10 real curve (R11): fixes found on a player's decks: modal spells read every mode, spell bounce, Treasure, free casts, split cards
         expect("Farewell", RealCurve.WIPE, 6, 6);
         expect("Austere Command", RealCurve.WIPE, 6, 6);
         expect("Deafening Clarion", RealCurve.WIPE, 3, 3);

@@ -17,7 +17,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /**
- * R17 choices (owner, Deflecting Palm): "choose a source" is picked on the table (the decision says it is a source choice
+ * R17 choices (Deflecting Palm): "choose a source" is picked on the table (the decision says it is a source choice
  * and ranks the likely sources: the creature attacking you first), and the order of two replacement effects (Palm's
  * prevention vs Fiendish Duo's doubling) gives the numbers rule 616.1 says: the affected player (You) chooses which applies
  * first. Hill Giant (3) attacks You: Palm alone -> Opponent takes 3. With the Opponent's Fiendish Duo (damage to You is

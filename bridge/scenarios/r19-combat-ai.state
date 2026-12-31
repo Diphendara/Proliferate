@@ -1,4 +1,4 @@
-# R19 combat (owner fix #1/#2): Brannoc (p1, AI) attacks with a 16-Slug-token stack and 5 creatures; you (p0) have no
+# R19 combat: Brannoc (p1, AI) attacks with a 16-Slug-token stack and 5 creatures; you (p0) have no
 # blockers and a planeswalker; Corvina (p2) has a wall. Watch the attack: one motion per stack, arrows nested and steady.
 turn=3
 activeplayer=p1

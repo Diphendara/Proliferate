@@ -704,7 +704,7 @@ final class CurveStats {
             double[] bm = q(games, "deckManaUsePct");
             if (mu.has("pct") && !mu.get("pct").isJsonNull()) {
                 double pct = mu.get("pct").getAsDouble();
-                // R17 lab (owner: "by turn 6 I didn't use 70% of the mana in my deck"): say what it is a share of
+                // R17 lab: say what it is a share of
                 a.add("On turns 1–6 you spent " + f1(pct) + "% of the mana you had available" + (bm != null
                         ? " (bundled precons in the same AI test: " + f1(bm[0]) + "–" + f1(bm[2]) + "% for the middle half of decks, median " + f1(bm[1]) + "%)." : ".")
                         + (bm != null && pct < bm[0] ? " Mana is going unspent early: cheaper proactive plays would use it." : ""));

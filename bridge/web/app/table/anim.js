@@ -96,7 +96,7 @@ export function createAnimator(root, fxLayer, signal) {
       if (!old) {
         if (e._fresh) continue;
         e._fresh = true;
-        // R19 commander (owner: no extra animation for ordinary cards): a card that appears just fades in, with a slight
+        // R19 commander (no extra animation for ordinary cards): a card that appears just fades in, with a slight
         // settle; it used to pop from 55% with an overshoot
         if (d) e.animate(calm() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, scale: '.94' }, { opacity: 1, scale: '1' }],
           { duration: dur(220), easing: 'cubic-bezier(.2,.8,.2,1)' });
@@ -189,7 +189,7 @@ export function createAnimator(root, fxLayer, signal) {
     return d * .6;
   }
 
-  // R19 commander (owner #14): the resolve burst (a gold pop where a stack item had been) is gone: no flourish for ordinary cards.
+  // R19 commander: the resolve burst (a gold pop where a stack item had been) is gone: no flourish for ordinary cards.
 
   /** A card image swoops from a rect to another (opponent casts a spell from a hidden hand). */
   function swoop(e, fromRect) {

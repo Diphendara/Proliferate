@@ -1,4 +1,4 @@
-# R14 engine: Find // Finality (owner report): Find returns up to two target creature cards from your graveyard.
+# R14 engine: Find // Finality (reported): Find returns up to two target creature cards from your graveyard.
 turn=1
 activeplayer=p0
 activephase=MAIN1

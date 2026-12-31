@@ -19,8 +19,7 @@ import forge.game.player.Player;
 import forge.game.spellability.SpellAbility;
 
 /**
- * R26 loops (owner: Vito, Thorn of the Dusk Rose + Exquisite Blood, "Chosen: Ashling, Ashling, Ashling ..." clicked dozens
- * of times while the AI runs the same loop at once). One per Decider (one seat); every method runs on the game thread
+ * R26 loops. One per Decider (one seat); every method runs on the game thread
  * inside Decider.askRaw / onGameEvent, except requestStop (any thread).
  *
  * 1. Detect. A "loop question" is a target / confirm / choose question with one pick, from a named source, that is not

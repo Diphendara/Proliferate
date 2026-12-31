@@ -356,7 +356,7 @@ public final class ViewJson {
         return card(c, viewer, false);
     }
 
-    /** R15 live-owner: known = the viewer is casting this card from a hidden zone (HeadlessGui.castingByMe). */
+    /** R15 live-table: known = the viewer is casting this card from a hidden zone (HeadlessGui.castingByMe). */
     static JsonObject card(Card c, PlayerView viewer, boolean known) {
         JsonObject j = new JsonObject();
         if (c == null) return j;

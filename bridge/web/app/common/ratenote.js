@@ -1,5 +1,5 @@
 // Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
-// Proliferate: "Rate Proliferate" (owner, Dec 27, 2026). Only the Microsoft Store copy: nobody else can rate there. The menu has the link
+// Proliferate: "Rate Proliferate" (Dec 27, 2026). Only the Microsoft Store copy: nobody else can rate there. The menu has the link
 // for good; the line after a game shows ONCE ever, for everybody alike (won or lost), never during play and never on the same evening as the support line.
 // The Store's rules: ask for an honest rating, never for a good one, offer nothing for it, and send everybody to the same place.
 import { STORE_PAGE_URL, loadAppSettings } from './store.js';

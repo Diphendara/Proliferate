@@ -8,7 +8,7 @@ import java.util.List;
 import com.google.gson.JsonObject;
 
 /**
- * R15 engine-leftovers (docs/QA-R14/review-engine-leftovers.md): the engine-side leftovers of the card sweep and the
+ * R15 engine-leftovers: the engine-side leftovers of the card sweep and the
  * board reviews. Scenarios: bridge/scenarios/el-*.state.
  */
 final class EngineLeftoversTests {

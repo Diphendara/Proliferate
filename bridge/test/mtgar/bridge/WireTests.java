@@ -43,7 +43,7 @@ import io.netty.handler.codec.http.websocketx.WebSocketVersion;
 import io.netty.handler.codec.http.websocketx.extensions.compression.WebSocketClientCompressionHandler;
 
 /**
- * R15 wire (docs/QA-R14/review-wire.md): the size of game messages on the wire.
+ * R15 wire: the size of game messages on the wire.
  *   wireDeflateSocket  the game WebSocket with a compressing client (Netty's permessage-deflate, like a browser) and a
  *                      plain one: same text, bytes on the wire, CPU, compressed replies, the inflate limit (1009), the
  *                      server survives it.

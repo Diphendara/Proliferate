@@ -15,7 +15,7 @@ import forge.game.player.Player;
 import forge.util.AITimeoutTracker;
 
 /**
- * R19 pause (owner: "I'm trying to talk to you right now but the AI keeps playing in the background"): Pause / Play for a
+ * R19 pause: Pause / Play for a
  * normal game, the same idea as Watch the AI's Pause (WatchMode). One per game with at least one person's seat.
  *
  *   - Who may pause: the HOST only, i.e. the first person's seat of the game (seat 1: the app's own player; in a game with

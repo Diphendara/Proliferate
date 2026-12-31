@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Proliferate for Android (docs/ANDROID-PLAN.md). One Activity with a WebView that loads the bundled web app from the
+<!-- Proliferate for Android. One Activity with a WebView that loads the bundled web app from the
      app's own server on 127.0.0.1 (same process). No storage permissions: decks come in through the share sheet or the
      system file picker, one file at a time. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">

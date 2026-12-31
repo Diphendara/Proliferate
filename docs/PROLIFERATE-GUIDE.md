@@ -48,7 +48,7 @@ Proliferate is a free desktop table for playing your decks against Forge's AI, p
   unzip a new download over a fresh folder by hand.
 
 ## Support
-The app is free; nothing is locked. The Support page and a small banner (after 5 sessions, never during a game) link to a tip page once the owner sets the links in Settings (`#/settings?owner=1`). Recommended: Ko-fi (0% fee on one-time tips), GitHub Sponsors as backup. See docs\DONATIONS.md.
+The app is free; nothing is locked. The Support page and a small banner (after 5 sessions, never during a game) link to a tip page once the links are set in Settings (`#/settings?owner=1`). Recommended: Ko-fi (0% fee on one-time tips), GitHub Sponsors as backup. See docs\DONATIONS.md.
 
 ## Build the download
 `powershell -ExecutionPolicy Bypass -File tools\package-app.ps1 -Zip` makes `dist\Proliferate-<version>-windows.zip` (the version comes from `version.txt`). For a release, run `tools\release\make-release.ps1` next: it signs the zip and writes `latest.json` (see docs\GITHUB-SETUP.md). Add `-OwnerDecks` to include all your decks as starter decks; without it, a public build gets 3 examples.

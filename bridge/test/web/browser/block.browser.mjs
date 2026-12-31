@@ -117,7 +117,7 @@ for (const phone of [false, true]) {
     await t.press(/^Block/); eq(at + '... it is not sent, and nothing is lost', [await said(t), await t.sent(), await main(t)], [short + '. Add one more or take it back.', null, 'Block (1)']); await t.shot('block-menace');
     await t.click(103); await t.press(/^Block/); eq(at + '... with a second one it goes', await t.sent(), '101>500 103>500'); await t.close();
   };
-  // 0.3.6 (owner: the blocking arrows were gone before the damage was dealt, and an attacker that was blocked still pointed at him)
+  // 0.3.6 (the blocking arrows were gone before the damage was dealt, and an attacker that was blocked still pointed at him)
   cases[at + 'declared'] = async b => {
     const gob = some(6, 520, i => token(i, 'Goblin Token', { power: 1, toughness: 1 })), slugs = some(5, 111, i => token(i, 'Slug Token', { power: 1, toughness: 1 })), foes = [wurm, { ...angel, id: 501 }, ...gob];
     const [q] = question([bear, giant, ...slugs], foes), me = q.you || 'You', foe = q.state.players[1].name;

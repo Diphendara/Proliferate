@@ -1323,7 +1323,7 @@ public class AiAttackController {
     private static final int MOST_PAIRS = 3000;
 
     /**
-     * Proliferate 0.3.8 (owner's game of Dec 27, 2026: the AI ran into walls while another player had no creature at all): the AI
+     * Proliferate 0.3.8 (a player's game of Dec 27, 2026: the AI ran into walls while another player had no creature at all): the AI
      * goes for the strongest board, whether or not its attack does anything there. When the blockers stop most of it, and it does at
      * least twice as much elsewhere, it goes there, more likely to a strong board or somebody close to dead. Equal ones by chance, so
      * nobody is always the one. A player far behind is only attacked for a reason ({@link #worthHitting}): most of those attacks were
@@ -1830,8 +1830,7 @@ public class AiAttackController {
     }
 
     /**
-     * Proliferate 0.3.8 (owner, Dec 27, 2026: "a lot of times it targets a planeswalker immediately ... is that planeswalker actually a
-     * problem, or is another player the problem?"): every attack that didn't kill went at the planeswalkers first. Not when the player
+     * Proliferate 0.3.8: every attack that didn't kill went at the planeswalkers first. Not when the player
      * would be dead in two such attacks, and not at one that survives while it is a small part of what its controller has or loses less than half. One that is
      * about to use its last ability always counts. The attackers a planeswalker doesn't need go at the player, as before.
      */

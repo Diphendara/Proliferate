@@ -264,7 +264,7 @@ export async function printingFacts(list) {
  * and answers when the picture is known. version: normal | art_crop; prio: 0 = when there is time, 1 = a tile, 2 = the page that is open.
  */
 export function imageUrl(card, version = 'normal', prio = 0) {
-  // R15 live-owner: a hidden card has no picture (it asked Scryfall for "(hidden)": a 404 in the console)
+  // R15 live-table: a hidden card has no picture (it asked Scryfall for "(hidden)": a 404 in the console)
   if (!card || !card.name || /^\(hidden( card)?\)$/i.test(card.name)) return Promise.resolve(null);
   const c = printing(card);
   const key = keyOf(c, version);

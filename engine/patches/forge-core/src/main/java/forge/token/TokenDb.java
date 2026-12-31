@@ -32,7 +32,7 @@ public class TokenDb implements ITokenDatabase {
     // Proliferate patch (engine/patches, R15 release): the two maps below are filled lazily while games run, and the
     // app runs several games at once (the deck tester's parallel games, a live game next to them). HashMultimap and
     // TreeMap are not thread-safe: two games creating tokens at the same time threw ConcurrentModificationException
-    // (docs/QA-R14/interactions.md, G-8). Every method that reads or fills them is now synchronized on this TokenDb.
+    // (the project notes, G-8). Every method that reads or fills them is now synchronized on this TokenDb.
     private final Multimap<String, PaperToken> allTokenByName = HashMultimap.create();
     private final Map<String, PaperToken> extraTokensByName = Maps.newTreeMap(String.CASE_INSENSITIVE_ORDER);
 

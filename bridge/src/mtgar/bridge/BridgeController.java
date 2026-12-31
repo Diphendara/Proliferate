@@ -1670,7 +1670,7 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
             SpellAbility more = givesUpNow(playable);
             if (more != null) v = new SmartStops.Verdict(true, "You can still use " + more.getHostCard().getName());
         }
-        // R15 final-table (acceptance F4, the owner's Jeska's Will complaint): the priority in which cards became playable from
+        // R15 final-table (acceptance F4, a player's Jeska's Will complaint): the priority in which cards became playable from
         // exile is never passed without asking (End my turn automatically, End turn, any smart stop): the player sees them once
         // (with an empty stack it is also the reason shown: "You may play Counterspell and Island from exile ...", not "Main phase 1")
         if (fresh != null && (!v.ask() || (game.getStack().isEmpty() && !String.valueOf(v.reason()).startsWith("Undone")))) {
@@ -2037,7 +2037,7 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
     }
 
     /**
-     * R14 sweep (G-1, owner report Find // Finality): the ways to play one card (split halves, adventure / omen spell, MDFC
+     * R14 sweep (G-1, reported Find // Finality): the ways to play one card (split halves, adventure / omen spell, MDFC
      * faces, overload / dash / evoke and other alternative costs) used to share one label ("Cast Find // Finality ..."), so a
      * player could not tell Find from Finality. Adds "face" (the half or face this option casts, when it is not the card's
      * name) and "altCost" (Forge's alternative cost) to the option, and returns extra.
@@ -2836,7 +2836,7 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
     private Set<Integer> mayPlaySeen = new java.util.HashSet<>();
 
     /**
-     * R15 final-table (acceptance F4, the owner's Jeska's Will complaint): cards that became playable from exile for this
+     * R15 final-table (acceptance F4, a player's Jeska's Will complaint): cards that became playable from exile for this
      * player since its last priority (Jeska's Will, Light Up the Stage, Chandra's +1, Expressive Iteration, Outpost Siege,
      * Prosper, Gonti...). Returns the stop reason ("You may play Counterspell and Mountain from exile until the end of your
      * next turn"), or null when nothing is new; the callers never pass that priority without asking, so the player always
@@ -3563,7 +3563,7 @@ public class BridgeController extends PlayerControllerHuman implements forge.gam
         for (Card c : attacker.getCreaturesInPlay()) {
             forge.game.combat.AttackRequirement rq = reqs.get(c);
             boolean must = rq != null && rq.hasRequirement();
-            // R18 attack (owner: "All -> Corvina did not pick all of the things that had to attack"): a must-attack creature says
+            // R18 attack: a must-attack creature says
             // why ("mustWhy": "Goaded by Corvina") and which of its defenders satisfy the most requirements ("mustBest"; Forge's
             // own weights, no attack cost), so the table can send it to a legal player when "All -> X" can't take it to X
             String why = must ? mustWhy(c) : null;

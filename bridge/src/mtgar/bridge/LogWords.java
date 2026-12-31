@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
 
 /**
  * R19 rules (#11, #14): plain English for the sentences Forge generates (stack descriptions, the game log, reveal
- * notices), on top of Decider.cleanText's fixes. The owner's Enlightened Tutor log read "You search your library for an
+ * notices), on top of Decider.cleanText's fixes. A player's Enlightened Tutor log read "You search your library for an
  * artifact or enchantment card, reveals it, puts it, then shuffles": verbs after the first kept Forge's third person, and
  * a card searched for and put back into the library had no destination and the wrong order (the card goes on top AFTER
  * the shuffle). The Revealed panel read "Face-down card leaves the Brannoc's Battlefield: Brannoc's graveyard".

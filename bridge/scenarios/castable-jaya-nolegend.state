@@ -1,4 +1,4 @@
-# R16 castable (owner report): the same board WITHOUT a legendary creature or planeswalker: Jaya's Immolating Inferno can't be
+# R16 castable (reported): the same board WITHOUT a legendary creature or planeswalker: Jaya's Immolating Inferno can't be
 # cast (CR 205.4e, legendary sorcery); the hand card says why ("cantCast").
 turn=1
 activeplayer=p0

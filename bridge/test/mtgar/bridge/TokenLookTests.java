@@ -15,7 +15,7 @@ import com.google.gson.JsonParser;
  *
  * 1. Lorehold Command (firesong-v6b) makes Forge's real 3/2 red and white Spirit token. Its state JSON must carry
  *    tokenSet/tokenNumber/imageKey and never set/collectorNumber: Forge files the token under STX #6, and "STX #6" as a
- *    card printing is Wandering Archaic, the real card the owner saw instead of his Spirit.
+ *    card printing is Wandering Archaic, the real card a player saw instead of his Spirit.
  * 2. Card lookup never turns a token name into a real card by "typo" ("Goblin Token" used to give "Goblin-town").
  * 3. SmartStops "oppPace" parsing and the End turn / Resolve all rules for presentation pauses.
  * 4. Round 9 presentation times (Normal pace) and the per-turn cap.
@@ -107,7 +107,7 @@ public class TokenLookTests {
         check(s.passingEverything(null), "Resolve all skips the pauses");
     }
 
-    /** Round 9 (owner: "going from attacking to casting a spell to targeting... let my brain process it"). */
+    /** Round 9. */
     static void paceTimes() {
         check(Decider.PACE_LAND == 700, "land 700 ms");
         check(Decider.castPauseMs(false, true, false) == 1800, "spell without targets 1800");

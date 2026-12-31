@@ -29,7 +29,7 @@ import io.netty.handler.codec.http.websocketx.extensions.WebSocketServerExtensio
 import io.netty.handler.codec.http.websocketx.extensions.compression.PerMessageDeflateServerExtensionHandshaker;
 
 /**
- * R15 wire: the size of game messages on the wire (docs/QA-R14/review-wire.md).
+ * R15 wire: the size of game messages on the wire.
  *
  * 1. Compression: WebSocket "permessage-deflate" (RFC 7692) on the game WebSocket (WebSocketServer) and on the friends'
  *    home-network listener (OnlineHost). Browsers ask for it on their own and inflate transparently; a client that does

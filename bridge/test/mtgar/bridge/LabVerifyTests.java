@@ -6,7 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * R15 lab-verify: regressions from the live Deck Lab review (docs/QA-R14/review-lab-verify.md).
+ * R15 lab-verify: regressions from the live Deck Lab review.
  *   labResultsPrune  the results folder keeps the newest Report.KEEP_REPORTS automatic reports; renamed folders and
  *                    folders the user added anything to are never deleted
  */

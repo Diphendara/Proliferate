@@ -284,7 +284,7 @@ export function createFriends(o) {
     b.type = 'button'; b.title = tipOf(); b.setAttribute('aria-label', 'Friends'); b.setAttribute('aria-expanded', 'false');
     b.onclick = () => { if (talking()) closePanel(); else openPanel(); };   // (the click goes on: on a phone it closes the More menu)
     bar.insertBefore(b, bar.querySelector('.tw-b-log'));
-    // 0.3.6 (owner): the sound of the game over a friend's voice: one click, no settings
+    // 0.3.6: the sound of the game over a friend's voice: one click, no settings
     const v = el('button', 'tw-ibtn tw-b-sound', SPEAKER);
     v.type = 'button'; v.title = 'How loud the game is. It starts low when you play with others, so you can hear each other.'; v.setAttribute('aria-label', 'Game volume'); v.setAttribute('aria-expanded', 'false');
     v.onclick = () => { if (panel?.classList.contains('tw-soundbox')) closePanel(); else openSound(); };

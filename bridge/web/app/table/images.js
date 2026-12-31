@@ -214,7 +214,7 @@ const copied = c => c && c.copyOf && c.copyOf.name && !c.faceDown ? { ...c.copyO
 export function imageUrl(card) {
   card = copied(card);
   if (card && card.picName != null) { if (!card.picName) return Promise.resolve(null); card = printed(card); }   // 0.3.3 (G-4): a Room with both doors locked
-  // R15 live-owner: a hidden card has no picture (it asked Scryfall for "(hidden)": a 404 in the console)
+  // R15 live-table: a hidden card has no picture (it asked Scryfall for "(hidden)": a 404 in the console)
   if (!card || !card.name || /^\(hidden( card)?\)$/i.test(card.name)) return Promise.resolve(null);
   // R15 live-modes: a rules object with no card types and no printing (Forge's "Planar Dice" effect) has no picture either
   if (!isKeyed(card) && !card.set && !card.token && Array.isArray(card.types) && !card.types.length) return Promise.resolve(null);

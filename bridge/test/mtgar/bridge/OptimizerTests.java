@@ -8,7 +8,7 @@ import com.google.gson.JsonObject;
 
 /**
  * R11 optimizer tests (run from LiveTests: "optimizerScores", "optimizerInsights"): the Optimize tab's rings and
- * insights (Optimizer.java) on the owner's Firesong v6b list, plus the anchor formula itself.
+ * insights (Optimizer.java) on a player's Firesong v6b list, plus the anchor formula itself.
  */
 final class OptimizerTests {
     private OptimizerTests() {}
@@ -151,7 +151,7 @@ final class OptimizerTests {
     }
 
     /**
-     * 2026-12-18 (owner: "$24 to get to bracket 5 is unrealistic with the unpriced cards"): /cards/collection returns
+     * 2026-12-18: /cards/collection returns
      * Mox Diamond as its Magic Online-only Tempest Remastered printing (no USD price). The cheapest paper printing is
      * used instead, a "no price" answer is only fresh after that search ran, and a card with no paper price stays unpriced.
      */

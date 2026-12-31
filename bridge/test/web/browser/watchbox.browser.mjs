@@ -40,7 +40,7 @@ for (const [w, h, players, phone] of [[1366, 700, 4], [1920, 1080, 4], [1920, 10
   }
   if (!phone) eq(name + 'the same height for a short and a middle play, and back after a long one', [heights[1], heights[3]], [heights[0], heights[0]]);
   if (w === 1920) eq(name + 'the earlier plays stay in sight', (await look()).lines, 4);
-  if (w === 1920 && players === 4) {   // the owner's picture: once the box had been taller it stayed so, over the stack
+  if (w === 1920 && players === 4) {   // a player's picture: once the box had been taller it stayed so, over the stack
     await p.evaluate(() => { document.querySelector('.tw-wcap').style.minHeight = '290px'; }); await sleep(300); await p.evaluate(() => { document.querySelector('.tw-wcap').style.minHeight = ''; }); await sleep(300); await say(mid);
     const r = await look(); eq(name + 'the box was tall for a moment: apart again, the usual height', [r.overlap, r.h], [false, heights[0]]);
     if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `D-${TAG}-owner-${n}.png`) });

@@ -21,7 +21,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
- * 0.3.2 (owner: "roll a tournament mode into 0.3.2 ... available, but not forced"): an AI-only event for 4 to 32 decks.
+ * 0.3.2: an AI-only event for 4 to 32 decks.
  * Rounds of 4-player pods (3-player pods when the count is not a multiple of 4), drawn at random in round 1 and by
  * points after that, then (optionally) the top 4 play a final table. Points per game: win 3, draw 1, loss 0; ties: most
  * wins, then the lower average winning round, then the seed's draw order.
@@ -395,7 +395,7 @@ final class Tournament {
      * Seconds one 4-player AI game takes on this PC on one thread, from the newest finished 4-player Test vs AI runs in the
      * results folder (0.3.3: 3-player runs, cancelled runs and the quick low-cap runs saved before 0.3.2, which have no
      * "source", are left out; Strong AI runs are averaged on their own: "strongGameThreadSeconds"):
-     * seconds x threads / games of each, averaged over up to 8 runs. Measured 2026-12-21 on the owner's PC:
+     * seconds x threads / games of each, averaged over up to 8 runs. Measured 2026-12-21 on the test PC:
      * 8 games, 2 at once, 351 s = about 88 s per game-thread; used when there is no run yet.
      */
     static final double DEFAULT_GAME_THREAD_SECONDS = 88;

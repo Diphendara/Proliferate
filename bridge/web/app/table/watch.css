@@ -6,7 +6,7 @@
 .tw-watching .tw-b-concede, .tw-watching .tw-b-metrics, .tw-watching .tw-outbar, .tw-watching .tw-holdbar, .tw-watching .tw-playzone,
 .tw-watching .tw-yieldbtn { display: none !important; }
 .tw-watching .tw-actions { justify-content: space-between; gap: 6px; overflow: hidden; }
-/* 0.3.6 (owner): the words ran into the corner ornaments */
+/* 0.3.6: the words ran into the corner ornaments */
 .tw-table.tw-watching:not(.tw-m) .tw-actions { padding: 12px 16px; }
 /* one column at the right: the stack, and under it this box, equally wide. Where the box is taller than its row the stack ends
    above it (table.css .tw-dock-grow), and no card of the board lies in the column. */

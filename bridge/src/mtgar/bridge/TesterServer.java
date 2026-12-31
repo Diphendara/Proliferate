@@ -127,7 +127,7 @@ public final class TesterServer {
     }
 
     /**
-     * R21 android (docs/ANDROID-PLAN.md 3.2): the app server for a host that serves HTTP itself (the Android app's Netty
+     * R21 android: the app server for a host that serves HTTP itself (the Android app's Netty
      * front): the same routes as "java bridge/Launcher.java app", with the app's own folders. The host passes every
      * request to dispatch(). wsPort = the game WebSocket's port; prefs / records = the settings mirror and the records
      * file (null = off). Call loadForge(true) on a background thread afterwards.
@@ -287,7 +287,7 @@ public final class TesterServer {
 
     /** The app window profile's lockfile (--window-lock), or null. While a browser holds it the window is not closed. */
     volatile java.nio.file.Path windowLock;
-    /** --quiet true: the page plays no sound (automated test games; the owner hears test audio otherwise). */
+    /** --quiet true: the page plays no sound (automated test games; test audio is heard otherwise). */
     volatile boolean quiet = false;
 
     /**
@@ -326,8 +326,7 @@ public final class TesterServer {
                 // wait kept the files locked, so unzipping an update over the folder failed ("being used by another process")
                 if (pageClosed) {
                     if (System.currentTimeMillis() - pageClosedAt < (playing && !watched() ? GAME_GRACE_MS : closeGraceMs)) continue;
-                    // 2026-12-17 evening (owner: Watch AI stuck on "Connecting...", the server had exited 13 s after the
-                    // game started): Edge can restart itself mid-session; the old page says goodbye, the reopened
+                    // 2026-12-17 evening: Edge can restart itself mid-session; the old page says goodbye, the reopened
                     // window can take longer than the grace. While its browser still holds the app profile, stay.
                     if (windowLock != null && ProliferateMain.profileInUse(windowLock)) continue;
                     // 2026-12-18 QA S-M1: a deck test used to keep the server (and the folder's files) alive with no
@@ -340,7 +339,7 @@ public final class TesterServer {
                     }
                 } else {
                     if (idle < seconds || testing || (playing && idle < 6L * seconds)) continue;
-                    // 0.3.1 (owner: "server has stopped" with the window still open after ~30 min in the background):
+                    // 0.3.1:
                     // Chrome and Edge slow down or freeze a minimised or covered window's page, so it can stop calling
                     // for longer than any limit. While the window's browser still holds the app profile, the window is
                     // open: keep the server.
@@ -367,7 +366,7 @@ public final class TesterServer {
             "edhrec.com", "tcgplayer.com", "cardkingdom.com", "cardmarket.com",
             "youtube.com", "youtu.be",
             "proliferatemtg.com",
-            "discord.gg", "discord.com");   // 0.3.3: Report a bug opens the Discord #bug-reports invite   // 2026-12-20 Mac app: the download page (AppUpdate.DOWNLOAD_PAGE)   // 2026-12-20 owner: the Proliferate channel and its videos (common/store.js)
+            "discord.gg", "discord.com");   // 0.3.3: Report a bug opens the Discord #bug-reports invite   // 2026-12-20 Mac app: the download page (AppUpdate.DOWNLOAD_PAGE)   // 2026-12-20: the Proliferate channel and its videos (common/store.js)
 
     /** The link to open in the default browser, or null: https only, an OUTSIDE_HOSTS site, default port, no user
      *  name, and nothing that could split or quote the command-line argument it becomes. */
@@ -573,7 +572,7 @@ public final class TesterServer {
             JsonObject people = app == null ? null : app.friendsNews();
             if (people != null) st.add("people", people);   // 0.3.6: invites and friend requests, said on every page (common/friendnews.js)
             st.addProperty("restartable", AppServer.restartable);   // 2026-12-18: the launcher can restart the server
-            if (Platform.ANDROID) {   // R21 android: what a phone allows (docs/ANDROID-PLAN.md 3.9)
+            if (Platform.ANDROID) {   // R21 android: what a phone allows
                 JsonObject lim = new JsonObject();
                 lim.addProperty("maxGames", Platform.ANDROID_MAX_GAMES);
                 lim.addProperty("gameThreads", maxGameThreads());
@@ -1236,7 +1235,7 @@ public final class TesterServer {
      * is still cast. Strong AI
      * (Flat Monte Carlo) may still try them through its rollouts. Main deck only, sorted, each name once. 0.3.4: without the
      * ones it plays after all (SmartAi.playsAnyway: Flicker, Conjurer's Closet; 0.3.6 lands, counterspells and SmartCasts' list).
-     * Only for our own reports and tests: no page shows it (owner, Dec 24, 2026).
+     * Only for our own reports and tests: no page shows it (Dec 24, 2026).
      */
     static JsonArray aiSkips(forge.deck.Deck d) {
         java.util.TreeSet<String> names = new java.util.TreeSet<>();
@@ -1306,7 +1305,7 @@ public final class TesterServer {
         // "houseRules":true (the run is then tagged and kept out of the deck's measured games); rivals are unchanged
         cfg.houseRules = HouseRules.flag(req);
         String fmt = req.has("format") ? req.get("format").getAsString().toLowerCase() : "commander";
-        // 2026-12-18 owner: a Commander-format test never runs your deck without its commander: say so at once (a deck
+        // 2026-12-18: a Commander-format test never runs your deck without its commander: say so at once (a deck
         // file with none used to fail only inside the test thread; a precon / .dck file without one was played as is).
         // 0.3.2 (AI vs AI with your decks): every seat that holds one of your decks is checked, not only seat 1, and the
         // message names the seat. Precons and random seats are Forge's own lists: not checked.
@@ -1353,7 +1352,7 @@ public final class TesterServer {
      * heap came close to the out-of-memory exit (1.3 GB live on a 2 GB heap, measured).
      */
     static int maxGameThreads() {
-        if (Platform.ANDROID || Memory.smallHeap()) return 1;   // R21 android: one game at a time on a phone (heap, docs/ANDROID-PLAN.md 3.8); R21 memory: any small heap
+        if (Platform.ANDROID || Memory.smallHeap()) return 1;   // R21 android: one game at a time on a phone (heap, the project notes); R21 memory: any small heap
         return Math.max(1, Math.min(16, Runtime.getRuntime().availableProcessors() - 2));
     }
 

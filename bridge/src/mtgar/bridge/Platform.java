@@ -8,7 +8,7 @@ import java.util.function.Supplier;
 import forge.gui.interfaces.IGuiBase;
 
 /**
- * R21 arch: the seams between the desktop app and other hosts (the Android app, docs/ANDROID-PLAN.md). Only what a
+ * R21 arch: the seams between the desktop app and other hosts (the Android app, the project notes). Only what a
  * host must be able to replace lives here; the desktop behaviour is the default and does not change.
  *
  *   forgeGui   Forge's IGuiBase. Desktop: forge.GuiDesktop (Swing classes, headless). Android has no Swing, so the
@@ -75,7 +75,7 @@ public final class Platform {
         return ANDROID ? "android" : "desktop";
     }
 
-    /** R21 android: most Test vs AI games one run may ask for on a phone (heap and speed, docs/ANDROID-PLAN.md 3.9). */
+    /** R21 android: most Test vs AI games one run may ask for on a phone (heap and speed, the project notes). */
     public static final int ANDROID_MAX_GAMES = 50;
 
     private static volatile IntConsumer exit = System::exit;

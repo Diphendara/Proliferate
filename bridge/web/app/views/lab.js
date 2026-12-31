@@ -43,7 +43,7 @@ const LAB_CSS = `
 @container labpanel (max-width: 1000px) { .lab .ov-extra { grid-template-columns: minmax(0, 1fr); } }
 @container labpanel (max-width: 520px) { .lab .stat-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .lab .bk-notes li, .lab .bk-list { overflow-wrap: anywhere; }
-/* 0.3.6 (owner): a wide window shows the whole overview at once: the deck on the left, its bracket on the right */
+/* 0.3.6: a wide window shows the whole overview at once: the deck on the left, its bracket on the right */
 @container labpanel (min-width: 1001px) {
   .lab .ov-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.9fr); grid-template-rows: auto 1fr; grid-template-areas: "curve types bk" "rg rg bk"; gap: 20px 24px; align-items: start; }
   .lab .ov-main:has(.ov-cmd) { grid-template-areas: "cmd types bk" "curve rg bk"; }
@@ -62,7 +62,7 @@ const LAB_CSS = `
   .lab .ov-main:has(.bk-card[hidden]) { grid-template-areas: "curve types rg"; }
   .lab .ov-main:has(.ov-cmd):has(.bk-card[hidden]) { grid-template-rows: auto auto; grid-template-areas: "cmd cmd rg" "curve types rg"; }
 }
-/* 0.3.6 (owner): the list ends where the window ends, whatever notes stand above it */
+/* 0.3.6: the list ends where the window ends, whatever notes stand above it */
 @container labview (min-width: 901px) {
   .lab .left { display: flex; flex-direction: column; height: calc(100vh - 150px); min-height: max-content; }
   .lab .left > :not(#editor) { flex: none; }
@@ -109,14 +109,14 @@ html:not(.phone) .lab .editor > textarea { order: 2; }
   html:not(.phone) .lab .left #editor:not(.m-text) > .m-ed { flex: 1 1 0; min-height: 240px; }
   html:not(.phone) .lab .m-ed-rows { flex: 1 1 0; min-height: 0; max-height: none; }
 }
-/* R17 lab (owner: "clean and symmetrical"): a narrow analysis panel keeps the five tabs on one row */
+/* R17 lab: a narrow analysis panel keeps the five tabs on one row */
 @container labpanel (max-width: 720px) { .lab .tabs button { padding: 10px 9px; gap: 6px; } }
 /* R17 lab: Overview's bracket and recent-games boxes are the same height */
 .lab .ov-extra { align-items: stretch; }
 .lab .ov-extra > .rg-card { align-self: start; }   /* 2026-12-18 QA F21: a short game list no longer becomes a tall empty box beside the bracket */
 .lab .bk-table .bk-fit td .tiny { display: block; white-space: normal; }   /* 2026-12-18 QA F21: "(and theme)" under "Yes", not over the next cell */
 .lab .ov-extra > [hidden] + .rg-card { grid-column: 1 / -1; }   /* no bracket box (not Commander): recent games fills the row */
-/* R17 lab (owner: "the windows are all shifted, some are small ... overlap at the bottom"): Real curve is one grid. Both
+/* R17 lab: Real curve is one grid. Both
    rows share the same two columns, boxes in a row are the same height, every box title sits on the same line. */
 .lab .rc-main, .lab .rc-bottom { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); align-items: stretch; }
 @container labpanel (max-width: 900px) { .lab .rc-main, .lab .rc-bottom { grid-template-columns: minmax(0, 1fr); } }
@@ -139,7 +139,7 @@ html:not(.phone) .lab .editor > textarea { order: 2; }
 export async function render(view, params) {
   const draft = loadDraft() || { name: 'New deck', text: '', format: 'commander', commanders: [] };
   Object.assign(draft, goOn(draft));   // 0.3.3: opened from the saved deck, or a list never saved: a line of changes of its own
-  // R18 lab (owner: "It should restart on Overview every single time"): every visit opens on Overview. A tab named in
+  // R18 lab: every visit opens on Overview. A tab named in
   // the address (a link such as #/lab?tab=optimize) opens that tab once. Exception, checked at the end of render(): a
   // test that is running, or Test vs AI results not seen yet, open Test vs AI. (QA #26 used to reopen the tab you left.)
   const TABS = ['overview', 'cards', 'curve', 'optimize', 'hand', 'test'];   // R10 real curve: + 'curve'; R11 optimizer: + 'optimize'
@@ -202,7 +202,7 @@ export async function render(view, params) {
   const drawCrumb = () => { $('#crumb').innerHTML = testOnly ? 'Test vs AI' : `Deck Lab${draft.file ? ` · <span class="dim" style="text-transform:none;letter-spacing:0">${esc(draft.file)}</span>` : ''}`; $('#crumb').title = !testOnly && draft.file ? draft.file : ''; $('#pasteNew').hidden = !draft.file; $('#pasteNew').previousElementSibling.hidden = !!draft.file; };   // 2026-12-18 QA F8: one line, "…" (app.css), the full name as tooltip
   drawCrumb();
 
-  // 2026-12-18 owner: the Deck Lab opens on Commander every time, whatever format was used last (the draft remembers
+  // 2026-12-18: the Deck Lab opens on Commander every time, whatever format was used last (the draft remembers
   // it, but only a link that names a format, #/lab?format=..., opens another). Switching is for this visit only.
   const state = { format: FORMATS.some(f => f.id === (params && params.format)) ? params.format : 'commander' };
   $('#editor').addEventListener('beforeinput', e => { if (e.target.matches('textarea.list') && startsOver(e)) Object.assign(draft, goOn()); });   // 0.3.3 (lost data): another list from here on
@@ -295,7 +295,7 @@ export async function render(view, params) {
   const drawLegalIn = mountLegalIn($('#legalIn'), () => state.format, () => { if (ed.text().trim()) ed.check(); });   // fb-0024
   view.querySelectorAll('[data-format]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.format === state.format)));
 
-  // 2026-12-18 owner: a commander picked in the Commander box under the list lived only in this page (the draft), so
+  // 2026-12-18: a commander picked in the Commander box under the list lived only in this page (the draft), so
   // Save wrote the list without it and the deck file had no commander (its tile showed a letter, Play could not start
   // it as Commander). The pick is now written into the list itself (*CMDR* on its line) before Save / Play this deck.
   // 0.3.3: with the server's check of this exact text (asked for when there is none yet), and {text, kept}: kept = false
@@ -366,7 +366,7 @@ export async function render(view, params) {
     else Object.assign(lobby, { youMode: 'paste', text, textOwn: false, textShown: [], textLine: { line: draft.line, over: draft.over }, textCommanders: kept ? [] : [...ed.commanders], textFrom: draft.file ? { file: draft.file, text, base: draft.base, line: draft.line, over: draft.over } : null });   // 0.3.3 (hunt): the picks are in the text; an older list's pick became the commander
     lobby.practice = false;   // R15 final-shell: Play this deck means a game; Practice stays an explicit choice in setup
     saveLobby(lobby);
-    // 2026-12-18 owner: Play setup opens on Commander (40 life, 3 rivals) by itself; another format shown here is
+    // 2026-12-18: Play setup opens on Commander (40 life, 3 rivals) by itself; another format shown here is
     // named in the link, so Play opens in it for this game (views/play.js: nothing about the format is remembered)
     location.hash = state.format === 'commander' ? '#/play' : `#/play?format=${encodeURIComponent(state.format)}`;
   };

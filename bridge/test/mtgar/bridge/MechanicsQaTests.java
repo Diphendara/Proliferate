@@ -16,7 +16,7 @@ import com.google.gson.JsonParser;
 /**
  * R15 boards-c: unusual questions put to the HUMAN seat (mechanics scenarios, set 2). Both seats are scripted bridge
  * seats, so an opponent's card can put a question to "You" (Fact or Fiction, Browbeat, edicts, votes, Rhystic Study,
- * Smothering Tithe...). Scenarios: bridge/scenarios/mech-*.state. Report: docs/QA-R14/review-boards-c.md.
+ * Smothering Tithe...). Scenarios: bridge/scenarios/mech-*.state. Report: the project notes
  */
 final class MechanicsQaTests {
     private MechanicsQaTests() {}

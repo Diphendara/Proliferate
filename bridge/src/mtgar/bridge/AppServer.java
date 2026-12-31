@@ -25,7 +25,7 @@ import forge.game.GameType;
 
 /**
  * The desktop app's routes, added to the deck tester's web server (TesterServer, 127.0.0.1:7778) by
- * "java bridge/Launcher.java app". See docs/APP-PLAN.md and docs/APP-API.md.
+ * "java bridge/Launcher.java app". See the project notes and docs/APP-API.md.
  *   GET  /app/...            the single-page app (bridge/web/app/), read per request (edit + refresh)
  *   GET  /pic?set=&name=&art=   a card image from the Forge / NeoForge caches (404 = not downloaded); &token=key for tokens
  *   POST /api/deck/save      {"name","text","overwrite"} -> my-decks/<name>.txt
@@ -151,7 +151,7 @@ public final class AppServer {
             }
             json(ex, out);
         } else if (path.equals("/api/app/restart") && method.equals("POST")) {
-            // 2026-12-18 (owner): "Restart now" after a card update. The launcher (ProliferateMain) starts the server
+            // 2026-12-18: "Restart now" after a card update. The launcher (ProliferateMain) starts the server
             // again when it ends with RESTART_EXIT; staged card updates go in as it starts (CardSync.applyPending).
             if (!restartable) {
                 json(ex, error("Close Proliferate and start it again to finish (this copy was not started by the Proliferate launcher)."));
@@ -473,7 +473,7 @@ public final class AppServer {
     }
 
     /**
-     * 2026-12-17 (owner: "a non-intrusive way to download a log ... load it up into an AI or watch a play-by-play"):
+     * 2026-12-17:
      * GET /api/game/log = the current or just-finished game as one plain-text file: who played which deck, how and when
      * each player went out, the spells each player cast, the deck lists (deckLists) and the engine's whole play-by-play (the
      * table's own log keeps only its last 900 lines). Only on this computer (sameComputer, like every route).
@@ -686,7 +686,7 @@ public final class AppServer {
     }
 
     /**
-     * 0.3.3 (a log saved during the game had everyone's deck list; owner's rule): the log's DECK LISTS part for the player in
+     * 0.3.3 (a log saved during the game had everyone's deck list): the log's DECK LISTS part for the player in
      * seat "asker" (0 = seat 1; -1 = nobody, a watched game). While the game runs, also after that player is out of it: only
      * their own list. After it: the AIs' lists too. Another person's list never: the app shows it to nobody, and a saved log
      * can end up in a public bug report.
@@ -1291,7 +1291,7 @@ public final class AppServer {
 
     // ------------------------------------------------------------------ games
 
-    /** POST /api/game/start (body: see docs/APP-PLAN.md). Answers at once; the game waits for the client to join. */
+    /** POST /api/game/start (body: see the project notes). Answers at once; the game waits for the client to join. */
     synchronized JsonObject start(JsonObject req) {
         try {
             LiveGame.initForge();
@@ -1354,7 +1354,7 @@ public final class AppServer {
             }
             // 2026-12-17: the format's banned list. Your deck: only with the house rule. An AI rival's list you pasted or
             // picked from your files: never (house rules cover your own deck); precons and random decks are as before.
-            // 2026-12-18 owner: a Commander-style game never starts without your commander (Play setup, Home and the
+            // 2026-12-18: a Commander-style game never starts without your commander (Play setup, Home and the
             // Deck Lab block it first; this is the backstop, e.g. for a .dck or precon file with no commander section)
             String commanderProblem = commanderProblem(fspec, decks);
             if (commanderProblem != null) return error(commanderProblem);
@@ -1402,7 +1402,7 @@ public final class AppServer {
     }
 
     /**
-     * 2026-12-18 owner: why a game in a format played with commanders (Commander, Brawl, Oathbreaker...) may not start
+     * 2026-12-18: why a game in a format played with commanders (Commander, Brawl, Oathbreaker...) may not start
      * with seat 1's deck (yours, or your AI's when watching), or null: the deck has no commander.
      */
     static String commanderProblem(Formats.Spec fspec, List<Deck> decks) {

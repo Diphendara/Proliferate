@@ -286,7 +286,7 @@ jobs:
           again=""; skipped=""
           for t in $(cat names.txt); do
             if grep -qE "^PASS $t( |$)" live-tests.txt; then continue; fi
-            # tests built on the owner's own deck (my-decks/firesong-v6b.txt, not in the repository) cannot run here
+            # tests built on a private deck (my-decks/firesong-v6b.txt, not in the repository) cannot run here
             if grep -qE "^FAIL $t:.*my-decks/firesong-v6b.txt exists" live-tests.txt; then skipped="$skipped $t"; else again="$again $t"; fi
           done
           still=""
@@ -309,7 +309,7 @@ jobs:
           fi
           echo $all $mine $((mine - failed - left)) $failed $left > counts.txt
           echo "${still# }" > still.txt
-          line="Part $PART: $mine on the list = $((mine - failed - left)) passed + $failed failed + $left skipped (they need the owner's own deck:$skipped)"
+          line="Part $PART: $mine on the list = $((mine - failed - left)) passed + $failed failed + $left skipped (they need a private deck:$skipped)"
           if [ -n "$again" ]; then line="$line; repeated:$again"; fi
           echo "$line"; echo "$line" >> "$GITHUB_STEP_SUMMARY"
           if [ -z "$still" ]; then exit 0; fi
@@ -648,7 +648,7 @@ jobs:
           passed=0; failed=""; missing=""; skipped=""
           for t in "${names[@]}"; do
             if grep -qE "^PASS $t( |$)" live-tests.txt; then passed=$((passed + 1))
-            # tests built on the owner's own deck (not in the repository) cannot run here
+            # tests built on a private deck (not in the repository) cannot run here
             elif grep -qE "^FAIL $t:.*my-decks/firesong-v6b.txt exists" live-tests.txt; then skipped="$skipped $t"
             elif grep -qE "^FAIL $t:" live-tests.txt; then failed="$failed $t"
             else missing="$missing $t"; fi
@@ -656,7 +656,7 @@ jobs:
           n=$(echo $failed | wc -w); m=$(echo $missing | wc -w); k=$(echo $skipped | wc -w)
           echo "${#names[@]} $passed $n $k $m" > counts.txt
           say "Windows part $PART: ${#names[@]} on the list = $passed passed + $n failed + $k skipped + $m without a result"
-          if [ -n "$skipped" ]; then say "Skipped, they need the owner's own deck (my-decks/firesong-v6b.txt, not in the repository):$skipped"; fi
+          if [ -n "$skipped" ]; then say "Skipped, they need a private deck (my-decks/firesong-v6b.txt, not in the repository):$skipped"; fi
           if [ -n "$missing" ]; then say "No result:$missing"; fi
           if ! grep -qE '^(ALL LIVE TESTS PASSED|[0-9]+ LIVE TEST\(S\) FAILED)' live-tests.txt; then say "The run ended half-way"; m=$((m + 1)); fi
           still=0

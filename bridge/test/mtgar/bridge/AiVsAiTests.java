@@ -12,8 +12,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
- * 0.3.2 (Savon / owner: "importing your decks and then having the options to pick which one plays the other. Being able
- * to select 4 AI players with the decks you imported and/or precons"). Registered in LiveTests.
+ * 0.3.2. Registered in LiveTests.
  *   aiVsAiSeatStandings    the summary's "seats": one row per seat, a mirror deck counted per seat, W + L + D = games in
  *                          every row, a random seat named "Random precon" (synthetic games, no Forge)
  *   aiVsAiHistory          Past runs (/api/test-history) lists Test vs AI's runs newest first with their standings, leaves

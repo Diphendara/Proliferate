@@ -3,8 +3,7 @@
 # Each sound has 2-4 variants (different seeds, micro-variation in timing, material and pitch of non-tonal layers).
 # Output: <name>_<n>.ogg (mono, Ogg Vorbis) + manifest.json {name: {"v": variants, "gain": dB}}.
 #
-# R10 palette ("clean earcons"). Owner feedback on R8: "just thumps, muted, stock and generic; a hit should be a mild,
-# clean slash; gaining life should sound positive". Diagnosis (measured, see the R10 report): R8 put every sound through
+# R10 palette ("clean earcons"). Diagnosis (measured, see the R10 report): R8 put every sound through
 # a 3.5-7.5 kHz low-pass AND a -3 dB dip at 3.2 kHz, used felt mallets 2-4 ms wide (which filter their own attack),
 # and built most cues on 50-200 Hz bodies (felt board, frame drum, 48 Hz thump) - hits had 77-91 % of their energy
 # below 200 Hz and a spectral centroid of 130-350 Hz. R10 rules:

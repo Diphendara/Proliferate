@@ -1326,7 +1326,7 @@ final class Reliability033Tests {
         LiveTests.check(o[0] == 2 && ownSaid[0] != null && ownSaid[0].contains("Last try was invalid"), "your own Juggernaut must still attack: " + o[0] + " / " + ownSaid[0]);
     }
 
-    /** 0.3.6 (owner: "it auto-timed out before I had a chance to even see what that card was"): cards you look at are marked, the other player gets nothing. */
+    /** 0.3.6: cards you look at are marked, the other player gets nothing. */
     static void lookStays() throws Exception {
         MechanicsQaTests.Recorder a = seat(null, "{'kind':'priority','pick':'Orcish Spy'}", "{'kind':'target','pick':'Opponent'}"), o = MechanicsQaTests.rec();
         MechanicsQaTests.play("look-top.state", false, null, null, a, o, 25);

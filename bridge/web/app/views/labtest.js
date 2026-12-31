@@ -16,7 +16,7 @@ import { bindWatchButton, noCommanderText } from './labwatch.js';   // R18 watch
 const nGames = n => `${n} game${+n === 1 ? '' : 's'}`;
 
 /**
- * R14 final (owner: "If I want to test something with the AI, I should be able to click which deck I want to test"):
+ * R14 final:
  * Test vs AI starts with a deck choice: your decks (tiles with commander art and bracket), a precon, or the list open
  * in the Deck Lab. onPick({spec, label}): spec is what /api/run takes ("file.txt", "precon:Name") or "lab".
  */
@@ -60,7 +60,7 @@ const QUICK_GAMES = [1, 5, 10, 20, 25];   // 0.3.2 (Savon): quick game counts ne
 // "instant draws" that looked like a real result). 0 = no cap. Commander games need more rounds than 1v1.
 const MIN_ROUNDS = { commander: 8, constructed: 6 };
 const MIN_MINUTES = 2;
-// R18 lab: the defaults, and the round cap below which a test warns. Measured (docs/QA-R14/r18-lab.md): 16 4-player
+// R18 lab: the defaults, and the round cap below which a test warns. Measured: 16 4-player
 // random-precon games with no cap ended in rounds 9-18 (median 13.5), so 25 lets every game finish and still stops a
 // stuck one; a cap under 20 cuts real games short.
 const DEFAULTS = { games: 20, threads: 2, strongAi: false, opps: ['random', 'random', 'random'], oppCount: null,
@@ -160,7 +160,7 @@ export function renderTest(body, ctx) {
     const box = $('#opps');
     box.innerHTML = '';
     for (let i = 0; i < n; i++) {
-      // 0.3.2 (owner: "pick which one plays the other"): your own decks can sit in any seat too, mirrors included
+      // 0.3.2: your own decks can sit in any seat too, mirrors included
       const sel = h(`<select aria-label="Opponent ${i + 1} (seat ${i + 2})"><option value="random">Random precon (new each game)</option>
         ${mine.length ? `<optgroup label="My decks">${deckItems(mine).map(f => `<option value="${esc(f.value)}">${esc(f.label)}</option>`).join('')}</optgroup>` : ''}
         ${preconOptions(precons, esc)}</select>`);
@@ -549,7 +549,7 @@ function failWords(m) {
 }
 
 const RES_CSS_ID = 'labtest-css-r18';
-// R18 lab (owner: "look at that 2%, look how big that is compared to everything"): equal tiles, no giant number
+// R18 lab: equal tiles, no giant number
 const RES_CSS = `
 .tres-head { align-items: flex-start; flex-wrap: nowrap; gap: 12px; margin-bottom: 14px; }
 .tres-head > .btn { flex: none; }
@@ -576,7 +576,7 @@ html.phone .tpast-row > span { min-width: 0; overflow-wrap: anywhere; }
 }`;
 
 /**
- * 0.3.2 (Savon / owner: "pick which one plays the other"): one row per seat, so a mirror match counts each seat on its
+ * 0.3.2: one row per seat, so a mirror match counts each seat on its
  * own (wins + losses + draws = games in every row). seats = summary.seats from the server.
  */
 export function standingsTable(seats, games) {

@@ -18,7 +18,7 @@ import forge.game.player.Player;
 import forge.game.zone.ZoneType;
 
 /**
- * Play with friends: everybody sees their hand and decides at the same time (owner, Dec 26, 2026). Forge asks one player after the other,
+ * Play with friends: everybody sees their hand and decides at the same time (Dec 26, 2026). Forge asks one player after the other,
  * and whoever wasn't first looked at an empty table for as long as the others thought.
  *
  * The game's thread still does everything that happens in the game: shuffles, draws, cards to the bottom. Each open question has a thread

@@ -175,7 +175,7 @@ export function createInspector(ctx) {
     // R8: a press (click or the start of a drag) hides the preview at once and cancels a pending one
     e.addEventListener('pointerdown', () => hide());
     e._insp = true;   // a finger held on it: see "a finger held" below
-    // R8 (owner): right-click opens the detail panel; right-click on the same card again (or anywhere else) closes it,
+    // R8: right-click opens the detail panel; right-click on the same card again (or anywhere else) closes it,
     // another card switches to it. While an arrow is live the arrow layer puts it away first (arrows.js), then this runs.
     e.addEventListener('contextmenu', ev => {
       if (ctx.arrows.aiming && !e.closest('.tw-modal, .tw-pin, .tw-viewer')) return;
@@ -186,7 +186,7 @@ export function createInspector(ctx) {
   // ---------------------------------------------------------------- a finger held (R21 mtable, R27 touch; 0.3.6: one place for it)
   // A finger has no hover: held still for LONG_MS on a card it opens the card's details (touch.js touchLongPress), on a card
   // chip in the details the big preview. What opened stays when the finger lifts, and lifting it does nothing else.
-  // 0.3.6 (owner, on an Android phone: "it flashes for a second and then goes away"): Android sends its own contextmenu a moment
+  // 0.3.6: Android sends its own contextmenu a moment
   // after LONG_MS. By then the details lie under the finger, so it was taken for a right-click beside a card, which closes them.
   // A finger's contextmenu now never reaches the table: it only opens the details if they are not open yet.
   // A slow phone is often still busy drawing when the finger comes down: how long it was held is read from the events' own
@@ -272,7 +272,7 @@ export function createInspector(ctx) {
     preview.classList.remove('tw-in'); void preview.offsetWidth; preview.classList.add('tw-in');
   }
   /**
-   * Round 8 (owner): the preview always shows in ONE place: centred horizontally, its bottom edge just above the
+   * Round 8: the preview always shows in ONE place: centred horizontally, its bottom edge just above the
    * bottom band (your hand and the decision dock), for every card hovered anywhere. It is never drawn over the card
    * being hovered nor over an open question's buttons: only then (e.g. a card of your own battlefield right above the
    * hand) it moves to the second fixed spot, centred under the top bar. Never left/right of the card.
@@ -286,7 +286,7 @@ export function createInspector(ctx) {
     const topEl = root.querySelector('.tw-top'), botEl = root.querySelector('.tw-bottom');
     const top = (topEl ? rel(topEl.getBoundingClientRect()).b : 46) + 6;
     const bottomTop = botEl && botEl.offsetHeight ? rel(botEl.getBoundingClientRect()).t : R.height;
-    // R19 layout (owner: the preview covered the top of the middle hand cards): the hand is an arc whose middle cards
+    // R19 layout (the preview covered the top of the middle hand cards): the hand is an arc whose middle cards
     // rise above the bottom band, and a hovered card lifts 30% and grows 16% (table.css). The floor is the highest
     // point any hovered hand card can reach (plus its "why" chip when the hand shows those), so the one fixed spot
     // clears every card of the arc at every hand size; it does not depend on which card is hovered.
@@ -415,7 +415,7 @@ export function createInspector(ctx) {
     pin.classList.remove('tw-in'); void pin.offsetWidth; pin.classList.add('tw-in');
   }
   function closePin() { pin.hidden = true; pinnedId = null; }
-  // R8 (owner): the panel closes with a left click anywhere outside it, a right-click anywhere (cards switch or
+  // R8: the panel closes with a left click anywhere outside it, a right-click anywhere (cards switch or
   // close through their own handler above), or Esc (table.js). The click still does what it does (non-modal).
   root.addEventListener('pointerdown', ev => {
     if (pin.hidden || ev.button !== 0 || ev.target.closest?.('.tw-pin')) return;

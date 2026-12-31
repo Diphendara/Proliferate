@@ -408,7 +408,7 @@ export function renderOptimize(body, ctx) {
     const gain = c.gain ? `<span class="op-gain ${c.gain > 0 ? 'up' : 'down'}" title="${esc(c.ringLabel)} ring, points${c.role === 'tutor' ? '. It counts cards that draw and cards that search your library' : ''}">${c.gain > 0 ? '+' + c.gain : '−' + (-c.gain)} ${esc(c.role === 'tutor' && c.ring === 'draw' ? 'tutor' : shortRing(c.ringLabel))}</span>` : '';   // R19 screens: a real minus, as in the score table below
     const syn = c.synergy ? `<div>Synergy: ${esc(c.synergy.label)}</div>` : (c.onPlan ? '<div>Part of this style\'s plan.</div>' : '');
     const buy = c.action === 'add' && !c.owned ? `<a class="op-buy" href="${esc(buyLink(c))}" target="_blank" rel="noopener" title="Shops set their own prices: this one can be dearer or cheaper than the estimate here. Opens the card's store page (${esc(STORES[c.buy && c.buy.tcgplayer ? 'tcgplayer' : c.buy && c.buy.cardkingdom ? 'cardkingdom' : 'cardmarket'] || 'Scryfall')})">Buy</a>` : '';
-    // R17 lab (owner): no "what it does" line under each card any more (it was cut off; hovering the name shows the card)
+    // R17 lab: no "what it does" line under each card any more (it was cut off; hovering the name shows the card)
     return `<details class="op-card"><summary><span class="nm">${cardName(c.name)}${c.gameChanger ? ' <span class="op-gc" title="Game Changer">GC</span>' : ''}${c.alsoOwn ? `&ensp;<span class="op-own">you own ${cardName(c.alsoOwn)} for this</span>` : ''}</span>${gain}${c.owned ? '<span class="pr" title="A free copy is in My Collection">You own it</span>' : c.action === 'add' ? `<span class="pr">${c.price != null ? `<span title="Scryfall's estimate for the day, for one printing">about ${money(c.price)}</span>` : ''}${buy ? ' ' + buy : ''}</span>` : ''}</summary>
       <div class="more"><div><b>Why:</b> ${esc(c.why)}</div>${syn}<div class="tiny dim">Plays like ${drop(c.effective)} · role: ${esc(c.roleLabel || ROLE_NAME[c.role] || c.role)}</div>${c.action === 'cut' ? `<button type="button" class="btn sm" data-keep="${esc(c.name)}" style="margin-top:6px" title="Plans for this deck leave it in">Keep this card</button>` : ''}</div></details>`;
   }
@@ -429,7 +429,7 @@ export function renderOptimize(body, ctx) {
     return `We found no safe swaps for this goal.${p.note || !(p.ladder || []).length ? '' : ' The Bracket ladder below shows what it would take.'}`;
   }
 
-  // 0.3.3 (owner's choice): the plan keeps banned cards (house rules may allow them); this takes them out of the list
+  // 0.3.3: the plan keeps banned cards (house rules may allow them); this takes them out of the list
   const cuttable = () => {
     const r = ed.fresh() ? ed.result : null;
     return ((r && r.banned) || []).filter(n => !(r.commanders || []).includes(n) && r.lines.some(l => l.ok && l.name === n && l.section !== 'sideboard'));
@@ -455,7 +455,7 @@ export function renderOptimize(body, ctx) {
     const ringRows = RING_IDS.map(id => {
       const a = (before.rings || []).find(x => x.id === id), z = (after.rings || []).find(x => x.id === id);
       if (!a || !z) return '';
-      // R17 lab (owner: "+18 is red ... it's an improvement"): the change has its own colour by direction
+      // R17 lab: the change has its own colour by direction
       const d = (z.score ?? 0) - (a.score ?? 0);
       const dir = d > 0 ? 'up' : d < 0 ? 'down' : 'same';
       const dTip = d > 0 ? `${d} points better` : d < 0 ? `${-d} points worse` : 'no change';

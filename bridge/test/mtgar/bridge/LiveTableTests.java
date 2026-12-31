@@ -9,10 +9,10 @@ import static mtgar.bridge.LiveTests.policy;
 import com.google.gson.JsonObject;
 
 /**
- * R15 live-owner: regressions found playing the owner's own deck (firesong-v6b) through the real table.
+ * R15 live-table: regressions found playing a player's own deck (firesong-v6b) through the real table.
  */
-final class LiveOwnerTests {
-    private LiveOwnerTests() {}
+final class LiveTableTests {
+    private LiveTableTests() {}
 
     /**
      * Velomachus Lorehold casts Lorehold Command from the top of the library. Forge asks for the modes while the card is
@@ -25,7 +25,7 @@ final class LiveOwnerTests {
                 "{'kind':'choose','pick':'Spirit token'}", "{'kind':'choose','pick':'deals 3 damage'}",
                 "{'kind':'target','pick':'Opponent'}", "{'kind':'target','pick':'You'}",
                 "{'concede':true,'if':{'turn':3}}");
-        game("liveowner-velomachus.state", you, policy("{'concede':true,'if':{'turn':4}}"));
+        game("livetable-velomachus.state", you, policy("{'concede':true,'if':{'turn':4}}"));
         int modes = 0;
         for (JsonObject d : EngineQaTests.questions(you)) {
             if (isDecision(d, "payMana")) continue;

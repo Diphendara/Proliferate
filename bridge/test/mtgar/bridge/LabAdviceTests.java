@@ -13,7 +13,7 @@ import forge.card.CardRules;
 import forge.model.FModel;
 
 /**
- * R15 lab-advice (docs/QA-R14/review-lab-advice.md): Deck Lab's ROLE CLASSIFIER (RealCurve) measured against a staple
+ * R15 lab-advice: Deck Lab's ROLE CLASSIFIER (RealCurve) measured against a staple
  * list of well-known Commander cards with their commonly agreed roles. Each line is "Name | primary | also-acceptable".
  * Roles: ramp, draw, removal (spot removal), wipe, counter, protection, tutor, recursion, finisher, land, and "other"
  * (a card that is none of these, e.g. a Fog or a plain creature: it must NOT pick up a wrong role).
@@ -388,7 +388,7 @@ final class LabAdviceTests {
 
     // ------------------------------------------------------------------ R15 lab-polish: every sentence of the advice
 
-    /** The 17 review decks of review-lab-advice.md section 3 (precons; the owner's two files come from LAB_POLISH_DECKS). */
+    /** The 17 review decks of review-lab-advice.md section 3 (precons; a player's two files come from LAB_POLISH_DECKS). */
     static final List<String> REVIEW_PRECONS = List.of("Seize Control [C15]", "Token Triumph [SCD]", "Virtue and Valor [WOC]",
             "Witherbloom Pestilence [SOC]", "Swell the Host [C15]", "Plunder the Graves [C15]", "Nature's Vengeance [C18]",
             "Urza's Iron Alliance [BRC]", "Enduring Enchantments [CMM]", "Subjective Reality [C18]", "Vampiric Bloodlust [C17]",

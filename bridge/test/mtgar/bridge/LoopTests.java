@@ -22,7 +22,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /**
- * R26 loops (LoopRepeat): "This looks like a loop. Keep repeating?" through the real protocol. The owner's game: Vito, Thorn
+ * R26 loops (LoopRepeat): "This looks like a loop. Keep repeating?" through the real protocol. A player's game: Vito, Thorn
  * of the Dusk Rose + Exquisite Blood vs three opponents (Ashling, Brannoc, Corvina), every Vito trigger a "target opponent"
  * question. The offer comes at the 4th repeat; accepting it finishes the game with no more questions; "Repeat N times",
  * Stop and the safety cap stop it; separate triggers in one turn and simultaneous triggers of one card never get the offer.

@@ -44,7 +44,7 @@ export function debounce(fn, ms) {
 /** Mana pips for a color string ("WUB") or array (["W","U"]); empty = colorless. Always letter + color. */
 export function pips(colors, size = '') {
   const list = (Array.isArray(colors) ? colors : String(colors || '').split('')).map(c => c.toUpperCase()).filter(c => 'WUBRGC'.includes(c));
-  const names = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green', C: 'colorless' };   // American spelling everywhere people read (owner, Dec 2026)
+  const names = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green', C: 'colorless' };   // American spelling everywhere people read (Dec 2026)
   const use = list.length ? list : ['C'];
   return `<span class="pips" role="img" aria-label="${use.map(c => names[c]).join(', ')}">${use.map(c => `<span class="pip ${c} ${size}" aria-hidden="true">${c}</span>`).join('')}</span>`;
 }
@@ -168,7 +168,7 @@ export async function promptDialog(title, label, value = '', okLabel = 'OK', hin
 let previewEl = null, previewFor = null, previewTimer = 0, previewGone = -1e9;
 
 /**
- * Beside the list the card is in, with a gap, on its other side when there is no room (owner: it lay so close to a stack of cards
+ * Beside the list the card is in, with a gap, on its other side when there is no room (it lay so close to a stack of cards
  * that the next one down could not be picked). A list too wide for that: beside the card itself. It never moves with the pointer.
  */
 function placePreview(target) {

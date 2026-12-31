@@ -3,7 +3,7 @@
 
 :root {
   --bloom-seed: "pf-bloom-smiles-1211";   /* the maker's mark (NOTICE.md); not used by any rule */
-  /* ---- shared design tokens (contract: docs/APP-PLAN.md) ---- */
+  /* ---- shared design tokens (contract: the project notes) ---- */
   --bg0: #06080f;
   --bg1: #0b1020;
   --bg2: #121a2e;
@@ -237,7 +237,7 @@ html:not(.store-copy) .nav a.store-only, html.phone .nav a.store-only { display:
 }
 .seg button:hover { color: var(--ink); background: rgba(255, 255, 255, .05); }
 .seg button[aria-pressed="true"], .seg button[aria-selected="true"] { background: var(--panel-hi); color: #ffe9c6; box-shadow: inset 0 0 0 1px rgba(226, 195, 138, .6), 0 2px 8px rgba(0,0,0,.3); }
-/* 0.3.6 (owner: "it all runs together"): a thin line between two choices, on every screen; none beside the chosen one, its frame does it */
+/* 0.3.6: a thin line between two choices, on every screen; none beside the chosen one, its frame does it */
 .seg button + button:not([hidden])::before { content: ""; position: absolute; left: -4px; top: 22%; bottom: 22%; width: 1px; background: var(--line-strong); pointer-events: none; }
 .seg button:is([aria-pressed="true"], [aria-selected="true"])::before, .seg button:is([aria-pressed="true"], [aria-selected="true"]) + button::before { opacity: 0; }
 
@@ -660,7 +660,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; font-vari
 .step-grid label:hover { background: rgba(255,255,255,.06); }
 
 /* ---------------------------------------------------------------- support / about */
-.dollar { font-weight: 400; opacity: .7; }   /* 2026-12-25 owner: the small $ beside Support Proliferate */
+.dollar { font-weight: 400; opacity: .7; }   /* 2026-12-25: the small $ beside Support Proliferate */
 .support-hero {
   text-align: center; padding: 56px 40px; border-radius: var(--radius-lg);
   background: radial-gradient(500px 260px at 50% 0%, rgba(244,184,96,.22), transparent 70%), linear-gradient(180deg, #161f38, #0c1224);
@@ -834,7 +834,7 @@ h2 { font-weight: 600; }
 dialog.modal { background: radial-gradient(120% 70% at 0% 0%, rgba(226, 195, 138, .06), transparent 55%), linear-gradient(180deg, #172039, #0f1528); }
 dialog.modal .m-body h2 { font-size: 23px; }
 
-/* ---- small controls. 0.3.6 (owner): their corners were cut off with a clip-path, border and all; now they are round, like
+/* ---- small controls. 0.3.6: their corners were cut off with a clip-path, border and all; now they are round, like
    the panels they sit on */
 .btn:not(.icon) { background-image: linear-gradient(180deg, rgba(255, 255, 255, .055), rgba(255, 255, 255, 0) 60%); }
 .btn.ghost, .btn.primary:not(:hover) { background-image: none; }
@@ -983,7 +983,7 @@ html.phone .home-ways { display: none; }
 .dtile-main:hover .dtile-art.pair .card-img:nth-of-type(2) { transform: rotate(8deg) translateX(4px); }
 .dtile-chip { position: absolute; z-index: 3; right: 8px; bottom: 8px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 650;
   background: rgba(8, 12, 24, .82); color: #e2c38a; border: 1px solid rgba(226, 195, 138, .35); }
-/* 2026-12-18 owner: a deck file with no commander says so on its tile (common/decktile.js) */
+/* 2026-12-18: a deck file with no commander says so on its tile (common/decktile.js) */
 .dtile-chip.nocmd { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
 .dtile-nocmd { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; font-size: 12.5px; line-height: 1.25; color: var(--warn); }
 .dtile-nocmd small { font-size: 11px; color: rgba(255, 255, 255, .62); }
@@ -1030,9 +1030,9 @@ html.phone .home-ways { display: none; }
 body:has(#tableLayer:not([hidden])) #updateNotices { display: none !important; }
 
 /* ================================================================ R9: wide one-screen layouts, Back navigation
-   Owner play-test (2000x800 window): no big empty side columns, each screen fits without scrolling at 1920x1000
+   Play-test at 2000x800: no big empty side columns, each screen fits without scrolling at 1920x1000
    (and as close as possible at ~2000x790). Fluid width with small clamp() margins; this is a re-flow, not a redesign. */
-/* 0.3.6 (owner, 2560 wide): a small margin beside the menu, not 240 px of nothing on both sides */
+/* 0.3.6 (2560 wide): a small margin beside the menu, not 240 px of nothing on both sides */
 .view, .view.wide { max-width: 2760px; padding: clamp(14px, 2.4vh, 30px) clamp(18px, 1.4vw, 36px) clamp(16px, 2.6vh, 36px); }
 .page-head p { max-width: 980px; }
 .page-head { margin-bottom: clamp(12px, 2vh, 22px); }
@@ -1352,7 +1352,7 @@ html.phone .support-note :is(a, button), .tw-m .support-note :is(a, button) { mi
 .rc-mana em { position: absolute; bottom: 0; left: 0; right: 0; text-align: center; font-style: normal; font-size: 10px; color: var(--ink-dim); }
 .rc-stuck li { margin: 2px 0; }
 
-/* ---------------------------------------------------------------- R17 screens: "clean and symmetrical" pass (owner, 2026-12-11) */
+/* ---------------------------------------------------------------- R17 screens: "clean and symmetrical" pass (2026-12-11) */
 /* Home: the hero's buttons share one height (the quick-start button was 52 px beside the 64 px Play button) */
 .home .hero .cta { align-items: stretch; }
 /* Home: a tile's gold status line ("15 decks", "Pick a deck to test") sits on the tile's bottom line, level across a row
@@ -1490,8 +1490,8 @@ html.phone .support-note :is(a, button), .tw-m .support-note :is(a, button) { mi
 #s-sound .sw-audio .sw-line > label > select { min-width: 0; flex: 0 1 auto; }
 .settings .panel code { overflow-wrap: anywhere; }
 
-/* 2026-12-20 owner: Home's quiet links to the walkthrough video and the YouTube channel (views/home.js) */
-/* v2 (owner: "the other buttons look faded out"): real secondary buttons with a gold outline, full-contrast text and
+/* 2026-12-20: Home's quiet links to the walkthrough video and the YouTube channel (views/home.js) */
+/* v2: real secondary buttons with a gold outline, full-contrast text and
    gold icons, a clear hover; Play stays the one filled button. .alive is also the quick-start button's look. */
 .home .hero-videos { display: flex; flex-wrap: wrap; gap: 10px 12px; margin-top: 14px; }
 .home .hero .btn.alive { --b-bg: rgba(244, 184, 96, 0.1); border-color: rgba(244, 184, 96, 0.72); color: var(--ink); }
@@ -1556,7 +1556,7 @@ html:has(.start-bar #startErr:not(:empty)) .back-hint { display: none; }
 html.in-game #appNotices { display: none; }
 html.phone #appNotices { padding: 10px 14px 0; }
 
-/* ================================================================ 0.3.6 polish (owner): wide windows use their width */
+/* ================================================================ 0.3.6 polish: wide windows use their width */
 .pip.sym { width: 16px; height: 16px; font-size: 10px; margin: 0 1px; vertical-align: middle; position: relative; top: -1px; }
 .stat .v small { font: 500 13px/1.3 var(--font); letter-spacing: 0; display: inline-block; }
 /* Play setup: deck, rivals and options side by side, so nothing hides under the start bar */

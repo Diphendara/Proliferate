@@ -260,7 +260,7 @@ final class OnlineTests {
     }
 
     /**
-     * Start tools/relay/Relay.java on a free port (a child Java process, as the owner would run it). With RELAY=cloudflare in the environment the
+     * Start tools/relay/Relay.java on a free port (a child Java process, as a player would run it). With RELAY=cloudflare in the environment the
      * same tests run against tools/relay-cloudflare instead (needs its node_modules, see its README; RELAY_NODE = which node).
      */
     static Process startRelay(int port, String... extra) throws Exception { return startRelay("cloudflare".equals(System.getenv("RELAY")), port, extra); }
@@ -358,7 +358,7 @@ final class OnlineTests {
     }
 
     /**
-     * R15 live-friends: the relay's traffic budget and address rules (docs/MULTIPLAYER-GO-LIVE.md M5, S4, S5).
+     * R15 live-friends: the relay's traffic budget and address rules (the project notes M5, S4, S5).
      * "java Relay.java --self-test" passes (it also proves this Java can run the relay from source); at most
      * --rooms-per-ip rooms per host address; behind a proxy the LAST X-Forwarded-For entry counts (a forged first entry
      * does not dodge the limit, and a different real address is not blocked by it); a room that passes its byte budget

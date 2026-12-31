@@ -1,9 +1,9 @@
-// Commander entrance (R19 commander, owner fix #4). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
+// Commander entrance. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 //
 // When ANY player's commander is cast (or put onto the battlefield without being cast), its full card is shown large in
 // the middle of the table for about 2 seconds, wrapped in a swirl themed by its colour identity, then it shrinks back to
 // where it now is (the stack or the battlefield). It is the ONLY special display the table plays for a card: ordinary
-// cards just appear in the stack window and resolve (owner, R19 #14).
+// cards just appear in the stack window and resolve.
 //
 // Elements (all drawn here, original; no mana symbols, no copied effects):
 //   W  light: a warm ribbon of light, twinkling motes, slow soft rays behind the card

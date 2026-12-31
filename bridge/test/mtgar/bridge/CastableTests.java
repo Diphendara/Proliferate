@@ -10,10 +10,10 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /**
- * R16 castable (owner report: "Jaya's Immolating Inferno isn't glowing; I have 4 Mountains, a dual and 6 Treasures"):
+ * R16 castable:
  * which hand cards are offered / affordable (Treasures and other any-colour sources count), the X maximum, auto-pay order
  * (lands before Treasures), and the plain-English reason a hand card can't be cast ("cantCast" in the state).
- * Scenarios: bridge/scenarios/castable-*.state. Report: docs/QA-R14/r16-castable.md.
+ * Scenarios: bridge/scenarios/castable-*.state. Report: the project notes
  */
 final class CastableTests {
     private CastableTests() {}
@@ -83,7 +83,7 @@ final class CastableTests {
     }
 
     /**
-     * (a) The owner's board on HIS main phase, with a legendary creature (Krenko): Jaya's Immolating Inferno is offered
+     * (a) A player's board on HIS main phase, with a legendary creature (Krenko): Jaya's Immolating Inferno is offered
      * and affordable (it glows), the X question says up to 9 (4 Mountains + Sacred Foundry + 6 Treasures = 11, minus RR),
      * and X = 3 is paid with the five lands: every Treasure stays.
      */

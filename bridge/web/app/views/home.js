@@ -57,7 +57,7 @@ export async function render(view) {
           <button class="btn lg alive" data-quick ${last ? '' : 'disabled hidden'}>${icon('bolt')} ${quickLabel(last)}</button>
         </div>
         <div class="quick">${last ? `Last deck: <b>${esc(last.name)}</b> · ${timeAgo(last.at)}` : 'Play or test a deck once and it shows up here for one-click games.'}</div>
-        <!-- 2026-12-20 owner: the way to the walkthrough video and the channel (plain links: open only when clicked) -->
+        <!-- 2026-12-20: the way to the walkthrough video and the channel (plain links: open only when clicked) -->
         <div class="hero-videos"><a class="btn alive" href="${WALKTHROUGH_URL}" target="_blank" rel="noopener" data-walkthrough aria-label="Watch the walkthrough">${icon('play', 'sm')} <span class="hv-long" aria-hidden="true">Watch the walkthrough</span><span class="hv-short" aria-hidden="true">Walkthrough</span></a><a class="btn alive" href="${YOUTUBE_CHANNEL_URL}" target="_blank" rel="noopener" aria-label="Proliferate on YouTube"><span class="hv-long" aria-hidden="true">Proliferate on YouTube</span><span class="hv-short" aria-hidden="true">YouTube</span> ${icon('external', 'sm')}</a></div>
       </div>
       <div class="hero-art hero-emblem" aria-hidden="true">
@@ -121,7 +121,7 @@ export async function render(view) {
     quick.disabled = true;
     quick.innerHTML = `<span class="spinner"></span> Starting…`;
     try {
-      // 2026-12-18 owner: always a Commander game (the deck's last format is not remembered). A deck file with no
+      // 2026-12-18: always a Commander game (the deck's last format is not remembered). A deck file with no
       // commander cannot start one: Play setup opens with that deck and its Commander box (views/play.js ?pickcmd=1).
       const m = last.file ? deckMeta(last.file) : null;
       if (m && (m.cards != null || m.top) && !m.commander && !(m.commanders || []).length) { noCommander(last); return; }
@@ -236,7 +236,7 @@ export async function render(view) {
   return () => { alive = false; fitObs.disconnect(); sizeObs.disconnect(); window.removeEventListener('decks-changed', onChange); window.removeEventListener('records-changed', drawNumbers); };
 }
 
-/** R15 screens-firstrun (a Constructed deck played as a duel) until 2026-12-18. 2026-12-18 owner: the quick start is always a four-player Commander game (the deck's last format is not remembered). */
+/** R15 screens-firstrun (a Constructed deck played as a duel) until 2026-12-18. 2026-12-18: the quick start is always a four-player Commander game (the deck's last format is not remembered). */
 const quickRivals = () => 3;
 
 /** 0.3.3: the saved deck a recent list with unsaved changes belongs to, for Play setup; null once that deck's file has changed. */
@@ -260,7 +260,7 @@ async function openSetup(last, query = '') {
   location.hash = '#/play' + query;
 }
 
-/** 2026-12-18 owner: the last deck has no commander: say so and open Play setup on it with the Commander box. */
+/** 2026-12-18: the last deck has no commander: say so and open Play setup on it with the Commander box. */
 async function noCommander(last) {
   const textFrom = await editedOf(last);
   // 0.3.3 (hunt): the notice lay over Start for 8 seconds. Play setup's own note says it for a deck file (?pickcmd=1)

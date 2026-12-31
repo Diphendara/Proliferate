@@ -213,7 +213,7 @@ function go(name, key, back = '') {
   });
 }
 offerBack();
-// 0.3.8 (owner): the first thing on the page: the app you have, or this browser. Not for somebody who sits here already, or whom the host just let in
+// 0.3.8: the first thing on the page: the app you have, or this browser. Not for somebody who sits here already, or whom the host just let in
 const LEAD = $('#lead').textContent;
 let way = null;
 if (/^[A-Z2-9]{6}$/.test(code)) way = ownApp({ box: $('#way'), address: 'proliferate://join/' + code, link: location.origin + location.pathname, home: atHost, here: !!pass || !!tabKey() || !$('#backRow').hidden,

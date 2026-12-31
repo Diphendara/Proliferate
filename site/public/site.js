@@ -90,7 +90,7 @@ if(search)search.oninput=()=>{
 const draw=$('.draw')
 if(draw){let index=0;draw.onclick=()=>{if(!motion.matches)$('img',draw).animate([{transform:'rotateY(0)'},{transform:'rotateY(360deg)'}],{duration:580});$('.lost p').textContent=['You drew a land. Head home to play it.','You drew a map. The guide is a good place to start.','You drew a second chance.'][index++%3]}}
 // Music and sounds (2026-12-17): one switch (#sound, and "Play with sound" on the hero video) for both. Off until the
-// visitor turns it on (owner: music that starts on a random first click felt wrong). Nothing loads with the page: the
+// visitor turns it on (music that starts on a random first click felt wrong). Nothing loads with the page: the
 // game's battle theme is fetched and fades in when they press a sound button. Once on, it carries on across the site's
 // pages (from their next click there: browsers need one per page). Muting stops everything at once; a hidden tab is
 // silent (the audio context is suspended) and picks up where it was when the tab comes back.

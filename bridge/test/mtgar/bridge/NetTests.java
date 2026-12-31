@@ -19,7 +19,7 @@ import com.sun.net.httpserver.HttpServer;
  * R21 android: the Net facade (java.net.http on the desktop, HttpURLConnection + Netty on Android) gives the same
  * answers from both implementations; IoCompat reads like readAllBytes / readNBytes / transferTo; BridgeController's
  * Android stack check finds the same frames as StackWalker. WebSockets through PortableNet are covered by running the
- * online tests with -Dproliferate.net=portable (docs/QA-R14/r21-android.md). Run: java bridge/Launcher.java test netFacade
+ * online tests with -Dproliferate.net=portable. Run: java bridge/Launcher.java test netFacade
  */
 final class NetTests {
     private NetTests() {}

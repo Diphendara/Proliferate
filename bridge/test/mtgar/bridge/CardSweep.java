@@ -164,7 +164,7 @@ public final class CardSweep {
     }
 
     /**
-     * Cards the owner hit (KNOWN-FAIL regressions: Reconstruct History, Chandra, Torch of Defiance, Jeska's Will, Find // Finality
+     * Cards a player hit (KNOWN-FAIL regressions: Reconstruct History, Chandra, Torch of Defiance, Jeska's Will, Find // Finality
      * both halves), plus one of each common question family and of each multi-face kind (split + fuse, adventure, MDFC).
      */
     static final List<String> SMOKE = List.of("Reconstruct History", "Chandra, Torch of Defiance", "Jeska's Will", "Find // Finality",
@@ -832,7 +832,7 @@ public final class CardSweep {
     // ------------------------------------------------------------------ the card list
 
     /**
-     * Cards people actually play, most played first: the owner's own decks (my-decks/, read only), then by how many of
+     * Cards people actually play, most played first: a player's own decks (my-decks/, read only), then by how many of
      * Forge's bundled Commander sample decks (res/deckgendecks/Commander.dat) run the card plus 3 x the Forge precons that
      * contain it. Nonland cards Forge knows. Written to OUT/cardlist.tsv (rank, name, score, sample decks, precons, mine).
      */

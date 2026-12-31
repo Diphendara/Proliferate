@@ -37,7 +37,7 @@ import forge.game.trigger.TriggerType;
 import forge.game.zone.ZoneType;
 
 /**
- * R16 castable (owner report: "Jaya's Immolating Inferno isn't glowing and I can't even click it"): a short plain-English
+ * R16 castable: a short plain-English
  * reason for each card in your hand (and your commander in the command zone) that you can't play right now, worked out
  * from Forge's own checks each time you get priority: "Legendary sorcery: you need a legendary creature or planeswalker",
  * "Sorcery speed: only in your main phase, with an empty stack", "Not enough mana (needs 2 more)", "No legal targets",
@@ -694,7 +694,7 @@ final class CastWhy {
             int generic = cost.getGenericManaAmount();
             if (avail[0] == Integer.MIN_VALUE) avail[0] = ComputerUtilMana.getAvailableManaEstimate(player, true);
             int more = cost.getConvertedManaCost() - Math.max(0, avail[0]);
-            // R19 rules (#9, the owner's Starstorm "needs 1 more" with only a Plains): a colour none of your untapped sources
+            // R19 rules (#9, a player's Starstorm "needs 1 more" with only a Plains): a colour none of your untapped sources
             // makes is the real blocker; say it, with the shortfall counting those shards (they can't be paid at all now)
             List<String> missing = new java.util.ArrayList<>();
             int unpayable = missingColours(sa, player, missing);
@@ -850,7 +850,7 @@ final class CastWhy {
     }
 
     /**
-     * R19 rules (#9, owner report: main phase 1 waited with one Plains and nothing castable): is this option something the
+     * R19 rules (#9, reported: main phase 1 waited with one Plains and nothing castable): is this option something the
      * player could really do now, for "End my turn automatically"? Forge's affordable flag counts; when it says no, the
      * available-mana estimate (colours ignored, for "mana of any type", cost reductions and the like) only counts when the
      * colours are there too (Banefire's {R} with only a Plains is not a play). An X spell counts with X = 1 (Banefire for 0

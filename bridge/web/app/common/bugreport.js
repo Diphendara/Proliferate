@@ -1,5 +1,5 @@
 // Proliferate: "Report a bug". Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
-// 0.3.3 (owner: a button that gathers what a bug report needs). Builds a plain-text report: app version and platform,
+// 0.3.3 (a button that gathers what a bug report needs). Builds a plain-text report: app version and platform,
 // and at the table the game (format, turn, step, every board, the stack, the open question, the last log lines).
 // Player names become "You" / "Opponent 1..." and anything that looks like a file path or an e-mail address is cut.
 // The player sees the whole text first; nothing is sent anywhere: it is copied, and the player pastes it into Discord

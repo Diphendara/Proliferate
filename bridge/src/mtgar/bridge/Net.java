@@ -13,7 +13,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * R21 android: the bridge's outgoing HTTP requests and WebSocket links (docs/ANDROID-PLAN.md A4/A5). Android has no
+ * R21 android: the bridge's outgoing HTTP requests and WebSocket links (the project notes A4/A5). Android has no
  * java.net.http, so every HttpClient user (AppUpdate, CardSync, OnlineHost, OptimizerOnline, OptimizerPrices,
  * ScryfallBulk, Upnp, ValuePack) goes through this small facade instead.
  *

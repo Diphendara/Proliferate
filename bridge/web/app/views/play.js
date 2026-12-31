@@ -35,7 +35,7 @@ export async function render(view, params = {}) {
   // Home's mode tiles open this page with ?format=commander|constructed
   if (FORMAT_IDS.includes(params.format)) {   // R10 formats: also brawl, brawl100, oathbreaker
     if (saved.format !== params.format) saved.oppCount = params.format === 'commander' ? 3 : 1;
-    // R14 final (owner: "Home says 4-player Commander, but it only shows me 2 opponents"): Home's Commander tile is
+    // R14 final: Home's Commander tile is
     // the four-player pod, so it always opens with 3 rivals (the count stays one click away in the Rivals panel)
     if (params.format === 'commander' && params.variant == null) saved.oppCount = 3;
     saved.format = params.format;
@@ -54,7 +54,7 @@ export async function render(view, params = {}) {
     saved.life = '';
     if (params.practice !== '1' && params.practice !== 'true') saved.practice = false;
   }
-  // 2026-12-18 owner ("every single time it loads ... it should automatically load into a commander setup"): Play setup
+  // 2026-12-18: Play setup
   // opens on Commander, the format's life (40) and 3 rivals by every route that names no format: the left menu, Home's
   // Play, Deck Lab's "Play this deck", a game's "New game", after a restart. The format, variant, starting life and
   // rival count picked here last time are never carried over (a Constructed game played once left every later game at
@@ -710,7 +710,7 @@ export async function render(view, params = {}) {
     // same game as Constructed (Forge would otherwise ask at Start whether to play it anyway)
     const m = st.format === 'commander' && st.youMode === 'mine' && st.file && !(practice && practice.on && practice.on()) ? deckMeta(st.file) : null;
     if (m && (m.cards > 0 || m.top) && !m.commander && !(m.commanders || []).length) {
-      // 2026-12-18 owner: first offer to pick the commander (Start is blocked without one); Constructed stays a choice
+      // 2026-12-18: first offer to pick the commander (Start is blocked without one); Constructed stays a choice
       // for this game only (Play setup opens on Commander again next time)
       $('#summary').insertAdjacentHTML('beforeend', `<br><span class="sb-nocmd" style="color:var(--warn)">${esc(deckTitle(st.file))} has no commander.</span>
         <button type="button" class="btn sm primary" data-pickcmd>Pick a commander</button>
@@ -770,7 +770,7 @@ export async function render(view, params = {}) {
   /** 2026-12-18: the check's answer says the deck has no commander (a Commander-style format). */
   const lacksCommander = r => st.format !== 'constructed' && !!r && (r.problems || []).some(p => /^no commander/i.test(String(p)));
   /**
-   * 2026-12-18 owner: one of your deck files has no commander. Its list goes into the paste box, whose Commander box
+   * 2026-12-18: one of your deck files has no commander. Its list goes into the paste box, whose Commander box
    * (common/deckeditor.js) picks one; the note says what is missing and how to keep the choice.
    */
   async function needCommander(file, text = null) {
@@ -855,7 +855,7 @@ export async function render(view, params = {}) {
       if (f.error) throw new Error(f.error);
       const r = await api.check(f.text, st.format, [], undefined, houseRules ? { houseRules: true } : legalInBody(st.format));
       if (!r.ok) {
-        // 2026-12-18 owner: a Commander game never starts without a commander: the list goes into the paste box, where
+        // 2026-12-18: a Commander game never starts without a commander: the list goes into the paste box, where
         // the Commander box under it picks one (same place as for any other problem, but it says what is missing)
         if (lacksCommander(r)) { await needCommander(st.file, f.text); throw new Error(`${deckTitle(st.file)} has no commander. Pick it in the Commander box under the list, then start again.`); }
         // show the problems where they can be fixed: load the file into the paste box

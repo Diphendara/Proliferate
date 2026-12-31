@@ -27,7 +27,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
- * R13 insights: Scryfall BULK data, kept on disk for offline use (docs/DECK-DATA-SOURCES.md sections 1 and 8).
+ * R13 insights: Scryfall BULK data, kept on disk for offline use (the project notes sections 1 and 8).
  *
  *   oracle_cards (one card per Oracle ID, ~25 MB gzipped JSONL)  -> scryfall-cards.json.gz, refreshed at most DAILY
  *       per card: edhrec_rank (a global popularity rank Scryfall publishes; shown as "popularity", never as EDHREC data),

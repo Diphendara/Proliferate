@@ -4,7 +4,7 @@
 // table.js calls: sfx.state(update) after each applied state, sfx.decision(m) when a question is really asked,
 // sfx.notice(m), sfx.gameOver(m), sfx.settings(panel) when its settings drawer is drawn.
 //
-// Owner rule (R6): sounds are small and rare - "just enough to know something happened". Each applied state
+// Rule (R6): sounds are small and rare. Each applied state
 // collects candidate sounds, then plays at most ONE, highest priority first (R6 QA: also on your turn; never two
 // effects within 150 ms; at most 3 per opponent turn, everything included). Bursts (a resync, a board wipe, the opening board) play one summary sound or none.
 // Nothing for untaps, opponents' taps or draws, or AI priority passes. Opponents' turns have a small budget.
@@ -199,7 +199,7 @@ export function createSfx(ctx, signal) {
     // R9: before the life check, so a hit in this state voices the life it took. R15 table-visual: u may be the list of
     // updates table.js drew as one state (a burst within one frame); they still share the one sound of this state
     if (u) for (const x of [].concat(u)) event(x, myTurn);
-    // life: every player (R9, owner: "a little sound" for gains and losses); opponents' a bit quieter. A loss that
+    // life: every player; opponents' a bit quieter. A loss that
     // comes with damage is voiced by the hit instead.
     for (const p of s.players || []) {
       const o = prev.players.find(x => x.name === p.name);

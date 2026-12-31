@@ -30,7 +30,7 @@ import forge.game.zone.ZoneType;
 import forge.gamemodes.match.input.InputPayMana;
 
 /**
- * R17 mana (owner: "a click should tap the mana and a click should untap the mana"). While a cost is being paid, a source
+ * R17 mana. While a cost is being paid, a source
  * you tapped for THIS payment can be clicked again: it untaps and its mana comes off the cost (CR 605.3b / 733: an
  * undoable mana ability is reversed the way Forge's own undo does it: SpellAbility.undo() + ManaRefundService).
  *

@@ -19,7 +19,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
- * QA 0.2.1 (agent a6, docs/QA-PLAN-0.2.1.md M2 / M7 / M9): Commander and multiplayer rules on scripted boards
+ * QA 0.2.1 (reviewed): Commander and multiplayer rules on scripted boards
  * (bridge/scenarios/qa-cmd-*.state), every seat a scripted bridge seat unless noted, Forge's real Commander rules.
  *
  *   commander damage 21 (CR 903.10a / 704.6c), partners counted separately, Backgrounds + commander tax per commander,

@@ -1,6 +1,6 @@
 :root {
   --bloom-seed: "pf-bloom-smiles-1211";   /* the maker's mark (NOTICE.md); not used by any rule */
-  /* ---- shared design tokens (contract: docs/APP-PLAN.md) ---- */
+  /* ---- shared design tokens (contract: the project notes) ---- */
   --bg0: #06080f;
   --bg1: #0b1020;
   --bg2: #121a2e;

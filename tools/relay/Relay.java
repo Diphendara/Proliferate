@@ -25,7 +25,7 @@
 // host frames 2 MB, 24 guest connections per room, 500 rooms, 32 connections and 120 new connections a minute per address,
 // 20 unknown room codes per address per 10 minutes, then that address waits 10 minutes (a code whose room was open in the last
 // 30 minutes, and every code in the first 5 minutes after a start, is not counted: those are friends coming back).
-// R15 live-friends (traffic budget, so nobody can use a public relay as a free pipe on the owner's bill): at most
+// R15 live-friends (traffic budget, so nobody can use a public relay as a free pipe on its host's bill): at most
 // --rooms-per-ip rooms per host address; each room may pass --room-mb MB in its life (then it closes with "Elimit" and
 // its code stays refused for 12 h); each address may pass --ip-mb-day MB a day; each guest at most 60 messages a second
 // (bursts of 300), then it is read more slowly, and cut only when it keeps flooding; a room over 20,000 messages a minute

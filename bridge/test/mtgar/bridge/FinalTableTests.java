@@ -20,7 +20,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /**
- * R15 final-table (acceptance F4, the owner's Jeska's Will complaint in another form): cards exiled "you may play them"
+ * R15 final-table (acceptance F4, a player's Jeska's Will complaint in another form): cards exiled "you may play them"
  * are always shown once (the priority in which they became playable is never passed without asking), named in the log,
  * and listed in the state's "mayPlay" (the "Playable now" tray) until the permission ends, castable right now or not.
  * Also (acceptance F3) every update carries the turn it happened in.
@@ -162,7 +162,7 @@ final class FinalTableTests {
     }
 
     /**
-     * finaltable-jeska-nomana.state (the owner's report): Jeska's Will with the last mana, land drop used, Opponent's hand
+     * finaltable-jeska-nomana.state (a player's report): Jeska's Will with the last mana, land drop used, Opponent's hand
      * empty: Monastery Swiftspear, Mountain and Lightning Bolt are exiled and none is affordable. The turn does not pass by
      * itself: one stop lists them (unaffordable), the log names them.
      */

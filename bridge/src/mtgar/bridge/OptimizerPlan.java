@@ -44,7 +44,7 @@ import forge.model.FModel;
  *     Commanders are never cut; other lands only by the bracket rules.
  *   - Adds: one per missing point of each ring below the style's target (draw, ramp, interaction, wipes, protection),
  *     then on-plan cards to fill the room the cuts made, then (moving up) Game Changers / fast mana / tutors / combos.
- *     R13 fit score (0-1, "Our estimate", docs/DECK-DATA-SOURCES.md 8.5), with conf = 0 below 3 sample decks for the
+ *     R13 fit score (0-1, "Our estimate", the project notes), with conf = 0 below 3 sample decks for the
  *     commander, rising to 1 at 10:
  *       fit = 0.40 x conf x corpus + (1 - 0.40 x conf) x (0.25 style + 0.15 text + 0.10 combo + 0.10 popularity) / 0.60
  *       corpus     = 0.6 x damped inclusion + 0.4 x min(1, 2.5 x lift)   (OptimizerPool: same-colour-identity baseline)

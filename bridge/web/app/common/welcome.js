@@ -1,4 +1,4 @@
-// Proliferate: "New here? Watch a quick walkthrough" (2026-12-20 owner). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
+// Proliferate: "New here? Watch a quick walkthrough". Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 //
 // A small prompt that points new players at the short how-to video on the Proliferate YouTube channel
 // (common/store.js WALKTHROUGH_URL). Rules it keeps:

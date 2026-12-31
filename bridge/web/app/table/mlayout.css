@@ -1,5 +1,4 @@
-/* Proliferate: the game table on a phone, R27 layout pass (owner, after many full games on his Android phone: "it works,
-   but it looks like the PC layout squeezed down, and many boxes don't fit what's in them"). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
+/* Proliferate: the game table on a phone, R27 layout pass. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
 
    Loaded after table.css / frame.css (table.js). EVERY rule is scoped to .tw-table.tw-m (a phone upright or on its side:
    tw-m-port / tw-m-land, set by table.js mobileMode from common/device.js), so the desktop never sees any of it.

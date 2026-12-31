@@ -7,7 +7,7 @@ import forge.ai.SmartAi;
 import forge.game.GameType;
 
 /**
- * 0.3.8, the owner's game of Dec 27, 2026: an AI ran into walls while another player was open, and took an artifact instead
+ * 0.3.8, a player's game of Dec 27, 2026: an AI ran into walls while another player was open, and took an artifact instead
  * of the sweep a turn before it died. Each board is played with the piece of
  * {@link SmartAi} off (the AI of 0.3.7) and on, and there are boards where the other choice is right.
  */
@@ -66,7 +66,7 @@ final class AiTargetsTests {
         f.check(a.startsWith("Third: 4"), "two are open: not the one far behind (" + a + ")");
         a = attack(giants, "p0" + wall, "p2" + wall, "p3battlefield=Wastes", "p3life=20");
         f.check(a.startsWith("Fourth"), "far behind, but dead in two attacks: finished (" + a + ")");
-        // Ghostly Prison: two mana for each attacker, and its only blocker stops the best one (owner's decks, game 37)
+        // Ghostly Prison: two mana for each attacker, and its only blocker stops the best one (a player's decks, game 37)
         String[] prison = { "p1battlefield=Craw Wurm;" + many("Memnite", 7) + ";" + many("Island", 10), "p0battlefield=Ghostly Prison;Wall of Wood;" + many("Gilded Lotus", 4), "p2battlefield=" + many("Gilded Lotus", 3), "p3" + wall, "p2life=38" };
         without(SmartAi.OPEN, () -> { String o = attack(prison); f.check(!o.startsWith("Third"), "0.3.7: pays for an attack that does little, or stays home, and Third is open: " + o); });
         a = attack(prison);
@@ -243,7 +243,7 @@ final class AiTargetsTests {
         f.check(a.contains("Giant"), "an Equipment changes one creature, Howling Mine helps everybody: the 3/3 (" + a + ")");
         a = aims("Vindicate", hand, lands, "p1life=5", "p0battlefield=Hill Giant;Hill Giant;Rhystic Study;Gilded Lotus", "p2battlefield=Rhystic Study", "p3battlefield=Wastes");
         f.check(a.contains("Giant"), "about to die to creatures: an attacker, not the engine or the rock beside it (" + a + ")");
-        // duel table 1600: Utter End at Herald's Horn, though Kaalia was there (both seats, so that the board of the owner doesn't decide)
+        // duel table 1600: Utter End at Herald's Horn, though Kaalia was there (both seats, so that the board of a player doesn't decide)
         for (String[] where : new String[][] { { "p0", "p2" }, { "p2", "p0" } }) for (String cheap : new String[] { "Herald's Horn", "Hazoret's Monument" }) {
             a = aims("Vindicate", hand, lands, where[0] + "battlefield=Kaalia of the Vast", where[1] + "battlefield=" + cheap, "p3battlefield=Wastes");
             f.check(a.contains("Kaalia"), "Kaalia, not " + cheap + ", which only makes spells cheaper (" + a + ")");
@@ -430,7 +430,7 @@ final class AiTargetsTests {
         AiChoiceTests.Findings f = new AiChoiceTests.Findings();
         String hand = "p1hand=Invoke the Divine", lands = "p1battlefield=Plains;Plains;Plains;";
         String zedruu = "Zedruu the Greathearted|IsCommander|Id:801", bug = "Darksteel Mutation|AttachedTo:801", curse = "Curse of Inertia|EnchantingPlayer:P1";
-        // the owner's game: the Aura on the AI's own commander, and a Curse on the AI
+        // a player's game: the Aura on the AI's own commander, and a Curse on the AI
         String[] game = { hand, lands + zedruu + ";Rhox Faithmender", "p2battlefield=Island;" + bug + ";" + curse, "p0battlefield=Wastes", "p3battlefield=Wastes" };
         without(SmartAi.FREE_OWN, () -> { String o = aims("Invoke the Divine", game); f.check(o.contains("Curse"), "0.3.7: the Curse, and its commander stays an insect: " + o); });
         String a = aims("Invoke the Divine", game);
@@ -485,7 +485,7 @@ final class AiTargetsTests {
         } finally { AiChoiceTests.ask = null; }
     }
 
-    /** The owner's game of Dec 27, 2026, turns 25 and 28 (fixed with fb-0461): the board on which nobody blocked the commander. */
+    /** A player's game of Dec 27, 2026, turns 25 and 28 (fixed with fb-0461): the board on which nobody blocked the commander. */
     static void brightPalm() throws Exception {
         AiChoiceTests.Findings f = new AiChoiceTests.Findings();
         // (whoever comes first after the attacker always blocked: the fault was with the others, so every seat is asked)

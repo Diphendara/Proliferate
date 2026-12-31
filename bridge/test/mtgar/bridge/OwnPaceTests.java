@@ -16,7 +16,7 @@ import com.google.gson.JsonParser;
 
 import forge.game.GameType;
 
-/** 0.3.6 (owner: "I don't need a pause in between when I cast Swiftfoot Boots ... I know what I want to do"): your own plays never wait. */
+/** 0.3.6: your own plays never wait. */
 final class OwnPaceTests {
     private OwnPaceTests() {}
 

@@ -1,4 +1,4 @@
-# R15 live-owner: Velomachus Lorehold attacks, looks at the top seven and casts Lorehold Command from the library
+# R15 live-table: Velomachus Lorehold attacks, looks at the top seven and casts Lorehold Command from the library
 # without paying. While Forge asks for the modes the card is still in the library: the caster must see it (not "(hidden)").
 turn=1
 activeplayer=p0

@@ -11,7 +11,7 @@ import java.net.URI;
  * ValuePack, AppUpdate, CardSync, CurveStats, Optimizer, OptimizerApi) see it. The method names are those of the JDK's
  * com.sun.net.httpserver.HttpExchange, which the handlers used before, so their code did not change; the desktop app
  * still runs the JDK's server (JdkHttpCall wraps each exchange). Android has no com.sun.net.httpserver: the Android app
- * implements this interface over Netty (docs/ANDROID-PLAN.md), with no other change to the handlers.
+ * implements this interface over Netty, with no other change to the handlers.
  */
 public interface HttpCall {
 

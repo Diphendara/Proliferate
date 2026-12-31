@@ -41,7 +41,7 @@ for (const phone of [false, true]) {
       await t.close();
     }
   };
-  cases[at + 'the card that made you look'] = async b => {   // owner: Tibalt's Trickery stood at the top left, too small to read
+  cases[at + 'the card that made you look'] = async b => {   // a player: Tibalt's Trickery stood at the top left, too small to read
     const source = { id: 77, name: "Tibalt's Trickery", types: ['Instant'], colors: ['R'], manaCost: '{1}{R}', text: 'Counter target spell. Its controller mills that many cards, then exiles cards from the top of their library.' };
     for (const [w, h] of phone ? [[390, 844], [844, 390]] : [[1366, 700], [1920, 950], [2560, 950]]) for (const n of [1, 2, 3, 10]) {
       const { ctx, page: p, close } = await b.open(fakeServer(), { web: WEB, phone }); await ctx.route('**/fixtures/made-up.json', r => r.fulfill({ json: [look(n, { source }), question] })); await p.setViewportSize({ width: w, height: h });

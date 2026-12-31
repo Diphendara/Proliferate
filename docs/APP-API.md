@@ -1,7 +1,7 @@
 # App server API (Proliferate desktop app, formerly Stackwise)
 
 The desktop app talks to one local Java process: the deck tester's web server (`TesterServer`) with the app routes
-switched on (`AppServer`, `--app true`). Contract: `docs/APP-PLAN.md`. Game protocol on the WebSocket:
+switched on (`AppServer`, `--app true`). Contract: the project notes. Game protocol on the WebSocket:
 `docs/PROTOCOL.md` (incl. "Smart stops").
 
 ```
@@ -427,7 +427,7 @@ it did (`state`: restored / merged / pushing / empty / off).
 ## Card updates
 New and changed card scripts from Forge's GitHub repository (`Card-Forge/forge`, branch `master`, GPL-3.0), installed
 into this engine without updating the engine itself. Code: `bridge/src/mtgar/bridge/CardSync.java` (AppServer only
-delegates `/api/cards/...`). UI: Settings, "Card updates". CLI for the owner:
+delegates `/api/cards/...`). UI: Settings, "Card updates". CLI:
 ```
 java bridge/Launcher.java update-cards                  check + download + validate + install (backup first)
 java bridge/Launcher.java update-cards --check-only     dry run: counts and sample names, nothing downloaded
@@ -829,7 +829,7 @@ User-Agent for Scryfall and Commander Spellbook: `Proliferate/<version> (free de
   ln(max)` from the Scryfall bulk index (shown as "popular in Commander (rank N, via Scryfall)"), minus 0.03 per
   effective mana above 3. Never labelled EDHREC.
 
-### R14 lab audit changes (docs/QA-R14/lab.md)
+### R14 lab audit changes
 - Plan answer: optional `note` (no commander: no suggestions and an empty `ladder`; or "Still Bracket N after these swaps ..."
   when the goal is not reached, naming Game Changer lands the plan does not cut). Picks past the 10-swap limit are no
   longer left in `text` (the upgraded list keeps the deck size at every goal).

@@ -1,6 +1,5 @@
 // R28 phone table v2: the game table on a phone as its own layout, not a shrunk desktop. Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
-// See docs/MOBILE-TABLE-V2.md. Owner, after playing on his phone on its side: "Look how insanely busy this screen
-// looks ... this needs to be so much simpler and cleaner."
+// Simple and clean: few things on screen, everything else one tap away.
 //
 // Active only while the table root has tw-m (a phone upright or on its side, table.js mobileMode): this module sets
 // tw-p2 at the same time, and phone.css scopes every rule to .tw-table.tw-p2, so the desktop never sees any of it.
@@ -8,7 +7,7 @@
 //
 // What it adds to the table (everything else is phone.css restyling the table's own elements):
 //   - the top strip: the opponents' tabs become chips there (their left edge / width measured: --p2-chips-l / -w)
-//   - player chips (R29, owner: "I couldn't target a player"): while a question lets you pick players (a target, the
+//   - player chips: while a question lets you pick players (a target, the
 //     defender of an attack, the loop's drain order) every legal player's chip is lit, yours too, and ONE tap on a lit
 //     chip picks that player, whatever board is shown. A tap on another chip only shows that board for the moment
 //     (table.js ctx.peekBoard: never a pin), a long press too; the chip of the board shown opens the player's sheet.

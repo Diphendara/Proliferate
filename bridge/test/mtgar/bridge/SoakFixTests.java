@@ -185,7 +185,7 @@ final class SoakFixTests {
         board("soakfix-r3-biomass-hybrid-bobblehead.state", "Cast Biomass Mutation", false,
                 r -> inZone(r, "graveyard", "Biomass Mutation"), "B1 Biomass Mutation {G/U}{G/U} (X=0) with Bobblehead + Temple of Malady");
         board("soakfix-r4-find-hybrid-filter.state", "Cast Find", true, r -> inZone(r, "graveyard", "Find // Finality"), "B1 Find {B/G}{B/G} via Viridescent Bog");
-        board("soakfix-r5-mothman-owner-report.state", "Cast The Wise Mothman", true, r -> onBattlefield(r, "The Wise Mothman"), "B1 The Wise Mothman (owner's report, Forest)");
+        board("soakfix-r5-mothman-basin.state", "Cast The Wise Mothman", true, r -> onBattlefield(r, "The Wise Mothman"), "B1 The Wise Mothman (reported, Forest)");
         board("soakfix-r6-currency-converter-rugged-prairie.state", "Cast Currency Converter", true, r -> onBattlefield(r, "Currency Converter"), "B1 Currency Converter with Rugged Prairie");
         board("soakfix-r7-knight-bounce-filter.state", "Cast Knight of the White Orchid", true, r -> onBattlefield(r, "Knight of the White Orchid"), "B1 Knight of the White Orchid via Selesnya Sanctuary + Sungrass Prairie");
         board("soakfix-mistmeadow-caravan.state", "Cast Mistmeadow Vanisher", true, r -> onBattlefield(r, "Mistmeadow Vanisher"), "B11 Mistmeadow Vanisher with Cultivator's Caravan + Sol Ring");
@@ -278,8 +278,8 @@ final class SoakFixTests {
         JsonObject second = r.pays.size() >= 2 ? r.pays.get(1) : null;
         check(second != null && canPay(second) && button(second, "ok") != null, "after Plains by hand: canPay true, Auto offered");
         check(onBattlefield(r, "Knight of the White Orchid"), "Auto paid the rest: Knight of the White Orchid cast");
-        // the chain by hand (owner's report) still works
-        Run m = run("soakfix-r5-mothman-owner-report.state", "Cast The Wise Mothman", "Darkwater Catacombs", "Island", "Overflowing Basin", "Forest");
+        // the chain by hand (a player's report) still works
+        Run m = run("soakfix-r5-mothman-basin.state", "Cast The Wise Mothman", "Darkwater Catacombs", "Island", "Overflowing Basin", "Forest");
         print(m);
         check(onBattlefield(m, "The Wise Mothman"), "The Wise Mothman paid by hand through both filter lands");
     }

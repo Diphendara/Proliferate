@@ -36,7 +36,7 @@ import java.nio.charset.StandardCharsets;
 import org.json.JSONObject;
 
 /**
- * The one window (docs/ANDROID-PLAN.md 3.2-3.4, 3.10): a native "getting ready" screen while Engine unpacks and starts,
+ * The one window (the project notes-3.4, 3.10): a native "getting ready" screen while Engine unpacks and starts,
  * then a WebView with the bundled web app from the in-process server. Links to other sites open in the browser; the
  * file picker, the share sheet (in and out), Back and the app going to the background are handled here.
  */

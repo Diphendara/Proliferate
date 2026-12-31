@@ -53,7 +53,7 @@ final class CardSweepReport {
         }
     }
 
-    /** Popularity of each card (cardlist.tsv score: Forge sample decks + 3 x precons; the owner's decks first). */
+    /** Popularity of each card (cardlist.tsv score: Forge sample decks + 3 x precons; a player's decks first). */
     static Map<String, Long> popularity(Path out) {
         Map<String, Long> m = new HashMap<>();
         try {

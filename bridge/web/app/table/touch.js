@@ -1,5 +1,5 @@
 // R27 touch: the table's touch interaction model (phones, tablets, any finger). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later.
-// See docs/MOBILE-TOUCH.md. A mouse never reaches any of this: every entry point checks that the press was a finger,
+// See the project notes. A mouse never reaches any of this: every entry point checks that the press was a finger,
 // so the desktop (hover preview, click to play, right-click to inspect) is unchanged.
 //
 //   desktop                         touch
@@ -207,7 +207,7 @@ export function createTouch(ctx, { root, signal }) {
   }
 
   /**
-   * One spot, like the desktop preview (owner: "one consistent spot, centred right above the hand"): centred, its bottom
+   * One spot, like the desktop preview: centred, its bottom
    * edge on the hand's top edge, between the top bar and the hand; never off screen. On a short screen (a phone on its
    * side) the buttons go beside the card instead of under it.
    */
@@ -268,7 +268,7 @@ export function createTouch(ctx, { root, signal }) {
     sheet.innerHTML = '';
   }
 
-  // a tap anywhere else puts the card back, and does nothing more (owner: no accidental plays); a tap on another card of
+  // a tap anywhere else puts the card back, and does nothing more (no accidental plays); a tap on another card of
   // your hand / command zone / tray lifts that one instead (a first tap never plays)
   root.addEventListener('pointerdown', ev => {
     if (!lifted || sheet.hidden) return;

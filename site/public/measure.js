@@ -3,7 +3,7 @@
   'use strict';
   const key = document.querySelector('meta[name="ph-key"]')?.content?.trim() || '';
   const feedbackUrl = document.querySelector('meta[name="feedback-url"]')?.content?.trim() || '';
-  const endpoint = 'https://us.i.posthog.com/i/v0/e/';   // 2026-12-18: the owner's PostHog project is on US cloud
+  const endpoint = 'https://us.i.posthog.com/i/v0/e/';   // 2026-12-18: the PostHog project is on US cloud
   const allowedEvents = new Set([
     '$pageview', 'engaged_time', 'scroll_depth', 'cta_click', 'download_click',
     'demo_start', 'demo_step', 'demo_complete', 'video_play', 'sound_on',

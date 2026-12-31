@@ -1,7 +1,6 @@
-/* Proliferate: the phone table v2 (R28). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later. See docs/MOBILE-TABLE-V2.md.
+/* Proliferate: the phone table v2 (R28). Copyright (C) 2026 Smiles; see NOTICE.md. GPL-3.0-or-later. See the project notes.
 
-   Owner, after playing on his phone on its side: "Look how insanely busy this screen looks ... this needs to be so much
-   simpler and cleaner." Few things on screen, everything else one tap away.
+   Few things on screen, everything else one tap away.
 
    Loaded by phone.js after table.css / frame.css / mlayout.css. EVERY rule is scoped to .tw-table.tw-p2, which phone.js
    sets only together with tw-m (a phone upright or on its side), so the desktop never sees any of it.
@@ -391,15 +390,14 @@
 .tw-table.tw-p2 .tw-opp { transition: none; }
 
 /* ------------------------------------------------------------------ 11. R29 (live audit: a whole game by touch)
-   Owner (Android, on its side, immersive): "couldn't target a player", "a stack panel covered the board", "my hand and
-   commander were cut off". Later rules here win over the sections above (same scope: .tw-table.tw-p2). */
+   Later rules here win over the sections above (same scope: .tw-table.tw-p2). */
 
 /* safe edges (M3): immersive mode gives no insets (MainActivity consumes them), and the rounded corners and the gesture
    bar clipped the hand, the commander and the main button 4 px from the edge: 10-12 px of room on every edge but the top */
 .tw-table.tw-p2.tw-m-land .tw-stage { padding: var(--m-st, 0px) calc(12px + var(--m-sr, 0px)) calc(10px + var(--m-sb, 0px)) calc(12px + var(--m-sl, 0px)); }
 .tw-table.tw-p2.tw-m-port .tw-stage { padding: var(--m-st, 0px) calc(8px + var(--m-sr, 0px)) calc(12px + var(--m-sb, 0px)) calc(8px + var(--m-sl, 0px)); }
 
-/* the top strip: 44 px, chips 40 px tall (a finger, M14 / owner #1); Pause and More 44 x 40 */
+/* the top strip: 44 px, chips 40 px tall (a finger, M14); Pause and More 44 x 40 */
 .tw-table.tw-p2.tw-m-land, .tw-table.tw-p2.tw-m-port { --p2-strip: 44px; }
 .tw-table.tw-p2.tw-m-port { --p2-pill-y: 92px; }
 .tw-table.tw-p2 .tw-turn-av { width: 28px; height: 28px; font-size: 12px; }
@@ -495,7 +493,7 @@
 .tw-table.tw-p2.tw-m-port .tw-stack.tw-p2-sopen { width: calc(100% - 16px); }
 
 /* land stacks (m7 / m8 / M12): the label stays inside its card and above it (a touched card's sticky :hover z-index 10
-   drew the card over the label: the owner's "1 . ."); the first card lies upright; an opened row has a Fold button */
+   drew the card over the label: a player's "1 . ."); the first card lies upright; an opened row has a Fold button */
 .tw-table.tw-p2 .tw-r-land.tw-p2-lstack::after { content: attr(data-n) attr(data-open); left: 1px; right: 1px; top: 3px; bottom: auto; z-index: 12; overflow: hidden; padding: 1px 0; font-size: 9px; line-height: 1.2; letter-spacing: -.2px; font-weight: 750; }
 .tw-table.tw-p2 .tw-r-land.tw-p2-lstack > .tw-card.tw-tapped:first-child { width: var(--cw); }
 .tw-table.tw-p2 .tw-r-land.tw-p2-lstack > .tw-card.tw-tapped:first-child > .tw-face { rotate: none; }
@@ -731,8 +729,7 @@
    two rows of whole cards when that shows more */
 .tw-table.tw-p2.tw-m-land .tw-hand.tw-p2-hrows { flex-wrap: wrap; align-content: flex-end; justify-content: center; column-gap: 4px; row-gap: 6px; overflow: visible; }
 .tw-table.tw-p2.tw-m-land .tw-hand.tw-p2-hrows > .tw-card { margin-left: 0 !important; }
-/* the banner shows its whole text: the instruction wraps, what the ability does up to three lines (owner: every "..." reads
-   as a bug); a longer text still opens fully with a tap */
+/* the banner shows its whole text: the instruction wraps, what the ability does up to three lines; a longer text still opens fully with a tap */
 .tw-table.tw-p2 .tw-actions > .tw-prompt > .tw-why { -webkit-line-clamp: unset !important; display: block !important; }
 .tw-table.tw-p2.tw-m .tw-actions > .tw-prompt :is(.tw-ptext, .tw-what):not(.tw-unclamp),
 .tw-table.tw-p2.tw-m .tw-actions > .tw-prompt.tw-has-what .tw-ptext:not(.tw-unclamp),
@@ -965,7 +962,7 @@
 }
 
 /* ------------------------------------------------------------------ 16. 0.3.6: a friend who joins from a phone's browser
-   (owner, on an Android phone: "the way the cards are aligned on the table ... is janky, it's not smooth") */
+ */
 /* upright: with a spell on the stack your board jumped down 64 px and its rows slid over each other: that was the room for
    the old stack bar; the stack is a pill in the top strip now */
 .tw-table.tw-p2.tw-m-port .tw-mid:has(> .tw-stack:not(.tw-empty)) { padding-top: 0; }

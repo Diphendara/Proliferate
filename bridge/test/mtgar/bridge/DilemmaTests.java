@@ -18,7 +18,7 @@ import static mtgar.bridge.BoardsQaTests.*;
 import static mtgar.bridge.LiveTests.check;
 
 /**
- * "You face a dilemma as you choose one or more modes for a spell or ability" (Star Trek): the owner's deck with The Caretaker,
+ * "You face a dilemma as you choose one or more modes for a spell or ability" (Star Trek): a player's deck with The Caretaker,
  * December 26, 2026. CR 700.2 (what a mode is), 700.2g (a copy keeps the modes, nobody chooses), 702.42a (entwine: you choose
  * all modes), 733.1 (a cast taken back never happened).
  *   dilemmaCards     every modal card of the deck, cast, triggered or activated: counted, once each; the others don't count

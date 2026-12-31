@@ -1,5 +1,5 @@
 # Moves the pinned Forge engine (engine/FORGE_COMMIT) to Forge's latest master, builds, runs the tests and, if they
-# pass, opens a pull request. Merging it, then tagging a new version (docs/GITHUB-SETUP.md), ships the new engine
+# pass, opens a pull request. Merging it, then tagging a new version, ships the new engine
 # (new mechanics) to players. Card scripts alone reach players without this, through the app's automatic card updates.
 #
 # UNTESTED: written before the repository's first CI run.
@@ -113,5 +113,5 @@ jobs:
           git push --force origin $branch
           gh pr create --base "${{ github.event.repository.default_branch }}" --head $branch `
             --title "Engine refresh: Forge $short" `
-            --body "Moves the pinned Forge engine from ${{ steps.forge.outputs.old }} to $new (Forge master). It builds and the Java tests pass on CI. To ship it: merge, raise version.txt, then tag (docs/GITHUB-SETUP.md, 'Publishing a later version'). Untested by hand: play a game with the new build before releasing."
+            --body "Moves the pinned Forge engine from ${{ steps.forge.outputs.old }} to $new (Forge master). It builds and the Java tests pass on CI. To ship it: merge, raise version.txt, then tag (the project notes, 'Publishing a later version'). Untested by hand: play a game with the new build before releasing."
           if ($LASTEXITCODE) { Write-Host "A pull request for this branch may already exist." }
