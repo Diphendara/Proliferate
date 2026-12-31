@@ -81,5 +81,41 @@ final class RandomMineTests {
         JsonObject s = Report.write(cfg, recs, 1000);
         String seat2 = s.getAsJsonArray("seats").get(1).getAsJsonObject().get("deck").getAsString();
         LiveTests.check(seat2.equals("Random from my decks"), "the report names the seat: " + seat2);
+
+        // Watch AI play it (AppServer): a seat "random:mine" plays one of your decks that fit, not one already at the table
+        AppServer app = new AppServer(dir.toFile(), dir);
+        var mine = new com.google.gson.JsonPrimitive("random:mine");
+        Set<String> watched = new HashSet<>();
+        for (int seed = 1; seed <= 20; seed++) {
+            // the game start puts your deck's name in "taken" once it is read; Etali sits at the table already
+            Set<String> taken = new HashSet<>(Set.of("Tested", "Etali"));
+            String n = app.resolveDeck(mine, true, new Random(seed), "Rival 1", taken).getName();
+            LiveTests.check(n.equals("Krenko"), "Watch: not your deck nor one already at the table: " + n);
+            LiveTests.check(taken.contains("Krenko"), "Watch: the deck picked is taken for the next seat: " + taken);
+            watched.add(app.resolveDeck(mine, true, new Random(seed), "Rival 2", new HashSet<>(Set.of("Tested"))).getName());
+        }
+        LiveTests.check(watched.equals(Set.of("Etali", "Krenko")), "Watch: only decks that fit (no commander and banned left out): " + watched);
+        String why = null;
+        Path empty = folder("No commander.txt", "Deck\n1 Sol Ring\n99 Mountain\n");
+        try {
+            new AppServer(empty.toFile(), empty).resolveDeck(mine, true, new Random(1), "Rival 1", new HashSet<>());
+        } catch (IllegalArgumentException e) {
+            why = e.getMessage();
+        }
+        LiveTests.check(why != null && why.contains("Random from my decks"), "Watch: no deck fits, a clear message: " + why);
+
+        // the whole request, as the Deck Lab sends it: two games, both rivals "random:mine"
+        TesterServer server = AiVsAiTests.serverWith(dir, Files.createTempDirectory("random-mine-results"));
+        JsonObject r = server.run(com.google.gson.JsonParser.parseString("{\"deck\":\"Tested.txt\",\"opponents\":[\"random:mine\",\"random:mine\"],"
+                + "\"format\":\"commander\",\"games\":2,\"maxRounds\":2,\"quiet\":true,\"source\":\"test\"}").getAsJsonObject());
+        LiveTests.check(!r.has("error"), "the run starts: " + r);
+        JsonObject st = AiVsAiTests.waitDone(server, 300);
+        LiveTests.check("done".equals(st.get("status").getAsString()), "the run finishes: " + st.get("error"));
+        JsonObject sum = st.getAsJsonObject("summary");
+        LiveTests.check(sum.get("errors").getAsInt() == 0, "no game failed: " + sum.get("errors"));
+        for (int i = 1; i <= 2; i++) {
+            String n = sum.getAsJsonArray("seats").get(i).getAsJsonObject().get("deck").getAsString();
+            LiveTests.check(Set.of("Etali", "Krenko", "Random from my decks").contains(n), "seat " + (i + 1) + " played your decks: " + n);
+        }
     }
 }
