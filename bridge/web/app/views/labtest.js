@@ -522,6 +522,24 @@ function table(head, rows, numeric = []) {
     <tbody>${rows.map(r => `<tr>${r.map((c, i) => `<td class="${numeric.includes(i) ? 'num' : ''}">${c == null ? '–' : c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 
+/** How a game went for you, in the game-by-game list. */
+const GAME_RESULT = { won: 'Won', 'likely win': 'Likely win', lost: 'Lost', draw: 'Draw', error: 'Failed' };
+const GAME_ROWS = 200;   // rows drawn at most; the full report and games.csv list every game
+
+/** Game by game: the decks you played against in each game and how it went (summary.gameList; older runs have none). */
+function gameByGame(m) {
+  const list = Array.isArray(m.gameList) ? m.gameList : [];
+  if (!list.length) return '';
+  const total = list.length, shown = list.slice(0, GAME_ROWS);
+  const more = total > GAME_ROWS || m.gameListCut ? `<p class="tiny dim" style="margin:8px 0 0">The first ${shown.length} games are listed here; every game is in games.csv in the results folder.</p>` : '';
+  return `<div class="tres-sec" data-m-fold><h3 style="margin:24px 0 10px">Game by game</h3>
+    <details><summary class="small dim" style="cursor:pointer">Show the decks you played in each game</summary><div style="margin-top:10px">
+    ${table(['Game', 'Opponent decks', 'Result', 'Winner', 'Round'],
+      shown.map(g => [g.game, (g.opponents || []).map(esc).join('<br>'),
+        esc(GAME_RESULT[g.result] || g.result) + (g.how && g.result !== 'error' ? ` <span class="tiny dim">(${esc(g.how)})</span>` : ''),
+        g.winner == null ? '–' : esc(g.winner), g.round == null ? '–' : g.round]), [0, 4])}${more}</div></details></div>`;
+}
+
 /** R18 lab: the settings a run really used (from its summary), e.g. "50 games · 3 random precons · round cap 8 · 2 min per game · seed 1". */
 function settingsLine(m) {
   const isMine = x => /^\s*random:mine\s*$/i.test(String(x));
@@ -693,6 +711,7 @@ function resultsView(s, opt = {}) {
     <div class="tres-sec" data-m-fold><h3 style="margin:24px 0 12px">You vs each opponent deck</h3>
     ${table(['Opponent deck', 'Games', 'You won', 'They won', 'Other / draw', 'Your win %'],
       (m.headToHead || []).slice().sort((a, b) => b.games - a.games).slice(0, 30).map(o => [esc(o.opponent), o.games, o.yourWins, o.theirWins, o.otherOrDraw, n1(o.yourWinRate)]), [1, 2, 3, 4, 5])}</div>
+    ${gameByGame(m)}
     ${s.folder ? `<p class="tiny dim tres-folder" style="margin-top:12px">Saved in your results folder as <code>${esc(String(s.folder).split(/[\\/]/).filter(Boolean).pop())}</code>. <span title="Older automatic reports are deleted after each test. A report folder you rename, or add a file to, is never deleted.">The newest 200 test reports are kept.</span></p>` : ''}`;   // R15 lab-verify: the results cap (Report.prune)
   const turns = x.byTurn || [];
   if (turns.length) {

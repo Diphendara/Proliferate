@@ -22,6 +22,9 @@ import com.google.gson.JsonObject;
 final class Report {
     private Report() {}
 
+    /** Most games listed one by one in summary.json ("gameList"); games.csv always has every game. */
+    static final int GAME_LIST_MAX = 1000;
+
     /** Counts for one deck. */
     static final class Tally {
         int games, wins, draws, earlyWins;   // wins include likely wins (early end); earlyWins counts those
@@ -108,8 +111,10 @@ final class Report {
         StringBuilder csv = new StringBuilder("game,seed,game_turns,round,winner_seat,winner_deck,timeout,seconds,hit_time_limit,ended_early");
         for (int i = 0; i < seats; i++) csv.append(",seat").append(i + 1).append("_deck,seat").append(i + 1).append("_result,seat").append(i + 1).append("_lost_round");
         csv.append(",error\n");
+        JsonArray gameList = new JsonArray();   // game by game: who you played against and how it went for you
         for (DeckTester.GameRecord g : games) {
             if (g.error() != null) errors++;
+            if (gameList.size() < GAME_LIST_MAX) gameList.add(gameRow(g, seats));
             int round = round(g.turns(), seats);
             csv.append(g.game()).append(',').append(g.seed()).append(',').append(g.turns()).append(',').append(round).append(',')
                .append(g.winner() < 0 ? "" : g.winner() + 1).append(',').append(q(g.winner() < 0 ? "" : g.decks().get(g.winner())))
@@ -165,6 +170,8 @@ final class Report {
         s.add("seatSpecs", specs);
         s.addProperty("games", played);
         s.addProperty("errors", errors);
+        s.add("gameList", gameList);
+        if (games.size() > GAME_LIST_MAX) s.addProperty("gameListCut", true);
         // R18 lab: why games failed (each distinct reason once, at most 3), so the Deck Lab can say it in words
         JsonArray why = new JsonArray();
         games.stream().map(DeckTester.GameRecord::error).filter(java.util.Objects::nonNull).distinct().limit(3).forEach(why::add);
@@ -506,6 +513,7 @@ final class Report {
             b.append("| ").append(o.get("opponent").getAsString()).append(" | ").append(o.get("games")).append(" | ").append(o.get("yourWins"))
              .append(" | ").append(o.get("theirWins")).append(" | ").append(o.get("otherOrDraw")).append(" | ").append(num(o, "yourWinRate")).append(" |\n");
         }
+        gameListText(b, s);
         manaText(b, s.getAsJsonObject("yourMana"));
         engineText(b, s.getAsJsonObject("yourMana"));
         b.append("\n## Your cards (games cast, games seen = in opening hand or drawn, win % when cast vs not cast) - top 25, all in cards.csv\n\n")
@@ -617,6 +625,50 @@ final class Report {
         for (Integer t : g.lostTurn()) if (t == null || t > mine) return false;
         return true;
     }
+
+    /**
+     * One game for the game-by-game list: {"game", "opponents": [deck of seat 2, ...], "result": "won" | "likely win" | "lost" |
+     * "draw" | "error", "winner": the winning deck (null: nobody), "round": your own turns, "how": how you lost or drew}.
+     * Won, lost and draw as the Won / Lost / Draw tiles count them (Tally.count).
+     */
+    static JsonObject gameRow(DeckTester.GameRecord g, int seats) {
+        JsonObject o = new JsonObject();
+        o.addProperty("game", g.game());
+        JsonArray opp = new JsonArray();
+        for (int i = 1; i < seats && i < g.decks().size(); i++) opp.add(g.decks().get(i));
+        o.add("opponents", opp);
+        if (g.error() != null) {
+            o.addProperty("result", "error");
+            return o;
+        }
+        String result = g.winner() == 0 ? (g.early() ? "likely win" : "won") : drew(g, 0) ? "draw" : "lost";
+        o.addProperty("result", result);
+        o.addProperty("winner", g.winner() < 0 ? null : g.decks().get(g.winner()));
+        Integer lost = g.lostTurn().get(0);
+        o.addProperty("round", ownRound(g, 0, result.equals("lost") && lost != null ? lost : g.turns(), seats));
+        String how = g.winner() == 0 ? null : g.how().get(0);   // a draw's "timeout/draw" says nothing the result does not
+        if (how != null && !(result.equals("draw") && how.contains("draw"))) o.addProperty("how", how);
+        return o;
+    }
+
+    /** The game-by-game table of report.md / report.html (summary "gameList"). */
+    static void gameListText(StringBuilder b, JsonObject s) {
+        if (!s.has("gameList") || s.getAsJsonArray("gameList").isEmpty()) return;
+        b.append("\n## Game by game").append(s.has("gameListCut") ? " (the first " + GAME_LIST_MAX + " games, all in games.csv)" : "")
+         .append("\n\n| Game | Opponent decks | Result | Winner | Round |\n|---|---|---|---|---|\n");
+        for (var e : s.getAsJsonArray("gameList")) {
+            JsonObject g = e.getAsJsonObject();
+            List<String> opp = new ArrayList<>();
+            for (var d : g.getAsJsonArray("opponents")) opp.add(d.getAsString());
+            String result = g.get("result").getAsString() + (g.has("how") ? " (" + g.get("how").getAsString() + ")" : "");
+            String winner = g.has("winner") && !g.get("winner").isJsonNull() ? g.get("winner").getAsString() : "-";
+            b.append("| ").append(g.get("game")).append(" | ").append(cell(String.join(", ", opp))).append(" | ").append(cell(result))
+             .append(" | ").append(cell(winner)).append(" | ").append(g.has("round") ? g.get("round").toString() : "-").append(" |\n");
+        }
+    }
+
+    /** A table cell's text: a '|' in a deck name would split the cell. */
+    private static String cell(String t) { return t.replace('|', '/'); }
 
     /** Forge counts every player's turn (turn 9 in a 4-player game = round 3). */
     static int round(int gameTurn, int players) { return (gameTurn + players - 1) / players; }
