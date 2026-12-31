@@ -90,8 +90,9 @@ More: [docs/MAC.md](docs/MAC.md).
 
 No account, no ads, no tracking. The relay for online rooms counts how much it is used, as daily totals and never per person. Details: [PRIVACY.md](PRIVACY.md). In short, the app connects to:
 Scryfall (card images and, in the Deck Lab, prices), GitHub (checking for app and card updates), Commander Spellbook
-and Scryfall data (only when you switch on online deck insights), and our relay or your friends' computers (only when you
-open Play with friends, and at the start once somebody is in your friends list). Everything else,
+and Scryfall data (only when you switch on online deck insights), and our relay or your friends' computers (when you
+open Play with friends, at the start once somebody is in your friends list, and, only after you switch on "Tell me when a
+game opens", while the app is open: no name is sent, the relay sees only your internet address). Everything else,
 your collection included, stays on your computer.
 
 ## Reporting bugs
@@ -134,6 +135,14 @@ You're welcome to. Smarter AI, a tablet version, a fix for a card you love: that
 
 ## For developers
 [Forge](https://github.com/Card-Forge/forge) (rules engine and AI) → the bridge (`bridge/src/`, Java) → the app's pages (`bridge/web/app/`).
+
+| Folder | What |
+|---|---|
+| `bridge/src/`, `bridge/Launcher.java` | the program around Forge, and the launcher that builds and starts it |
+| `bridge/web/app/` | the app's pages: table, Deck Builder, Deck Lab, collection, Play with friends |
+| `engine/patches/`, `engine/FORGE_COMMIT` | our changes to Forge ([what and why](engine/patches/README.md)) and the exact Forge version they belong to |
+| `tools/` | packaging for Windows, Mac and the Store, signing, card and sound tools, the relay for a server of your own |
+| `docs/` | how the pieces talk: [PROTOCOL.md](docs/PROTOCOL.md), [APP-API.md](docs/APP-API.md), [MULTIPLAYER.md](docs/MULTIPLAYER.md) |
 
 This repository has the complete source of every released version, one entry for each.
 
