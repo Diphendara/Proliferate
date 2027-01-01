@@ -142,11 +142,25 @@ Needs only Temurin JDK 17 and Git. Step-by-step for Windows: **`docs/PC-SETUP.md
 ```
 java bridge/Launcher.java setup     # one time: Maven + Forge (pinned commit 59f88f8f) + engine/patches + build
 java bridge/Launcher.java test      # all Java tests -> "ALL LIVE TESTS PASSED"
+java bridge/Launcher.java test --jobs max   # the same, several test processes side by side (light | medium | max | N)
 java bridge/Launcher.java live --seat1 ws --port 7777          # game server: you (WebSocket) vs Forge AI
 java bridge/Launcher.java client --url ws://localhost:7777/ --interactive true   # play it in a terminal
 ```
 Some Deck Lab tests are built on a private deck that is not in the repository. Without it they say `SKIP`, and the run ends
 with "NO LIVE TEST FAILED, 9 SKIPPED": nothing is wrong, and the app doesn't need that deck.
+
+A full run takes about two hours in one process. Started by a person in a terminal, `test` first asks how much of the
+computer to use (light: one process; medium; max: as many as the computer's threads and memory allow) and can remember the
+answer in `bridge/out/test-settings.properties`. `--jobs` or the `PROLIFERATE_TEST_JOBS` variable choose without asking; a run
+on CI, from a script or with test names never asks and uses one process unless told. Side by side, each process has its own
+temporary and app data folders, the tests are split by how long each takes, those that use something the whole computer shares
+(`LiveTests.ALONE`) run at the end on their own, and a test that fails runs once more alone before it counts as failed.
+A process that writes no result for 10 minutes (or three times its slowest test) hangs: it is stopped, what its threads were
+doing goes to `stuck-threads.txt` in its folder, its test counts as failed and the run goes on (`PROLIFERATE_TEST_STALL_MINUTES=N`
+changes the time, `0` never stops a process). medium and max follow the memory free right now, and say so when that makes
+them fewer processes; a number (`--jobs 4`) runs that many anyway.
+In a terminal the run shows one progress bar (time left, failures above it) instead of a line per test; `PROLIFERATE_TEST_BAR=1`
+or `0` forces it on or off (Git Bash is not seen as a terminal). Every process's whole output is in `bridge/out/test-run/`.
 
 Windows double-click versions: `setup.bat`, `test.bat`, `play.bat`, `client.bat`.
 The live protocol is in **`docs/PROTOCOL.md`**.

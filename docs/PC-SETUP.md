@@ -77,7 +77,21 @@ OK      Forge built: engine\forge\forge-gui-desktop\target\forge-gui-desktop-2.0
 ```
 
 ## Step 5: Run the tests
-Double-click `test.bat`, or `java bridge\Launcher.java test`. Takes about 30 seconds.
+Double-click `test.bat`, or `java bridge\Launcher.java test`. It first asks how much of the computer the tests may use:
+
+```
+How much of this computer should the tests use? (16 threads, 32 GB of memory, 15 GB free now)
+  1) Light     1 at a time   about 1 h 50 min  the computer stays free for other work
+  2) Medium    3 at a time   about 45 min      the computer stays usable, a little slower
+  3) Maximum   5 at a time   about 31 min      the computer is busy until they end
+Choose 1-3 [2]:
+```
+
+The numbers depend on your computer. Answer `y` to "Remember this choice" and it is not asked again (delete
+`bridge\out\test-settings.properties` to be asked again); `test --jobs light|medium|max|N` chooses without asking.
+Medium and Maximum follow the memory free at that moment: with other programs open they can mean fewer processes (the run
+says so), and a number such as `--jobs 2` runs that many anyway. A test process that hangs is stopped after 10 minutes
+without a result and the run goes on.
 
 ✅ Success: (the numbers can differ slightly)
 ```

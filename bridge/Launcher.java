@@ -78,7 +78,7 @@ public class Launcher {
                     rest.isEmpty() ? List.of(root.resolve("my-decks").toString()) : absolute(rest));
             case "update-cards" -> updateCards(rest);
             default -> {
-                System.out.println("Usage: java bridge/Launcher.java check | setup | build | test | live [flags] | client [flags]"
+                System.out.println("Usage: java bridge/Launcher.java check | setup | build | test [--jobs N|light|medium|max] [names] | live [flags] | client [flags]"
                         + " | decks | check-decks [deck names] | tester | app | test-deck [flags] | check-my-decks [files]"
                         + " | update-cards [--check-only | --rollback | --status]");
                 yield command.equals("help") ? 0 : 2;
@@ -581,7 +581,16 @@ public class Launcher {
         return ok;
     }
 
-    static int test(List<String> names) throws Exception {
+    /** "test [--jobs N|light|medium|max] [names]": in one process, or in several side by side (see testSideBySide). */
+    static int test(List<String> args) throws Exception {
+        List<String> names = new ArrayList<>(args);
+        String given = takeJobs(names);
+        int jobs = chooseJobs(given, names.isEmpty());
+        return jobs <= 1 ? testOneProcess(names) : testSideBySide(names, jobs);
+    }
+
+    /** Every test named (none = all of them) in one process, one after another, its output straight to the console. */
+    static int testOneProcess(List<String> names) throws Exception {
         if (!buildBridge()) return 1;
         // one Forge log per build folder, so parallel runs do not write over each other
         Path log = bridge.resolve(buildDir().equals(bridge.resolve("build")) ? "out/test-live-forge.log"
@@ -593,6 +602,704 @@ public class Launcher {
         ProcessBuilder pb = new ProcessBuilder(cmd).directory(forgeCwd().toFile());
         pb.redirectOutput(ProcessBuilder.Redirect.INHERIT).redirectError(log.toFile());
         return pb.start().waitFor();
+    }
+
+    // ------------------------------------------------------------------ tests side by side
+
+    /*
+     * One process runs the tests one after another: a full run takes about two hours. They can also run in several
+     * processes at once ("jobs"), each with its own temporary folder, app data folder and Forge log. How many:
+     *   --jobs N | light | medium | max      on the command line (with test names too)
+     *   PROLIFERATE_TEST_JOBS=...            the same, from the environment
+     *   bridge/out/test-settings.properties  the answer a person saved when asked (jobs=light|medium|max|N)
+     * With none of them, a full run started by a person in a terminal asks how much of the computer to use; a run on CI,
+     * from a script or without a console never asks and uses one process, as always. Named tests without --jobs: one process.
+     * Side by side, the tests are split by how long each one takes (bridge/out/test-durations.txt, else the project's
+     * bridge/test/test-durations.txt), so the processes end at about the same time. LiveTests.ALONE tests run at the end with
+     * nothing beside them. A test that fails, or was never reached because its process ended, runs once more at the end,
+     * alone: one that passes then only fails with the computer busy, and the summary says so.
+     */
+
+    /**
+     * Memory for one test process: a full run with 8 side by side (2027-01-01) used 1.4 GB per process on average, some tests
+     * up to 4.5 GB (the 4 GB heap), and with 7 or 8 the computer's free memory got too low for the person using it: 2.2 GB
+     * each of the memory free at the start, with 3 GB left for everything else (5 or 6 processes on a 32 GB PC with ~18 GB
+     * already in use).
+     */
+    static final long RAM_PER_JOB_MB = 2200, RAM_KEPT_MB = 3072;
+
+    static Path testSettingsFile() { return bridge.resolve("out/test-settings.properties"); }
+
+    static Path testDurationsFile() { return bridge.resolve("out/test-durations.txt"); }
+
+    /** Takes "--jobs X" (or "-j X", "--jobs=X") out of the arguments and returns X; null when there is none. */
+    static String takeJobs(List<String> args) {
+        for (int i = 0; i < args.size(); i++) {
+            String a = args.get(i);
+            if (a.startsWith("--jobs=")) { args.remove(i); return a.substring("--jobs=".length()); }
+            if (a.equals("--jobs") || a.equals("-j")) {
+                args.remove(i);
+                return i < args.size() ? args.remove(i) : "";
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Light, medium and maximum for this computer: 1 process; half the maximum; as many as the computer holds. A test
+     * process keeps about a thread and a half busy (games, the AI, servers; 8 processes on 16 threads kept them all at
+     * 95-100%), so the maximum is half the threads, or what the memory free right now holds (RAM_PER_JOB_MB each, with
+     * RAM_KEPT_MB left for the programs already open), whichever is less.
+     */
+    static int[] jobChoices() {
+        int byCpu = Math.max(1, Runtime.getRuntime().availableProcessors() / 2);
+        long ram = freeRamMb();
+        int byRam = ram <= 0 ? byCpu : (int) Math.max(1, (ram - RAM_KEPT_MB) / RAM_PER_JOB_MB);
+        int max = Math.max(1, Math.min(byCpu, byRam));
+        return new int[] { 1, Math.max(1, (max + 1) / 2), max };
+    }
+
+    static long totalRamMb() { return ramMb(true); }
+
+    /** The memory programs can still have now (on Windows, free plus the cache it gives back), 0 when unknown. */
+    static long freeRamMb() { return ramMb(false); }
+
+    static long ramMb(boolean total) {
+        try {
+            if (java.lang.management.ManagementFactory.getOperatingSystemMXBean() instanceof com.sun.management.OperatingSystemMXBean os)
+                return (total ? os.getTotalMemorySize() : os.getFreeMemorySize()) / (1024 * 1024);
+        } catch (Throwable e) { /* a JVM without it: the threads decide */ }
+        return 0;
+    }
+
+    /** "light", "medium", "max" or a number -> how many processes; null when it is none of them. */
+    static Integer parseJobs(String v, int[] choices) {
+        if (v == null) return null;
+        String s = v.trim().toLowerCase(java.util.Locale.ROOT);
+        switch (s) {
+            case "light": return choices[0];
+            case "medium": return choices[1];
+            case "max": case "maximum": return choices[2];
+            default:
+                try {
+                    int n = Integer.parseInt(s);
+                    return n >= 1 ? Math.min(n, 64) : null;
+                } catch (NumberFormatException e) {
+                    return null;
+                }
+        }
+    }
+
+    /** How many test processes: --jobs, the environment, the saved answer, the question, or 1 (see above). */
+    static int chooseJobs(String given, boolean fullRun) throws IOException {
+        int[] c = jobChoices();
+        if (given != null) {
+            Integer n = parseJobs(given, c);
+            if (n != null) { fewerForMemory(given, n); return n; }
+            System.out.println("--jobs takes a number, light, medium or max (not \"" + given + "\"): the tests run in one process.");
+            return 1;
+        }
+        Integer env = parseJobs(System.getenv("PROLIFERATE_TEST_JOBS"), c);
+        if (env != null) { fewerForMemory(System.getenv("PROLIFERATE_TEST_JOBS"), env); return env; }
+        if (!fullRun) return 1;
+        java.util.Properties settings = readProperties(testSettingsFile());
+        Integer saved = parseJobs(settings.getProperty("jobs"), c);
+        if (saved != null) {
+            System.out.println("Tests: " + settings.getProperty("jobs") + " (" + saved + " at a time), the choice saved in "
+                    + root.relativize(testSettingsFile()) + ". Another time: --jobs light|medium|max|N; delete that file to be asked again.");
+            fewerForMemory(settings.getProperty("jobs"), saved);
+            return saved;
+        }
+        if (System.console() == null || System.getenv("CI") != null || System.getenv("GITHUB_ACTIONS") != null) return 1;
+        return askJobs(c, settings);
+    }
+
+    /**
+     * medium and max follow the memory free right now (jobChoices): with little free they quietly meant one process, and the
+     * run took as long as without --jobs. Says so when the memory made them fewer than the processor allows.
+     */
+    static void fewerForMemory(String word, int n) {
+        String w = word == null ? "" : word.trim().toLowerCase(java.util.Locale.ROOT);
+        int byCpu = Math.max(1, Runtime.getRuntime().availableProcessors() / 2);
+        int want = w.equals("medium") ? Math.max(1, (byCpu + 1) / 2) : w.equals("max") || w.equals("maximum") ? byCpu : 0;
+        if (n >= want) return;
+        System.out.println("--jobs " + w + " means " + n + (n == 1 ? " process" : " processes") + " now, not " + want + ": only "
+                + String.format(java.util.Locale.ROOT, "%.1f", freeRamMb() / 1024.0) + " GB of memory is free (each process needs about "
+                + String.format(java.util.Locale.ROOT, "%.1f", RAM_PER_JOB_MB / 1024.0) + " GB, and "
+                + String.format(java.util.Locale.ROOT, "%.0f", RAM_KEPT_MB / 1024.0) + " GB stay for the rest). Close some programs, or give a number (--jobs "
+                + want + ") to run more anyway.");
+    }
+
+    /** The question, for a person at a terminal. */
+    static int askJobs(int[] c, java.util.Properties settings) throws IOException {
+        java.util.Map<String, Double> d = readDurations();
+        String[] word = { "light", "medium", "max" };
+        String[] label = { "Light  ", "Medium ", "Maximum" };
+        String[] about = { "the computer stays free for other work", "the computer stays usable, a little slower", "the computer is busy until they end" };
+        List<Integer> shown = new ArrayList<>();
+        for (int i = 0; i < 3; i++) if (i == 0 || c[i] != c[i - 1]) shown.add(i);
+        long ram = totalRamMb(), free = freeRamMb();
+        System.out.println();
+        System.out.println("How much of this computer should the tests use? (" + Runtime.getRuntime().availableProcessors() + " threads"
+                + (ram > 0 ? ", " + Math.round(ram / 1024.0) + " GB of memory, " + Math.round(free / 1024.0) + " GB free now" : "") + ")");
+        for (int k = 0; k < shown.size(); k++) {
+            int i = shown.get(k);
+            String est = d.isEmpty() ? "" : "about " + duration(estimateSeconds(d, c[i], settings));
+            System.out.printf("  %d) %s  %2d at a time   %-16s %s%n", k + 1, label[i], c[i], est, about[i]);
+        }
+        int def = shown.size() >= 2 ? 2 : 1;
+        System.out.print("Choose 1-" + shown.size() + " [" + def + "]: ");
+        String a = System.console().readLine();
+        int k = def;
+        if (a != null && !a.isBlank()) {
+            try { k = Integer.parseInt(a.trim()); } catch (NumberFormatException e) { k = def; }
+            if (k < 1 || k > shown.size()) k = def;
+        }
+        int i = shown.get(k - 1);
+        System.out.print("Remember this choice for next time? [y/N]: ");
+        String r = System.console().readLine();
+        if (r != null && r.trim().toLowerCase(java.util.Locale.ROOT).startsWith("y")) {
+            settings.setProperty("jobs", word[i]);
+            writeProperties(testSettingsFile(), settings, "How many test processes run side by side (java bridge/Launcher.java test). jobs = light | medium | max | a number. Delete this file to be asked again.");
+            System.out.println("Saved in " + root.relativize(testSettingsFile()) + ".");
+        }
+        return c[i];
+    }
+
+    /** The full run's time with this many processes: the longest share times how much slower each test runs beside others. */
+    static double estimateSeconds(java.util.Map<String, Double> d, int jobs, java.util.Properties settings) {
+        double total = d.values().stream().mapToDouble(Double::doubleValue).sum();
+        if (jobs <= 1) return total + 30;
+        double longest = 0;
+        for (double load : shareLoads(new ArrayList<>(d.keySet()), d, jobs)) longest = Math.max(longest, load);
+        return longest * slowdown(jobs, settings) + 180;   // + the list, the tests that run alone and the second tries
+    }
+
+    /** How much slower a test runs with jobs-1 other test processes beside it: measured by the last run with as many, or a guess. */
+    static double slowdown(int jobs, java.util.Properties settings) {
+        try {
+            double s = Double.parseDouble(settings.getProperty("slowdown." + jobs, ""));
+            if (s > 0.3 && s < 20) return s;
+        } catch (NumberFormatException e) { /* not measured yet */ }
+        return 1 + 0.07 * (jobs - 1);   // 8 side by side on 16 threads: 1.49 (2027-01-01)
+    }
+
+    static String duration(double seconds) {
+        long s = Math.round(seconds), h = s / 3600, m = (s % 3600) / 60;
+        return h > 0 ? h + " h " + m + " min" : m > 0 ? m + " min" : s + " s";
+    }
+
+    /** Seconds per test in one process alone: this computer's file, else the project's. */
+    static java.util.Map<String, Double> readDurations() throws IOException {
+        java.util.Map<String, Double> d = new java.util.HashMap<>();
+        for (Path f : List.of(bridge.resolve("test/test-durations.txt"), testDurationsFile())) {   // the later file wins
+            if (!Files.isRegularFile(f)) continue;
+            for (String line : Files.readAllLines(f)) {
+                String[] p = line.trim().split("\\s+");
+                if (p.length != 2 || p[0].startsWith("#")) continue;
+                try { d.put(p[1], Double.parseDouble(p[0])); } catch (NumberFormatException e) { /* a broken line */ }
+            }
+        }
+        return d;
+    }
+
+    static void writeDurations(java.util.Map<String, Double> d) throws IOException {
+        StringBuilder b = new StringBuilder("# Seconds each test takes in one process alone, on this computer (java bridge/Launcher.java test --jobs N\n"
+                + "# splits the tests by them). Written by every run side by side; delete it to start again from bridge/test/test-durations.txt.\n");
+        d.entrySet().stream().sorted((x, y) -> Double.compare(y.getValue(), x.getValue()))
+                .forEach(e -> b.append(String.format(java.util.Locale.ROOT, "%.3f %s%n", e.getValue(), e.getKey())));
+        Files.createDirectories(testDurationsFile().getParent());
+        Files.writeString(testDurationsFile(), b.toString());
+    }
+
+    /** Splits the tests into shares that take about as long each: the longest test first, each into the share with the least so far. */
+    static List<List<String>> splitTests(List<String> names, java.util.Map<String, Double> d, int jobs) {
+        List<List<String>> shares = new ArrayList<>();
+        for (int i = 0; i < jobs; i++) shares.add(new ArrayList<>());
+        double[] load = new double[jobs];
+        double unknown = typical(d);
+        List<String> byTime = new ArrayList<>(names);
+        byTime.sort((x, y) -> Double.compare(d.getOrDefault(y, unknown), d.getOrDefault(x, unknown)));
+        for (String n : byTime) {
+            int min = 0;
+            for (int i = 1; i < jobs; i++) if (load[i] < load[min]) min = i;
+            shares.get(min).add(n);
+            load[min] += d.getOrDefault(n, unknown);
+        }
+        return shares;
+    }
+
+    static double[] shareLoads(List<String> names, java.util.Map<String, Double> d, int jobs) {
+        double[] load = new double[jobs];
+        double unknown = typical(d);
+        int i = 0;
+        for (List<String> share : splitTests(names, d, jobs)) {
+            for (String n : share) load[i] += d.getOrDefault(n, unknown);
+            i++;
+        }
+        return load;
+    }
+
+    /** A test with no time known yet counts as a typical one (the median), 5 s with nothing known. */
+    static double typical(java.util.Map<String, Double> d) {
+        if (d.isEmpty()) return 5;
+        double[] v = d.values().stream().mapToDouble(Double::doubleValue).sorted().toArray();
+        return Math.max(0.5, v[v.length / 2]);
+    }
+
+    /**
+     * The results of the test processes of one step, from their PASS / FAIL / SKIP lines. For a person at a terminal, one
+     * progress bar that updates in place (by the time the finished tests were expected to take, since the long ones go
+     * first), with each failure written above it; elsewhere (CI, a script, output to a file) a line per test, as always.
+     */
+    static final class TestResults {
+        final java.util.Map<String, String> status = new java.util.LinkedHashMap<>();
+        final java.util.Map<String, Double> seconds = new java.util.HashMap<>();
+        final java.util.Map<String, String> why = new java.util.HashMap<>();
+        final java.util.Map<String, String> where = new java.util.HashMap<>();
+        final int total;
+        final java.util.Map<String, Double> expected;
+        final double unknown, expectedTotal;
+        final long started = System.currentTimeMillis();
+        double expectedDone;
+        int fails;
+        boolean drawn;
+
+        /** The step now under way, for lines that other threads write (see say). */
+        static volatile TestResults current;
+
+        TestResults(List<String> names, java.util.Map<String, Double> expected) {
+            this.total = names.size();
+            this.expected = expected;
+            this.unknown = typical(expected);
+            this.expectedTotal = names.stream().mapToDouble(n -> expected.getOrDefault(n, unknown)).sum();
+            current = this;
+        }
+
+        /** A bar for a person at a terminal; PROLIFERATE_TEST_BAR=1 or 0 forces it on or off (a terminal Java does not see as one, such as Git Bash). */
+        static boolean bar() {
+            String force = System.getenv("PROLIFERATE_TEST_BAR");
+            if (force != null && !force.isBlank()) return !force.trim().equals("0");
+            return System.console() != null && System.getenv("CI") == null && System.getenv("GITHUB_ACTIONS") == null;
+        }
+
+        synchronized void line(String label, String line, java.util.Set<String> mine) {
+            String kind = line.startsWith("PASS ") ? "PASS" : line.startsWith("FAIL ") ? "FAIL" : line.startsWith("SKIP ") ? "SKIP" : null;
+            if (kind == null) return;
+            String rest = line.substring(5);
+            String name = rest.split("[ :]", 2)[0];
+            if (!mine.contains(name) || status.containsKey(name)) return;   // a line that only looks like a result
+            status.put(name, kind);
+            where.put(name, label);
+            expectedDone += expected.getOrDefault(name, unknown);
+            if (kind.equals("PASS")) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\(([0-9.]+) s\\)\\s*$").matcher(rest);
+                if (m.find()) seconds.put(name, Double.parseDouble(m.group(1)));
+            } else {
+                why.put(name, rest.substring(name.length()).replaceFirst("^:\\s*", ""));
+                if (kind.equals("FAIL")) fails++;
+            }
+            String more = kind.equals("PASS") ? (seconds.containsKey(name) ? " (" + seconds.get(name) + " s)" : "")
+                    : ": " + cut(why.get(name), 140);
+            String text = String.format("[%4d/%d] %s %s%s   %s", status.size(), total, kind, name, more, label);
+            if (!bar()) { System.out.println(text); return; }
+            if (kind.equals("FAIL")) above(text);
+            else draw();
+        }
+
+        /** The test a process hung in (TestProcess.watch): failed, so the run tries it once more alone. */
+        synchronized void hung(String label, String name, String reason) {
+            if (status.containsKey(name)) return;
+            status.put(name, "FAIL");
+            where.put(name, label);
+            why.put(name, reason);
+            fails++;
+            expectedDone += expected.getOrDefault(name, unknown);
+        }
+
+        /** Writes a line above the bar (or plainly when there is none). */
+        synchronized void above(String text) {
+            if (drawn) System.out.print("\r" + " ".repeat(79) + "\r");
+            System.out.println(text);
+            drawn = false;
+            if (bar()) draw();
+        }
+
+        /** [##########----------]  47%   671/1438 tests   FAIL 2   12 min 30 s   about 14 min left */
+        synchronized void draw() {
+            double f = expectedTotal > 0 ? Math.min(1, expectedDone / expectedTotal) : status.size() / (double) Math.max(1, total);
+            int w = 24, full = (int) Math.round(f * w);
+            double gone = (System.currentTimeMillis() - started) / 1000.0;
+            String left = status.size() == total ? "done" : f < 0.03 ? "working out the time left..." : "about " + duration(gone * (1 - f) / f) + " left";
+            String s = String.format("[%s%s] %3d%%  %5d/%d tests  FAIL %d  %s  %s", "#".repeat(full), "-".repeat(w - full), Math.round(f * 100),
+                    status.size(), total, fails, clock(gone), left);
+            System.out.print("\r" + s + " ".repeat(Math.max(0, 79 - s.length())));
+            System.out.flush();
+            drawn = true;
+        }
+
+        /** Keeps the clock on the bar moving while long tests run; ends with the bar's line. */
+        Thread ticker() {
+            Thread t = new Thread(() -> {
+                try {
+                    while (!Thread.currentThread().isInterrupted()) { Thread.sleep(1000); synchronized (this) { if (status.size() < total) draw(); } }
+                } catch (InterruptedException e) { /* the step ended */ }
+            }, "tests-progress");
+            t.setDaemon(true);
+            if (bar()) t.start();
+            return t;
+        }
+
+        synchronized void end(Thread ticker) {
+            ticker.interrupt();
+            if (drawn) { draw(); System.out.println(); drawn = false; }
+            if (current == this) current = null;
+        }
+
+        static String clock(double seconds) {
+            long s = Math.round(seconds);
+            return String.format("%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60);
+        }
+
+        /** A line from any thread: above the bar when there is one. */
+        static void say(String text) {
+            TestResults r = current;
+            if (r != null) r.above(text); else System.out.println(text);
+        }
+
+        synchronized List<String> with(String kind) {
+            List<String> out = new ArrayList<>();
+            status.forEach((n, k) -> { if (k.equals(kind)) out.add(n); });
+            return out;
+        }
+    }
+
+    static String cut(String s, int n) { return s == null ? "" : s.length() <= n ? s : s.substring(0, n - 1) + "…"; }
+
+    /**
+     * The folder of a run side by side, emptied at its start: bridge/out/test-run (test-run-NAME with PROLIFERATE_BUILD_DIR),
+     * held with a lock on a file beside it for as long as the run lasts. A second run at the same time gets test-run-2, -3...
+     * instead of emptying the folder the first one's tests are using.
+     */
+    static final class RunFolder {
+        final Path dir;
+        final java.nio.channels.FileChannel channel;
+        final java.nio.channels.FileLock lock;
+        static RunFolder held;
+
+        RunFolder(Path dir, java.nio.channels.FileChannel channel, java.nio.channels.FileLock lock) { this.dir = dir; this.channel = channel; this.lock = lock; }
+
+        static RunFolder take() throws IOException {
+            String base = buildDir().equals(bridge.resolve("build")) ? "test-run" : "test-run-" + buildDir().getFileName();
+            Path out = bridge.resolve("out");
+            Files.createDirectories(out);
+            for (int i = 1; i <= 9; i++) {
+                String name = i == 1 ? base : base + "-" + i;
+                java.nio.channels.FileChannel ch = java.nio.channels.FileChannel.open(out.resolve(name + ".lock"),
+                        java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE);
+                java.nio.channels.FileLock lock;
+                try { lock = ch.tryLock(); } catch (java.nio.channels.OverlappingFileLockException e) { lock = null; }
+                if (lock == null) { ch.close(); continue; }   // another run has it
+                Path dir = out.resolve(name);
+                clearTree(dir);
+                Files.createDirectories(dir);
+                held = new RunFolder(dir, ch, lock);   // kept reachable: the lock holds until this process ends
+                return held;
+            }
+            return null;
+        }
+    }
+
+    /** One test process: its own folder (tmp, data, Forge's log, its whole output in tests.log). */
+    static final class TestProcess {
+        final String label;
+        final Process process;
+        final Thread reader;
+        /** When it last wrote a result, and the test it is in now (its "START name" line; null between tests). */
+        volatile long lastResult = System.currentTimeMillis();
+        volatile String running;
+
+        TestProcess(String label, Process process, Thread reader) { this.label = label; this.process = process; this.reader = reader; }
+
+        void waitFor() throws InterruptedException { process.waitFor(); reader.join(); }
+
+        /** Reads one line of its output: the watch (below) needs to know when it last got somewhere, and where it is. */
+        void saw(String line) {
+            if (line.startsWith("START ")) running = line.substring(6).trim();
+            else if (line.startsWith("PASS ") || line.startsWith("FAIL ") || line.startsWith("SKIP ")) { lastResult = System.currentTimeMillis(); running = null; }
+        }
+
+        /**
+         * A process that writes no result for stallMs hangs (2027-01-01: a deadlock inside one test held a whole run for an
+         * hour, and the run waited for it for good). It is stopped, with a thread dump first, and its test counts as failed;
+         * the run goes on, and runs once more alone every test it did not reach.
+         */
+        void watch(Path dir, TestResults results, long stallMs) {
+            if (stallMs <= 0) return;
+            Thread w = new Thread(() -> {
+                try {
+                    while (process.isAlive()) {
+                        Thread.sleep(5000);
+                        if (!process.isAlive() || System.currentTimeMillis() - lastResult < stallMs) continue;
+                        String test = running;
+                        Path dump = dir.resolve("stuck-threads.txt");
+                        boolean dumped = threadDump(process.pid(), dump);
+                        process.descendants().forEach(ProcessHandle::destroyForcibly);
+                        process.destroyForcibly();
+                        String minutes = duration(stallMs / 1000.0);
+                        if (test != null) results.hung(label, test, "no result for " + minutes + ", the process was stopped"
+                                + (dumped ? " (its threads: " + root.relativize(dump) + ")" : ""));
+                        TestResults.say("-- " + label + " wrote no result for " + minutes + (test == null ? "" : ", in " + test)
+                                + ": stopped" + (dumped ? "; what its threads were doing: " + root.relativize(dump) : ""));
+                        return;
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }, "watch-" + label);
+            w.setDaemon(true);
+            w.start();
+        }
+
+        /** Waits, then says when it ended: shares that end far apart mean the test times need a fresh run to learn from. */
+        void waitAndSay(long start, int tests) throws InterruptedException {
+            waitFor();
+            TestResults.say("-- " + label + " finished its " + tests + " tests after " + duration((System.currentTimeMillis() - start) / 1000.0));
+        }
+    }
+
+    static TestProcess startTests(String label, List<String> names, Path runDir, TestResults results) throws IOException {
+        Path dir = runDir.resolve(label);
+        Files.createDirectories(dir.resolve("tmp"));
+        Files.createDirectories(dir.resolve("data"));
+        List<String> cmd = javaCommand("mtgar.bridge.LiveTests");
+        // its own temporary folder and app data folder (Release.dataDir: friends, notices, tables), so no test sees another's
+        cmd.addAll(1, List.of("-Djava.io.tmpdir=" + dir.resolve("tmp"), "-Dproliferate.data=" + dir.resolve("data"), "-Dstdout.encoding=UTF-8"));
+        cmd.add(bridge.toString());
+        cmd.addAll(names);
+        ProcessBuilder pb = new ProcessBuilder(cmd).directory(forgeCwd().toFile()).redirectError(dir.resolve("forge.log").toFile());
+        pb.environment().remove("LIVETESTS_LIST");
+        pb.environment().put("LIVETESTS_STARTS", "1");
+        Process p = pb.start();
+        java.util.Set<String> mine = new java.util.HashSet<>(names);
+        TestProcess[] self = new TestProcess[1];
+        Thread reader = new Thread(() -> {
+            try (java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream(), java.nio.charset.StandardCharsets.UTF_8));
+                 java.io.Writer log = Files.newBufferedWriter(dir.resolve("tests.log"))) {
+                for (String line; (line = in.readLine()) != null; ) {
+                    log.write(line);
+                    log.write('\n');
+                    if (line.startsWith("PASS ") || line.startsWith("FAIL ") || line.startsWith("SKIP ")) log.flush();   // a process that hangs or is stopped keeps its log up to there
+                    self[0].saw(line);
+                    results.line(label, line, mine);
+                }
+            } catch (IOException e) {
+                System.out.println("Reading the output of test process " + label + " failed: " + e.getMessage());
+            }
+        }, "tests-" + label);
+        reader.setDaemon(true);
+        self[0] = new TestProcess(label, p, reader);
+        reader.start();
+        self[0].watch(dir, results, stallMs(names, results.expected));
+        return self[0];
+    }
+
+    /**
+     * How long a test process may go without a result before it counts as hung (TestProcess.watch): 10 minutes, or three
+     * times its slowest test when that takes longer. PROLIFERATE_TEST_STALL_MINUTES=N sets it; 0 never stops a process.
+     */
+    static long stallMs(List<String> names, java.util.Map<String, Double> expected) {
+        String set = System.getenv("PROLIFERATE_TEST_STALL_MINUTES");
+        if (set != null && !set.isBlank()) {
+            try {
+                return Math.max(0, Long.parseLong(set.trim())) * 60_000;
+            } catch (NumberFormatException e) {
+                System.out.println("PROLIFERATE_TEST_STALL_MINUTES takes a number of minutes (not \"" + set + "\"): 10 minutes.");
+            }
+        }
+        double slowest = 0;
+        for (String n : names) slowest = Math.max(slowest, expected.getOrDefault(n, 0.0));
+        return Math.max(10 * 60_000L, (long) (slowest * 3 * 1000));
+    }
+
+    /** What every thread of a process is doing, with the JDK's jstack, into file. False when there is no jstack or it fails. */
+    static boolean threadDump(long pid, Path file) {
+        Path jstack = Path.of(System.getProperty("java.home"), "bin", WINDOWS ? "jstack.exe" : "jstack");
+        if (!Files.isRegularFile(jstack)) return false;
+        try {
+            Process j = new ProcessBuilder(jstack.toString(), String.valueOf(pid)).redirectErrorStream(true).redirectOutput(file.toFile()).start();
+            if (!j.waitFor(60, java.util.concurrent.TimeUnit.SECONDS)) { j.destroyForcibly(); return false; }
+            return j.exitValue() == 0;
+        } catch (IOException e) {
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    /** The names a full run does (TEST lines), and those to run alone (ALONE lines), from LiveTests itself. */
+    static List<List<String>> listTests(Path runDir) throws Exception {
+        List<String> cmd = javaCommand("mtgar.bridge.LiveTests");
+        cmd.add(bridge.toString());
+        ProcessBuilder pb = new ProcessBuilder(cmd).directory(forgeCwd().toFile()).redirectError(runDir.resolve("list-forge.log").toFile());
+        pb.environment().put("LIVETESTS_LIST", "1");
+        Process p = pb.start();
+        List<String> all = new ArrayList<>(), alone = new ArrayList<>();
+        try (java.io.BufferedReader in = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()))) {
+            for (String line; (line = in.readLine()) != null; ) {
+                line = line.trim();
+                if (line.matches("TEST [A-Za-z0-9_]+")) all.add(line.substring(5));
+                else if (line.matches("ALONE [A-Za-z0-9_]+")) alone.add(line.substring(6));
+            }
+        }
+        p.waitFor();
+        return List.of(all, alone);
+    }
+
+    /**
+     * Runs the tests (none named = all of them) in jobs processes side by side, then the ALONE ones, then once more alone
+     * every test that failed or was never reached. One summary; exit code 0 only when none failed.
+     */
+    static int testSideBySide(List<String> named, int jobs) throws Exception {
+        if (!buildBridge()) return 1;
+        long start = System.currentTimeMillis();
+        RunFolder folder = RunFolder.take();
+        if (folder == null) {
+            System.out.println("Nine other test runs side by side are going on (bridge/out/test-run*): wait for one to end.");
+            return 1;
+        }
+        Path runDir = folder.dir;
+        System.out.println("Listing the tests ...");
+        List<List<String>> listed = listTests(runDir);
+        java.util.Set<String> aloneNames = new java.util.HashSet<>(listed.get(1));
+        List<String> all = named.isEmpty() ? listed.get(0) : new ArrayList<>(new java.util.LinkedHashSet<>(named));
+        if (all.isEmpty()) {
+            System.out.println("No tests were listed (see " + root.relativize(runDir.resolve("list-forge.log")) + ").");
+            return 1;
+        }
+        List<String> together = new ArrayList<>(), alone = new ArrayList<>();
+        for (String n : all) (aloneNames.contains(n) ? alone : together).add(n);
+        java.util.Map<String, Double> known = readDurations();
+        java.util.Properties settings = readProperties(testSettingsFile());
+        jobs = Math.max(1, Math.min(jobs, together.size()));
+        System.out.println("Running " + all.size() + " tests: " + together.size() + " in " + jobs + " processes side by side"
+                + (alone.isEmpty() ? "" : ", then " + alone.size() + " alone") + ". Every process's output: " + root.relativize(runDir) + "/");
+        List<TestProcess> running = new ArrayList<>();
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> running.forEach(t -> t.process.descendants().forEach(ProcessHandle::destroy))));
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> running.forEach(t -> t.process.destroy())));
+
+        TestResults first = new TestResults(together, known);
+        Thread tick = first.ticker();
+        List<List<String>> shares = splitTests(together, known, jobs);
+        List<Thread> waits = new ArrayList<>();
+        for (int i = 0; i < shares.size(); i++) {
+            if (shares.get(i).isEmpty()) continue;
+            TestProcess t = startTests("p" + (i + 1), shares.get(i), runDir, first);
+            running.add(t);
+            int n = shares.get(i).size();
+            Thread w = new Thread(() -> { try { t.waitAndSay(start, n); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } });
+            w.start();
+            waits.add(w);
+        }
+        for (Thread w : waits) w.join();
+        first.end(tick);
+        long sideBySide = System.currentTimeMillis() - start;
+        if (!alone.isEmpty()) {
+            System.out.println("Now the " + alone.size() + " tests that run alone ...");
+            TestResults lone = new TestResults(alone, known);
+            Thread lt = lone.ticker();
+            TestProcess t = startTests("alone", alone, runDir, lone);
+            running.add(t);
+            t.waitFor();
+            lone.end(lt);
+            lone.status.forEach(first.status::put);
+            lone.seconds.forEach(first.seconds::put);
+            lone.why.forEach(first.why::put);
+            lone.where.forEach(first.where::put);
+        }
+
+        // failed, or never reached (a process ended early): once more, alone
+        List<String> again = new ArrayList<>();
+        for (String n : all) if (!first.status.containsKey(n) || first.status.get(n).equals("FAIL")) again.add(n);
+        TestResults second = new TestResults(again, known);
+        if (!again.isEmpty()) {
+            System.out.println("Running " + again.size() + " test(s) once more, alone: " + String.join(" ", again));
+            Thread at = second.ticker();
+            TestProcess t = startTests("again", again, runDir, second);
+            running.add(t);
+            t.waitFor();
+            second.end(at);
+        }
+
+        // the summary
+        List<String> passed = new ArrayList<>(), failed = new ArrayList<>(), skipped = new ArrayList<>(), busy = new ArrayList<>();
+        for (String n : all) {
+            String k = again.contains(n) ? second.status.get(n) : first.status.get(n);
+            if ("PASS".equals(k)) { passed.add(n); if (again.contains(n)) busy.add(n); }
+            else if ("SKIP".equals(k)) skipped.add(n);
+            else failed.add(n);
+        }
+        long took = System.currentTimeMillis() - start;
+        saveTimes(known, first, second, together, jobs, sideBySide, settings);
+        for (TestProcess t : running) clearTree(runDir.resolve(t.label).resolve("tmp"));
+        double oneByOne = all.stream().mapToDouble(n -> known.getOrDefault(n, 0.0)).sum();
+        System.out.println();
+        System.out.println(all.size() + " tests in " + duration(took / 1000.0) + " (" + jobs + " processes side by side"
+                + (oneByOne > 600 ? "; one after another they take about " + duration(oneByOne) : "") + ")");
+        System.out.println("  PASS " + passed.size() + "   FAIL " + failed.size() + "   SKIP " + skipped.size());
+        if (!skipped.isEmpty()) System.out.println("Skipped (a private deck they need is not here): " + String.join(" ", skipped));
+        if (!busy.isEmpty()) System.out.println("Passed only when run again alone (they fail with the computer busy): " + String.join(" ", busy));
+        for (String n : failed) {
+            String why = second.why.getOrDefault(n, second.status.containsKey(n) ? "" : "the test process ended before it");
+            System.out.println("FAIL " + n + ": " + cut(why, 200) + "   (output: " + root.relativize(runDir.resolve(second.where.getOrDefault(n, "again")).resolve("tests.log")) + ")");
+        }
+        if (!failed.isEmpty()) System.out.println("FAILED TESTS: " + String.join(" ", failed));
+        System.out.println(failed.isEmpty() ? (skipped.isEmpty() ? "ALL LIVE TESTS PASSED" : "NO TEST FAILED (" + skipped.size() + " skipped)")
+                : failed.size() + " LIVE TEST(S) FAILED");
+        return failed.isEmpty() ? 0 : 1;
+    }
+
+    /**
+     * Keeps each test's time for the next split, as if it had run alone: times measured side by side are divided by how much
+     * slower the tests ran (compared with the times already known), which is also kept, for the estimates of the question.
+     */
+    static void saveTimes(java.util.Map<String, Double> known, TestResults first, TestResults second, List<String> together, int jobs,
+                          long sideBySideMillis, java.util.Properties settings) throws IOException {
+        double measured = 0, before = 0;
+        for (String n : together) {
+            Double s = first.seconds.get(n), k = known.get(n);
+            if (s != null && k != null && !second.status.containsKey(n)) { measured += s; before += k; }
+        }
+        double slower = before > 60 && measured > 0 ? measured / before : 1;
+        java.util.Map<String, Double> next = new java.util.HashMap<>(known);
+        first.seconds.forEach((n, s) -> next.put(n, together.contains(n) ? s / slower : s));
+        second.seconds.forEach(next::put);   // run alone: as they are
+        writeDurations(next);
+        if (before > 600) {   // enough of a run to learn from
+            settings.setProperty("slowdown." + jobs, String.format(java.util.Locale.ROOT, "%.3f", slower));
+            writeProperties(testSettingsFile(), settings, "How many test processes run side by side (java bridge/Launcher.java test). jobs = light | medium | max | a number. Delete this file to be asked again.");
+        }
+    }
+
+    static java.util.Properties readProperties(Path f) {
+        java.util.Properties p = new java.util.Properties();
+        if (Files.isRegularFile(f)) {
+            try (java.io.Reader r = Files.newBufferedReader(f)) { p.load(r); } catch (IOException e) { /* start again */ }
+        }
+        return p;
+    }
+
+    static void writeProperties(Path f, java.util.Properties p, String comment) throws IOException {
+        Files.createDirectories(f.getParent());
+        try (java.io.Writer w = Files.newBufferedWriter(f)) { p.store(w, comment); }
+    }
+
+    static void clearTree(Path dir) {
+        if (!Files.exists(dir)) return;
+        try (Stream<Path> s = Files.walk(dir)) {
+            s.sorted(java.util.Comparator.reverseOrder()).forEach(p -> { try { Files.deleteIfExists(p); } catch (IOException e) { /* still open: left */ } });
+        } catch (IOException e) { /* left as it is */ }
     }
 
     static int live(List<String> flags) throws Exception {
