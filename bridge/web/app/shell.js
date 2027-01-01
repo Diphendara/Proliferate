@@ -7,6 +7,7 @@ import { gameMounted, unmountGame, gameState, mountGame, lastWs } from './common
 import { scene as musicScene } from './common/audio.js';   // R6 audio: menu music (starts after the first click/key)
 import { startUpdateNotices, noticesRestart } from './common/updates.js';   // quiet notices: new cards from Forge, new app versions
 import { markPlatform } from './common/platform.js';   // R21 android: <html class="android"> in the Android app
+import { openTables } from './common/opentable.js';   // a small card while somebody hosts an open table and needs players
 import { friendNews } from './common/friendnews.js';   // 0.3.6: invites and friend requests, on every page
 import { lite, LITE_ROUTES, LITE_ALSO } from './common/lite.js';   // the light version for phones: four screens
 import { markFeatures } from './common/features.js';   // 2026-12-17: <html class="online-off"> in a build without online play (Coming soon)
@@ -266,6 +267,7 @@ async function pollServer() {
     markPlatform(s.platform, s.os);   // R21 android: "android" hides the PC-only items (mobile.css)
     markFeatures(s);   // 2026-12-17: online play on / off (off: "Coming soon")
     friendNews(s.people);
+    openTables(s);
     if (s.ready) { dot.className = 'server-dot ok'; dot.textContent = s.status === 'running' ? `Testing ${s.done}/${s.total}` : 'Server ready'; }
     else { dot.className = 'server-dot loading'; dot.textContent = 'Loading cards…'; }
   } catch {

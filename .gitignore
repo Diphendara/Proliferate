@@ -85,6 +85,7 @@ docs/mobile-audit-r31/desktop/screens/*
 !docs/mobile-audit-r31/desktop/screens/home-1920-after.png
 !docs/mobile-audit-r31/desktop/screens/play-1920-after.png
 !docs/mobile-audit-r31/desktop/screens/online-1920-after.png
+
 # ---- The player's own win-loss records (RecordsStore writes them when running from the project) ----
 records.json*
 
@@ -94,3 +95,6 @@ records.json*
 # ---- Personal preferences that dev runs write in the project root ----
 /prefs.json*
 /precon-brackets.json
+
+# ---- the local relay writes this PC's town and internet provider there ----------------------------
+.wrangler/

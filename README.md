@@ -90,8 +90,9 @@ More: [docs/MAC.md](docs/MAC.md).
 
 No account, no ads, no tracking. The relay for online rooms counts how much it is used, as daily totals and never per person. Details: [PRIVACY.md](PRIVACY.md). In short, the app connects to:
 Scryfall (card images and, in the Deck Lab, prices), GitHub (checking for app and card updates), Commander Spellbook
-and Scryfall data (only when you switch on online deck insights), and our relay or your friends' computers (only when you
-open Play with friends, and at the start once somebody is in your friends list). Everything else,
+and Scryfall data (only when you switch on online deck insights), and our relay or your friends' computers (when you
+open Play with friends, at the start once somebody is in your friends list, and, only after you switch on "Tell me when a
+game opens", while the app is open: no name is sent, the relay sees only your internet address). Everything else,
 your collection included, stays on your computer.
 
 ## Reporting bugs
