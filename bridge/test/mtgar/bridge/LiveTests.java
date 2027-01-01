@@ -598,6 +598,7 @@ public class LiveTests {
         for (String[] t : HuntCombatTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> HuntCombatTests.run(t[0]));
         for (String[] t : AiStyleTests.TESTS) if (!"named".equals(t[1]) || !only.isEmpty()) run(t[0], only, () -> AiStyleTests.run(t[0]));
         for (String t : KeptAnswerTests.TESTS) run(t, only, () -> KeptAnswerTests.run(t));   // fb-0442
+        for (String t : DeckHintsTests.TESTS) run(t, only, () -> DeckHintsTests.run(t));   // deck AI hints
         run("aiCommanderHome", only, AiCommanderHomeTests::aiCommanderHome);
         run("aiOpenPlayer", only, AiTargetsTests::openPlayer);   // 0.3.8
         run("aiBurnAnyRival", only, AiTargetsTests::burn);   // 0.3.8

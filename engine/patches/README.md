@@ -684,3 +684,9 @@ run don't have the script patches, so those tests put the patched script in plac
 - `forge-ai/.../ability/PlayAi.java` (0.3.8): `Valid$` without `ValidZone$` means the hand, as in PlayEffect; it was null, and the AI's whole decision ended with an error.
   `cardsfolder/t/the_face_of_boe.txt`: `+YouCtrl` added; it offered the suspend spells of every player's hand. Test: `LiveTests r28FaceOfBoe`. Plain Java.
 - `forge-game/.../card/Card.java` (`getChosenSector`, 0.3.8): "" instead of null before a sector is chosen (the AI with Space Beleren). Test: `LiveTests halvesGone`. Plain Java.
+- `forge-game/.../card/DeckCardHints.java` (new), `forge-game/.../card/CardFactory.java` and `forge-ai/.../AiController.java` (deck AI hints,
+  2027-01-01): a deck's owner can tell the AI how to play it (the side file `<deck>.ai`, see `bridge/.../DeckHints.java`). The bridge puts
+  the hints into the Forge deck's own AI hints; `CardFactory.getCard` gives every new copy of a hinted card its SVars (SacMe, DiscardMe,
+  DoNotDiscardIfAble, AIPriorityModifier, MustAttack), so they stay after a change of zone and in the AI's simulated games, and
+  `AiController.deckPlan` uses the deck's own plan ("Plan$control") instead of working it out, unless the profile turns deck plans off.
+  Only one line is added to `CardFactory`. Tests: `deckHintsEngine`, `deckHintsChoices`.

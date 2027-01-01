@@ -1,0 +1,25 @@
+// Deck AI hints (common/deckhints.js): the Deck Lab's last tab "AI hints", several hints per deck, each with the owner's
+// own words; the editor writes the text form the server reads (DeckHints.java).  Copyright (C) 2027 Proliferate contributors; see NOTICE.md. GPL-3.0-or-later.
+import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { execFileSync } from 'node:child_process';
+export default async ({ eq, page, root }) => {
+  globalThis.location ??= { protocol: 'http:', host: 'localhost', hostname: 'localhost', search: '', hash: '', pathname: '/', origin: 'http://localhost', href: 'http://localhost/' };   // common/api.js reads it as it loads
+  const { hintsText } = await page('common/deckhints.js');
+  const cards = new Map([['Sakura-Tribe Elder', ['sacrifice first']], ['Colossal Dreadmaw', ['cast late', 'never discard']], ['Forest', []]]);
+  eq('plan and cards, one line each, a card without hints left out', hintsText({ plan: 'ramp', cards }),
+    'deck: ramp\ncard: Sakura-Tribe Elder = sacrifice first\ncard: Colossal Dreadmaw = cast late, never discard');
+  eq('no plan: no deck line', hintsText({ plan: '', cards: new Map([['Fire // Ice', ['cast early']]]) }), 'card: Fire // Ice = cast early');
+  eq('nothing: empty (a hint needs a rule)', hintsText({ plan: '', cards: new Map() }), '');
+  const read = f => fs.readFileSync(path.join(root, f), 'utf8');
+  const tile = read('bridge/web/app/common/decktile.js'), lab = read('bridge/web/app/views/lab.js'), win = read('bridge/web/app/common/deckhints.js');
+  eq('a deck file\'s menu has "AI hints…" and opens the Deck Lab on that tab', [/data-m="hints"[^<]*AI hints…/.test(tile), /m === 'hints'\) openDeck\(d, 'hints'\)/.test(tile)], [true, true]);
+  const order = [...lab.matchAll(/data-tab="([a-z]+)"/g)].map(m => m[1]);
+  eq('the Deck Lab has an "AI hints" tab, the last one, after Test vs AI', [order.at(-1), order.at(-2), /'test', 'hints'\]/.test(lab), /t === 'hints'\) cleanups\.push\(renderHintsTab\(body/.test(lab)], ['hints', 'test', true, true]);
+  eq('the tab reads the saved hints and shows each with the owner\'s words, and all of them together', [/\/api\/deck\/hints\?file=/.test(win), /g\.words \?/.test(win), /data\.combined/.test(win), /data\.notes/.test(win)], [true, true, true, true]);
+  eq('the editor saves every hint, the changed one with its words', [/groups: toSave\(groups\)/.test(win), /groups\[index\] = \{ words, text \}/.test(win), /skip: index/.test(win)], [true, true, true]);
+  eq('after a save the tab reads them again', [/dispatchEvent\(new CustomEvent\('deck-hints-changed'/.test(win), /addEventListener\('deck-hints-changed'/.test(win)], [true, true]);
+  // both files parse as modules (node --check on a .js file reads it as a plain script, which let a broken quote through)
+  const parses = f => { const t = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dh-')), 'x.mjs'); fs.copyFileSync(path.join(root, f), t); try { execFileSync(process.execPath, ['--check', t], { stdio: 'pipe' }); return 'ok'; } catch (e) { return String(e.stderr).split(/\r?\n/).find(l => /Error/.test(l)) || 'error'; } };
+  eq('views/lab.js and common/deckhints.js parse as modules', [parses('bridge/web/app/views/lab.js'), parses('bridge/web/app/common/deckhints.js')], ['ok', 'ok']);
+  const server = read('bridge/src/mtgar/bridge/DeckHints.java');
+  eq('the hint words the server knows are the words the editor shows (from the server\'s catalog)', /cat\.cardHints\.map/.test(win) && /"sacrifice first"/.test(server), true);
+};
