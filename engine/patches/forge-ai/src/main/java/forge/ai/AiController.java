@@ -1191,6 +1191,10 @@ public class AiController {
         if (hasFailedToCast(sa)) {
             return AiPlayDecision.CantPlayAi; // it could not be put on the stack earlier this turn
         }
+        if (sa.isSpell() && sa.getHostCard() != null && "True".equalsIgnoreCase(sa.getHostCard().getSVar("AICastAfterCombat"))
+                && player.getGame().getPhaseHandler().is(PhaseType.MAIN1, player)) {
+            return AiPlayDecision.WaitForMain2; // Proliferate (deck AI hints, "cast after combat")
+        }
         if (deckPlan(player).combos.outletMustWait(player, sa)) {
             return AiPlayDecision.AnotherTime; // a madness card would be thrown away at the wrong moment
         }

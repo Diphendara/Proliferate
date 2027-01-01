@@ -8,6 +8,9 @@ export default async ({ eq, page, root }) => {
   eq('plan and cards, one line each, a card without hints left out', hintsText({ plan: 'ramp', cards }),
     'deck: ramp\ncard: Sakura-Tribe Elder = sacrifice first\ncard: Colossal Dreadmaw = cast late, never discard');
   eq('no plan: no deck line', hintsText({ plan: '', cards: new Map([['Fire // Ice', ['cast early']]]) }), 'card: Fire // Ice = cast early');
+  eq('play styles: one style line after the plan', hintsText({ plan: 'aggro', styles: ['aggressive', 'hold tricks'], cards: new Map() }), 'deck: aggro\nstyle: aggressive, hold tricks');
+  eq('combos and win cards: a line per combo (a one-card combo left out), one win line', hintsText({ plan: '', combos: [['Sakura-Tribe Elder', 'Colossal Dreadmaw'], ['Forest']], wins: ['Colossal Dreadmaw', 'Grizzly Bears'], cards: new Map() }),
+    'combo: Sakura-Tribe Elder + Colossal Dreadmaw\nwin: Colossal Dreadmaw, Grizzly Bears');
   eq('nothing: empty (a hint needs a rule)', hintsText({ plan: '', cards: new Map() }), '');
   const read = f => fs.readFileSync(path.join(root, f), 'utf8');
   const tile = read('bridge/web/app/common/decktile.js'), lab = read('bridge/web/app/views/lab.js'), win = read('bridge/web/app/common/deckhints.js');

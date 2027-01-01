@@ -42,7 +42,9 @@ import forge.item.PaperCard;
  * "CardSVar$&lt;card&gt;$&lt;SVar&gt;$&lt;value&gt;" for each card, which the engine puts on every copy of that card
  * (forge.game.card.DeckCardHints). The card hints are SVars the AI already reads from card scripts, with the values
  * Forge's own cards use, except AIPriorityModifier: Forge's cards use 9, but for creatures the AI mixes the priority
- * with how good each creature is, and 9 did not put a Grizzly Bears before a Colossal Dreadmaw; 30 does.
+ * with how good each creature is, and 9 did not put a Grizzly Bears before a Colossal Dreadmaw; 30 does. Two are our own,
+ * read by our engine patches: AIKeepHome (AiAttackController.shouldAttack) and AINeverSacrifice (ComputerUtil's
+ * sacrifice choices). AIEvaluationModifier is added to what a creature is worth (a 2/2 is about 150).
  */
 final class DeckHints {
     private DeckHints() {}
@@ -63,7 +65,27 @@ final class DeckHints {
         CAST_LATE("cast late", "AIPriorityModifier", "-30", "timing",
                 "When the AI can cast several spells, this one waits until the others are cast."),
         ALWAYS_ATTACK("always attack", "MustAttack", "True", "attack",
-                "The AI attacks with this creature whenever it can.");
+                "The AI attacks with this creature whenever it can."),
+        KEEP_HOME("keep home", "AIKeepHome", "True", "attack",
+                "The AI keeps this creature back to block instead of attacking with it (an attack it has to make still happens)."),
+        NEVER_SACRIFICE("never sacrifice", "AINeverSacrifice", "True", "sacrifice",
+                "The AI never pays a cost by sacrificing this card, and when it has to sacrifice, it gives up everything else first."),
+        CAST_BEFORE_COMBAT("cast before combat", "PlayMain1", "ALWAYS", "phase",
+                "The AI casts this card in its first main phase, before it attacks, instead of after combat."),
+        AMBUSH("ambush", "AmbushAI", "True", "phase",
+                "For a creature with flash: the AI holds it and flashes it in as a surprise blocker, or at the end of the opponent's turn."),
+        BEFORE_LAND_DROP("before land drop", "PlayBeforeLandDrop", "True", "land",
+                "The AI casts this card before it plays its land for the turn (for cards that care about lands entering)."),
+        KEY_CARD("key card", "AIEvaluationModifier", "300", "worth",
+                "A creature the AI values far above its size: it keeps it out of bad trades and chump blocks, and gives up other creatures first."),
+        EXPENDABLE("expendable", "AIEvaluationModifier", "-100", "worth",
+                "A creature the AI values below its size: it trades it, chump-blocks with it and gives it up more readily."),
+        CAST_AFTER_COMBAT("cast after combat", "AICastAfterCombat", "True", "phase",
+                "The AI casts this card in its second main phase, after it has attacked, so the opponent blocks without seeing it."),
+        NEVER_BLOCK("never block", "AINeverBlock", "True", "block",
+                "The AI doesn't block with this creature (a block it has to make still happens)."),
+        REANIMATION_SPELL("reanimation spell", "IsReanimatorCard", "True", "reanimate",
+                "A spell that brings creatures back from the graveyard: the AI keeps it when it has to discard, and puts big creatures into its graveyard on purpose for it.");
 
         final String words, svar, value, group, about;
 
@@ -95,18 +117,420 @@ final class DeckHints {
         PLANS.put("midrange", "A balanced deck: creatures and answers.");
     }
 
-    /** A deck's hints: its plan ("" = worked out by the AI) and the hints of each card, by the card's Forge name. */
-    record Hints(String plan, Map<String, List<CardHint>> cards) {
-        static final Hints NONE = new Hints("", Map.of());
+    /** The most combos a deck's hints name (the AI keeps at most three of the combos it finds itself, see ComboPlan). */
+    static final int MAX_COMBOS = 5;
+
+    /**
+     * How the deck's AI plays: settings of Forge's AI profile (forge.ai.AiProps) that the deck gives its own player only
+     * ("AiProp$NAME$value" in the deck's AI hints, read first by AiProfileUtil.getProperty). The values come from Forge's own
+     * profiles: aggressive is Reckless's, cautious is Cautious's. group: styles of one group exclude each other.
+     */
+    enum Style {
+        AGGRESSIVE("aggressive", "attack", "Attacks even where its creatures will trade with blockers, and uses pump and +1/+1 effects to attack.",
+                "PLAY_AGGRO", "true", "CHANCE_TO_ATTACK_INTO_TRADE", "100", "ATTACK_INTO_TRADE_WHEN_TAPPED_OUT", "true", "USE_BERSERK_AGGRESSIVELY", "true"),
+        CAUTIOUS("cautious", "attack", "Attacks only where its creatures come back alive; never into a block that kills them.",
+                "PLAY_AGGRO", "false", "CHANCE_TO_ATTACK_INTO_TRADE", "0", "ATTACK_INTO_TRADE_WHEN_TAPPED_OUT", "false", "TRY_TO_AVOID_ATTACKING_INTO_CERTAIN_BLOCK", "true"),
+        HOLD_TRICKS("hold tricks", "tricks", "Keeps pump spells and other combat tricks until blockers are declared.",
+                "TRY_TO_HOLD_COMBAT_TRICKS_UNTIL_BLOCK", "true", "CHANCE_TO_HOLD_COMBAT_TRICKS_UNTIL_BLOCK", "100"),
+        EARLY_TRICKS("early tricks", "tricks", "Casts combat tricks as soon as they help, without waiting for the blocks.",
+                "TRY_TO_HOLD_COMBAT_TRICKS_UNTIL_BLOCK", "false"),
+        TRADE_ON_BLOCKS("trade on blocks", "blocks", "Blocks to trade creatures whenever the trade is even or better.",
+                "ENABLE_RANDOM_FAVORABLE_TRADES_ON_BLOCK", "true", "MIN_CHANCE_TO_RANDOMLY_TRADE_ON_BLOCK", "80", "MAX_CHANCE_TO_RANDOMLY_TRADE_ON_BLOCK", "100",
+                "RANDOMLY_TRADE_EVEN_WHEN_HAVE_LESS_CREATS", "true"),
+        KEEP_BLOCKERS("keep blockers", "blocks", "Blocks to survive and to stop big hits, but doesn't trade its creatures away.",
+                "ENABLE_RANDOM_FAVORABLE_TRADES_ON_BLOCK", "false"),
+        COUNTER_EVERYTHING("counter everything", "counter", "Counters any spell it can, the cheap ones too.",
+                "MIN_SPELL_CMC_TO_COUNTER", "0", "CHANCE_TO_COUNTER_CMC_1", "100", "CHANCE_TO_COUNTER_CMC_2", "100", "CHANCE_TO_COUNTER_CMC_3", "100"),
+        COUNTER_BIG("counter big spells", "counter", "Saves its counterspells for spells of mana value 4 or more (removal and counterspells are still countered).",
+                "MIN_SPELL_CMC_TO_COUNTER", "4"),
+        KEEP_MANA_OPEN("keep mana open", "mana", "Strong AI: prefers to pass with mana up for instants and counterspells over tapping out in its own turn.",
+                "FLAT_MC_CONSIDER_HOLDING", "true", "FLAT_MC_HOLD_MANA_WEIGHT", "200"),
+        TAP_OUT("tap out", "mana", "Strong AI: uses all its mana in its own turn instead of holding it up.",
+                "FLAT_MC_CONSIDER_HOLDING", "false", "FLAT_MC_HOLD_MANA_WEIGHT", "30");
+
+        final String words, group, about;
+        /** Profile setting -> value, in order. */
+        final Map<String, String> props = new LinkedHashMap<>();
+
+        Style(String words, String group, String about, String... props) {
+            this.words = words;
+            this.group = group;
+            this.about = about;
+            for (int i = 0; i + 1 < props.length; i += 2) this.props.put(props[i], props[i + 1]);
+        }
+
+        /** The style these words name ("Hold tricks", "hold-tricks", "HOLD_TRICKS"), or null. */
+        static Style of(String text) {
+            String t = key(text);
+            for (Style x : values()) if (key(x.words).equals(t) || key(x.name()).equals(t)) return x;
+            return null;
+        }
+    }
+
+    /**
+     * A deck's hints: its plan ("" = worked out by the AI), its play styles, its combos (each the Forge names of two or
+     * more cards that win or swing the game together), its win cards (to keep and protect) and the hints of each card,
+     * by the card's Forge name.
+     */
+    record Hints(String plan, List<Style> styles, List<List<String>> combos, List<String> wins, Map<String, List<CardHint>> cards,
+                 Map<String, List<Told>> when, List<String> keep, List<String> counters) {
+        static final Hints NONE = new Hints("", List.of(), Map.of());
+
+        Hints(String plan, Map<String, List<CardHint>> cards) { this(plan, List.of(), cards); }
+
+        Hints(String plan, List<Style> styles, Map<String, List<CardHint>> cards) { this(plan, styles, List.of(), List.of(), cards); }
+
+        Hints(String plan, List<Style> styles, List<List<String>> combos, List<String> wins, Map<String, List<CardHint>> cards) {
+            this(plan, styles, combos, wins, cards, Map.of(), List.of());
+        }
+
+        Hints(String plan, List<Style> styles, List<List<String>> combos, List<String> wins, Map<String, List<CardHint>> cards,
+              Map<String, List<Told>> when, List<String> keep) {
+            this(plan, styles, combos, wins, cards, when, keep, List.of());
+        }
 
         Hints {
             plan = plan == null ? "" : plan;
+            styles = styles == null ? List.of() : List.copyOf(styles);
+            combos = combos == null ? List.of() : combos.stream().map(List::copyOf).toList();
+            wins = wins == null ? List.of() : List.copyOf(wins);
             Map<String, List<CardHint>> copy = new LinkedHashMap<>();
             if (cards != null) cards.forEach((k, v) -> { if (v != null && !v.isEmpty()) copy.put(k, List.copyOf(v)); });
             cards = java.util.Collections.unmodifiableMap(copy);
+            Map<String, List<Told>> w = new LinkedHashMap<>();
+            if (when != null) when.forEach((k, v) -> { if (v != null && !v.isEmpty()) w.put(k, List.copyOf(v)); });
+            when = java.util.Collections.unmodifiableMap(w);
+            keep = keep == null ? List.of() : List.copyOf(keep);
+            counters = counters == null ? List.of() : List.copyOf(counters);
         }
 
-        boolean isEmpty() { return plan.isEmpty() && cards.isEmpty(); }
+        boolean isEmpty() { return plan.isEmpty() && styles.isEmpty() && combos.isEmpty() && wins.isEmpty() && cards.isEmpty() && when.isEmpty() && keep.isEmpty() && counters.isEmpty(); }
+
+        /** Every hint of a card as the words parse reads, those with a condition too ("always attack until max speed"). */
+        List<String> wordsOf(String card) {
+            List<String> out = new ArrayList<>();
+            for (CardHint x : cards.getOrDefault(card, List.of())) out.add(x.words);
+            for (Told t : when.getOrDefault(card, List.of())) out.add(t.words());
+            return out;
+        }
+
+        /** The cards with hints, in order, those with only hints with a condition too. */
+        Set<String> hinted() {
+            Set<String> all = new LinkedHashSet<>(cards.keySet());
+            all.addAll(when.keySet());
+            return all;
+        }
+    }
+
+    /**
+     * When a card hint holds: a condition the engine checks while the game goes on (forge.game.card.DeckCardHints):
+     * code is what the engine reads ("speed<4"), words what the owner reads ("until max speed").
+     */
+    record When(String code, String words) {
+        private static final java.util.regex.Pattern CODE = java.util.regex.Pattern.compile("(speed|turn|life|opplife)(<=|>=|<|>|=)(\\d+)");
+        private static final java.util.regex.Pattern COUNT = java.util.regex.Pattern.compile("(me|opp):([A-Za-z]+):(.+?)(<=|>=|<|>|=)(\\d+)");
+
+        /** Kinds of cards a condition can count, in the words of the owner (plural) and of Forge's valid cards. */
+        static final Map<String, String> KINDS = new LinkedHashMap<>();
+        static {
+            KINDS.put("cards", "Card");
+            KINDS.put("permanents", "Permanent");
+            KINDS.put("lands", "Land");
+            KINDS.put("creatures", "Creature");
+            KINDS.put("flyers", "Creature.withFlying");
+            KINDS.put("tokens", "Card.token");
+            KINDS.put("artifacts", "Artifact");
+            KINDS.put("enchantments", "Enchantment");
+            KINDS.put("planeswalkers", "Planeswalker");
+            KINDS.put("battles", "Battle");
+            KINDS.put("instants or sorceries", "Instant,Sorcery");
+            KINDS.put("instants", "Instant");
+            KINDS.put("sorceries", "Sorcery");
+            KINDS.put("legendary permanents", "Permanent.Legendary");
+            KINDS.put("equipment", "Equipment");
+            KINDS.put("auras", "Aura");
+            KINDS.put("vehicles", "Vehicle");
+        }
+        private static final Map<String, String> WORDS = Map.of("one", "1", "two", "2", "three", "3", "four", "4", "five", "5",
+                "six", "6", "seven", "7", "eight", "8", "nine", "9", "ten", "10");
+
+        /** The condition these words name, or null; "a and b" is both. card finds a card by name (null: not a card). */
+        static When of(String text, java.util.function.Function<String, String> card) {
+            List<When> all = new ArrayList<>();
+            for (String part : text.split("\\s+and\\s+(?=(while|when|with|from|until|before|after|at|if|once|only|as long as|the|my|i )\\b)")) {
+                When w = one(part, card);
+                if (w == null) return null;
+                all.add(w);
+            }
+            if (all.size() == 1) return all.get(0);
+            return new When(String.join("&", all.stream().map(When::code).toList()), String.join(" and ", all.stream().map(When::words).toList()));
+        }
+
+        private static When one(String text, java.util.function.Function<String, String> card) {
+            String raw = text.strip().replaceAll("\\s+", " ");
+            // a card by its name: "while Colossal Dreadmaw is in play", "while I control Colossal Dreadmaw", "while the opponent controls X"
+            java.util.regex.Matcher c = java.util.regex.Pattern.compile("(?i)(?:only )?(?:while|when|if|as long as|with) (?:i control |i have )?(.+?) (is |are )?(not )?(?:in play|on the battlefield)")
+                    .matcher(raw);
+            if (c.matches() && card != null && kind(c.group(1)) == null) {
+                String name = card.apply(c.group(1).strip());
+                if (name != null) return code("me:Battlefield:Card.named" + name + (c.group(3) != null ? "=0" : ">=1"));
+            }
+            c = java.util.regex.Pattern.compile("(?i)(?:only )?(?:while|when|if|as long as) (?:i control|i have) (.+)").matcher(raw);
+            if (c.matches() && card != null && kind(c.group(1)) == null && !c.group(1).matches("(?i)(no|an?|\\d+|one|two|three|four|five|six|seven|fewer|at least|more) .*")) {
+                String name = card.apply(c.group(1).strip());
+                if (name != null) return code("me:Battlefield:Card.named" + name + ">=1");
+            }
+            c = java.util.regex.Pattern.compile("(?i)(?:only )?(?:while|when|if|as long as) (?:the )?opponent (?:controls|has) (?!no |an? |\\d|fewer |at least |more )(.+?)( in play| on the battlefield)?").matcher(raw);
+            if (c.matches() && card != null && kind(c.group(1)) == null) {
+                String name = card.apply(c.group(1).strip());
+                if (name != null) return code("opp:Battlefield:Card.named" + name + ">=1");
+            }
+
+            c = java.util.regex.Pattern.compile("(?i)(?:only )?(?:while|when|if|as long as) (?:the )?opponent (?:doesn't|does not|don't) control (.+)").matcher(raw);
+            if (c.matches() && card != null && kind(c.group(1)) == null) {
+                String name = card.apply(c.group(1).strip());
+                if (name != null) return code("opp:Battlefield:Card.named" + name + "=0");
+            }
+
+            String t = " " + raw.toLowerCase(Locale.ROOT).replaceAll("(\\d+)\\s*\\+", "$1 or more ").replaceAll("[^a-z0-9 ]+", " ").strip() + " ";
+            for (Map.Entry<String, String> e : WORDS.entrySet()) t = t.replace(" " + e.getKey() + " ", " " + e.getValue() + " ");
+            t = t.replaceAll("\\s+", " ").strip();
+            t = t.replaceFirst("^(only )?(while|when|once|if|as long as) ", "").replaceFirst(" only$", "");
+            java.util.regex.Matcher m;
+            if (t.matches("(until|before) (max|maximum|full|top) speed")) return code("speed<4");
+            if (t.matches("(at|after|from|with|on) (max|maximum|full|top) speed|(max|maximum|full|top) speed|speed is (max|maximum|4)")) return code("speed>=4");
+            if ((m = p("(until|before) speed (\\d)").matcher(t)).matches()) return code("speed<" + m.group(2));
+            if ((m = p("(from|at) speed (\\d)( or more)?").matcher(t)).matches()) return code("speed>=" + m.group(2));
+            if ((m = p("(from|starting|starting on|on or after) (my )?turn (\\d+)( on)?").matcher(t)).matches()) return code("turn>=" + m.group(3));
+            if ((m = p("after (my )?turn (\\d+)").matcher(t)).matches()) return code("turn>=" + (Integer.parseInt(m.group(2)) + 1));
+            if ((m = p("(before|until) (my )?turn (\\d+)").matcher(t)).matches()) return code("turn<" + m.group(3));
+            if ((m = p("(my )?life (is )?(above|over|more than) (\\d+)").matcher(t)).matches()) return code("life>" + m.group(4));
+            if ((m = p("(my )?life (is )?(below|under|less than) (\\d+)").matcher(t)).matches()) return code("life<" + m.group(4));
+            if ((m = p("(my )?life (is )?(\\d+) or (less|lower|below)").matcher(t)).matches()) return code("life<=" + m.group(3));
+            if ((m = p("(my )?life (is )?(\\d+) or (more|higher|above)").matcher(t)).matches()) return code("life>=" + m.group(3));
+            if ((m = p("(the )?(opponent|opponent s life|their life)( is)?( at)? (\\d+) or (less|lower|below)").matcher(t)).matches()) return code("opplife<=" + m.group(5));
+            if ((m = p("(the )?(opponent|opponent s life|their life)( is)? (above|over|more than) (\\d+)").matcher(t)).matches()) return code("opplife>" + m.group(5));
+            if ((m = p("(the )?(opponent|opponent s life|their life)( is)? (below|under|less than) (\\d+)").matcher(t)).matches()) return code("opplife<" + m.group(5));
+            // lands as a mana count: "from 4 lands", "before 4 lands"
+            if ((m = p("from (\\d+) lands?").matcher(t)).matches()) return code("me:Battlefield:Land>=" + m.group(1));
+            if ((m = p("(before|until) (\\d+) lands?").matcher(t)).matches()) return code("me:Battlefield:Land<" + m.group(2));
+            // cards in hand
+            if (t.matches("(with |i have )?(an empty hand|no cards in (my )?hand|my hand is empty)")) return code("me:Hand:Card=0");
+            if ((m = p("(with |i have )?(\\d+) or more cards in (my )?hand").matcher(t)).matches()) return code("me:Hand:Card>=" + m.group(2));
+            if ((m = p("(with |i have )?(\\d+) or (fewer|less) cards in (my )?hand").matcher(t)).matches()) return code("me:Hand:Card<=" + m.group(2));
+            if ((m = p("(with |i have )?(fewer|less) than (\\d+) cards in (my )?hand").matcher(t)).matches()) return code("me:Hand:Card<" + m.group(3));
+            // a number of a kind of cards: mine in play or in my graveyard, or the opponent's in play
+            String who = "me", zone = "Battlefield", rest = null;
+            if ((m = p("(the )?opponent (has|controls) (.+?)( in play| on the battlefield)?").matcher(t)).matches()) { who = "opp"; rest = m.group(3); }
+            else if ((m = p("(with |i have |i control )(.+?) in (my )?graveyard").matcher(t)).matches()) { zone = "Graveyard"; rest = m.group(2); }
+            else if ((m = p("(with |i have |i control )(.+?)( in play| on the battlefield)?").matcher(t)).matches()) rest = m.group(2);
+            if (rest == null) return null;
+            String op = null, n = null, what = null;
+            if ((m = p("no (.+)").matcher(rest)).matches()) { op = "="; n = "0"; what = m.group(1); }
+            else if ((m = p("(at least )?(\\d+) or more (.+)").matcher(rest)).matches()) { op = ">="; n = m.group(2); what = m.group(3); }
+            else if ((m = p("at least (\\d+) (.+)").matcher(rest)).matches()) { op = ">="; n = m.group(1); what = m.group(2); }
+            else if ((m = p("(\\d+) or (fewer|less) (.+)").matcher(rest)).matches()) { op = "<="; n = m.group(1); what = m.group(3); }
+            else if ((m = p("(fewer|less) than (\\d+) (.+)").matcher(rest)).matches()) { op = "<"; n = m.group(2); what = m.group(3); }
+            else if ((m = p("more than (\\d+) (.+)").matcher(rest)).matches()) { op = ">"; n = m.group(1); what = m.group(2); }
+            else if ((m = p("(an?|any) (.+)").matcher(rest)).matches()) { op = ">="; n = "1"; what = m.group(2); }
+            else if ((m = p("(\\d+) (.+)").matcher(rest)).matches()) { op = ">="; n = m.group(1); what = m.group(2); }
+            else { op = ">="; n = "1"; what = rest; }
+            String valid = kind(what);
+            if (valid == null) return null;
+            return code(who + ":" + zone + ":" + valid + op + n);
+        }
+
+        private static java.util.regex.Pattern p(String re) { return java.util.regex.Pattern.compile(re); }
+
+        /** Forge's valid cards for these words ("creatures", "a flyer", "goblins"), or null. */
+        static String kind(String words) {
+            String w = words.toLowerCase(Locale.ROOT).replaceAll("[^a-z ]+", " ").replaceAll("\\s+", " ").strip();
+            if (w.equals("creatures with flying") || w.equals("creature with flying") || w.equals("flying creatures") || w.equals("flyer")) return "Creature.withFlying";
+            if (w.equals("legends") || w.equals("legendary permanent") || w.equals("legendaries")) return "Permanent.Legendary";
+            if (w.equals("instant or sorcery") || w.equals("instants and sorceries")) return "Instant,Sorcery";
+            for (Map.Entry<String, String> e : KINDS.entrySet()) {
+                String plural = e.getKey(), one = singular(plural);
+                if (w.equals(plural) || w.equals(one)) return e.getValue();
+            }
+            // any other type of the game: "goblins", "an elf", "treasures", "sagas"
+            String one = singular(w);
+            String type = one.isEmpty() ? "" : Character.toUpperCase(one.charAt(0)) + one.substring(1);
+            if (!type.isEmpty() && !type.contains(" ") && (forge.card.CardType.isASubType(type) || forge.card.CardType.isACreatureType(type))) return type;
+            return null;
+        }
+
+        /** The owner's words for these valid cards, plural ("creatures"), or the valid cards themselves. */
+        static String kindWords(String valid) {
+            for (Map.Entry<String, String> e : KINDS.entrySet()) if (e.getValue().equals(valid)) return e.getKey();
+            String w = valid.toLowerCase(Locale.ROOT);
+            return w.endsWith("f") ? w.substring(0, w.length() - 1) + "ves" : w.endsWith("s") || w.endsWith("x") || w.endsWith("ch") ? w + "es" : w + "s";
+        }
+
+        private static String singular(String w) {
+            if (w.endsWith("ves")) return w.substring(0, w.length() - 3) + "f";   // elves, dwarves
+            if (w.endsWith("ies")) return w.substring(0, w.length() - 3) + "y";   // sorceries
+            if (w.endsWith("ches") || w.endsWith("xes") || w.endsWith("sses")) return w.substring(0, w.length() - 2);
+            if (w.endsWith("s") && !w.endsWith("ss")) return w.substring(0, w.length() - 1);
+            return w;
+        }
+
+        /** The condition with this code ("speed<4", "me:Battlefield:Land>=4", several joined with &), with the words for it. */
+        static When code(String code) {
+            if (code.contains("&")) {
+                List<String> words = new ArrayList<>();
+                for (String one : code.split("&")) {
+                    When w = code(one);
+                    if (w == null) return null;
+                    words.add(w.words());
+                }
+                return new When(code, String.join(" and ", words));
+            }
+            java.util.regex.Matcher count = COUNT.matcher(code);
+            if (count.matches()) return new When(code, countWords(count.group(1), count.group(2), count.group(3), count.group(4), Integer.parseInt(count.group(5))));
+            java.util.regex.Matcher m = CODE.matcher(code);
+            if (!m.matches()) return null;
+            String what = m.group(1), op = m.group(2);
+            int n = Integer.parseInt(m.group(3));
+            String words = switch (what) {
+                case "speed" -> op.equals("<") && n == 4 ? "until max speed" : op.equals(">=") && n == 4 ? "at max speed"
+                        : op.equals("<") ? "until speed " + n : op.equals(">=") ? "from speed " + n : "while speed " + op + " " + n;
+                case "turn" -> op.equals(">=") ? "from turn " + n : op.equals("<") ? "before turn " + n : "while turn " + op + " " + n;
+                case "life" -> op.equals(">") ? "while my life is above " + n : op.equals("<") ? "while my life is below " + n
+                        : op.equals("<=") ? "while my life is " + n + " or less" : op.equals(">=") ? "while my life is " + n + " or more" : "while my life is " + n;
+                default -> op.equals("<=") ? "when the opponent is at " + n + " or less" : op.equals(">") ? "while the opponent is above " + n
+                        : op.equals("<") ? "when the opponent is below " + n : op.equals(">=") ? "while the opponent is at " + n + " or more" : "when the opponent is at " + n;
+            };
+            return new When(code, words);
+        }
+
+        private static String countWords(String who, String zone, String valid, String op, int n) {
+            if (valid.startsWith("Card.named")) {
+                String name = valid.substring("Card.named".length());
+                boolean none = op.equals("=") && n == 0 || op.equals("<") && n == 1;
+                return who.equals("opp") ? (none ? "while the opponent doesn't control " + name : "while the opponent controls " + name)
+                        : none ? "while " + name + " is not in play" : "while " + name + " is in play";
+            }
+            String how = op.equals("=") && n == 0 ? "no" : op.equals(">=") ? n + "+" : op.equals("<") ? "fewer than " + n : op.equals("<=") ? n + " or fewer"
+                    : op.equals(">") ? "more than " + n : "exactly " + n;
+            if (zone.equals("Hand")) return n == 0 && op.equals("=") ? "with an empty hand" : "with " + how + " cards in hand";
+            if (zone.equals("Battlefield") && who.equals("me") && valid.equals("Land") && (op.equals(">=") || op.equals("<")))
+                return op.equals(">=") ? "from " + n + " lands" : "before " + n + " lands";
+            String kind = kindWords(valid);
+            if (who.equals("opp")) return "while the opponent has " + how + " " + kind;
+            return zone.equals("Graveyard") ? "with " + how + " " + kind + " in my graveyard" : "with " + how + " " + kind;
+        }
+
+        /** The opposite condition ("then keep home" after "always attack until max speed" holds at max speed); null for several. */
+        When not() {
+            if (code.contains("&")) return null;
+            java.util.regex.Matcher count = COUNT.matcher(code);
+            String head, op, n;
+            java.util.regex.Matcher m = CODE.matcher(code);
+            if (count.matches()) { head = count.group(1) + ":" + count.group(2) + ":" + count.group(3); op = count.group(4); n = count.group(5); }
+            else if (m.matches()) { head = m.group(1); op = m.group(2); n = m.group(3); }
+            else return null;
+            if (op.equals("=") && n.equals("0")) return code(head + ">=1");
+            String not = switch (op) { case "<" -> ">="; case ">=" -> "<"; case ">" -> "<="; case "<=" -> ">"; default -> null; };
+            return not == null ? null : code(head + not + n);
+        }
+    }
+
+    /** A card hint that holds only while a condition is true. */
+    record Told(CardHint hint, When when) {
+        String words() { return hint.words + " " + when.words(); }
+    }
+
+    /** A card by name for a condition or a counter line: the deck's own first, then any card of the game; null when none. */
+    static java.util.function.Function<String, String> cardFinder(Map<String, String> names) {
+        return name -> {
+            String n = name.strip().replaceAll("^\"|\"$", "");
+            if (names != null && names.get(key(n)) != null) return names.get(key(n));
+            try {
+                forge.card.CardDb db = forge.StaticData.instance().getCommonCards();
+                PaperCard pc = db.getCard(n);
+                if (pc == null) {
+                    StringBuilder t = new StringBuilder();
+                    for (String w : n.split(" ")) t.append(t.length() == 0 ? "" : " ").append(w.isEmpty() ? w : Character.toUpperCase(w.charAt(0)) + w.substring(1));
+                    pc = db.getCard(t.toString());
+                }
+                return pc == null ? null : pc.getName();
+            } catch (RuntimeException e) {
+                return null;
+            }
+        };
+    }
+
+    /**
+     * A card line's hints, one per item: split at commas and semicolons, and at "and" only where a hint (or "then")
+     * follows, so a condition keeps its own "and" ("always attack while I have 2+ goblins and my life is above 5").
+     */
+    static List<String> splitHints(String text) {
+        List<String> out = new ArrayList<>();
+        for (String part : text.split("[,;]")) {
+            String[] bits = part.split("\\s+and\\s+");
+            StringBuilder cur = new StringBuilder(bits[0]);
+            for (int i = 1; i < bits.length; i++) {
+                String next = bits[i].strip();
+                String low = next.toLowerCase(Locale.ROOT);
+                if (low.startsWith("then ") || hintAtStart(next) != null || CardHint.of(next) != null) { out.add(cur.toString()); cur = new StringBuilder(next); }
+                else cur.append(" and ").append(next);
+            }
+            out.add(cur.toString());
+        }
+        return out;
+    }
+
+    /** A card hint at the start of these words, with the rest of them; null when none is. */
+    private static Object[] hintAtStart(String text) {
+        String t = text.strip().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+        CardHint best = null;
+        for (CardHint h : CardHint.values()) {
+            if ((t.equals(h.words) || t.startsWith(h.words + " ")) && (best == null || h.words.length() > best.words.length())) best = h;
+        }
+        return best == null ? null : new Object[] { best, t.substring(best.words.length()).strip() };
+    }
+
+    /** The needs of an opening hand in these words ("a 1-drop creature, both colors, mulligan to 5"); problems go to the list. */
+    static List<String> keepOf(String text, Map<String, String> names, int line, List<String> problems) {
+        List<String> out = new ArrayList<>();
+        for (String raw : text.split("[,;]| and ")) {
+            String w = raw.strip();
+            if (w.isEmpty()) continue;
+            String t = " " + w.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9+]+", " ").strip() + " ";
+            t = t.replace(" one ", " 1 ").replace(" two ", " 2 ").replace(" three ", " 3 ").replace(" four ", " 4 ").replace(" five ", " 5 ")
+                    .replace(" six ", " 6 ").replace(" seven ", " 7 ").strip().replaceFirst("^(a|an|at least a|at least an|some) ", "");
+            java.util.regex.Matcher m;
+            String need = null;
+            if ((m = java.util.regex.Pattern.compile("(mulligan )?(down )?(to|until) (\\d)( cards?)?").matcher(t)).matches()) need = "min=" + m.group(4);
+            else if ((m = java.util.regex.Pattern.compile("(\\d) ?(drop|mana|cost) creature|creature (with|of|that costs) (mana value |cmc |mv )?(\\d)( mana)?").matcher(t)).matches())
+                need = "creature=" + (m.group(1) != null ? m.group(1) : m.group(5));
+            else if ((m = java.util.regex.Pattern.compile("(\\d) ?(drop|mana spell|cost spell)|spell (with|of) (mana value |cmc |mv )?(\\d)").matcher(t)).matches())
+                need = "spell=" + (m.group(1) != null ? m.group(1) : m.group(5));
+            else if (t.matches("(both|all|all the|all my|every|each|the 2|2) (deck s )?colou?rs?( of the deck)?|colou?rs of the deck|(a |one )?land (of|for) each colou?r"))
+                need = "colors";
+            else if ((m = java.util.regex.Pattern.compile("(at least )?(\\d)(\\+| or more)? lands?").matcher(t)).matches()) need = "lands>=" + m.group(2);
+            else {
+                String name = w.replaceAll("^\"|\"$", "");
+                String card = names == null ? name : names.get(key(name));
+                if (card != null) need = "card=" + card;
+            }
+            if (need == null) { problems.add("Line " + line + ": \"" + w + "\" is not something the AI can look for in an opening hand."); continue; }
+            String kind = need.startsWith("min=") ? "min=" : need.startsWith("lands>=") ? "lands>=" : null;
+            if (kind != null) out.removeIf(o -> o.startsWith(kind));   // one of each: the later wins
+            if (!out.contains(need)) out.add(need);
+        }
+        return out;
+    }
+
+    /** The needs of an opening hand in words, as keepOf reads them. */
+    static String keepWords(List<String> keep) {
+        List<String> out = new ArrayList<>();
+        for (String k : keep) {
+            String v = k.substring(k.indexOf('=') + 1);
+            out.add(k.equals("colors") ? "all colors" : k.startsWith("creature=") ? "a " + v + "-drop creature" : k.startsWith("spell=") ? "a " + v + "-drop"
+                    : k.startsWith("lands>=") ? "at least " + v + " lands" : k.startsWith("min=") ? "mulligan to " + v : v);
+        }
+        return String.join(", ", out);
     }
 
     /** What reading a hints text gave: the hints that could be used, and a line for each that could not. */
@@ -121,7 +545,13 @@ final class DeckHints {
      */
     static Read parse(String text, Deck deck) {
         String plan = "";
+        List<Style> styles = new ArrayList<>();
+        List<List<String>> combos = new ArrayList<>();
+        List<String> wins = new ArrayList<>();
         Map<String, List<CardHint>> cards = new LinkedHashMap<>();
+        Map<String, List<Told>> when = new LinkedHashMap<>();
+        List<String> keep = new ArrayList<>();
+        List<String> counters = new ArrayList<>();
         List<String> problems = new ArrayList<>();
         Map<String, String> names = deck == null ? null : cardNames(deck);
         if (text == null) text = "";
@@ -139,6 +569,54 @@ final class DeckHints {
                 String p = rest.toLowerCase(Locale.ROOT).replaceAll("[^a-z]", "");
                 if (PLANS.containsKey(p)) plan = p;
                 else problems.add("Line " + n + ": \"" + rest + "\" is not a deck plan (" + String.join(", ", PLANS.keySet()) + ").");
+            } else if (head.equals("style") || head.equals("styles") || head.equals("play")) {
+                for (String w : rest.split("[,;]| and ")) {
+                    if (w.isBlank()) continue;
+                    Style x = Style.of(w);
+                    if (x == null) { problems.add("Line " + n + ": \"" + w.strip() + "\" is not a play style the AI knows."); continue; }
+                    Style clash = styles.stream().filter(o -> o.group.equals(x.group) && o != x).findFirst().orElse(null);
+                    if (clash != null) { problems.add("Line " + n + ": \"" + x.words + "\" and \"" + clash.words + "\" can't go together; \"" + x.words + "\" is kept."); styles.remove(clash); }
+                    if (!styles.contains(x)) styles.add(x);
+                }
+            } else if (head.equals("combo")) {
+                List<String> pieces = new ArrayList<>();
+                boolean bad = false;
+                for (String w : rest.split("\\s*\\+\\s*|\\s+&\\s+|\\s+with\\s+")) {
+                    String name = w.strip().replaceAll("^\"|\"$", "");
+                    if (name.isEmpty()) continue;
+                    String card = names == null ? name : names.get(key(name));
+                    if (card == null) { problems.add("Line " + n + ": \"" + name + "\" is not in this deck (combo)."); bad = true; continue; }
+                    if (!pieces.contains(card)) pieces.add(card);
+                }
+                if (bad) continue;
+                if (pieces.size() < 2) { problems.add("Line " + n + ": a combo is two or more cards of the deck joined with +: " + line); continue; }
+                if (combos.size() >= MAX_COMBOS) { problems.add("Line " + n + ": at most " + MAX_COMBOS + " combos; this one is left out."); continue; }
+                if (combos.stream().noneMatch(c -> new java.util.HashSet<>(c).equals(new java.util.HashSet<>(pieces)))) combos.add(pieces);
+            } else if (head.equals("win") || head.equals("wins") || head.equals("winwith") || head.equals("winswith") || head.equals("wincondition")) {
+                for (String w : rest.split("[,;]")) {
+                    String name = w.strip().replaceAll("^\"|\"$", "");
+                    if (name.isEmpty()) continue;
+                    String card = names == null ? name : names.get(key(name));
+                    if (card == null) { problems.add("Line " + n + ": \"" + name + "\" is not in this deck (win)."); continue; }
+                    if (!wins.contains(card)) wins.add(card);
+                }
+            } else if (head.equals("keep") || head.equals("hand") || head.equals("openinghand") || head.equals("mulligan")) {
+                List<String> got = keepOf(rest, names, n, problems);
+                if (!got.isEmpty()) { keep.clear(); keep.addAll(got); }
+            } else if (head.equals("counter") || head.equals("alwayscounter") || head.equals("counters")) {
+                var find = cardFinder(names);
+                for (String piece : rest.split(";")) {
+                    if (piece.isBlank()) continue;
+                    // "Ajani, Nacatl Pariah" is one card: split at commas only when the whole isn't one
+                    List<String> parts = find.apply(piece.strip()) != null ? List.of(piece) : List.of(piece.split(","));
+                    for (String w : parts) {
+                        String name = w.strip();
+                        if (name.isEmpty()) continue;
+                        String c = find.apply(name);
+                        if (c == null) { problems.add("Line " + n + ": \"" + name + "\" is not a card the AI knows (counter)."); continue; }
+                        if (!counters.contains(c)) counters.add(c);
+                    }
+                }
             } else if (head.equals("card")) {
                 int eq = rest.lastIndexOf('=');
                 if (eq < 0) { problems.add("Line " + n + ": write the card, then \"=\" and what to do: " + line); continue; }
@@ -146,28 +624,52 @@ final class DeckHints {
                 String card = names == null ? name : names.get(key(name));
                 if (card == null) { problems.add("Line " + n + ": \"" + name + "\" is not in this deck."); continue; }
                 List<CardHint> list = new ArrayList<>(cards.getOrDefault(card, List.of()));
-                for (String w : rest.substring(eq + 1).split("[,;]| and ")) {
+                List<Told> told = new ArrayList<>(when.getOrDefault(card, List.of()));
+                When last = null;
+                for (String w : splitHints(rest.substring(eq + 1))) {
                     if (w.isBlank()) continue;
-                    CardHint h = CardHint.of(w);
+                    String item = w.strip();
+                    boolean then = item.toLowerCase(Locale.ROOT).startsWith("then ");
+                    if (then) item = item.substring(5).strip();
+                    Object[] at = hintAtStart(item);
+                    CardHint h = at == null ? CardHint.of(item) : (CardHint) at[0];
                     if (h == null) { problems.add("Line " + n + ": \"" + w.strip() + "\" is not a hint the AI knows (" + card + ")."); continue; }
-                    CardHint clash = list.stream().filter(o -> o.group.equals(h.group) && o != h).findFirst().orElse(null);
-                    if (clash != null) { problems.add("Line " + n + ": " + card + ": \"" + h.words + "\" and \"" + clash.words + "\" can't go together; \"" + h.words + "\" is kept."); list.remove(clash); }
-                    if (!list.contains(h)) list.add(h);
+                    String restWords = at == null ? "" : (String) at[1];
+                    When cond = restWords.isEmpty() ? (then && last != null ? last.not() : null) : When.of(restWords, cardFinder(names));
+                    if (!restWords.isEmpty() && cond == null) { problems.add("Line " + n + ": \"" + restWords + "\" is not a condition the AI can check (" + card + ": " + h.words + ")."); continue; }
+                    if (then && restWords.isEmpty() && last != null && cond == null) { problems.add("Line " + n + ": \"then " + h.words + "\" can't follow a condition made of several (" + card + ")."); continue; }
+                    if (then && last == null && restWords.isEmpty()) { problems.add("Line " + n + ": \"then " + h.words + "\" needs a condition before it (" + card + ")."); continue; }
+                    last = cond;
+                    if (cond == null) {
+                        CardHint clash = list.stream().filter(o -> o.group.equals(h.group) && o != h).findFirst().orElse(null);
+                        if (clash != null) { problems.add("Line " + n + ": " + card + ": \"" + h.words + "\" and \"" + clash.words + "\" can't go together; \"" + h.words + "\" is kept."); list.remove(clash); }
+                        if (!list.contains(h)) list.add(h);
+                    } else {
+                        Told x = new Told(h, cond);
+                        Told clash = told.stream().filter(o -> o.hint().group.equals(h.group) && o.when().code().equals(cond.code()) && !o.equals(x)).findFirst().orElse(null);
+                        if (clash != null) { problems.add("Line " + n + ": " + card + ": \"" + x.words() + "\" and \"" + clash.words() + "\" can't go together; \"" + x.words() + "\" is kept."); told.remove(clash); }
+                        if (!told.contains(x)) told.add(x);
+                    }
                 }
                 if (list.isEmpty()) cards.remove(card); else cards.put(card, list);
+                if (told.isEmpty()) when.remove(card); else when.put(card, told);
             } else {
-                problems.add("Line " + n + ": not understood (lines start with \"deck:\" or \"card:\"): " + line);
+                problems.add("Line " + n + ": not understood (lines start with \"deck:\", \"style:\", \"combo:\", \"win:\", \"keep:\", \"counter:\" or \"card:\"): " + line);
             }
         }
-        return new Read(new Hints(plan, cards), problems);
+        return new Read(new Hints(plan, styles, combos, wins, cards, when, keep, counters), problems);
     }
 
     /** The hints as text, in the form parse reads. */
     static String format(Hints h) {
         StringBuilder b = new StringBuilder();
         if (!h.plan().isEmpty()) b.append("deck: ").append(h.plan()).append('\n');
-        h.cards().forEach((card, list) -> b.append("card: ").append(card).append(" = ")
-                .append(String.join(", ", list.stream().map(x -> x.words).toList())).append('\n'));
+        if (!h.styles().isEmpty()) b.append("style: ").append(String.join(", ", h.styles().stream().map(x -> x.words).toList())).append('\n');
+        for (List<String> c : h.combos()) b.append("combo: ").append(String.join(" + ", c)).append('\n');
+        if (!h.wins().isEmpty()) b.append("win: ").append(String.join(", ", h.wins())).append('\n');
+        if (!h.keep().isEmpty()) b.append("keep: ").append(keepWords(h.keep())).append('\n');
+        if (!h.counters().isEmpty()) b.append("counter: ").append(String.join("; ", h.counters())).append('\n');
+        for (String card : h.hinted()) b.append("card: ").append(card).append(" = ").append(String.join(", ", h.wordsOf(card))).append('\n');
         return b.toString();
     }
 
@@ -243,6 +745,14 @@ final class DeckHints {
     static Combined combine(List<Group> groups) {
         String plan = "";
         int planFrom = 0;
+        List<Style> styles = new ArrayList<>();
+        Map<String, Integer> styleFrom = new java.util.HashMap<>();   // group -> the hint it came from
+        List<List<String>> combos = new ArrayList<>();
+        List<String> wins = new ArrayList<>();
+        Map<String, List<Told>> when = new LinkedHashMap<>();
+        List<String> keep = new ArrayList<>();
+        List<String> counters = new ArrayList<>();
+        int keepFrom = 0;
         Map<String, List<CardHint>> cards = new LinkedHashMap<>();
         Map<String, Integer> from = new java.util.HashMap<>();   // card + "|" + kind -> the hint (1, 2...) it came from
         List<String> notes = new ArrayList<>();
@@ -254,6 +764,38 @@ final class DeckHints {
                 if (!plan.isEmpty() && !plan.equals(h.plan())) notes.add("Hint " + n + " makes the deck " + h.plan() + "; hint " + planFrom + " said " + plan + ".");
                 plan = h.plan();
                 planFrom = n;
+            }
+            for (Style x : h.styles()) {
+                Style old = styles.stream().filter(o -> o.group.equals(x.group)).findFirst().orElse(null);
+                if (old != null && old != x) {
+                    notes.add("Hint " + n + ": the deck plays \"" + x.words + "\" instead of \"" + old.words + "\" from hint " + styleFrom.get(x.group) + ".");
+                    styles.remove(old);
+                }
+                if (!styles.contains(x)) styles.add(x);
+                styleFrom.put(x.group, n);
+            }
+            for (List<String> c : h.combos()) {
+                if (combos.stream().anyMatch(o -> new java.util.HashSet<>(o).equals(new java.util.HashSet<>(c)))) continue;
+                if (combos.size() >= MAX_COMBOS) { notes.add("Hint " + n + ": the combo " + String.join(" + ", c) + " is left out (at most " + MAX_COMBOS + ")."); continue; }
+                combos.add(c);
+            }
+            for (String w : h.wins()) if (!wins.contains(w)) wins.add(w);
+            for (String w : h.counters()) if (!counters.contains(w)) counters.add(w);
+            if (!h.keep().isEmpty()) {
+                if (!keep.isEmpty() && !keep.equals(h.keep())) notes.add("Hint " + n + " asks for an opening hand with " + keepWords(h.keep()) + "; hint " + keepFrom + " asked for " + keepWords(keep) + ".");
+                keep = new ArrayList<>(h.keep());
+                keepFrom = n;
+            }
+            for (Map.Entry<String, List<Told>> e : h.when().entrySet()) {
+                List<Told> list = when.computeIfAbsent(e.getKey(), k -> new ArrayList<>());
+                for (Told x : e.getValue()) {
+                    Told old = list.stream().filter(o -> o.hint().group.equals(x.hint().group) && o.when().code().equals(x.when().code())).findFirst().orElse(null);
+                    if (old != null && !old.equals(x)) {
+                        notes.add("Hint " + n + ": " + e.getKey() + " \"" + x.words() + "\" replaces \"" + old.words() + "\".");
+                        list.remove(old);
+                    }
+                    if (!list.contains(x)) list.add(x);
+                }
             }
             for (Map.Entry<String, List<CardHint>> e : h.cards().entrySet()) {
                 List<CardHint> list = cards.computeIfAbsent(e.getKey(), k -> new ArrayList<>());
@@ -268,7 +810,7 @@ final class DeckHints {
                 }
             }
         }
-        return new Combined(new Hints(plan, cards), notes);
+        return new Combined(new Hints(plan, styles, combos, wins, cards, when, keep, counters), notes);
     }
 
     // ------------------------------------------------------------------ the side file
@@ -313,9 +855,23 @@ final class DeckHints {
     static void attach(Deck deck, Hints h) {
         strip(deck);
         if (!h.plan().isEmpty()) deck.getAiHints().add("Plan$" + h.plan());
+        for (Style x : h.styles()) x.props.forEach((k, v) -> deck.getAiHints().add("AiProp$" + k + "$" + v));
+        for (List<String> c : h.combos()) deck.getAiHints().add("Combo$" + String.join(";", c));
+        for (String w : h.wins()) {
+            deck.getAiHints().add("Win$" + w);
+            // a win card is kept: never discarded or sacrificed, unless the owner said otherwise for it
+            List<CardHint> own = h.cards().getOrDefault(w, List.of());
+            if (own.stream().noneMatch(x -> x.group.equals("discard"))) deck.getAiHints().add("CardSVar$" + w + "$DoNotDiscardIfAble$True");
+            if (own.stream().noneMatch(x -> x.group.equals("sacrifice"))) deck.getAiHints().add("CardSVar$" + w + "$AINeverSacrifice$True");
+        }
         h.cards().forEach((card, list) -> {
             for (CardHint x : list) deck.getAiHints().add("CardSVar$" + card + "$" + x.svar + "$" + x.value);
         });
+        h.when().forEach((card, list) -> {
+            for (Told x : list) deck.getAiHints().add("CardSVar$" + card + "$" + x.hint().svar + "$" + x.hint().value + "$" + x.when().code());
+        });
+        if (!h.keep().isEmpty()) deck.getAiHints().add("Keep$" + String.join(";", h.keep()));
+        if (!h.counters().isEmpty()) deck.getAiHints().add("AiProp$ALWAYS_COUNTER_SPELLS_FROM_NAMED_CARDS$" + String.join(";", h.counters()));
     }
 
     /** True when the deck carries hints of ours. */
@@ -338,7 +894,7 @@ final class DeckHints {
 
     private static boolean ours(String h) {
         String l = h.toLowerCase(Locale.ROOT);
-        return l.startsWith("plan$") || l.startsWith("cardsvar$");
+        return l.startsWith("plan$") || l.startsWith("cardsvar$") || l.startsWith("aiprop$") || l.startsWith("combo$") || l.startsWith("win$") || l.startsWith("keep$");
     }
 
     // ------------------------------------------------------------------ the app's routes (AppServer)
@@ -485,14 +1041,36 @@ final class DeckHints {
             hints.add(j);
         }
         o.add("cardHints", hints);
+        JsonArray styles = new JsonArray();
+        for (Style x : Style.values()) {
+            JsonObject j = new JsonObject();
+            j.addProperty("id", x.words);
+            j.addProperty("group", x.group);
+            j.addProperty("about", x.about);
+            styles.add(j);
+        }
+        o.add("styles", styles);
         return o;
     }
 
     static JsonObject json(Hints h) {
         JsonObject o = new JsonObject();
         o.addProperty("plan", h.plan());
+        JsonArray styles = new JsonArray();
+        h.styles().forEach(x -> styles.add(x.words));
+        o.add("styles", styles);
+        JsonArray combos = new JsonArray();
+        for (List<String> c : h.combos()) { JsonArray a = new JsonArray(); c.forEach(a::add); combos.add(a); }
+        o.add("combos", combos);
+        JsonArray wins = new JsonArray();
+        h.wins().forEach(wins::add);
+        o.add("wins", wins);
+        o.addProperty("keep", keepWords(h.keep()));
+        JsonArray counters = new JsonArray();
+        h.counters().forEach(counters::add);
+        o.add("counters", counters);
         JsonObject cards = new JsonObject();
-        h.cards().forEach((card, list) -> { JsonArray a = new JsonArray(); list.forEach(x -> a.add(x.words)); cards.add(card, a); });
+        for (String card : h.hinted()) { JsonArray a = new JsonArray(); h.wordsOf(card).forEach(a::add); cards.add(card, a); }
         o.add("cards", cards);
         return o;
     }
@@ -506,11 +1084,18 @@ final class DeckHints {
         b.append("I play Magic: The Gathering against a computer opponent (the Forge rules engine). The computer will play my deck \"")
                 .append(deckName).append("\", and I can give its AI a few hints about how to play it.\n\n");
         b.append("Turn what I want (below) into hints. Answer ONLY with lines in this exact form, nothing else:\n");
-        b.append("deck: <one plan>\ncard: <card name from the list> = <hint>, <hint>\n\n");
+        b.append("deck: <one plan>\nstyle: <style>, <style>\ncombo: <card> + <card>\nwin: <card>, <card>\nkeep: <what the opening hand needs>\ncounter: <card>; <card>\ncard: <card name from the list> = <hint>, <hint>\n\n");
         b.append("Plans (at most one \"deck:\" line; leave it out if none fits):\n");
         PLANS.forEach((id, about) -> b.append("- ").append(id).append(": ").append(about).append('\n'));
+        b.append("\nPlay styles (how the whole deck plays; only these words, never two of the same kind):\n");
+        for (Style x : Style.values()) b.append("- ").append(x.words).append(": ").append(x.about).append(" [kind: ").append(x.group).append("]\n");
+        b.append("\nCombos (\"combo:\" lines, at most ").append(MAX_COMBOS).append("): two or more cards of the list that win or swing the game together, joined with +. The AI keeps their pieces and tries to put them together.\n");
+        b.append("Win cards (one \"win:\" line): the cards the deck wins with. The AI keeps them: it doesn't discard or sacrifice them.\n");
+        b.append("Opening hand (one \"keep:\" line): what the AI mulligans for, from these: \"a 1-drop creature\", \"a 2-drop\", a card name, \"at least 2 lands\", \"all colors\", and \"mulligan to 5\" (the smallest hand it goes down to).\n");
+        b.append("Always counter (one \"counter:\" line): the opponent's cards, by their exact names, that the AI always counters when it can, split with ;.\n");
         b.append("\nCard hints (only these words; never two of the same kind on one card):\n");
         for (CardHint h : CardHint.values()) b.append("- ").append(h.words).append(": ").append(h.about).append(" [kind: ").append(h.group).append("]\n");
+        b.append("A card hint may hold only for part of the game: put a condition after it, one of \"until max speed\", \"at max speed\", \"from turn 3\", \"before turn 3\", \"while my life is above 10\", \"while my life is 10 or less\", \"when the opponent is at 5 or less\", \"from 4 lands\", \"while <card> is in play\", \"while the opponent controls <card>\", \"with 3+ creatures\", \"while the opponent has no flyers\", \"with an empty hand\", \"with 7+ cards in my graveyard\" (any kind of card: lands, creatures, artifacts, enchantments, instants or sorceries, tokens, goblins...), several joined with \"and\"; \"then <hint>\" holds when the condition before it no longer does. Example: card: X = always attack until max speed, then keep home.\n");
         b.append("\nOnly give hints that clearly follow from what I want or from how the deck works. Use card names exactly as in the list.\n\n");
         b.append("What I want (in my own words, any language):\n").append(wish == null || wish.isBlank() ? "<write here what the deck is about and how some cards should be played>" : wish.strip()).append("\n\n");
         if (now != null && !now.isEmpty()) b.append("Hints the deck already has (they stay; don't repeat them, answer only with what is new or different):\n").append(format(now)).append('\n');

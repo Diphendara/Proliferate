@@ -43,18 +43,32 @@ const cap = w => String(w || '').charAt(0).toUpperCase() + String(w || '').slice
 export function hintsText(state) {
   const lines = [];
   if (state.plan) lines.push('deck: ' + state.plan);
+  if ((state.styles || []).length) lines.push('style: ' + state.styles.join(', '));
+  for (const c of state.combos || []) if (c.length > 1) lines.push('combo: ' + c.join(' + '));
+  if ((state.wins || []).length) lines.push('win: ' + state.wins.join(', '));
+  if ((state.keep || '').trim()) lines.push('keep: ' + state.keep.trim());
+  if ((state.counters || '').trim()) lines.push('counter: ' + state.counters.trim());
   for (const [card, list] of state.cards) if (list.length) lines.push(`card: ${card} = ${list.join(', ')}`);
   return lines.join('\n');
 }
 
-/** {plan, cards:{name:[words]}} from the server -> an editable state. */
-const stateOf = h => ({ plan: (h && h.plan) || '', cards: new Map(Object.entries((h && h.cards) || {})) });
+/** {plan, styles:[words], combos:[[names]], wins:[names], cards:{name:[words]}} from the server -> an editable state. */
+const stateOf = h => ({ plan: (h && h.plan) || '', styles: [...((h && h.styles) || [])], combos: ((h && h.combos) || []).map(c => [...c]),
+  wins: [...((h && h.wins) || [])], keep: (h && h.keep) || '', counters: ((h && h.counters) || []).join('; '), cards: new Map(Object.entries((h && h.cards) || {})) });
+
+/** The combos and win cards of a hint as lines of HTML, '' when there are none. */
+const combosHtml = h => ((h && h.combos) || []).map(c => `<p class="small" style="margin:0 0 8px"><b>Combo:</b> ${c.map(n => `<span data-card="${esc(n)}">${esc(n)}</span>`).join(' + ')}</p>`).join('')
+  + ((h && h.wins || []).length ? `<p class="small" style="margin:0 0 8px"><b>Wins with:</b> ${h.wins.map(n => `<span data-card="${esc(n)}">${esc(n)}</span>`).join(', ')}</p>` : '');
 
 /** The rules of a hint (or of all of them together) as a list, or '' when there are none. */
 function rulesHtml(h, cat) {
   const cards = Object.entries((h && h.cards) || {}).filter(([, l]) => l.length);
   const about = h && h.plan ? ((cat && cat.plans || []).find(p => p.id === h.plan) || {}).about : '';
   return (h && h.plan ? `<p class="small" style="margin:0 0 8px"><b>The deck is ${esc(h.plan)}</b>${about ? ` <span class="dim">· ${esc(about)}</span>` : ''}</p>` : '')
+    + ((h && h.styles || []).length ? `<p class="small" style="margin:0 0 8px">Plays ${h.styles.map(w => `<span class="chip" title="${esc(((cat && cat.styles || []).find(x => x.id === w) || {}).about || '')}">${esc(cap(w))}</span>`).join(' ')}</p>` : '')
+    + combosHtml(h)
+    + (h && h.keep ? `<p class="small" style="margin:0 0 8px"><b>Opening hand:</b> ${esc(h.keep)}</p>` : '')
+    + ((h && h.counters || []).length ? `<p class="small" style="margin:0 0 8px"><b>Always counters:</b> ${esc(h.counters.join(', '))}</p>` : '')
     + (cards.length ? `<ul class="dh-rules">${cards.map(([c, l]) => `<li><span data-card="${esc(c)}">${esc(c)}</span>${l.map(w => `<span class="chip accent">${esc(cap(w))}</span>`).join('')}</li>`).join('')}</ul>` : '');
 }
 
@@ -151,7 +165,7 @@ export async function editHint(file, data, index) {
       <p class="small dim" style="margin:6px 0 0">Kept exactly as you write it, in any language, so you can always see what these rules came from.</p>
       <details data-chat ${index < 0 ? 'open' : ''}>
         <summary>Turn your words into rules with the chatbot you like</summary>
-        <p class="small">Copy the prompt, paste it into ChatGPT, Claude, Gemini or any other chatbot, then paste its answer here. You can also write the lines by hand: <code>deck: combo</code>, <code>card: Sakura-Tribe Elder = sacrifice first</code>.</p>
+        <p class="small">Copy the prompt, paste it into ChatGPT, Claude, Gemini or any other chatbot, then paste its answer here. You can also write the lines by hand: <code>deck: combo</code>, <code>style: aggressive</code>, <code>combo: Card + Card</code>, <code>win: Card</code>, <code>keep: a 1-drop creature, all colors</code>, <code>card: X = always attack until max speed, then keep home</code>, <code>card: Sakura-Tribe Elder = sacrifice first</code>.</p>
         <div class="dh-row"><button type="button" class="btn sm" data-copy>${icon('external', 'sm')} Copy prompt for your AI</button><span class="small dim" data-copied role="status"></span></div>
         <label class="field" style="margin-top:12px">The chatbot's answer<textarea data-answer placeholder="deck: ...&#10;card: ... = ..."></textarea></label>
         <div class="dh-row" style="margin-top:8px"><button type="button" class="btn sm" data-read>${icon('check', 'sm')} Read the answer</button></div>
@@ -162,6 +176,18 @@ export async function editHint(file, data, index) {
         <option value="">The deck: let the AI work it out</option>
         ${cat.plans.map(p => `<option value="${esc(p.id)}" title="${esc(p.about)}">The deck is ${esc(p.id)}: ${esc(p.about)}</option>`).join('')}
       </select></div>
+      <fieldset class="dh-styles" style="margin-top:10px;border:0;padding:0"><legend class="small">How the deck plays (optional; one of each pair)</legend>
+        <div class="dh-row">${(cat.styles || []).map(x => `<label class="small" title="${esc(x.about)}"><input type="checkbox" data-style="${esc(x.id)}"> ${esc(cap(x.id))}</label>`).join('')}</div>
+      </fieldset>
+      <div class="dh-row" style="margin-top:10px">
+        <input type="text" data-combo placeholder="A combo: Card + Card" aria-label="Combo" autocomplete="off" spellcheck="false" style="flex:1">
+        <button type="button" class="btn sm" data-add-combo>${icon('plus', 'sm')} Add combo</button>
+        <input type="text" list="dh-names" data-win placeholder="A card the deck wins with" aria-label="Win card" autocomplete="off" spellcheck="false">
+        <button type="button" class="btn sm" data-add-win>${icon('plus', 'sm')} Add win card</button>
+      </div>
+      <ul class="dh-cards" data-combos aria-live="polite"></ul>
+      <label class="field" style="margin-top:10px">Opening hand (optional)<input type="text" data-keep placeholder="For example: a 1-drop creature, all colors, mulligan to 5" autocomplete="off" spellcheck="false"></label>
+      <label class="field" style="margin-top:10px">Always counter (optional: the opponent's cards, split with ;)<input type="text" data-counters placeholder="For example: Craterhoof Behemoth; Thassa's Oracle" autocomplete="off" spellcheck="false"></label>
       <div class="dh-row" style="margin-top:10px">
         <input type="text" list="dh-names" data-card placeholder="A card of the deck" aria-label="Card" autocomplete="off" spellcheck="false">
         <datalist id="dh-names">${cards.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
@@ -179,6 +205,48 @@ export async function editHint(file, data, index) {
       wordsBox.oninput = () => { words = wordsBox.value; };
       plan.value = state.plan;
       plan.onchange = () => { state.plan = plan.value; };
+      const styleGroup = Object.fromEntries((cat.styles || []).map(x => [x.id, x.group]));
+      const boxes = [...d.querySelectorAll('[data-style]')];
+      const showStyles = () => boxes.forEach(b => { b.checked = state.styles.includes(b.dataset.style); });
+      boxes.forEach(b => b.onchange = () => {
+        const w = b.dataset.style;
+        state.styles = state.styles.filter(x => x !== w && !(b.checked && styleGroup[x] === styleGroup[w]));
+        if (b.checked) state.styles.push(w);
+        showStyles();
+      });
+      showStyles();
+      const combosList = $('[data-combos]'), comboBox = $('[data-combo]'), winBox = $('[data-win]');
+      const drawCombos = () => {
+        combosList.innerHTML = state.combos.map((c, i) => `<li><b>Combo</b> ${esc(c.join(' + '))}<button type="button" class="btn sm" data-drop-combo="${i}" aria-label="Remove the combo ${esc(c.join(' + '))}">${icon('close', 'sm')}</button></li>`).join('')
+          + state.wins.map(w => `<li><b>Wins with</b> ${esc(w)}<button type="button" class="btn sm" data-drop-win="${esc(w)}" aria-label="Remove ${esc(w)} as a win card">${icon('close', 'sm')}</button></li>`).join('');
+        combosList.querySelectorAll('[data-drop-combo]').forEach(x => x.onclick = () => { state.combos.splice(+x.dataset.dropCombo, 1); drawCombos(); });
+        combosList.querySelectorAll('[data-drop-win]').forEach(x => x.onclick = () => { state.wins = state.wins.filter(w => w !== x.dataset.dropWin); drawCombos(); });
+      };
+      const deckName = typed => cards.find(x => x.toLowerCase() === typed) || cards.find(x => x.toLowerCase().split(/\s*\/\/\s*/).includes(typed));
+      $('[data-add-combo]').onclick = () => {
+        const names = comboBox.value.split(/\s*\+\s*/).map(t => t.trim().toLowerCase()).filter(Boolean);
+        const found = [...new Set(names.map(deckName))];
+        const missing = names.filter(t => !deckName(t));
+        if (missing.length) { toast(`“${missing[0]}” is not in this deck.`, 'bad'); comboBox.focus(); return; }
+        if (found.length < 2) { toast('A combo is two or more cards of the deck, joined with +.', 'bad'); comboBox.focus(); return; }
+        state.combos.push(found);
+        comboBox.value = '';
+        drawCombos();
+      };
+      $('[data-add-win]').onclick = () => {
+        const c = deckName(winBox.value.trim().toLowerCase());
+        if (!c) { toast(winBox.value.trim() ? `“${winBox.value.trim()}” is not in this deck.` : 'Pick a card of the deck first.', 'bad'); winBox.focus(); return; }
+        if (!state.wins.includes(c)) state.wins.push(c);
+        winBox.value = '';
+        drawCombos();
+      };
+      drawCombos();
+      const keepBox = $('[data-keep]');
+      keepBox.value = state.keep;
+      keepBox.oninput = () => { state.keep = keepBox.value; };
+      const countersBox = $('[data-counters]');
+      countersBox.value = state.counters;
+      countersBox.oninput = () => { state.counters = countersBox.value; };
       const showAbout = () => { aboutLine.textContent = about[hint.value] || ''; };
       hint.onchange = showAbout;
       showAbout();
@@ -224,15 +292,24 @@ export async function editHint(file, data, index) {
         const g = res && res.ok && res.groups && res.groups[0];
         if (!g) { out.innerHTML = `<p class="small">${esc((res && res.error) || 'Could not read the answer.')}</p>`; return; }
         const got = stateOf(g.hints), n = [...got.cards.values()].filter(l => l.length).length;
-        if (!got.plan && !n) { out.innerHTML = `<div class="problem soft">${icon('warn', 'sm')}<span>Nothing in it could be used.${g.problems.length ? ' ' + esc(g.problems.join(' ')) : ''}</span></div>`; return; }
-        out.innerHTML = `<p><b>Understood:</b> ${got.plan ? `the deck is ${esc(got.plan)}` : 'no plan'}${n ? `, rules for ${n} card${n === 1 ? '' : 's'}` : ''}.</p>
+        if (!got.plan && !n && !got.styles.length && !got.combos.length && !got.wins.length && !got.keep && !got.counters) { out.innerHTML = `<div class="problem soft">${icon('warn', 'sm')}<span>Nothing in it could be used.${g.problems.length ? ' ' + esc(g.problems.join(' ')) : ''}</span></div>`; return; }
+        out.innerHTML = `<p><b>Understood:</b> ${got.plan ? `the deck is ${esc(got.plan)}` : 'no plan'}${got.styles.length ? `, plays ${esc(got.styles.join(', '))}` : ''}${got.combos.length ? `, ${got.combos.length} combo${got.combos.length === 1 ? '' : 's'}` : ''}${got.wins.length ? `, wins with ${esc(got.wins.join(', '))}` : ''}${got.keep ? `, opening hand: ${esc(got.keep)}` : ''}${got.counters ? `, always counters ${esc(got.counters)}` : ''}${n ? `, rules for ${n} card${n === 1 ? '' : 's'}` : ''}.</p>
           <ul class="small">${[...got.cards].map(([c, l]) => `<li>${esc(c)}: ${esc(l.join(', '))}</li>`).join('')}</ul>
           ${g.problems.length ? `<div class="problem soft" style="margin-top:8px">${icon('warn', 'sm')}<span>Left out: ${esc(g.problems.join(' '))}</span></div>` : ''}
           <div class="dh-row" style="margin-top:8px"><button type="button" class="btn sm primary" data-use>Use these rules</button><span class="small dim">They replace this hint’s rules below; nothing is saved until you press ${saveLabel}.</span></div>`;
         out.querySelector('[data-use]').onclick = () => {
           state.plan = got.plan;
+          state.styles = got.styles;
+          state.combos = got.combos;
+          state.wins = got.wins;
+          state.keep = got.keep;
+          keepBox.value = state.keep;
+          state.counters = got.counters;
+          countersBox.value = state.counters;
+          drawCombos();
           state.cards = got.cards;
           plan.value = state.plan;
+          showStyles();
           draw();
           out.innerHTML = '<p class="small">Done: the rules below came from the chatbot’s answer.</p>';
         };
@@ -241,7 +318,7 @@ export async function editHint(file, data, index) {
   });
   if (!r || !r.value) return false;
   const text = hintsText(state);
-  if (!text) { toast('A hint needs at least one rule: what the deck is about, or a card rule.', 'bad', 9000); return false; }
+  if (!text) { toast('A hint needs at least one rule: what the deck is about, or a play style, a combo, a win card, an opening hand, a card to counter or a card rule.', 'bad', 9000); return false; }
   const groups = (data.groups || []).map(g => ({ words: g.words, text: g.text }));
   if (index >= 0) groups[index] = { words, text }; else groups.push({ words, text });
   return saveAll(file, groups, index >= 0 ? `Saved hint ${index + 1}.` : 'Added the hint.');
