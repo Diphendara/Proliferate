@@ -48,9 +48,13 @@ public class Shortcuts {
         this.players = game.getRegisteredPlayers().size();
     }
 
+    private boolean over() { return game.getAge() == forge.game.GameStage.GameOver; }
+
     @com.google.common.eventbus.Subscribe
     public void onGameEvent(forge.game.event.GameEvent event) {
-        if (!(event instanceof forge.game.event.GameEventTurnBegan t) || game.isGameOver()) return;
+        // getAge(), not isGameOver(): the event bus holds this listener's lock, and a game ended from another thread
+        // (TestGameLimit) holds the game's lock while it tells this listener
+        if (!(event instanceof forge.game.event.GameEventTurnBegan t) || over()) return;
         int round = (t.turnNumber() + players - 1) / players;
         java.util.function.Consumer<String> log = DeckTester.testLog;   // tests only
         if (log != null) log.accept("turn " + t.turnNumber());
@@ -61,7 +65,7 @@ public class Shortcuts {
                 conceded.add(p.getName());
                 p.concede();                                   // what Forge does when a person clicks Concede
                 game.getAction().checkGameOverCondition();
-                if (game.isGameOver()) return;
+                if (over()) return;
             }
         }
         if (options.earlyEnd() && round >= 4) {

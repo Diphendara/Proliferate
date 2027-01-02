@@ -25,6 +25,22 @@ public class LiveTests {
     static final java.io.PrintStream OUT = System.out;
     static final List<String> failed = java.util.Collections.synchronizedList(new ArrayList<>());
     static final List<String> skipped = java.util.Collections.synchronizedList(new ArrayList<>());
+    /** A "START name" line before each test: set by a run side by side (Launcher.startTests), which watches for a process that hangs. */
+    static final boolean STARTS = System.getenv("LIVETESTS_STARTS") != null;
+
+    /**
+     * Tests that a run side by side ("java bridge/Launcher.java test --jobs N") keeps for the end, with no other test
+     * process running: they use something the whole computer shares, so another process's tests would see them or
+     * disturb them. The LAN and phone finders answer on fixed multicast ports (a finder would list the rooms of another
+     * process's tests), UPnP asks the network, and Windows' keep-awake request belongs to the whole session. Also tests
+     * that must finish within a time limit and missed it with the computer busy (a full run with 8 processes). The list of
+     * names (LIVETESTS_LIST) marks them with a line "ALONE name" after their "TEST name" line.
+     */
+    static final java.util.Set<String> ALONE = java.util.Set.of(
+            "lanDiscovery", "upnpRouter", "upnpListenerLimits", "upnpEndToEnd",
+            "phoneDecks", "phoneClosesWithWindow", "phoneSilentCallers", "phoneHidden",
+            "hostCloses", "keepAwakeEnds",
+            "quitEndsAlthoughSomethingHangs");   // must end within a time limit: failed with 8 processes beside it (2027-01-01)
 
     public static void main(String[] args) throws Exception {
         bridge = Path.of(args[0]);
@@ -396,6 +412,9 @@ public class LiveTests {
         run("rematchWithoutOne", only, FriendsFinishTests::rematchWithoutOne);
         run("twoAway", only, FriendsFinishTests::twoAway);
         run("undoSeen", only, FriendsFinishTests::undoSeen);
+        run("gameLockLeakWire", only, GameLockTests::leakWire);   // a game ended from another thread: no deadlock (GameLockTests)
+        run("gameLockShortcuts", only, GameLockTests::shortcuts);
+        run("gameLockLimit", only, GameLockTests::limit);
         run("othersSeeTheStack", only, FriendSeatTests::othersSeeTheStack);
         run("othersSeeSizes", only, FriendSeatTests::othersSeeSizes);
         run("gameUnreachableKeepsTicket", only, FriendSeatTests::gameUnreachableKeepsTicket);
@@ -617,6 +636,8 @@ public class LiveTests {
         for (String t : KeptAnswerTests.TESTS) run(t, only, () -> KeptAnswerTests.run(t));   // fb-0442
         run("missingMana", only, MissingManaTests::missing);   // fb-0665
         for (String t : DeckHintsTests.TESTS) run(t, only, () -> DeckHintsTests.run(t));   // deck AI hints
+        run("testJobs", only, TestJobsTests::jobs);   // the tests side by side (Launcher test --jobs N)
+        run("testJobsHang", only, TestJobsTests::hang);   // a process that hangs is stopped, the run goes on
         run("aiCommanderHome", only, AiCommanderHomeTests::aiCommanderHome);
         run("aiOpenPlayer", only, AiTargetsTests::openPlayer);   // 0.3.8
         run("aiBurnAnyRival", only, AiTargetsTests::burn);   // 0.3.8
@@ -851,9 +872,14 @@ public class LiveTests {
 
     static void run(String name, List<String> only, Test t) {
         if (!only.isEmpty() && !only.contains(name)) return;
-        if (System.getenv("LIVETESTS_LIST") != null) { System.out.println("TEST " + name); return; }   // only the names a full run would do (to split one over two places)
+        if (System.getenv("LIVETESTS_LIST") != null) {   // only the names a full run would do (to split one over two places)
+            System.out.println("TEST " + name);
+            if (ALONE.contains(name)) System.out.println("ALONE " + name);   // a run side by side keeps it for the end (ALONE)
+            return;
+        }
         long start = System.currentTimeMillis();
         currentTest = name;
+        if (STARTS) OUT.println("START " + name);   // a run side by side names the test a process hangs in (Launcher.TestProcess)
         BoardNames.watch();   // 0.3.3: a board with a card Forge doesn't know fails its test (BoardNames)
         try {
             Throwable error = null;

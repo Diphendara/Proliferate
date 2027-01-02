@@ -24,6 +24,7 @@ final class TestGameLimit {
     /** Not final: tests. */
     static int TURN_SECONDS = Integer.getInteger("mtgar.testTurnSeconds", 300);
     static int STOP_SECONDS = 30;        // from "over" until its thread is stopped (Forge normally stops at its next check)
+    static int OWN_SECONDS = 5;          // for the game's own thread to end it at its next event (OwnEnd), before another thread does
     static int FULL_SECONDS = 10;        // the memory has to be this full for so long: a garbage collection empties it otherwise
     static double FULL = 0.93;
     private static final long AWAKE_NANOS = TimeUnit.SECONDS.toNanos(5);   // a longer step: the PC slept (or stood still)
@@ -37,6 +38,25 @@ final class TestGameLimit {
     private int turn = -1;
     private volatile long inTurn;   // nanoseconds awake since the turn began
     private volatile boolean memoryFull;
+    private final OwnEnd ownEnd = new OwnEnd();
+
+    /**
+     * Ends the game on its own thread, at its next event, once end() asks. Game.setGameOver holds the game's lock while it tells
+     * every listener; called from another thread, it deadlocked with a game thread that was inside a listener (the event bus
+     * holds a lock per listener) and wanted the game's lock too: isGameOver(), or setGameOver itself (Shortcuts, LiveGame's
+     * Watcher). Only a game whose thread sends no event any more is ended from outside (GameLockTests).
+     */
+    private final class OwnEnd {
+        volatile boolean asked;
+        private final java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean();
+
+        @com.google.common.eventbus.Subscribe
+        @com.google.common.eventbus.AllowConcurrentEvents   // no lock of its own: it must never wait for another thread
+        public void onGameEvent(forge.game.event.GameEvent event) {
+            if (!asked || Thread.currentThread() != thread || game.getAge() == forge.game.GameStage.GameOver) return;
+            if (done.compareAndSet(false, true)) game.setGameOver(forge.game.GameEndReason.Draw);   // once: it tells listeners, this one too
+        }
+    }
 
     TestGameLimit(Game game, CompletableFuture<Void> done, Thread thread) {
         this.game = game;
@@ -47,6 +67,7 @@ final class TestGameLimit {
     /** Waits for the game's end. True = it was ended here, as a draw by the time limit. */
     boolean await(int maxSeconds) throws InterruptedException, ExecutionException {
         PLAYING.add(this);
+        if (thread != null) game.subscribeToEvents(ownEnd);
         try {
             long played = 0, last = System.nanoTime();
             while (true) {
@@ -97,6 +118,10 @@ final class TestGameLimit {
 
     /** Ends the game; its thread normally stops at Forge's next check, and is stopped when it never gets there. */
     private void end() throws InterruptedException {
+        if (thread != null) {   // first on its own thread (OwnEnd): a game that still moves is ended without any lock held across threads
+            ownEnd.asked = true;
+            if (over(memoryFull ? 1 : OWN_SECONDS)) return;
+        }
         // on a thread of its own: it tells every listener, and waits for good when the game hangs inside one of them
         Thread tell = new Thread(() -> game.setGameOver(forge.game.GameEndReason.Draw), "test-game-over");
         tell.setDaemon(true);

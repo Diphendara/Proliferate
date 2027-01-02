@@ -215,7 +215,9 @@ final class LeakTests {
             if (ai) aiMessages++;
             bytes += text.length();
             if (keep) texts.add(text);
-            if (truth.game != null && !truth.game.isGameOver() && !"gameOver".equals(str(m, "type"))) {   // at the end everything is turned up
+            // at the end everything is turned up. getAge(), not isGameOver(): this runs under the Decider's lock, and a game
+            // ended from another thread (TestGameLimit) holds the game's lock while its events wait for the Decider's
+            if (truth.game != null && truth.game.getAge() != forge.game.GameStage.GameOver && !"gameOver".equals(str(m, "type"))) {
                 truth.look();
                 walk(m, "", text);
                 names(text);
