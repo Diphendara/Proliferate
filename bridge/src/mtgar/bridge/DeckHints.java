@@ -607,6 +607,8 @@ final class DeckHints {
             if (line.startsWith("```")) continue;
             line = line.replaceFirst("^([-*\u2022]|\\d+[.)])\\s+", "").strip();
             if (line.isEmpty() || line.startsWith("#") || line.startsWith("//")) continue;
+            int note = line.indexOf(" #");   // a chatbot's note after the hint on the same line: "card: X = cast early  # why: ..."
+            if (note > 0) line = line.substring(0, note).strip();
             int colon = line.indexOf(':');
             String head = colon < 0 ? "" : key(line.substring(0, colon));
             String rest = colon < 0 ? "" : line.substring(colon + 1).strip();
@@ -806,7 +808,7 @@ final class DeckHints {
         Map<String, List<Told>> when = new LinkedHashMap<>();
         List<String> keep = new ArrayList<>();
         List<String> counters = new ArrayList<>();
-        int keepFrom = 0;
+        Map<String, Integer> keepFrom = new java.util.HashMap<>();   // "min=" / "lands>=" -> the hint it came from
         Map<String, List<CardHint>> cards = new LinkedHashMap<>();
         Map<String, Integer> from = new java.util.HashMap<>();   // card + "|" + kind -> the hint (1, 2...) it came from
         Map<String, String> chooses = new LinkedHashMap<>();
@@ -836,10 +838,17 @@ final class DeckHints {
             }
             for (String w : h.wins()) if (!wins.contains(w)) wins.add(w);
             for (String w : h.counters()) if (!counters.contains(w)) counters.add(w);
-            if (!h.keep().isEmpty()) {
-                if (!keep.isEmpty() && !keep.equals(h.keep())) notes.add("Hint " + n + " asks for an opening hand with " + keepWords(h.keep()) + "; hint " + keepFrom + " asked for " + keepWords(keep) + ".");
-                keep = new ArrayList<>(h.keep());
-                keepFrom = n;
+            // the opening hand adds up: a later hint's needs join the earlier ones ("mulligan to 5" after "a 1-drop creature"
+            // keeps the 1-drop); only the smallest hand and the number of lands, one of each, are replaced
+            for (String need : h.keep()) {
+                String kind = need.startsWith("min=") ? "min=" : need.startsWith("lands>=") ? "lands>=" : null;
+                String old = kind == null ? null : keep.stream().filter(o -> o.startsWith(kind)).findFirst().orElse(null);
+                if (old != null && !old.equals(need)) {
+                    notes.add("Hint " + n + ": the opening hand asks for " + keepWords(List.of(need)) + " instead of " + keepWords(List.of(old)) + " from hint " + keepFrom.get(kind) + ".");
+                    keep.remove(old);
+                }
+                if (!keep.contains(need)) keep.add(need);
+                if (kind != null) keepFrom.put(kind, n);
             }
             for (Map.Entry<String, List<Told>> e : h.when().entrySet()) {
                 List<Told> list = when.computeIfAbsent(e.getKey(), k -> new ArrayList<>());
@@ -1165,35 +1174,127 @@ final class DeckHints {
     static String prompt(String deckName, Deck deck, String wish, Hints now, boolean template) {
         StringBuilder b = new StringBuilder();
         b.append("I play Magic: The Gathering against a computer opponent (the Forge rules engine). The computer will play my deck \"")
-                .append(deckName).append("\", and I can give its AI a few hints about how to play it.\n\n");
+                .append(deckName).append("\", and I can give its AI hints about how to play it. The AI understands only the hints listed below, ")
+                .append("so your job is to turn what I say into those hints, and to tell me clearly what they cover and what they can't.\n\n");
+
+        b.append("HOW WE DO IT\n");
         if (template) {
-            b.append("Below are my deck and the hints the AI understands. Don't write any hints yet. After this message I will explain the deck to you in my own words, ")
-                    .append("maybe speaking, in any language, in one go or in several messages. While I explain, you may ask me a few short questions ")
-                    .append("when something is unclear. When I say I'm done, turn everything I said into hints.\n");
-            b.append("For now answer only: ").append(TEMPLATE_READY).append("\n\n");
-            b.append("When I'm done, answer ONLY with lines in this exact form, nothing else:\n");
+            b.append("1. Don't write any hints yet. After this message I will explain the deck in my own words, in any language, in one go or in several messages.\n");
         } else {
-            b.append("Turn what I want (below) into hints. Answer ONLY with lines in this exact form, nothing else:\n");
+            b.append("1. What I want is at the end of this message (WHAT I WANT), in my own words, in any language.\n");
         }
-        b.append("deck: <one plan>\nstyle: <style>, <style>\ncombo: <card> + <card>\nwin: <card>, <card>\nkeep: <what the opening hand needs>\ncounter: <card>; <card>\ncard: <card name from the list> = <hint>, <hint>\n\n");
+        b.append("2. I may be speaking to you: card names and Magic words can come out misheard (\"speed\" written as another word, \"Twinge Staff\" for \"Twinning Staff\"). ")
+                .append("Match what I say to the cards of the deck list and to Magic's own words.\n");
+        b.append("3. If anything is unclear, or I said something two ways, ask me first: short questions, all together, and wait for my answers before you write the hints.\n");
+        if (template) {
+            b.append("4. When I say I'm done, answer as in THE ANSWER below.\n");
+            b.append("For now answer only: ").append(TEMPLATE_READY).append("\n\n");
+        } else {
+            b.append("4. Otherwise answer as in THE ANSWER below.\n\n");
+        }
+
+        b.append("THE ANSWER\n");
+        b.append("Only lines of these kinds. The app reads the hint lines and skips the lines that start with #, which are for me:\n");
+        b.append("deck: <one plan>\nstyle: <style>, <style>\ncombo: <card> + <card>\nwin: <card>, <card>\nkeep: <what the opening hand needs>\ncounter: <card>; <card>\ncard: <card name from the list> = <hint>, <hint>\n");
+        b.append("# why: <under each hint line: what I said that it comes from, quoted in my own language>\n");
+        b.append("Then, at the end:\n");
+        b.append("# approximated: <what I said> -> <the closest hint you used for it>\n");
+        b.append("# not possible: <what I said that no hint can express>\n");
+        b.append("# covered: <a line or two: is everything I said in a hint, or in one of the lines above?>\n");
+        b.append("Rules for the hints:\n");
+        b.append("- Hint words exactly as listed below, in English, even when I speak another language. Card names exactly as in the deck list, each on its own \"card:\" line.\n");
+        b.append("- What I say about a group of cards (\"the 1-drops\", \"the artifacts\", \"the cost reducers\") goes on every card of the deck list in that group: the list gives each card's mana cost and type.\n");
+        b.append("- When no hint says exactly what I want, use the closest one and write an \"# approximated\" line; when none comes close, a \"# not possible\" line. Never leave out something I said without a line about it.\n");
+        b.append("- Don't add hints I didn't ask for, unless they clearly follow from how the deck works (then say so in the \"# why\" line).\n");
+        b.append("- Before you answer, check: every card name is in the deck list, no card has two hints of the same kind (the same hint with different conditions is fine), every hint word is one of those below.\n\n");
+
+        if (now != null && !now.isEmpty()) {
+            b.append("HINTS THE DECK ALREADY HAS\n");
+            b.append("They stay, so don't repeat them: answer only with what is new or different. A \"card:\" line replaces that card's hints of the same kind, ")
+                    .append("a \"deck:\" line replaces the plan, a \"keep:\" line adds to this opening hand (a new \"mulligan to N\" or \"at least N lands\" replaces the old number).\n");
+            b.append(format(now)).append('\n');
+        }
+
+        b.append("WHAT THE AI UNDERSTANDS\n");
         b.append("Plans (at most one \"deck:\" line; leave it out if none fits):\n");
         PLANS.forEach((id, about) -> b.append("- ").append(id).append(": ").append(about).append('\n'));
         b.append("\nPlay styles (how the whole deck plays; only these words, never two of the same kind):\n");
         for (Style x : Style.values()) b.append("- ").append(x.words).append(": ").append(x.about).append(" [kind: ").append(x.group).append("]\n");
         b.append("\nCombos (\"combo:\" lines, at most ").append(MAX_COMBOS).append("): two or more cards of the list that win or swing the game together, joined with +. The AI keeps their pieces and tries to put them together.\n");
         b.append("Win cards (one \"win:\" line): the cards the deck wins with. The AI keeps them: it doesn't discard or sacrifice them.\n");
-        b.append("Opening hand (one \"keep:\" line): what the AI mulligans for, from these: \"a 1-drop creature\", \"a 2-drop\", a card name, \"at least 2 lands\", \"all colors\", and \"mulligan to 5\" (the smallest hand it goes down to).\n");
+        b.append("Opening hand (one \"keep:\" line): what the AI looks for in its opening hand. It sends back (mulligans) a hand that doesn't have ALL of it, down to the smallest hand. ")
+                .append("Parts, joined with commas: \"a 1-drop creature\" (any creature of mana value 1 of the deck, not one named card), \"a 2-drop creature\", ")
+                .append("\"a 2-drop\" (any card but a land of mana value 2), a card name (that very card), \"at least 2 lands\", \"all colors\" (a land for each color of the deck's spells), ")
+                .append("\"mulligan to 5\" (the smallest hand it goes down to; 5 when not said). Example: keep: a 1-drop creature, at least 2 lands, all colors, mulligan to 5\n");
         b.append("Always counter (one \"counter:\" line): the opponent's cards, by their exact names, that the AI always counters when it can, split with ;.\n");
         b.append("\nCard hints (only these words; never two of the same kind on one card):\n");
         for (CardHint h : CardHint.values()) b.append("- ").append(h.words).append(": ").append(h.about).append(" [kind: ").append(h.group).append("]\n");
         b.append("- choose <type>: ").append(CHOOSE_ABOUT).append(" Write the type in English, as on cards (Elemental, Goblin, Forest...). Example: card: Collective Inferno = choose Elemental. No condition after it.\n");
-        b.append("A card hint may hold only for part of the game: put a condition after it, one of \"until max speed\", \"at max speed\", \"from turn 3\", \"before turn 3\", \"while my life is above 10\", \"while my life is 10 or less\", \"when the opponent is at 5 or less\", \"from 4 lands\", \"while <card> is in play\", \"while the opponent controls <card>\", \"with 3+ creatures\", \"while the opponent has no flyers\", \"with an empty hand\", \"with 7+ cards in my graveyard\" (any kind of card: lands, creatures, artifacts, enchantments, instants or sorceries, tokens, goblins...), several joined with \"and\"; \"then <hint>\" holds when the condition before it no longer does. Example: card: X = always attack until max speed, then keep home.\n");
-        b.append("\nOnly give hints that clearly follow from what I want or from how the deck works. Use card names exactly as in the list.\n\n");
-        if (!template) b.append("What I want (in my own words, any language):\n").append(wish == null || wish.isBlank() ? "<write here what the deck is about and how some cards should be played>" : wish.strip()).append("\n\n");
-        if (now != null && !now.isEmpty()) b.append("Hints the deck already has (they stay; don't repeat them, answer only with what is new or different):\n").append(format(now)).append('\n');
-        b.append("The deck:\n");
-        for (String c : deckCards(deck)) b.append(c).append('\n');
-        if (template) b.append("\nRemember: no hints yet. Answer only \"").append(TEMPLATE_READY).append("\" and wait for me to explain the deck.\n");
+        b.append("A card hint may hold only for part of the game: put a condition after it, one of \"until max speed\", \"at max speed\" (speed is the Start your engines! mechanic; max speed is 4), ")
+                .append("\"from turn 3\", \"before turn 3\", \"while my life is above 10\", \"while my life is 10 or less\", \"when the opponent is at 5 or less\", \"from 4 lands\", ")
+                .append("\"while <card> is in play\", \"while the opponent controls <card>\", \"with 3+ creatures\", \"while the opponent has no flyers\", \"with an empty hand\", ")
+                .append("\"with 7+ cards in my graveyard\" (any kind of card: lands, creatures, artifacts, enchantments, instants or sorceries, tokens, goblins...; any number), ")
+                .append("several joined with \"and\"; \"then <hint>\" holds when the condition before it no longer does. Example: card: X = always attack until max speed, then keep home.\n\n");
+
+        b.append("EXAMPLE (another deck)\n");
+        b.append("What the player said: ").append(EXAMPLE_SAID).append('\n');
+        b.append("The answer:\n").append(EXAMPLE_ANSWER).append('\n');
+
+        b.append("THE DECK (name | mana cost | type)\n");
+        for (String line : deckLines(deck)) b.append(line).append('\n');
+        b.append('\n');
+        if (template) {
+            b.append("Remember: no hints yet. Answer only \"").append(TEMPLATE_READY).append("\" and wait for me to explain the deck.\n");
+        } else {
+            b.append("WHAT I WANT (my own words)\n").append(wish == null || wish.isBlank() ? "<write here what the deck is about and how some cards should be played>" : wish.strip()).append("\n\n");
+            b.append("Remember: if something is unclear, ask me first. Otherwise answer as in THE ANSWER: the hint lines with a \"# why\" line under each, ")
+                    .append("then the \"# approximated\", \"# not possible\" and \"# covered\" lines.\n");
+        }
         return b.toString();
+    }
+
+    /** The example in the prompt: what a player said (in Spanish, as people will speak) and the answer it should get. parse reads the answer without a problem (deckHintsPrompt). */
+    static final String EXAMPLE_SAID = "\"Es un mazo de goblins agresivo. Quiero una mano con un goblin de uno y dos tierras, como mucho mulligan a 6. "
+            + "Los goblins de uno atacan siempre hasta el turno 4 y luego se quedan a defender. El Skullclamp no lo descartes nunca y bájalo pronto. "
+            + "Y que no lo meta todo en mesa si el rival puede tener un Wrath.\"";
+    static final String EXAMPLE_ANSWER = String.join("\n",
+            "deck: aggro",
+            "# why: \"un mazo de goblins agresivo\"",
+            "style: aggressive",
+            "# why: \"agresivo\"",
+            "keep: a 1-drop creature, at least 2 lands, mulligan to 6",
+            "# why: \"una mano con un goblin de uno y dos tierras, como mucho mulligan a 6\" (the deck's 1-drop creatures are all goblins)",
+            "card: Goblin Guide = always attack before turn 4, then keep home",
+            "# why: \"los goblins de uno atacan siempre hasta el turno 4 y luego se quedan a defender\"",
+            "card: Foundry Street Denizen = always attack before turn 4, then keep home",
+            "# why: the same: it is the deck's other 1-drop goblin",
+            "card: Skullclamp = never discard, cast early",
+            "# why: \"el Skullclamp no lo descartes nunca y bájalo pronto\"",
+            "# not possible: \"que no lo meta todo en mesa si el rival puede tener un Wrath\": no hint keeps the AI from playing out its whole hand",
+            "# covered: everything you said is in a hint, except the line above.") + "\n";
+
+    /** The deck for the prompt, a line a card: "name | mana cost | type"; the commanders first, with their rules text. */
+    static List<String> deckLines(Deck deck) {
+        List<String> out = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        List<PaperCard> cards = new ArrayList<>();
+        if (deck.has(DeckSection.Commander)) cards.addAll(deck.get(DeckSection.Commander).toFlatList());
+        for (Map.Entry<DeckSection, forge.deck.CardPool> sec : deck) for (Map.Entry<PaperCard, Integer> e : sec.getValue()) cards.add(e.getKey());
+        int commanders = deck.has(DeckSection.Commander) ? deck.get(DeckSection.Commander).countDistinct() : 0;
+        for (int i = 0; i < cards.size(); i++) {
+            PaperCard pc = cards.get(i);
+            if (!seen.add(pc.getName())) continue;
+            String line = pc.getName();
+            try {
+                forge.card.CardRules r = pc.getRules();
+                String cost = r.getManaCost() == null || r.getManaCost().isNoCost() ? "-" : r.getManaCost().getSimpleString();
+                line += " | " + cost + " | " + r.getType();
+                if (i < commanders) line = "Commander: " + line + " | text: " + r.getOracleText().replace("\\n", " / ").replace("\n", " / ");
+            } catch (RuntimeException e) {
+                // a card Forge can't describe: its name is enough
+            }
+            out.add(line);
+        }
+        return out;
     }
 }

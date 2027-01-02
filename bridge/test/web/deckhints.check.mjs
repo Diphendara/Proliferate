@@ -3,7 +3,13 @@
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { execFileSync } from 'node:child_process';
 export default async ({ eq, page, root }) => {
   globalThis.location ??= { protocol: 'http:', host: 'localhost', hostname: 'localhost', search: '', hash: '', pathname: '/', origin: 'http://localhost', href: 'http://localhost/' };   // common/api.js reads it as it loads
-  const { hintsText, chooseType } = await page('common/deckhints.js');
+  const { hintsText, chooseType, chatNotes } = await page('common/deckhints.js');
+  eq('the chatbot\'s notes: "# why" with the rule above it, one after a rule on its line, what couldn\'t be done',
+    chatNotes('```\ndeck: aggro\n# why: "agresivo"\ncard: K-9, Mark I = cast early  # why: es de uno\n# approximated: duplicar las piedras -> cast early at max speed\n# not possible: no bajar artefactos antes\n#covered: todo\nkeep: a 1-drop creature\n```'),
+    [{ kind: 'why', text: '"agresivo"', rule: 'deck: aggro' }, { kind: 'why', text: 'es de uno', rule: 'card: K-9, Mark I = cast early' },
+      { kind: 'approximated', text: 'duplicar las piedras -> cast early at max speed', rule: '' }, { kind: 'not possible', text: 'no bajar artefactos antes', rule: '' },
+      { kind: 'covered', text: 'todo', rule: '' }]);
+  eq('no notes in plain rules', chatNotes('deck: combo\ncard: X = cast early'), []);
   eq('"choose <type>": the type is read from the words, other hints have none', [chooseType('choose Elemental'), chooseType('Choose  Time Lord'), chooseType('cast early'), chooseType('choose')], ['Elemental', 'Time Lord', '', '']);
   eq('a card with "choose" is written like any other hint', hintsText({ plan: '', cards: new Map([['Collective Inferno', ['choose Elemental']]]) }), 'card: Collective Inferno = choose Elemental');
   const cards = new Map([['Sakura-Tribe Elder', ['sacrifice first']], ['Colossal Dreadmaw', ['cast late', 'never discard']], ['Forest', []]]);

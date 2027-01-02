@@ -64,11 +64,15 @@ import forge.item.PaperCard;
  *   deckHintsChoose   "choose <type>" ("card: Collective Inferno = choose Elemental"): read with the type as Forge writes it
  *                     (a plural too), an unknown type refused, written back, a later hint wins; the card gets AIChooseType,
  *                     and the AI names that type instead of its deck's most common one, unless the card doesn't allow it
+ *   deckHintsPrompt   the prompt for a chatbot: it may ask first, it is told about dictation, each card comes with its
+ *                     mana cost and type (the commander with its text), it is asked for "# why" / "# not possible" lines,
+ *                     its example answer reads without a problem; a chatbot's notes, on their own line or after a hint,
+ *                     are skipped; several hints' opening hands add up (a later number replaces the earlier one)
  */
 final class DeckHintsTests {
     private DeckHintsTests() {}
 
-    static final String[] TESTS = { "deckHintsText", "deckHintsGroups", "deckHintsFile", "deckHintsEngine", "deckHintsChoices", "deckHintsMore", "deckHintsStyle", "deckHintsCombo", "deckHintsWhen", "deckHintsKeep", "deckHintsCounts", "deckHintsPlay", "deckHintsChoose" };
+    static final String[] TESTS = { "deckHintsText", "deckHintsGroups", "deckHintsFile", "deckHintsEngine", "deckHintsChoices", "deckHintsMore", "deckHintsStyle", "deckHintsCombo", "deckHintsWhen", "deckHintsKeep", "deckHintsCounts", "deckHintsPlay", "deckHintsChoose", "deckHintsPrompt" };
 
     static void run(String name) throws Exception {
         switch (name) {
@@ -85,6 +89,7 @@ final class DeckHintsTests {
             case "deckHintsCounts" -> counts();
             case "deckHintsPlay" -> play();
             case "deckHintsChoose" -> choose();
+            case "deckHintsPrompt" -> promptParts();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
@@ -210,7 +215,7 @@ final class DeckHintsTests {
             check(mine != r.deck() && !DeckHints.has(mine) && DeckHints.has(r.deck()), "a person's seat gets a copy without them, the deck keeps them");
             JsonObject p = DeckHints.promptFor(decks.toFile(), OnlineTests.obj("{'file':'Elves.txt','wish':'Quiero que nunca descarte el Dreadmaw','skip':1}"));
             String prompt = p.get("prompt").getAsString();
-            check(prompt.contains("Quiero que nunca descarte el Dreadmaw") && prompt.contains("Colossal Dreadmaw\n") && prompt.contains("- sacrifice first: ")
+            check(prompt.contains("Quiero que nunca descarte el Dreadmaw") && prompt.contains("\nColossal Dreadmaw | {4}{G}{G} | Creature - Dinosaur\n") && prompt.contains("- sacrifice first: ")
                     && prompt.contains("- ramp: ") && prompt.contains("card: Sakura-Tribe Elder = sacrifice first") && !prompt.contains("card: Grizzly Bears = always attack"),
                     "the prompt: the wish, the cards, the hints, the deck's other hints (not the one being changed):\n" + prompt);
             // the empty template: the owner explains the deck to the chatbot afterwards (typed or by voice)
@@ -218,7 +223,7 @@ final class DeckHintsTests {
             check(!tpl.contains("Esto no va") && !tpl.contains("What I want") && tpl.contains("Don't write any hints yet") && tpl.contains("When I say I'm done")
                     && tpl.contains("For now answer only: " + DeckHints.TEMPLATE_READY) && tpl.strip().endsWith("wait for me to explain the deck."),
                     "the template: no words, the chatbot waits, and is reminded at the end:\n" + tpl);
-            check(tpl.contains("Colossal Dreadmaw\n") && tpl.contains("- sacrifice first: ") && tpl.contains("card: Sakura-Tribe Elder = sacrifice first") && tpl.contains("card: <card name from the list> = <hint>"),
+            check(tpl.contains("\nColossal Dreadmaw | ") &&tpl.contains("- sacrifice first: ") && tpl.contains("card: Sakura-Tribe Elder = sacrifice first") && tpl.contains("card: <card name from the list> = <hint>"),
                     "and it has the deck, the hints, the deck's other hints and the form of the answer");
             JsonObject ren = app.renameDeck(OnlineTests.obj("{'from':'Elves.txt','to':'Green'}"));
             check(ren.get("ok").getAsBoolean() && Files.exists(decks.resolve("Green.txt.ai")) && !Files.exists(decks.resolve("Elves.txt.ai")), "the hints follow a rename");
@@ -407,6 +412,38 @@ final class DeckHintsTests {
         check(told.equals("Elemental"), "told, it names Elemental: " + told);
         String notAllowed = chosenType(names, "card: Collective Inferno = choose Forest");
         check(notAllowed.equals("Bear"), "a type the card doesn't allow (a land type for a creature type): as before: " + notAllowed);
+    }
+
+    private static void promptParts() throws Exception {
+        LiveGame.initForge();
+        Deck d = deck(CARDS);
+        d.getOrCreate(forge.deck.DeckSection.Commander).add(card("Mendicant Core, Guidelight"), 1);
+        String p = DeckHints.prompt("t", d, "Quiero que el Dreadmaw vaya tarde", DeckHints.Hints.NONE);
+        check(p.contains("ask me first") && p.contains("may be speaking to you") && p.contains("# why:") && p.contains("# not possible:") && p.contains("# covered:"),
+                "the chatbot may ask, is told about dictation, and explains each rule and what it couldn't do");
+        check(p.contains("\nGrizzly Bears | {1}{G} | Creature - Bear\n") && p.contains("\nForest | - | Basic Land - Forest\n") && p.contains("\nFire // Ice | "),
+                "each card with its mana cost and type:\n" + p);
+        check(p.contains("\nCommander: Mendicant Core, Guidelight | {W}{U} | Legendary Artifact Creature - Robot | text: Mendicant Core's power") && p.contains("Max speed — Whenever you cast an artifact spell"),
+                "the commander first, with its text on one line");
+        check(p.contains("keep: a 1-drop creature, at least 2 lands, all colors, mulligan to 5") && p.contains("not one named card"), "the opening hand is explained, with an example");
+        check(p.strip().endsWith("then the \"# approximated\", \"# not possible\" and \"# covered\" lines.") && p.lastIndexOf("WHAT I WANT") > p.indexOf("THE DECK (") && p.lastIndexOf("Quiero que el Dreadmaw vaya tarde") > p.indexOf("THE DECK ("),
+                "the player's words come after the deck, and the form is said once more at the end");
+        check(!p.contains("HINTS THE DECK ALREADY HAS"), "no section for hints the deck doesn't have");
+        // the example answer is one the app reads without a problem
+        Deck goblins = new Deck("goblins");
+        for (String n : new String[] { "Goblin Guide", "Foundry Street Denizen", "Skullclamp", "Mountain" }) goblins.getMain().add(card(n), 4);
+        DeckHints.Read ex = DeckHints.parse(DeckHints.EXAMPLE_ANSWER, goblins);
+        check(ex.problems().isEmpty() && ex.hints().plan().equals("aggro") && ex.hints().keep().equals(List.of("creature=1", "lands>=2", "min=6"))
+                && ex.hints().when().get("Goblin Guide").size() == 2 && ex.hints().cards().get("Skullclamp").size() == 2, "the prompt's example reads: " + ex.problems() + " " + ex.hints());
+        // a chatbot's note after a hint, on the same line
+        DeckHints.Read inline = DeckHints.parse("card: Grizzly Bears = cast early   # why: \"los osos primero\"\n# not possible: nada", d);
+        check(inline.problems().isEmpty() && inline.hints().cards().get("Grizzly Bears").equals(List.of(DeckHints.CardHint.CAST_EARLY)), "a note after a hint is skipped: " + inline.problems());
+        // opening hands of several hints add up; a number is replaced, and it is said
+        DeckHints.Combined c = DeckHints.combine(List.of(
+                new DeckHints.Group("", DeckHints.parse("keep: a 1-drop creature, at least 2 lands, all colors", d).hints(), List.of()),
+                new DeckHints.Group("", DeckHints.parse("keep: mulligan to 5, at least 3 lands", d).hints(), List.of())));
+        check(c.hints().keep().equals(List.of("creature=1", "colors", "min=5", "lands>=3")), "the opening hand adds up: " + c.hints().keep());
+        check(c.notes().size() == 1 && c.notes().get(0).equals("Hint 2: the opening hand asks for at least 3 lands instead of at least 2 lands from hint 1."), "the replaced number is said: " + c.notes());
     }
 
     /** The creature type the AI names for Collective Inferno ("As this enchantment enters, choose a creature type"), with four Bears in play. */
