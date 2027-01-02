@@ -38,6 +38,8 @@ const CSS = `
 .dh-dlg summary { cursor: pointer; font-weight: 650; }`;
 
 const cap = w => String(w || '').charAt(0).toUpperCase() + String(w || '').slice(1);
+/** The type of a "choose <type>" card hint ("choose Elemental" -> "Elemental"), or ''. */
+export const chooseType = w => (/^choose\s+(.+)$/i.exec(String(w || '').trim()) || [])[1] || '';
 
 /** One hint's rules as the text form the server reads ("deck: ..." / "card: ... = ..."). */
 export function hintsText(state) {
@@ -154,8 +156,9 @@ export async function editHint(file, data, index) {
   const was = index >= 0 ? data.groups[index] : null;
   const state = stateOf(was && was.hints);
   let words = was ? was.words || '' : '';
-  const group = Object.fromEntries(cat.cardHints.map(x => [x.id, x.group]));
-  const about = Object.fromEntries(cat.cardHints.map(x => [x.id, x.about]));
+  const hintId = w => chooseType(w) ? 'choose' : w;   // "choose Elemental" is the "choose" hint with a value
+  const group = w => (cat.cardHints.find(x => x.id === hintId(w)) || {}).group;
+  const about = w => (cat.cardHints.find(x => x.id === hintId(w)) || {}).about || '';
   const saveLabel = index >= 0 ? 'Save hint' : 'Add hint';
   const r = await dialog({
     title: index >= 0 ? `Hint ${index + 1}` : 'New hint',
@@ -165,7 +168,7 @@ export async function editHint(file, data, index) {
       <p class="small dim" style="margin:6px 0 0">Kept exactly as you write it, in any language, so you can always see what these rules came from.</p>
       <details data-chat ${index < 0 ? 'open' : ''}>
         <summary>Turn your words into rules with the chatbot you like</summary>
-        <p class="small">Copy the prompt, paste it into ChatGPT, Claude, Gemini or any other chatbot, then paste its answer here. You can also write the lines by hand: <code>deck: combo</code>, <code>style: aggressive</code>, <code>combo: Card + Card</code>, <code>win: Card</code>, <code>keep: a 1-drop creature, all colors</code>, <code>card: X = always attack until max speed, then keep home</code>, <code>card: Sakura-Tribe Elder = sacrifice first</code>.</p>
+        <p class="small">Copy the prompt, paste it into ChatGPT, Claude, Gemini or any other chatbot, then paste its answer here. You can also write the lines by hand: <code>deck: combo</code>, <code>style: aggressive</code>, <code>combo: Card + Card</code>, <code>win: Card</code>, <code>keep: a 1-drop creature, all colors</code>, <code>card: X = always attack until max speed, then keep home</code>, <code>card: Sakura-Tribe Elder = sacrifice first</code>, <code>card: Collective Inferno = choose Elemental</code>.</p>
         <div class="dh-row"><button type="button" class="btn sm" data-copy>${icon('external', 'sm')} Copy prompt for your AI</button><span class="small dim" data-copied role="status"></span></div>
         <label class="field" style="margin-top:12px">The chatbot's answer<textarea data-answer placeholder="deck: ...&#10;card: ... = ..."></textarea></label>
         <div class="dh-row" style="margin-top:8px"><button type="button" class="btn sm" data-read>${icon('check', 'sm')} Read the answer</button></div>
@@ -191,7 +194,8 @@ export async function editHint(file, data, index) {
       <div class="dh-row" style="margin-top:10px">
         <input type="text" list="dh-names" data-card placeholder="A card of the deck" aria-label="Card" autocomplete="off" spellcheck="false">
         <datalist id="dh-names">${cards.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
-        <select data-hint aria-label="Hint">${cat.cardHints.map(x => `<option value="${esc(x.id)}" title="${esc(x.about)}">${esc(cap(x.id))}</option>`).join('')}</select>
+        <select data-hint aria-label="Hint">${cat.cardHints.map(x => `<option value="${esc(x.id)}" title="${esc(x.about)}">${esc(x.value ? cap(x.id) + ' a ' + x.value + '…' : cap(x.id))}</option>`).join('')}</select>
+        <input type="text" data-type placeholder="Type, e.g. Elemental" aria-label="Type to choose" autocomplete="off" spellcheck="false" hidden>
         <button type="button" class="btn sm" data-add>${icon('plus', 'sm')} Add</button>
       </div>
       <p class="small dim" data-about style="margin:6px 0 0"></p>
@@ -247,11 +251,12 @@ export async function editHint(file, data, index) {
       const countersBox = $('[data-counters]');
       countersBox.value = state.counters;
       countersBox.oninput = () => { state.counters = countersBox.value; };
-      const showAbout = () => { aboutLine.textContent = about[hint.value] || ''; };
+      const typeBox = $('[data-type]');
+      const showAbout = () => { aboutLine.textContent = about(hint.value); typeBox.hidden = hint.value !== 'choose'; };
       hint.onchange = showAbout;
       showAbout();
       const draw = () => {
-        list.innerHTML = [...state.cards].filter(([, l]) => l.length).map(([c, l]) => `<li data-c="${esc(c)}"><b data-card="${esc(c)}">${esc(c)}</b>${l.map(w => `<span class="chip accent" title="${esc(about[w] || '')}">${esc(cap(w))}<button type="button" data-drop="${esc(w)}" aria-label="Remove ${esc(w)} from ${esc(c)}">${icon('close', 'sm')}</button></span>`).join('')}</li>`).join('')
+        list.innerHTML = [...state.cards].filter(([, l]) => l.length).map(([c, l]) => `<li data-c="${esc(c)}"><b data-card="${esc(c)}">${esc(c)}</b>${l.map(w => `<span class="chip accent" title="${esc(about(w))}">${esc(cap(w))}<button type="button" data-drop="${esc(w)}" aria-label="Remove ${esc(w)} from ${esc(c)}">${icon('close', 'sm')}</button></span>`).join('')}</li>`).join('')
           || '<li class="small dim">No card rules yet.</li>';
         list.querySelectorAll('[data-drop]').forEach(b => b.onclick = () => {
           const c = b.closest('li').dataset.c;
@@ -264,16 +269,23 @@ export async function editHint(file, data, index) {
         const typed = card.value.trim().toLowerCase();
         const c = cards.find(x => x.toLowerCase() === typed) || cards.find(x => x.toLowerCase().split(/\s*\/\/\s*/).includes(typed));
         if (!c) { toast(typed ? `“${card.value.trim()}” is not in this deck.` : 'Pick a card of the deck first.', 'bad'); card.focus(); return; }
-        const w = hint.value, had = state.cards.get(c) || [];
-        const clash = had.find(x => x !== w && group[x] === group[w]);
+        let w = hint.value;
+        if (w === 'choose') {
+          const t = typeBox.value.trim();
+          if (!/^\p{L}[\p{L}' -]*$/u.test(t)) { toast(t ? `“${t}” is not a type: write it as on cards, like Elemental.` : 'Write the type to choose first.', 'bad'); typeBox.focus(); return; }
+          w = 'choose ' + t;
+        }
+        const had = state.cards.get(c) || [];
+        const clash = had.find(x => x !== w && group(x) === group(w));
         if (clash) toast(`“${cap(clash)}” and “${cap(w)}” can’t go together: “${cap(w)}” replaces it.`);
         state.cards.set(c, [...had.filter(x => x !== clash && x !== w), w]);
         card.value = '';
+        typeBox.value = '';
         draw();
         card.focus();
       };
       $('[data-add]').onclick = add;
-      card.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); add(); } });
+      for (const box of [card, typeBox]) box.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); add(); } });
 
       $('[data-copy]').onclick = async () => {
         const note = $('[data-copied]');

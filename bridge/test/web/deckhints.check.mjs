@@ -3,7 +3,9 @@
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { execFileSync } from 'node:child_process';
 export default async ({ eq, page, root }) => {
   globalThis.location ??= { protocol: 'http:', host: 'localhost', hostname: 'localhost', search: '', hash: '', pathname: '/', origin: 'http://localhost', href: 'http://localhost/' };   // common/api.js reads it as it loads
-  const { hintsText } = await page('common/deckhints.js');
+  const { hintsText, chooseType } = await page('common/deckhints.js');
+  eq('"choose <type>": the type is read from the words, other hints have none', [chooseType('choose Elemental'), chooseType('Choose  Time Lord'), chooseType('cast early'), chooseType('choose')], ['Elemental', 'Time Lord', '', '']);
+  eq('a card with "choose" is written like any other hint', hintsText({ plan: '', cards: new Map([['Collective Inferno', ['choose Elemental']]]) }), 'card: Collective Inferno = choose Elemental');
   const cards = new Map([['Sakura-Tribe Elder', ['sacrifice first']], ['Colossal Dreadmaw', ['cast late', 'never discard']], ['Forest', []]]);
   eq('plan and cards, one line each, a card without hints left out', hintsText({ plan: 'ramp', cards }),
     'deck: ramp\ncard: Sakura-Tribe Elder = sacrifice first\ncard: Colossal Dreadmaw = cast late, never discard');

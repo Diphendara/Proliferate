@@ -60,11 +60,14 @@ import forge.item.PaperCard;
  *                     with "and"): read, written back, and the card has the SVar only while they hold
  *   deckHintsPlay     "cast after combat" waits for the second main phase (classic and Strong AI), "never block" keeps a
  *                     creature out of the blocks, "counter: <cards>" reaches the AI's profile
+ *   deckHintsChoose   "choose <type>" ("card: Collective Inferno = choose Elemental"): read with the type as Forge writes it
+ *                     (a plural too), an unknown type refused, written back, a later hint wins; the card gets AIChooseType,
+ *                     and the AI names that type instead of its deck's most common one, unless the card doesn't allow it
  */
 final class DeckHintsTests {
     private DeckHintsTests() {}
 
-    static final String[] TESTS = { "deckHintsText", "deckHintsGroups", "deckHintsFile", "deckHintsEngine", "deckHintsChoices", "deckHintsMore", "deckHintsStyle", "deckHintsCombo", "deckHintsWhen", "deckHintsKeep", "deckHintsCounts", "deckHintsPlay" };
+    static final String[] TESTS = { "deckHintsText", "deckHintsGroups", "deckHintsFile", "deckHintsEngine", "deckHintsChoices", "deckHintsMore", "deckHintsStyle", "deckHintsCombo", "deckHintsWhen", "deckHintsKeep", "deckHintsCounts", "deckHintsPlay", "deckHintsChoose" };
 
     static void run(String name) throws Exception {
         switch (name) {
@@ -80,6 +83,7 @@ final class DeckHintsTests {
             case "deckHintsKeep" -> keep();
             case "deckHintsCounts" -> counts();
             case "deckHintsPlay" -> play();
+            case "deckHintsChoose" -> choose();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
@@ -181,7 +185,7 @@ final class DeckHintsTests {
         try {
             JsonObject none = DeckHints.get(decks.toFile(), "Elves.txt");
             check(none.get("ok").getAsBoolean() && none.getAsJsonArray("groups").isEmpty() && none.getAsJsonArray("cards").size() == 4, "a deck without hints: " + none);
-            check(none.getAsJsonObject("catalog").getAsJsonArray("cardHints").size() == DeckHints.CardHint.values().length, "the page gets every hint the AI knows");
+            check(none.getAsJsonObject("catalog").getAsJsonArray("cardHints").size() == DeckHints.CardHint.values().length + 1, "the page gets every hint the AI knows (and \"choose\")");
             JsonObject preview = DeckHints.check(decks.toFile(), OnlineTests.obj("{'file':'Elves.txt','groups':[{'words':'Sacrifica los elfos','text':'deck: ramp\\ncard: Sakura-Tribe Elder = sacrifice first\\ncard: Mox Opal = cast early'}]}"));
             check(!preview.get("saved").getAsBoolean() && !Files.exists(decks.resolve("Elves.txt.ai")), "a preview saves nothing");
             JsonObject g0 = preview.getAsJsonArray("groups").get(0).getAsJsonObject();
@@ -363,6 +367,54 @@ final class DeckHintsTests {
         put(cg, cai, "Colossal Dreadmaw", ZoneType.Battlefield);
         CardCollection paid = ComputerUtil.chooseSacrificeType(cai, "Creature", any, null, false, 1, null);
         check(paid != null && paid.size() == 1 && paid.get(0).getName().equals("Colossal Dreadmaw"), "another creature pays it: " + paid);
+    }
+
+    private static void choose() throws Exception {
+        LiveGame.initForge();
+        String[] names = { "Collective Inferno", "Grizzly Bears", "Forest" };
+        Deck d = deck(names);
+        // the text: the type as Forge writes it, a plural, an unknown type, two on one card
+        DeckHints.Read r = DeckHints.parse("card: Collective Inferno = choose elementals", d);
+        check(r.problems().isEmpty() && "Elemental".equals(r.hints().chooses().get("Collective Inferno")), "read as Forge writes the type: " + r.problems() + " " + r.hints().chooses());
+        String back = DeckHints.format(r.hints());
+        check(back.equals("card: Collective Inferno = choose Elemental\n"), "written back: " + back);
+        check(DeckHints.parse(back, d).hints().equals(r.hints()), "and read again to the same hints");
+        r = DeckHints.parse("card: Collective Inferno = choose Blorpian\ncard: Grizzly Bears = choose Goblin, choose Elf, keep home", d);
+        check(r.problems().size() == 2 && r.problems().get(0).contains("\"choose Blorpian\" doesn't name a type") && r.problems().get(1).contains("can't go together"),
+                "an unknown type is refused, of two the later is kept: " + r.problems());
+        check(!r.hints().chooses().containsKey("Collective Inferno") && "Elf".equals(r.hints().chooses().get("Grizzly Bears"))
+                && r.hints().cards().get("Grizzly Bears").equals(List.of(DeckHints.CardHint.KEEP_HOME)), "the other hints of the card stay: " + r.hints());
+        DeckHints.Combined c = DeckHints.combine(List.of(
+                new DeckHints.Group("", DeckHints.parse("card: Collective Inferno = choose Goblin", d).hints(), List.of()),
+                new DeckHints.Group("", DeckHints.parse("card: Collective Inferno = choose Elemental", d).hints(), List.of())));
+        check("Elemental".equals(c.hints().chooses().get("Collective Inferno")) && c.notes().size() == 1
+                && c.notes().get(0).equals("Hint 2: Collective Inferno \"choose Elemental\" replaces \"choose Goblin\" from hint 1."), "a later hint wins, and it is said: " + c.notes());
+        check(DeckHints.prompt("t", d, "", DeckHints.Hints.NONE).contains("- choose <type>: "), "the chatbot is told about it");
+        check(DeckHints.catalog().getAsJsonArray("cardHints").asList().stream().anyMatch(e -> e.getAsJsonObject().get("id").getAsString().equals("choose")), "the page offers it");
+
+        // in the game: without the hint the AI names its most common creature type (its Bears); told, the Elemental
+        String plain = chosenType(names, "");
+        check(plain.equals("Bear"), "without hints the AI names its most common type: " + plain);
+        String told = chosenType(names, "card: Collective Inferno = choose Elemental");
+        check(told.equals("Elemental"), "told, it names Elemental: " + told);
+        String notAllowed = chosenType(names, "card: Collective Inferno = choose Forest");
+        check(notAllowed.equals("Bear"), "a type the card doesn't allow (a land type for a creature type): as before: " + notAllowed);
+    }
+
+    /** The creature type the AI names for Collective Inferno ("As this enchantment enters, choose a creature type"), with four Bears in play. */
+    private static String chosenType(String[] names, String hints) {
+        Deck d = deck(names);
+        DeckHints.Read r = DeckHints.parse(hints, d);
+        check(r.problems().isEmpty(), "the test's hints read: " + r.problems());
+        DeckHints.attach(d, r.hints());
+        if (!hints.isEmpty()) check(d.getAiHints().stream().anyMatch(h -> h.startsWith("CardSVar$Collective Inferno$AIChooseType$")), "the deck carries the hint: " + d.getAiHints());
+        Game g = game(d);
+        Player ai = g.getPlayers().get(0);
+        for (int i = 0; i < 4; i++) put(g, ai, "Grizzly Bears", ZoneType.Battlefield);
+        Card inferno = put(g, ai, "Collective Inferno", ZoneType.Hand);
+        SpellAbility sa = forge.game.ability.AbilityFactory.getAbility(inferno, "ChooseCT");
+        sa.setActivatingPlayer(ai);
+        return ai.getController().chooseSomeType("Creature", sa, new ArrayList<>(forge.card.CardType.getAllCreatureTypes()));
     }
 
     private static void style() throws Exception {

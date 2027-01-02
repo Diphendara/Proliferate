@@ -42,9 +42,9 @@ import forge.item.PaperCard;
  * "CardSVar$&lt;card&gt;$&lt;SVar&gt;$&lt;value&gt;" for each card, which the engine puts on every copy of that card
  * (forge.game.card.DeckCardHints). The card hints are SVars the AI already reads from card scripts, with the values
  * Forge's own cards use, except AIPriorityModifier: Forge's cards use 9, but for creatures the AI mixes the priority
- * with how good each creature is, and 9 did not put a Grizzly Bears before a Colossal Dreadmaw; 30 does. Two are our own,
- * read by our engine patches: AIKeepHome (AiAttackController.shouldAttack) and AINeverSacrifice (ComputerUtil's
- * sacrifice choices). AIEvaluationModifier is added to what a creature is worth (a 2/2 is about 150).
+ * with how good each creature is, and 9 did not put a Grizzly Bears before a Colossal Dreadmaw; 30 does. Some are our own,
+ * read by our engine patches: AIKeepHome (AiAttackController.shouldAttack), AINeverSacrifice (ComputerUtil's
+ * sacrifice choices) and AIChooseType ("choose Elemental": ComputerUtil.chooseSomeType). AIEvaluationModifier is added to what a creature is worth (a 2/2 is about 150).
  */
 final class DeckHints {
     private DeckHints() {}
@@ -103,6 +103,40 @@ final class DeckHints {
             for (CardHint h : values()) if (key(h.words).equals(t) || key(h.name()).equals(t)) return h;
             return null;
         }
+    }
+
+    /**
+     * A card hint with a value of its own: "choose Elemental" makes the AI name that type whenever the card asks for one
+     * (Collective Inferno, Kindred Discovery, Cavern of Souls...). Read by our patch in ComputerUtil.chooseSomeType, which
+     * takes it only when it is one of the types the card allows, and otherwise decides as before.
+     */
+    static final String CHOOSE = "choose";
+    static final String CHOOSE_SVAR = "AIChooseType";
+    static final String CHOOSE_ABOUT = "When this card asks for a type (a creature type, a land type...), the AI names this one, if the card allows it.";
+    private static final java.util.regex.Pattern CHOOSE_WORDS =
+            java.util.regex.Pattern.compile("(?i)(?:always\\s+)?(?:choose|pick|name)\\s+(?:the\\s+)?(?:type\\s+)?\"?(.+?)\"?(?:\\s+as\\s+(?:the\\s+|its\\s+)?(?:creature\\s+)?type)?");
+
+    /** The type named by "choose X" (as Forge writes it: "elemental" -> "Elemental"), "" when the words aren't that hint, null for an unknown type. */
+    static String chooseOf(String item) {
+        java.util.regex.Matcher m = CHOOSE_WORDS.matcher(item.strip());
+        if (!m.matches()) return "";
+        String t = m.group(1).strip();
+        if (!t.matches("[\\p{L}][\\p{L}' -]*")) return null;
+        Set<String> known = new LinkedHashSet<>();
+        try {
+            known.addAll(forge.card.CardType.getAllCardTypes());
+            known.addAll(forge.card.CardType.getSortedSubTypes());
+        } catch (RuntimeException | LinkageError e) {
+            // Forge's type lists not loaded: take the words as written
+        }
+        if (known.isEmpty()) {
+            StringBuilder b = new StringBuilder();
+            for (String w : t.split("\\s+")) b.append(b.length() == 0 ? "" : " ").append(Character.toUpperCase(w.charAt(0))).append(w.substring(1));
+            return b.toString();
+        }
+        for (String k : known) if (key(k).equals(key(t))) return k;
+        if (t.toLowerCase(Locale.ROOT).endsWith("s")) for (String k : known) if (key(k).equals(key(t.substring(0, t.length() - 1)))) return k;   // "Elementals"
+        return null;
     }
 
     /** What a deck can be about: the Strong AI's deck plans (forge.ai.simulation.DeckPlan.Archetype). */
@@ -173,7 +207,7 @@ final class DeckHints {
      * by the card's Forge name.
      */
     record Hints(String plan, List<Style> styles, List<List<String>> combos, List<String> wins, Map<String, List<CardHint>> cards,
-                 Map<String, List<Told>> when, List<String> keep, List<String> counters) {
+                 Map<String, List<Told>> when, List<String> keep, List<String> counters, Map<String, String> chooses) {
         static final Hints NONE = new Hints("", List.of(), Map.of());
 
         Hints(String plan, Map<String, List<CardHint>> cards) { this(plan, List.of(), cards); }
@@ -189,6 +223,11 @@ final class DeckHints {
             this(plan, styles, combos, wins, cards, when, keep, List.of());
         }
 
+        Hints(String plan, List<Style> styles, List<List<String>> combos, List<String> wins, Map<String, List<CardHint>> cards,
+              Map<String, List<Told>> when, List<String> keep, List<String> counters) {
+            this(plan, styles, combos, wins, cards, when, keep, counters, Map.of());
+        }
+
         Hints {
             plan = plan == null ? "" : plan;
             styles = styles == null ? List.of() : List.copyOf(styles);
@@ -202,15 +241,19 @@ final class DeckHints {
             when = java.util.Collections.unmodifiableMap(w);
             keep = keep == null ? List.of() : List.copyOf(keep);
             counters = counters == null ? List.of() : List.copyOf(counters);
+            Map<String, String> ch = new LinkedHashMap<>();
+            if (chooses != null) chooses.forEach((k, v) -> { if (v != null && !v.isBlank()) ch.put(k, v); });
+            chooses = java.util.Collections.unmodifiableMap(ch);
         }
 
-        boolean isEmpty() { return plan.isEmpty() && styles.isEmpty() && combos.isEmpty() && wins.isEmpty() && cards.isEmpty() && when.isEmpty() && keep.isEmpty() && counters.isEmpty(); }
+        boolean isEmpty() { return plan.isEmpty() && styles.isEmpty() && combos.isEmpty() && wins.isEmpty() && cards.isEmpty() && when.isEmpty() && keep.isEmpty() && counters.isEmpty() && chooses.isEmpty(); }
 
         /** Every hint of a card as the words parse reads, those with a condition too ("always attack until max speed"). */
         List<String> wordsOf(String card) {
             List<String> out = new ArrayList<>();
             for (CardHint x : cards.getOrDefault(card, List.of())) out.add(x.words);
             for (Told t : when.getOrDefault(card, List.of())) out.add(t.words());
+            if (chooses.containsKey(card)) out.add(CHOOSE + " " + chooses.get(card));
             return out;
         }
 
@@ -218,6 +261,7 @@ final class DeckHints {
         Set<String> hinted() {
             Set<String> all = new LinkedHashSet<>(cards.keySet());
             all.addAll(when.keySet());
+            all.addAll(chooses.keySet());
             return all;
         }
     }
@@ -552,6 +596,7 @@ final class DeckHints {
         Map<String, List<Told>> when = new LinkedHashMap<>();
         List<String> keep = new ArrayList<>();
         List<String> counters = new ArrayList<>();
+        Map<String, String> chooses = new LinkedHashMap<>();
         List<String> problems = new ArrayList<>();
         Map<String, String> names = deck == null ? null : cardNames(deck);
         if (text == null) text = "";
@@ -629,6 +674,15 @@ final class DeckHints {
                 for (String w : splitHints(rest.substring(eq + 1))) {
                     if (w.isBlank()) continue;
                     String item = w.strip();
+                    String type = chooseOf(item);
+                    if (type == null) { problems.add("Line " + n + ": \"" + w.strip() + "\" doesn't name a type the card could ask for (" + card + ")."); continue; }
+                    if (!type.isEmpty()) {
+                        String old = chooses.get(card);
+                        if (old != null && !old.equals(type)) problems.add("Line " + n + ": " + card + ": \"choose " + type + "\" and \"choose " + old + "\" can't go together; \"choose " + type + "\" is kept.");
+                        chooses.put(card, type);
+                        last = null;
+                        continue;
+                    }
                     boolean then = item.toLowerCase(Locale.ROOT).startsWith("then ");
                     if (then) item = item.substring(5).strip();
                     Object[] at = hintAtStart(item);
@@ -657,7 +711,7 @@ final class DeckHints {
                 problems.add("Line " + n + ": not understood (lines start with \"deck:\", \"style:\", \"combo:\", \"win:\", \"keep:\", \"counter:\" or \"card:\"): " + line);
             }
         }
-        return new Read(new Hints(plan, styles, combos, wins, cards, when, keep, counters), problems);
+        return new Read(new Hints(plan, styles, combos, wins, cards, when, keep, counters, chooses), problems);
     }
 
     /** The hints as text, in the form parse reads. */
@@ -755,6 +809,7 @@ final class DeckHints {
         int keepFrom = 0;
         Map<String, List<CardHint>> cards = new LinkedHashMap<>();
         Map<String, Integer> from = new java.util.HashMap<>();   // card + "|" + kind -> the hint (1, 2...) it came from
+        Map<String, String> chooses = new LinkedHashMap<>();
         List<String> notes = new ArrayList<>();
         int n = 0;
         for (Group g : groups) {
@@ -809,8 +864,15 @@ final class DeckHints {
                     from.put(e.getKey() + "|" + x.group, n);
                 }
             }
+            for (Map.Entry<String, String> e : h.chooses().entrySet()) {
+                String old = chooses.get(e.getKey());
+                if (old != null && !old.equals(e.getValue()))
+                    notes.add("Hint " + n + ": " + e.getKey() + " \"choose " + e.getValue() + "\" replaces \"choose " + old + "\" from hint " + from.get(e.getKey() + "|" + CHOOSE) + ".");
+                chooses.put(e.getKey(), e.getValue());
+                from.put(e.getKey() + "|" + CHOOSE, n);
+            }
         }
-        return new Combined(new Hints(plan, styles, combos, wins, cards, when, keep, counters), notes);
+        return new Combined(new Hints(plan, styles, combos, wins, cards, when, keep, counters, chooses), notes);
     }
 
     // ------------------------------------------------------------------ the side file
@@ -870,6 +932,7 @@ final class DeckHints {
         h.when().forEach((card, list) -> {
             for (Told x : list) deck.getAiHints().add("CardSVar$" + card + "$" + x.hint().svar + "$" + x.hint().value + "$" + x.when().code());
         });
+        h.chooses().forEach((card, type) -> deck.getAiHints().add("CardSVar$" + card + "$" + CHOOSE_SVAR + "$" + type));
         if (!h.keep().isEmpty()) deck.getAiHints().add("Keep$" + String.join(";", h.keep()));
         if (!h.counters().isEmpty()) deck.getAiHints().add("AiProp$ALWAYS_COUNTER_SPELLS_FROM_NAMED_CARDS$" + String.join(";", h.counters()));
     }
@@ -1040,6 +1103,12 @@ final class DeckHints {
             j.addProperty("about", h.about);
             hints.add(j);
         }
+        JsonObject choose = new JsonObject();   // the one hint with a value: the page asks for the type
+        choose.addProperty("id", CHOOSE);
+        choose.addProperty("group", CHOOSE);
+        choose.addProperty("about", CHOOSE_ABOUT);
+        choose.addProperty("value", "type");
+        hints.add(choose);
         o.add("cardHints", hints);
         JsonArray styles = new JsonArray();
         for (Style x : Style.values()) {
@@ -1095,6 +1164,7 @@ final class DeckHints {
         b.append("Always counter (one \"counter:\" line): the opponent's cards, by their exact names, that the AI always counters when it can, split with ;.\n");
         b.append("\nCard hints (only these words; never two of the same kind on one card):\n");
         for (CardHint h : CardHint.values()) b.append("- ").append(h.words).append(": ").append(h.about).append(" [kind: ").append(h.group).append("]\n");
+        b.append("- choose <type>: ").append(CHOOSE_ABOUT).append(" Write the type in English, as on cards (Elemental, Goblin, Forest...). Example: card: Collective Inferno = choose Elemental. No condition after it.\n");
         b.append("A card hint may hold only for part of the game: put a condition after it, one of \"until max speed\", \"at max speed\", \"from turn 3\", \"before turn 3\", \"while my life is above 10\", \"while my life is 10 or less\", \"when the opponent is at 5 or less\", \"from 4 lands\", \"while <card> is in play\", \"while the opponent controls <card>\", \"with 3+ creatures\", \"while the opponent has no flyers\", \"with an empty hand\", \"with 7+ cards in my graveyard\" (any kind of card: lands, creatures, artifacts, enchantments, instants or sorceries, tokens, goblins...), several joined with \"and\"; \"then <hint>\" holds when the condition before it no longer does. Example: card: X = always attack until max speed, then keep home.\n");
         b.append("\nOnly give hints that clearly follow from what I want or from how the deck works. Use card names exactly as in the list.\n\n");
         b.append("What I want (in my own words, any language):\n").append(wish == null || wish.isBlank() ? "<write here what the deck is about and how some cards should be played>" : wish.strip()).append("\n\n");
