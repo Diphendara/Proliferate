@@ -438,6 +438,13 @@ final class DeckHintsTests {
         // a chatbot's note after a hint, on the same line
         DeckHints.Read inline = DeckHints.parse("card: Grizzly Bears = cast early   # why: \"los osos primero\"\n# not possible: nada", d);
         check(inline.problems().isEmpty() && inline.hints().cards().get("Grizzly Bears").equals(List.of(DeckHints.CardHint.CAST_EARLY)), "a note after a hint is skipped: " + inline.problems());
+        // a chatbot's ways of saying the opening hand, with notes in it: the 1-drop isn't lost
+        for (String said : new String[] { "a 1-drop creature (Grizzly Bears, Llanowar Elves), at least 2 lands, all colors", "one 1-drop creature, at least 2 lands, all colors",
+                "at least one 1-drop creature, at least 2 lands, both main colors", "a 1 mana value creature, 2+ lands, all colors",
+                "a 1-drop creature such as Llanowar Elves, at least 2 lands, all colors" }) {
+            DeckHints.Read k = DeckHints.parse("keep: " + said, d);
+            check(k.problems().isEmpty() && k.hints().keep().equals(List.of("creature=1", "lands>=2", "colors")), "\"" + said + "\" reads: " + k.hints().keep() + " " + k.problems());
+        }
         // opening hands of several hints add up; a number is replaced, and it is said
         DeckHints.Combined c = DeckHints.combine(List.of(
                 new DeckHints.Group("", DeckHints.parse("keep: a 1-drop creature, at least 2 lands, all colors", d).hints(), List.of()),
