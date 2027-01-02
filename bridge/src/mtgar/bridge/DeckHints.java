@@ -537,20 +537,25 @@ final class DeckHints {
     /** The needs of an opening hand in these words ("a 1-drop creature, both colors, mulligan to 5"); problems go to the list. */
     static List<String> keepOf(String text, Map<String, String> names, int line, List<String> problems) {
         List<String> out = new ArrayList<>();
+        // a chatbot's note in brackets ("a 1-drop creature (K-9, Mark I or Momo)") is no need, and its commas split nothing
+        text = text.replaceAll("\\([^()]*\\)|\\[[^\\[\\]]*\\]", " ");
         for (String raw : text.split("[,;]| and ")) {
             String w = raw.strip();
             if (w.isEmpty()) continue;
             String t = " " + w.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9+]+", " ").strip() + " ";
             t = t.replace(" one ", " 1 ").replace(" two ", " 2 ").replace(" three ", " 3 ").replace(" four ", " 4 ").replace(" five ", " 5 ")
-                    .replace(" six ", " 6 ").replace(" seven ", " 7 ").strip().replaceFirst("^(a|an|at least a|at least an|some) ", "");
+                    .replace(" six ", " 6 ").replace(" seven ", " 7 ").strip()
+                    .replaceFirst("\\s+(such as|like|e g|eg|for example|for instance|including|preferably|ideally|if possible)(\\s.*)?$", "")   // "a 1-drop creature such as X"
+                    .replaceFirst("^(a|an|at least a|at least an|some) ", "")
+                    .replaceFirst("^(at least |some )?(1 )?(?=\\d)", "");   // "(at least) one 1-drop creature"
             java.util.regex.Matcher m;
             String need = null;
             if ((m = java.util.regex.Pattern.compile("(mulligan )?(down )?(to|until) (\\d)( cards?)?").matcher(t)).matches()) need = "min=" + m.group(4);
-            else if ((m = java.util.regex.Pattern.compile("(\\d) ?(drop|mana|cost) creature|creature (with|of|that costs) (mana value |cmc |mv )?(\\d)( mana)?").matcher(t)).matches())
-                need = "creature=" + (m.group(1) != null ? m.group(1) : m.group(5));
-            else if ((m = java.util.regex.Pattern.compile("(\\d) ?(drop|mana spell|cost spell)|spell (with|of) (mana value |cmc |mv )?(\\d)").matcher(t)).matches())
-                need = "spell=" + (m.group(1) != null ? m.group(1) : m.group(5));
-            else if (t.matches("(both|all|all the|all my|every|each|the 2|2) (deck s )?colou?rs?( of the deck)?|colou?rs of the deck|(a |one )?land (of|for) each colou?r"))
+            else if ((m = java.util.regex.Pattern.compile("(\\d) ?(?:drop|mana|cost|mana value|mv|cmc)(?: value)? creatures?|creatures? (?:with|of|that costs?) (?:mana value |cmc |mv )?(\\d)(?: mana)?").matcher(t)).matches())
+                need = "creature=" + (m.group(1) != null ? m.group(1) : m.group(2));
+            else if ((m = java.util.regex.Pattern.compile("(\\d) ?(?:drop|mana spell|cost spell|mana value spell|drop spell)s?|spells? (?:with|of) (?:mana value |cmc |mv )?(\\d)").matcher(t)).matches())
+                need = "spell=" + (m.group(1) != null ? m.group(1) : m.group(2));
+            else if (t.matches("(both|all|all the|all my|all of the|every|each|the 2|2|the deck s 2|the deck s)( main)? (deck s )?colou?rs?( of the deck)?|(main )?colou?rs of the deck|(a |1 )?land (of|for) each colou?r"))
                 need = "colors";
             else if ((m = java.util.regex.Pattern.compile("(at least )?(\\d)(\\+| or more)? lands?").matcher(t)).matches()) need = "lands>=" + m.group(2);
             else {
@@ -1225,7 +1230,8 @@ final class DeckHints {
         b.append("Opening hand (one \"keep:\" line): what the AI looks for in its opening hand. It sends back (mulligans) a hand that doesn't have ALL of it, down to the smallest hand. ")
                 .append("Parts, joined with commas: \"a 1-drop creature\" (any creature of mana value 1 of the deck, not one named card), \"a 2-drop creature\", ")
                 .append("\"a 2-drop\" (any card but a land of mana value 2), a card name (that very card), \"at least 2 lands\", \"all colors\" (a land for each color of the deck's spells), ")
-                .append("\"mulligan to 5\" (the smallest hand it goes down to; 5 when not said). Example: keep: a 1-drop creature, at least 2 lands, all colors, mulligan to 5\n");
+                .append("\"mulligan to 5\" (the smallest hand it goes down to; 5 when not said). Example: keep: a 1-drop creature, at least 2 lands, all colors, mulligan to 5\n")
+                .append("Write each part exactly in those words: no card names, examples or notes in brackets on the \"keep:\" line (they go in its \"# why\" line).\n");
         b.append("Always counter (one \"counter:\" line): the opponent's cards, by their exact names, that the AI always counters when it can, split with ;.\n");
         b.append("\nCard hints (only these words; never two of the same kind on one card):\n");
         for (CardHint h : CardHint.values()) b.append("- ").append(h.words).append(": ").append(h.about).append(" [kind: ").append(h.group).append("]\n");
