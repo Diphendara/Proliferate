@@ -534,15 +534,33 @@ final class DeckHints {
         return best == null ? null : new Object[] { best, t.substring(best.words.length()).strip() };
     }
 
+    /** A part of an opening hand said in Spanish (a chatbot may answer in the player's language), in the English words;
+     *  t is lower case, without accents, padded with spaces. */
+    static String spanishKeep(String t) {
+        String[][] nums = { { "uno", "1" }, { "una", "1" }, { "un", "1" }, { "dos", "2" }, { "tres", "3" }, { "cuatro", "4" }, { "cinco", "5" }, { "seis", "6" }, { "siete", "7" } };
+        String s = t.replaceFirst("^ (al menos |como minimo |minimo )?(un|una|alguna|algun) ", " ");
+        for (String[] n : nums) s = s.replace(" de " + n[0] + " ", " de " + n[1] + " ").replace(" " + n[0] + " tierra", " " + n[1] + " tierra")
+                .replace(" a " + n[0] + " ", " a " + n[1] + " ").replace(" hasta " + n[0] + " ", " hasta " + n[1] + " ");
+        s = s.replaceAll(" criaturas? (de )?(coste |cmc |valor de mana |valor |mana )?(\\d)( de mana| manas?)? ", " $3 drop creature ")
+                .replaceAll(" (carta|hechizo)s? (de )?(coste |cmc |valor de mana |mana )?(\\d)( de mana| manas?)? ", " $4 drop ")
+                .replaceAll("^ al menos (\\d) tierras? ", " at least $1 lands ").replaceAll("^ (\\d) tierras?( o mas)? ", " $1 lands ")
+                .replaceAll("^ (todos los|ambos|los dos|los 2|todos sus) colores( del mazo)? ", " all colors ")
+                .replaceAll("^ (1 )?tierras? (de|para) (cada|todos los|ambos) colou?re?s? ", " all colors ")
+                .replaceAll("^ mulligan (a|hasta) (\\d)( cartas)? ", " mulligan to $2 ").replaceAll("^ (hacer )?mulligan hasta (quedarse con )?(\\d)( cartas)? ", " mulligan to $3 ");
+        return s;
+    }
+
     /** The needs of an opening hand in these words ("a 1-drop creature, both colors, mulligan to 5"); problems go to the list. */
     static List<String> keepOf(String text, Map<String, String> names, int line, List<String> problems) {
         List<String> out = new ArrayList<>();
         // a chatbot's note in brackets ("a 1-drop creature (K-9, Mark I or Momo)") is no need, and its commas split nothing
         text = text.replaceAll("\\([^()]*\\)|\\[[^\\[\\]]*\\]", " ");
-        for (String raw : text.split("[,;]| and ")) {
+        for (String raw : text.split("[,;]| and | y | \\+ ")) {
             String w = raw.strip();
             if (w.isEmpty()) continue;
-            String t = " " + w.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9+]+", " ").strip() + " ";
+            String t = " " + java.text.Normalizer.normalize(w.toLowerCase(Locale.ROOT), java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "")
+                    .replaceAll("[^a-z0-9+]+", " ").strip() + " ";
+            t = spanishKeep(t);
             t = t.replace(" one ", " 1 ").replace(" two ", " 2 ").replace(" three ", " 3 ").replace(" four ", " 4 ").replace(" five ", " 5 ")
                     .replace(" six ", " 6 ").replace(" seven ", " 7 ").strip()
                     .replaceFirst("\\s+(such as|like|e g|eg|for example|for instance|including|preferably|ideally|if possible)(\\s.*)?$", "")   // "a 1-drop creature such as X"
@@ -555,7 +573,7 @@ final class DeckHints {
                 need = "creature=" + (m.group(1) != null ? m.group(1) : m.group(2));
             else if ((m = java.util.regex.Pattern.compile("(\\d) ?(?:drop|mana spell|cost spell|mana value spell|drop spell)s?|spells? (?:with|of) (?:mana value |cmc |mv )?(\\d)").matcher(t)).matches())
                 need = "spell=" + (m.group(1) != null ? m.group(1) : m.group(2));
-            else if (t.matches("(both|all|all the|all my|all of the|every|each|the 2|2|the deck s 2|the deck s)( main)? (deck s )?colou?rs?( of the deck)?|(main )?colou?rs of the deck|(a |1 )?land (of|for) each colou?r"))
+            else if (t.matches("(both|all|all the|all my|all of the|every|each|the 2|2|the deck s 2|the deck s)( main)? (deck s )?colou?rs?( of the deck)?|(main )?colou?rs of the deck|(a |1 )?lands? (of|for|in) (each|every|both|all|all the|all my|the 2|2)( main)? colou?rs?( of the deck)?"))
                 need = "colors";
             else if ((m = java.util.regex.Pattern.compile("(at least )?(\\d)(\\+| or more)? lands?").matcher(t)).matches()) need = "lands>=" + m.group(2);
             else {
@@ -652,7 +670,8 @@ final class DeckHints {
                     if (card == null) { problems.add("Line " + n + ": \"" + name + "\" is not in this deck (win)."); continue; }
                     if (!wins.contains(card)) wins.add(card);
                 }
-            } else if (head.equals("keep") || head.equals("hand") || head.equals("openinghand") || head.equals("mulligan")) {
+            } else if (head.equals("keep") || head.equals("hand") || head.equals("openinghand") || head.equals("mulligan")
+                    || head.equals("manoinicial") || head.equals("mano") || head.equals("mantener")) {   // a chatbot answering in Spanish
                 List<String> got = keepOf(rest, names, n, problems);
                 if (!got.isEmpty()) { keep.clear(); keep.addAll(got); }
             } else if (head.equals("counter") || head.equals("alwayscounter") || head.equals("counters")) {
@@ -1190,7 +1209,8 @@ final class DeckHints {
         }
         b.append("2. I may be speaking to you: card names and Magic words can come out misheard (\"speed\" written as another word, \"Twinge Staff\" for \"Twinning Staff\"). ")
                 .append("Match what I say to the cards of the deck list and to Magic's own words.\n");
-        b.append("3. If anything is unclear, or I said something two ways, ask me first: short questions, all together, and wait for my answers before you write the hints.\n");
+        b.append("3. If anything is unclear, or I said something two ways, ask me first: short questions, all together, and wait for my answers before you write the hints. "
+                + "If I said nothing about the opening hand (what the AI keeps or sends back), ask me about it too: it matters a lot.\n");
         if (template) {
             b.append("4. When I say I'm done, answer as in THE ANSWER below.\n");
             b.append("For now answer only: ").append(TEMPLATE_READY).append("\n\n");
@@ -1231,7 +1251,7 @@ final class DeckHints {
                 .append("Parts, joined with commas: \"a 1-drop creature\" (any creature of mana value 1 of the deck, not one named card), \"a 2-drop creature\", ")
                 .append("\"a 2-drop\" (any card but a land of mana value 2), a card name (that very card), \"at least 2 lands\", \"all colors\" (a land for each color of the deck's spells), ")
                 .append("\"mulligan to 5\" (the smallest hand it goes down to; 5 when not said). Example: keep: a 1-drop creature, at least 2 lands, all colors, mulligan to 5\n")
-                .append("Write each part exactly in those words: no card names, examples or notes in brackets on the \"keep:\" line (they go in its \"# why\" line).\n");
+                .append("Write each part exactly in those words, in English: no card names, examples or notes in brackets on the \"keep:\" line (they go in its \"# why\" line).\n");
         b.append("Always counter (one \"counter:\" line): the opponent's cards, by their exact names, that the AI always counters when it can, split with ;.\n");
         b.append("\nCard hints (only these words; never two of the same kind on one card):\n");
         for (CardHint h : CardHint.values()) b.append("- ").append(h.words).append(": ").append(h.about).append(" [kind: ").append(h.group).append("]\n");

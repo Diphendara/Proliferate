@@ -441,10 +441,14 @@ final class DeckHintsTests {
         // a chatbot's ways of saying the opening hand, with notes in it: the 1-drop isn't lost
         for (String said : new String[] { "a 1-drop creature (Grizzly Bears, Llanowar Elves), at least 2 lands, all colors", "one 1-drop creature, at least 2 lands, all colors",
                 "at least one 1-drop creature, at least 2 lands, both main colors", "a 1 mana value creature, 2+ lands, all colors",
-                "a 1-drop creature such as Llanowar Elves, at least 2 lands, all colors" }) {
+                "a 1-drop creature such as Llanowar Elves, at least 2 lands, all colors", "a 1-drop creature + at least 2 lands + lands of both colors",
+                "una criatura de coste 1, al menos 2 tierras, todos los colores", "una criatura de un maná, al menos dos tierras y una tierra de cada color" }) {
             DeckHints.Read k = DeckHints.parse("keep: " + said, d);
             check(k.problems().isEmpty() && k.hints().keep().equals(List.of("creature=1", "lands>=2", "colors")), "\"" + said + "\" reads: " + k.hints().keep() + " " + k.problems());
         }
+        DeckHints.Read es = DeckHints.parse("mano inicial: una criatura de coste 1, mulligan hasta 5 cartas", d);
+        check(es.problems().isEmpty() && es.hints().keep().equals(List.of("creature=1", "min=5")), "a Spanish opening hand line: " + es.hints().keep() + " " + es.problems());
+        check(p.contains("ask me about it too") && p.contains("in those words, in English"), "the chatbot asks about the opening hand, and writes it in English");
         // opening hands of several hints add up; a number is replaced, and it is said
         DeckHints.Combined c = DeckHints.combine(List.of(
                 new DeckHints.Group("", DeckHints.parse("keep: a 1-drop creature, at least 2 lands, all colors", d).hints(), List.of()),
