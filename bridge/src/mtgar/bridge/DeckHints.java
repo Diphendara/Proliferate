@@ -1035,8 +1035,10 @@ final class DeckHints {
     }
 
     /**
-     * POST /api/deck/hints/prompt {"file","wish","skip"} -> {"ok":true,"prompt"}: the text to paste into a chatbot. The
-     * deck's other hints go with it (skip: the number, from 0, of the hint being changed, which is left out).
+     * POST /api/deck/hints/prompt {"file","wish","skip","template"} -> {"ok":true,"prompt"}: the text to paste into a
+     * chatbot. The deck's other hints go with it (skip: the number, from 0, of the hint being changed, which is left out).
+     * "template":true leaves the wish out: the chatbot gets the deck and the form, and waits for the owner to explain the
+     * deck afterwards (typed or by voice), see {@link #prompt(String, Deck, String, Hints, boolean)}.
      */
     static JsonObject promptFor(File decks, JsonObject req) throws IOException {
         String file = str(req, "file");
@@ -1044,9 +1046,10 @@ final class DeckHints {
         List<Group> others = new ArrayList<>(parseFile(text(new File(decks, file)), d));
         int skip = req.has("skip") && req.get("skip").isJsonPrimitive() ? req.get("skip").getAsInt() : -1;
         if (skip >= 0 && skip < others.size()) others.remove(skip);
+        boolean template = req.has("template") && req.get("template").isJsonPrimitive() && req.get("template").getAsBoolean();
         JsonObject o = new JsonObject();
         o.addProperty("ok", true);
-        o.addProperty("prompt", prompt(file.replaceFirst("(?i)\\.(txt|dck|dec)$", ""), d, str(req, "wish"), combine(others).hints()));
+        o.addProperty("prompt", prompt(file.replaceFirst("(?i)\\.(txt|dck|dec)$", ""), d, template ? "" : str(req, "wish"), combine(others).hints(), template));
         return o;
     }
 
@@ -1148,11 +1151,30 @@ final class DeckHints {
      * The text a person pastes into a chatbot of their choice, with what they want in their own words: the deck list,
      * what the AI can be told, and the exact form of the answer, which they paste back (parse reads it).
      */
-    static String prompt(String deckName, Deck deck, String wish, Hints now) {
+    static String prompt(String deckName, Deck deck, String wish, Hints now) { return prompt(deckName, deck, wish, now, false); }
+
+    /** The last line of a template's answer: the chatbot says it, and waits (see {@link #prompt(String, Deck, String, Hints, boolean)}). */
+    static final String TEMPLATE_READY = "Ready: tell me about your deck.";
+
+    /**
+     * The prompt; template: without the owner's words. The chatbot is told the deck and the form of the answer now, and
+     * that the owner explains the deck next (in their own words, typed or spoken, any language): it answers
+     * {@link #TEMPLATE_READY} and nothing else, may ask a few short questions while the owner talks, and gives the hint
+     * lines only when the owner says they are done.
+     */
+    static String prompt(String deckName, Deck deck, String wish, Hints now, boolean template) {
         StringBuilder b = new StringBuilder();
         b.append("I play Magic: The Gathering against a computer opponent (the Forge rules engine). The computer will play my deck \"")
                 .append(deckName).append("\", and I can give its AI a few hints about how to play it.\n\n");
-        b.append("Turn what I want (below) into hints. Answer ONLY with lines in this exact form, nothing else:\n");
+        if (template) {
+            b.append("Below are my deck and the hints the AI understands. Don't write any hints yet. After this message I will explain the deck to you in my own words, ")
+                    .append("maybe speaking, in any language, in one go or in several messages. While I explain, you may ask me a few short questions ")
+                    .append("when something is unclear. When I say I'm done, turn everything I said into hints.\n");
+            b.append("For now answer only: ").append(TEMPLATE_READY).append("\n\n");
+            b.append("When I'm done, answer ONLY with lines in this exact form, nothing else:\n");
+        } else {
+            b.append("Turn what I want (below) into hints. Answer ONLY with lines in this exact form, nothing else:\n");
+        }
         b.append("deck: <one plan>\nstyle: <style>, <style>\ncombo: <card> + <card>\nwin: <card>, <card>\nkeep: <what the opening hand needs>\ncounter: <card>; <card>\ncard: <card name from the list> = <hint>, <hint>\n\n");
         b.append("Plans (at most one \"deck:\" line; leave it out if none fits):\n");
         PLANS.forEach((id, about) -> b.append("- ").append(id).append(": ").append(about).append('\n'));
@@ -1167,10 +1189,11 @@ final class DeckHints {
         b.append("- choose <type>: ").append(CHOOSE_ABOUT).append(" Write the type in English, as on cards (Elemental, Goblin, Forest...). Example: card: Collective Inferno = choose Elemental. No condition after it.\n");
         b.append("A card hint may hold only for part of the game: put a condition after it, one of \"until max speed\", \"at max speed\", \"from turn 3\", \"before turn 3\", \"while my life is above 10\", \"while my life is 10 or less\", \"when the opponent is at 5 or less\", \"from 4 lands\", \"while <card> is in play\", \"while the opponent controls <card>\", \"with 3+ creatures\", \"while the opponent has no flyers\", \"with an empty hand\", \"with 7+ cards in my graveyard\" (any kind of card: lands, creatures, artifacts, enchantments, instants or sorceries, tokens, goblins...), several joined with \"and\"; \"then <hint>\" holds when the condition before it no longer does. Example: card: X = always attack until max speed, then keep home.\n");
         b.append("\nOnly give hints that clearly follow from what I want or from how the deck works. Use card names exactly as in the list.\n\n");
-        b.append("What I want (in my own words, any language):\n").append(wish == null || wish.isBlank() ? "<write here what the deck is about and how some cards should be played>" : wish.strip()).append("\n\n");
+        if (!template) b.append("What I want (in my own words, any language):\n").append(wish == null || wish.isBlank() ? "<write here what the deck is about and how some cards should be played>" : wish.strip()).append("\n\n");
         if (now != null && !now.isEmpty()) b.append("Hints the deck already has (they stay; don't repeat them, answer only with what is new or different):\n").append(format(now)).append('\n');
         b.append("The deck:\n");
         for (String c : deckCards(deck)) b.append(c).append('\n');
+        if (template) b.append("\nRemember: no hints yet. Answer only \"").append(TEMPLATE_READY).append("\" and wait for me to explain the deck.\n");
         return b.toString();
     }
 }

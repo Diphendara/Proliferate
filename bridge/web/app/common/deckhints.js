@@ -35,7 +35,13 @@ const CSS = `
 .dh-dlg .dh-out { margin-top: 10px; }
 .dh-dlg .dh-out ul { margin: 6px 0 0; padding-left: 18px; }
 .dh-dlg details { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
-.dh-dlg summary { cursor: pointer; font-weight: 650; }`;
+.dh-dlg summary { cursor: pointer; font-weight: 650; }
+/* the editor is taller than the screen: only its body scrolls, so the dialog's frame (drawn on the dialog itself) stays
+   round the whole of it and the buttons stay in view (on a phone, mobile.css does the same for every dialog) */
+html:not(.phone) dialog.modal.dh-dlg[open] { display: flex; flex-direction: column; overflow: hidden; }
+html:not(.phone) dialog.modal.dh-dlg > form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+html:not(.phone) dialog.modal.dh-dlg .m-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+html:not(.phone) dialog.modal.dh-dlg .m-foot { flex: none; border-top: 1px solid var(--line); }`;
 
 const cap = w => String(w || '').charAt(0).toUpperCase() + String(w || '').slice(1);
 /** The type of a "choose <type>" card hint ("choose Elemental" -> "Elemental"), or ''. */
@@ -168,8 +174,8 @@ export async function editHint(file, data, index) {
       <p class="small dim" style="margin:6px 0 0">Kept exactly as you write it, in any language, so you can always see what these rules came from.</p>
       <details data-chat ${index < 0 ? 'open' : ''}>
         <summary>Turn your words into rules with the chatbot you like</summary>
-        <p class="small">Copy the prompt, paste it into ChatGPT, Claude, Gemini or any other chatbot, then paste its answer here. You can also write the lines by hand: <code>deck: combo</code>, <code>style: aggressive</code>, <code>combo: Card + Card</code>, <code>win: Card</code>, <code>keep: a 1-drop creature, all colors</code>, <code>card: X = always attack until max speed, then keep home</code>, <code>card: Sakura-Tribe Elder = sacrifice first</code>, <code>card: Collective Inferno = choose Elemental</code>.</p>
-        <div class="dh-row"><button type="button" class="btn sm" data-copy>${icon('external', 'sm')} Copy prompt for your AI</button><span class="small dim" data-copied role="status"></span></div>
+        <p class="small">Copy the prompt, paste it into ChatGPT, Claude, Gemini or any other chatbot, then paste its answer here. Rather talk it through? Copy the empty template: the chatbot gets your deck and waits while you explain it in your own words, typing or by voice, and gives you the rules when you say you're done. You can also write the lines by hand: <code>deck: combo</code>, <code>style: aggressive</code>, <code>combo: Card + Card</code>, <code>win: Card</code>, <code>keep: a 1-drop creature, all colors</code>, <code>card: X = always attack until max speed, then keep home</code>, <code>card: Sakura-Tribe Elder = sacrifice first</code>, <code>card: Collective Inferno = choose Elemental</code>.</p>
+        <div class="dh-row"><button type="button" class="btn sm" data-copy>${icon('external', 'sm')} Copy prompt for your AI</button><button type="button" class="btn sm" data-template title="Your deck and the rules the AI understands, without your words: explain the deck to the chatbot afterwards, typing or by voice">${icon('external', 'sm')} Copy empty template</button><span class="small dim" data-copied role="status"></span></div>
         <label class="field" style="margin-top:12px">The chatbot's answer<textarea data-answer placeholder="deck: ...&#10;card: ... = ..."></textarea></label>
         <div class="dh-row" style="margin-top:8px"><button type="button" class="btn sm" data-read>${icon('check', 'sm')} Read the answer</button></div>
         <div class="dh-out" data-out aria-live="polite"></div>
@@ -287,15 +293,20 @@ export async function editHint(file, data, index) {
       $('[data-add]').onclick = add;
       for (const box of [card, typeBox]) box.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); add(); } });
 
-      $('[data-copy]').onclick = async () => {
+      // the prompt with the owner's words, or (template) without them: the owner explains the deck to the chatbot afterwards
+      const copyPrompt = async template => {
         const note = $('[data-copied]');
-        if (!words.trim()) { note.textContent = 'Write what you want first (above).'; wordsBox.focus(); return; }
+        if (!template && !words.trim()) { note.textContent = 'Write what you want first (above), or copy the empty template and explain it to the chatbot.'; wordsBox.focus(); return; }
         let p;
-        try { p = await post('/api/deck/hints/prompt', { file, wish: words, skip: index }); } catch (e) { p = { error: e.message }; }
+        try { p = await post('/api/deck/hints/prompt', template ? { file, skip: index, template: true } : { file, wish: words, skip: index }); } catch (e) { p = { error: e.message }; }
         if (!p || !p.ok) { toast((p && p.error) || 'Could not make the prompt.', 'bad', 9000); return; }
-        if (await copy(p.prompt)) note.textContent = 'Copied. Paste it into your chatbot, then paste its answer below.';
+        if (await copy(p.prompt)) note.textContent = template
+          ? 'Copied. Paste it into your chatbot, explain your deck to it (typing or by voice), say you’re done, then paste its answer below. Paste what you told it above too, to keep it with these rules.'
+          : 'Copied. Paste it into your chatbot, then paste its answer below.';
         else { $('[data-answer]').value = p.prompt; note.textContent = 'Your browser did not let us copy: the prompt is in the box below. Copy it from there, then replace it with the answer.'; }
       };
+      $('[data-copy]').onclick = () => copyPrompt(false);
+      $('[data-template]').onclick = () => copyPrompt(true);
       $('[data-read]').onclick = async () => {
         const out = $('[data-out]'), text = $('[data-answer]').value;
         if (!text.trim()) { out.innerHTML = '<p class="small">Paste the chatbot’s answer first.</p>'; return; }

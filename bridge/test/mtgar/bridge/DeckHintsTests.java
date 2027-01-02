@@ -33,7 +33,8 @@ import forge.item.PaperCard;
  *   deckHintsGroups   a deck with several hints, each with the owner's own words: the side file keeps them apart and
  *                     word for word (any language, several lines), the AI gets them together, a later one wins
  *   deckHintsFile     the side file x.txt.ai: the app's routes save and read it, it follows a rename, a read deck carries the
- *                     hints, a person's seat gets the deck without them, the prompt for a chatbot names the cards
+ *                     hints, a person's seat gets the deck without them, the prompt for a chatbot names the cards; the
+ *                     empty template has no words and makes the chatbot wait for the owner to explain the deck
  *   deckHintsEngine   every copy of a hinted card has the SVars, also after it changed zone; the opponent's copy doesn't;
  *                     the deck plan the owner chose is the one the AI uses
  *   deckHintsChoices  the AI follows them: sacrifices and discards the card it was told to, keeps the one it must not
@@ -212,6 +213,13 @@ final class DeckHintsTests {
             check(prompt.contains("Quiero que nunca descarte el Dreadmaw") && prompt.contains("Colossal Dreadmaw\n") && prompt.contains("- sacrifice first: ")
                     && prompt.contains("- ramp: ") && prompt.contains("card: Sakura-Tribe Elder = sacrifice first") && !prompt.contains("card: Grizzly Bears = always attack"),
                     "the prompt: the wish, the cards, the hints, the deck's other hints (not the one being changed):\n" + prompt);
+            // the empty template: the owner explains the deck to the chatbot afterwards (typed or by voice)
+            String tpl = DeckHints.promptFor(decks.toFile(), OnlineTests.obj("{'file':'Elves.txt','wish':'Esto no va','template':true}")).get("prompt").getAsString();
+            check(!tpl.contains("Esto no va") && !tpl.contains("What I want") && tpl.contains("Don't write any hints yet") && tpl.contains("When I say I'm done")
+                    && tpl.contains("For now answer only: " + DeckHints.TEMPLATE_READY) && tpl.strip().endsWith("wait for me to explain the deck."),
+                    "the template: no words, the chatbot waits, and is reminded at the end:\n" + tpl);
+            check(tpl.contains("Colossal Dreadmaw\n") && tpl.contains("- sacrifice first: ") && tpl.contains("card: Sakura-Tribe Elder = sacrifice first") && tpl.contains("card: <card name from the list> = <hint>"),
+                    "and it has the deck, the hints, the deck's other hints and the form of the answer");
             JsonObject ren = app.renameDeck(OnlineTests.obj("{'from':'Elves.txt','to':'Green'}"));
             check(ren.get("ok").getAsBoolean() && Files.exists(decks.resolve("Green.txt.ai")) && !Files.exists(decks.resolve("Elves.txt.ai")), "the hints follow a rename");
             DeckHints.check(decks.toFile(), OnlineTests.obj("{'file':'Green.txt','save':true,'groups':[]}"));
