@@ -3074,6 +3074,17 @@ public class ComputerUtil {
             validTypes = List.of();
         }
 
+        // Proliferate (deck AI hints): the deck's owner said which type this card names ("choose Elemental", SVar
+        // AIChooseType); taken only when the card allows it, otherwise the AI decides as before
+        final String told = sa.getHostCard() == null ? "" : sa.getHostCard().getSVar("AIChooseType");
+        if (!told.isEmpty()) {
+            for (final String t : validTypes) {
+                if (t.equalsIgnoreCase(told)) {
+                    return t;
+                }
+            }
+        }
+
         final Game game = ai.getGame();
         String chosen = "";
         if (kindOfType.equals("Letter")) {

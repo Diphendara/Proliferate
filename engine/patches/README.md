@@ -644,6 +644,9 @@ Deck AI hints (2027-01-01):
   read by Forge already. Two are ours: `AiAttackController.shouldAttack` leaves a creature with `AIKeepHome` out of the attacks it
   chooses (those it must make still happen), and `ComputerUtil` never pays a sacrifice cost with a card marked `AINeverSacrifice`
   and, for a sacrifice that has to be made, takes every other card first (`spareNeverSacrifice`). Test: `deckHintsMore`.
+- "choose <type>" card hint (feature/better-ai-hints, 2027-01-02): `ComputerUtil.chooseSomeType` first reads the card's SVar
+  `AIChooseType` ("Elemental" for `card: Collective Inferno = choose Elemental`) and names that type when it is one of the types the
+  card allows; otherwise the AI decides as before (e.g. `AILogic$ MostProminentInComputerDeck`). Test: `deckHintsChoose`.
 - `forge-ai/.../AiProfileUtil.java` (deck play styles, feature/better-ai-hints): `getProperty(Player, AiProps)` first reads the
   player's deck: an AI hint `AiProp$NAME$value` (written by the bridge for "style: aggressive" and the like) gives that setting to
   that player only, over its profile. Worked out once per deck and version of its hints, since the AI reads settings very often.
