@@ -34,6 +34,8 @@ const CSS = `
 .dh-dlg .dh-out:empty { display: none; }
 .dh-dlg .dh-out { margin-top: 10px; }
 .dh-dlg .dh-out ul { margin: 6px 0 0; padding-left: 18px; }
+.dh-dlg .dh-notes { margin-top: 8px; padding-top: 6px; }
+.dh-dlg .dh-notes li { overflow-wrap: anywhere; margin-top: 3px; }
 .dh-dlg details { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
 .dh-dlg summary { cursor: pointer; font-weight: 650; }
 /* the editor is taller than the screen: only its body scrolls, so the dialog's frame (drawn on the dialog itself) stays
@@ -44,6 +46,39 @@ html:not(.phone) dialog.modal.dh-dlg .m-body { flex: 1 1 auto; min-height: 0; ov
 html:not(.phone) dialog.modal.dh-dlg .m-foot { flex: none; border-top: 1px solid var(--line); }`;
 
 const cap = w => String(w || '').charAt(0).toUpperCase() + String(w || '').slice(1);
+/**
+ * The chatbot's notes in its answer: the lines that start with # (the app skips them when it reads the rules), also
+ * those after a rule on its line. "# why:" stays with the rule above it; "# not possible:" and "# approximated:" are
+ * what the rules don't do as asked. [{kind: 'why'|'approximated'|'not possible'|'covered'|'', text, rule}]
+ */
+export function chatNotes(text) {
+  const out = [];
+  let rule = '';
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const line = raw.trim().replace(/^([-*•]|\d+[.)])\s+/, '');
+    if (!line || line.startsWith('```')) continue;
+    const at = line.startsWith('#') ? 0 : line.indexOf(' #');
+    if (at < 0) { rule = line; continue; }
+    if (at > 0) rule = line.slice(0, at).trim();
+    const note = line.slice(at).replace(/^\s*#+\s*/, '');
+    if (!note) continue;
+    const m = /^(why|approximated|not possible|covered)\s*:\s*/i.exec(note);
+    out.push({ kind: m ? m[1].toLowerCase() : '', text: m ? note.slice(m[0].length) : note, rule: m && m[1].toLowerCase() === 'why' ? rule : '' });
+  }
+  return out;
+}
+
+/** The chatbot's notes as HTML for the preview: what each rule came from, and what could not be done ('' when none). */
+function notesHtml(text) {
+  const notes = chatNotes(text);
+  if (!notes.length) return '';
+  const label = { why: 'Why', approximated: 'Approximated', 'not possible': 'Not possible', covered: 'Covered', '': 'Note' };
+  const warn = notes.filter(n => n.kind === 'not possible' || n.kind === 'approximated');
+  return `${warn.length ? `<div class="problem soft" style="margin-top:8px">${icon('warn', 'sm')}<span>The chatbot says some of what you asked for ${warn.some(n => n.kind === 'not possible') ? 'can’t be done' : 'is only approximated'}: ${esc(warn.map(n => n.text).join(' · '))}</span></div>` : ''}
+    <details class="dh-notes" style="margin-top:8px" open><summary class="small">The chatbot’s notes (${notes.length})</summary>
+      <ul class="small">${notes.map(n => `<li><b>${esc(label[n.kind])}:</b> ${n.rule ? `<code>${esc(n.rule)}</code> · ` : ''}${esc(n.text)}</li>`).join('')}</ul></details>`;
+}
+
 /** The type of a "choose <type>" card hint ("choose Elemental" -> "Elemental"), or ''. */
 export const chooseType = w => (/^choose\s+(.+)$/i.exec(String(w || '').trim()) || [])[1] || '';
 
@@ -174,7 +209,7 @@ export async function editHint(file, data, index) {
       <p class="small dim" style="margin:6px 0 0">Kept exactly as you write it, in any language, so you can always see what these rules came from.</p>
       <details data-chat ${index < 0 ? 'open' : ''}>
         <summary>Turn your words into rules with the chatbot you like</summary>
-        <p class="small">Copy the prompt, paste it into ChatGPT, Claude, Gemini or any other chatbot, then paste its answer here. Rather talk it through? Copy the empty template: the chatbot gets your deck and waits while you explain it in your own words, typing or by voice, and gives you the rules when you say you're done. You can also write the lines by hand: <code>deck: combo</code>, <code>style: aggressive</code>, <code>combo: Card + Card</code>, <code>win: Card</code>, <code>keep: a 1-drop creature, all colors</code>, <code>card: X = always attack until max speed, then keep home</code>, <code>card: Sakura-Tribe Elder = sacrifice first</code>, <code>card: Collective Inferno = choose Elemental</code>.</p>
+        <p class="small">Copy the prompt, paste it into ChatGPT, Claude, Gemini or any other chatbot, then paste its answer here. Rather talk it through? Copy the empty template: the chatbot gets your deck and waits while you explain it in your own words, typing or by voice, and gives you the rules when you say you're done. Either way it asks you when something is unclear, and says why each rule is there and what it couldn't do: you see that here when you read its answer. You can also write the lines by hand: <code>deck: combo</code>, <code>style: aggressive</code>, <code>combo: Card + Card</code>, <code>win: Card</code>, <code>keep: a 1-drop creature, all colors</code>, <code>card: X = always attack until max speed, then keep home</code>, <code>card: Sakura-Tribe Elder = sacrifice first</code>, <code>card: Collective Inferno = choose Elemental</code>.</p>
         <div class="dh-row"><button type="button" class="btn sm" data-copy>${icon('external', 'sm')} Copy prompt for your AI</button><button type="button" class="btn sm" data-template title="Your deck and the rules the AI understands, without your words: explain the deck to the chatbot afterwards, typing or by voice">${icon('external', 'sm')} Copy empty template</button><span class="small dim" data-copied role="status"></span></div>
         <label class="field" style="margin-top:12px">The chatbot's answer<textarea data-answer placeholder="deck: ...&#10;card: ... = ..."></textarea></label>
         <div class="dh-row" style="margin-top:8px"><button type="button" class="btn sm" data-read>${icon('check', 'sm')} Read the answer</button></div>
@@ -319,6 +354,7 @@ export async function editHint(file, data, index) {
         out.innerHTML = `<p><b>Understood:</b> ${got.plan ? `the deck is ${esc(got.plan)}` : 'no plan'}${got.styles.length ? `, plays ${esc(got.styles.join(', '))}` : ''}${got.combos.length ? `, ${got.combos.length} combo${got.combos.length === 1 ? '' : 's'}` : ''}${got.wins.length ? `, wins with ${esc(got.wins.join(', '))}` : ''}${got.keep ? `, opening hand: ${esc(got.keep)}` : ''}${got.counters ? `, always counters ${esc(got.counters)}` : ''}${n ? `, rules for ${n} card${n === 1 ? '' : 's'}` : ''}.</p>
           <ul class="small">${[...got.cards].map(([c, l]) => `<li>${esc(c)}: ${esc(l.join(', '))}</li>`).join('')}</ul>
           ${g.problems.length ? `<div class="problem soft" style="margin-top:8px">${icon('warn', 'sm')}<span>Left out: ${esc(g.problems.join(' '))}</span></div>` : ''}
+          ${notesHtml(text)}
           <div class="dh-row" style="margin-top:8px"><button type="button" class="btn sm primary" data-use>Use these rules</button><span class="small dim">They replace this hint’s rules below; nothing is saved until you press ${saveLabel}.</span></div>`;
         out.querySelector('[data-use]').onclick = () => {
           state.plan = got.plan;
