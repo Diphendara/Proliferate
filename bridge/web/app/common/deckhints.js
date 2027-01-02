@@ -81,6 +81,8 @@ function notesHtml(text) {
 
 /** The type of a "choose <type>" card hint ("choose Elemental" -> "Elemental"), or ''. */
 export const chooseType = w => (/^choose\s+(.+)$/i.exec(String(w || '').trim()) || [])[1] || '';
+/** The level of a "priority 1" to "priority 10" hint, or 0. */
+export const priorityLevel = w => { const m = /^priority\s+(\d+)$/i.exec(String(w || '').trim()); return m && +m[1] >= 1 && +m[1] <= 10 ? +m[1] : 0; };
 
 /** One hint's rules as the text form the server reads ("deck: ..." / "card: ... = ..."). */
 export function hintsText(state) {
@@ -197,7 +199,7 @@ export async function editHint(file, data, index) {
   const was = index >= 0 ? data.groups[index] : null;
   const state = stateOf(was && was.hints);
   let words = was ? was.words || '' : '';
-  const hintId = w => chooseType(w) ? 'choose' : w;   // "choose Elemental" is the "choose" hint with a value
+  const hintId = w => chooseType(w) ? 'choose' : priorityLevel(w) ? 'priority' : w;   // "choose Elemental", "priority 10": one hint with a value
   const group = w => (cat.cardHints.find(x => x.id === hintId(w)) || {}).group;
   const about = w => (cat.cardHints.find(x => x.id === hintId(w)) || {}).about || '';
   const saveLabel = index >= 0 ? 'Save hint' : 'Add hint';
@@ -209,7 +211,7 @@ export async function editHint(file, data, index) {
       <p class="small dim" style="margin:6px 0 0">Kept exactly as you write it, in any language, so you can always see what these rules came from.</p>
       <details data-chat ${index < 0 ? 'open' : ''}>
         <summary>Turn your words into rules with the chatbot you like</summary>
-        <p class="small">Copy the prompt, paste it into ChatGPT, Claude, Gemini or any other chatbot, then paste its answer here. Rather talk it through? Copy the empty template: the chatbot gets your deck and waits while you explain it in your own words, typing or by voice, and gives you the rules when you say you're done. Either way it asks you when something is unclear, and says why each rule is there and what it couldn't do: you see that here when you read its answer. You can also write the lines by hand: <code>deck: combo</code>, <code>style: aggressive</code>, <code>combo: Card + Card</code>, <code>win: Card</code>, <code>keep: a 1-drop creature, all colors</code>, <code>card: X = always attack until max speed, then keep home</code>, <code>card: Sakura-Tribe Elder = sacrifice first</code>, <code>card: Collective Inferno = choose Elemental</code>.</p>
+        <p class="small">Copy the prompt, paste it into ChatGPT, Claude, Gemini or any other chatbot, then paste its answer here. Rather talk it through? Copy the empty template: the chatbot gets your deck and waits while you explain it in your own words, typing or by voice, and gives you the rules when you say you're done. Either way it asks you when something is unclear, and says why each rule is there and what it couldn't do: you see that here when you read its answer. You can also write the lines by hand: <code>deck: combo</code>, <code>style: aggressive</code>, <code>combo: Card + Card</code>, <code>win: Card</code>, <code>keep: a 1-drop creature, all colors</code>, <code>card: X = always attack until max speed, then keep home</code>, <code>card: Sakura-Tribe Elder = sacrifice first</code>, <code>card: Collective Inferno = choose Elemental</code>, <code>card: Your Commander = priority 10</code> (1 to 10: how soon it is cast).</p>
         <div class="dh-row"><button type="button" class="btn sm" data-copy>${icon('external', 'sm')} Copy prompt for your AI</button><button type="button" class="btn sm" data-template title="Your deck and the rules the AI understands, without your words: explain the deck to the chatbot afterwards, typing or by voice">${icon('external', 'sm')} Copy empty template</button><span class="small dim" data-copied role="status"></span></div>
         <label class="field" style="margin-top:12px">The chatbot's answer<textarea data-answer placeholder="deck: ...&#10;card: ... = ..."></textarea></label>
         <div class="dh-row" style="margin-top:8px"><button type="button" class="btn sm" data-read>${icon('check', 'sm')} Read the answer</button></div>
@@ -235,8 +237,9 @@ export async function editHint(file, data, index) {
       <div class="dh-row" style="margin-top:10px">
         <input type="text" list="dh-names" data-card placeholder="A card of the deck" aria-label="Card" autocomplete="off" spellcheck="false">
         <datalist id="dh-names">${cards.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
-        <select data-hint aria-label="Hint">${cat.cardHints.map(x => `<option value="${esc(x.id)}" title="${esc(x.about)}">${esc(x.value ? cap(x.id) + ' a ' + x.value + '…' : cap(x.id))}</option>`).join('')}</select>
+        <select data-hint aria-label="Hint">${cat.cardHints.map(x => `<option value="${esc(x.id)}" title="${esc(x.about)}">${esc(x.value === 'level' ? cap(x.id) + ' (1 to 10)…' : x.value ? cap(x.id) + ' a ' + x.value + '…' : cap(x.id))}</option>`).join('')}</select>
         <input type="text" data-type placeholder="Type, e.g. Elemental" aria-label="Type to choose" autocomplete="off" spellcheck="false" hidden>
+        <input type="number" data-level min="1" max="10" step="1" value="10" aria-label="Priority, 1 to 10" style="width:5em" hidden>
         <button type="button" class="btn sm" data-add>${icon('plus', 'sm')} Add</button>
       </div>
       <p class="small dim" data-about style="margin:6px 0 0"></p>
@@ -292,8 +295,8 @@ export async function editHint(file, data, index) {
       const countersBox = $('[data-counters]');
       countersBox.value = state.counters;
       countersBox.oninput = () => { state.counters = countersBox.value; };
-      const typeBox = $('[data-type]');
-      const showAbout = () => { aboutLine.textContent = about(hint.value); typeBox.hidden = hint.value !== 'choose'; };
+      const typeBox = $('[data-type]'), levelBox = $('[data-level]');
+      const showAbout = () => { aboutLine.textContent = about(hint.value); typeBox.hidden = hint.value !== 'choose'; levelBox.hidden = hint.value !== 'priority'; };
       hint.onchange = showAbout;
       showAbout();
       const draw = () => {
@@ -316,6 +319,11 @@ export async function editHint(file, data, index) {
           if (!/^\p{L}[\p{L}' -]*$/u.test(t)) { toast(t ? `“${t}” is not a type: write it as on cards, like Elemental.` : 'Write the type to choose first.', 'bad'); typeBox.focus(); return; }
           w = 'choose ' + t;
         }
+        if (w === 'priority') {
+          const l = Number(levelBox.value);
+          if (!Number.isInteger(l) || l < 1 || l > 10) { toast('The priority is a whole number from 1 to 10.', 'bad'); levelBox.focus(); return; }
+          w = 'priority ' + l;
+        }
         const had = state.cards.get(c) || [];
         const clash = had.find(x => x !== w && group(x) === group(w));
         if (clash) toast(`“${cap(clash)}” and “${cap(w)}” can’t go together: “${cap(w)}” replaces it.`);
@@ -326,7 +334,7 @@ export async function editHint(file, data, index) {
         card.focus();
       };
       $('[data-add]').onclick = add;
-      for (const box of [card, typeBox]) box.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); add(); } });
+      for (const box of [card, typeBox, levelBox]) box.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); add(); } });
 
       // the prompt with the owner's words, or (template) without them: the owner explains the deck to the chatbot afterwards
       const copyPrompt = async template => {

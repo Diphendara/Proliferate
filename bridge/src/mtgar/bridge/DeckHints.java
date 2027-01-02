@@ -52,6 +52,9 @@ final class DeckHints {
     /** The side file of a deck file: "x.txt" -> "x.txt.ai". */
     static final String EXT = ".ai";
 
+    static final String PRIORITY_ABOUT = "How soon the AI casts this card when it can cast several, from 1 to 10: 10 before everything else "
+            + "(the commander before mana rocks and \"cast early\" cards), 8 is \"cast early\", 5 as the AI judges it, 2 is \"cast late\", 1 after everything.";
+
     /** One hint the owner can give a card, and what the AI is told for it. group: hints of one group exclude each other. */
     enum CardHint {
         SACRIFICE_FIRST("sacrifice first", "SacMe", "5", "sacrifice",
@@ -85,7 +88,24 @@ final class DeckHints {
         NEVER_BLOCK("never block", "AINeverBlock", "True", "block",
                 "The AI doesn't block with this creature (a block it has to make still happens)."),
         REANIMATION_SPELL("reanimation spell", "IsReanimatorCard", "True", "reanimate",
-                "A spell that brings creatures back from the graveyard: the AI keeps it when it has to discard, and puts big creatures into its graveyard on purpose for it.");
+                "A spell that brings creatures back from the graveyard: the AI keeps it when it has to discard, and puts big creatures into its graveyard on purpose for it."),
+        // a scale for the same thing as "cast early" (8) and "cast late" (2): 10 before everything (a commander over the
+        // mana rocks and the "cast early" cards), 5 as the AI judges it. Each level is 10 apart: "cast early" is +30.
+        PRIORITY_1("priority 1", "AIPriorityModifier", "-40", "timing", PRIORITY_ABOUT),
+        PRIORITY_2("priority 2", "AIPriorityModifier", "-30", "timing", PRIORITY_ABOUT),
+        PRIORITY_3("priority 3", "AIPriorityModifier", "-20", "timing", PRIORITY_ABOUT),
+        PRIORITY_4("priority 4", "AIPriorityModifier", "-10", "timing", PRIORITY_ABOUT),
+        PRIORITY_5("priority 5", "AIPriorityModifier", "0", "timing", PRIORITY_ABOUT),
+        PRIORITY_6("priority 6", "AIPriorityModifier", "10", "timing", PRIORITY_ABOUT),
+        PRIORITY_7("priority 7", "AIPriorityModifier", "20", "timing", PRIORITY_ABOUT),
+        PRIORITY_8("priority 8", "AIPriorityModifier", "30", "timing", PRIORITY_ABOUT),
+        PRIORITY_9("priority 9", "AIPriorityModifier", "40", "timing", PRIORITY_ABOUT),
+        PRIORITY_10("priority 10", "AIPriorityModifier", "50", "timing", PRIORITY_ABOUT);
+
+        /** "priority 1" to "priority 10": the page and the prompt show them as one hint with a level. */
+        static final String PRIORITY = "priority";
+
+        boolean isPriority() { return name().startsWith("PRIORITY_"); }
 
         final String words, svar, value, group, about;
 
@@ -526,7 +546,8 @@ final class DeckHints {
 
     /** A card hint at the start of these words, with the rest of them; null when none is. */
     private static Object[] hintAtStart(String text) {
-        String t = text.strip().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+        String t = text.strip().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ")
+                .replaceFirst("^priority(?: level)? ?[:=]? ?(\\d+)(?: ?/ ?10)?", "priority $1");   // "priority: 10", "priority 10/10"
         CardHint best = null;
         for (CardHint h : CardHint.values()) {
             if ((t.equals(h.words) || t.startsWith(h.words + " ")) && (best == null || h.words.length() > best.words.length())) best = h;
@@ -1133,12 +1154,19 @@ final class DeckHints {
         o.add("plans", plans);
         JsonArray hints = new JsonArray();
         for (CardHint h : CardHint.values()) {
+            if (h.isPriority()) continue;   // one entry below, with a level
             JsonObject j = new JsonObject();
             j.addProperty("id", h.words);
             j.addProperty("group", h.group);
             j.addProperty("about", h.about);
             hints.add(j);
         }
+        JsonObject priority = new JsonObject();   // "priority 1" to "priority 10": the page asks for the level
+        priority.addProperty("id", CardHint.PRIORITY);
+        priority.addProperty("group", CardHint.CAST_EARLY.group);
+        priority.addProperty("about", PRIORITY_ABOUT);
+        priority.addProperty("value", "level");
+        hints.add(priority);
         JsonObject choose = new JsonObject();   // the one hint with a value: the page asks for the type
         choose.addProperty("id", CHOOSE);
         choose.addProperty("group", CHOOSE);
@@ -1254,7 +1282,9 @@ final class DeckHints {
                 .append("Write each part exactly in those words, in English: no card names, examples or notes in brackets on the \"keep:\" line (they go in its \"# why\" line).\n");
         b.append("Always counter (one \"counter:\" line): the opponent's cards, by their exact names, that the AI always counters when it can, split with ;.\n");
         b.append("\nCard hints (only these words; never two of the same kind on one card):\n");
-        for (CardHint h : CardHint.values()) b.append("- ").append(h.words).append(": ").append(h.about).append(" [kind: ").append(h.group).append("]\n");
+        for (CardHint h : CardHint.values()) if (!h.isPriority()) b.append("- ").append(h.words).append(": ").append(h.about).append(" [kind: ").append(h.group).append("]\n");
+        b.append("- priority <1 to 10>: ").append(PRIORITY_ABOUT).append(" Use it when I say one card matters more than others (\"the commander first\"): ")
+                .append("give the card that must go first a higher number than the rest. Example: card: <the commander> = priority 10 [kind: timing]\n");
         b.append("- choose <type>: ").append(CHOOSE_ABOUT).append(" Write the type in English, as on cards (Elemental, Goblin, Forest...). Example: card: Collective Inferno = choose Elemental. No condition after it.\n");
         b.append("A card hint may hold only for part of the game: put a condition after it, one of \"until max speed\", \"at max speed\" (speed is the Start your engines! mechanic; max speed is 4), ")
                 .append("\"from turn 3\", \"before turn 3\", \"while my life is above 10\", \"while my life is 10 or less\", \"when the opponent is at 5 or less\", \"from 4 lands\", ")

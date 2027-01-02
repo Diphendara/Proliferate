@@ -64,6 +64,8 @@ import forge.item.PaperCard;
  *   deckHintsChoose   "choose <type>" ("card: Collective Inferno = choose Elemental"): read with the type as Forge writes it
  *                     (a plural too), an unknown type refused, written back, a later hint wins; the card gets AIChooseType,
  *                     and the AI names that type instead of its deck's most common one, unless the card doesn't allow it
+ *   deckHintsPriority "priority 1" to "priority 10": with "priority 10" the commander (Mendicant Core) is cast before
+ *                     a mana rock and a "cast early" card (Collector's Cage); read as the page and the chatbot write it
  *   deckHintsPrompt   the prompt for a chatbot: it may ask first, it is told about dictation, each card comes with its
  *                     mana cost and type (the commander with its text), it is asked for "# why" / "# not possible" lines,
  *                     its example answer reads without a problem; a chatbot's notes, on their own line or after a hint,
@@ -72,7 +74,7 @@ import forge.item.PaperCard;
 final class DeckHintsTests {
     private DeckHintsTests() {}
 
-    static final String[] TESTS = { "deckHintsText", "deckHintsGroups", "deckHintsFile", "deckHintsEngine", "deckHintsChoices", "deckHintsMore", "deckHintsStyle", "deckHintsCombo", "deckHintsWhen", "deckHintsKeep", "deckHintsCounts", "deckHintsPlay", "deckHintsChoose", "deckHintsPrompt" };
+    static final String[] TESTS = { "deckHintsText", "deckHintsGroups", "deckHintsFile", "deckHintsEngine", "deckHintsChoices", "deckHintsMore", "deckHintsStyle", "deckHintsCombo", "deckHintsWhen", "deckHintsKeep", "deckHintsCounts", "deckHintsPlay", "deckHintsChoose", "deckHintsPrompt", "deckHintsPriority" };
 
     static void run(String name) throws Exception {
         switch (name) {
@@ -90,6 +92,7 @@ final class DeckHintsTests {
             case "deckHintsPlay" -> play();
             case "deckHintsChoose" -> choose();
             case "deckHintsPrompt" -> promptParts();
+            case "deckHintsPriority" -> priority();
             default -> throw new IllegalArgumentException("no such test " + name);
         }
     }
@@ -191,7 +194,7 @@ final class DeckHintsTests {
         try {
             JsonObject none = DeckHints.get(decks.toFile(), "Elves.txt");
             check(none.get("ok").getAsBoolean() && none.getAsJsonArray("groups").isEmpty() && none.getAsJsonArray("cards").size() == 4, "a deck without hints: " + none);
-            check(none.getAsJsonObject("catalog").getAsJsonArray("cardHints").size() == DeckHints.CardHint.values().length + 1, "the page gets every hint the AI knows (and \"choose\")");
+            check(none.getAsJsonObject("catalog").getAsJsonArray("cardHints").size() == DeckHints.CardHint.values().length - 10 + 2, "the page gets every hint the AI knows (the 10 priorities as one, and \"choose\")");
             JsonObject preview = DeckHints.check(decks.toFile(), OnlineTests.obj("{'file':'Elves.txt','groups':[{'words':'Sacrifica los elfos','text':'deck: ramp\\ncard: Sakura-Tribe Elder = sacrifice first\\ncard: Mox Opal = cast early'}]}"));
             check(!preview.get("saved").getAsBoolean() && !Files.exists(decks.resolve("Elves.txt.ai")), "a preview saves nothing");
             JsonObject g0 = preview.getAsJsonArray("groups").get(0).getAsJsonObject();
@@ -843,6 +846,55 @@ final class DeckHintsTests {
     }
 
     /** The first of the Bears and the Dreadmaw in the AI's order of spells to try. */
+    private static final String[] CORE = { "Collector's Cage", "Azorius Signet", "Plains", "Island" };
+
+    /** The spell the AI casts first on turn 2: Mendicant Core in the command zone, a Cage and a Signet in hand, two lands. */
+    private static String coreFirst(String hints) {
+        Deck d = deck(CORE);
+        d.getOrCreate(forge.deck.DeckSection.Commander).add(card("Mendicant Core, Guidelight"), 1);
+        DeckHints.Read r = DeckHints.parse(hints, d);
+        check(r.problems().isEmpty(), "the test's hints read: " + r.problems());
+        DeckHints.attach(d, r.hints());
+        Game g = game(d);
+        Player ai = g.getPlayers().get(0);
+        put(g, ai, "Plains", ZoneType.Battlefield);
+        put(g, ai, "Island", ZoneType.Battlefield);
+        List<SpellAbility> all = new ArrayList<>();
+        for (Object[] c : new Object[][] { { "Mendicant Core, Guidelight", ZoneType.Command }, { "Collector's Cage", ZoneType.Hand }, { "Azorius Signet", ZoneType.Hand } }) {
+            SpellAbility sa = put(g, ai, (String) c[0], (ZoneType) c[1]).getFirstSpellAbility();
+            sa.setActivatingPlayer(ai);
+            all.add(sa);
+        }
+        ComputerUtilAbility.sortSpellAbilities(all);
+        return all.get(0).getHostCard().getName();
+    }
+
+    private static void priority() throws Exception {
+        LiveGame.initForge();
+        // the words
+        Deck d = deck(CARDS);
+        for (String w : new String[] { "priority 10", "Priority: 10", "priority 10/10", "priority level 10" }) {
+            DeckHints.Read r = DeckHints.parse("card: Grizzly Bears = " + w, d);
+            check(r.problems().isEmpty() && r.hints().cards().get("Grizzly Bears").equals(List.of(DeckHints.CardHint.PRIORITY_10)), "\"" + w + "\" reads: " + r.problems());
+        }
+        DeckHints.Read r = DeckHints.parse("card: Grizzly Bears = cast early, priority 3", d);
+        check(r.hints().cards().get("Grizzly Bears").equals(List.of(DeckHints.CardHint.PRIORITY_3)) && r.problems().size() == 1, "a priority replaces cast early: " + r.problems());
+        check(!DeckHints.parse("card: Grizzly Bears = priority 11", d).problems().isEmpty(), "11 is no priority");
+        check(DeckHints.parse("card: Grizzly Bears = priority 10 until turn 4", d).problems().isEmpty(), "a priority takes a condition");
+        check(DeckHints.format(DeckHints.parse("card: Grizzly Bears = priority 7", d).hints()).contains("card: Grizzly Bears = priority 7"), "written back");
+        String cat = DeckHints.catalog().toString();
+        check(cat.contains("\"id\":\"priority\"") && cat.contains("\"value\":\"level\"") && !cat.contains("priority 1\""), "the page gets one priority hint with a level");
+        String p = DeckHints.prompt("t", d, "el comandante primero", DeckHints.Hints.NONE);
+        check(p.contains("- priority <1 to 10>: ") && !p.contains("- priority 1: "), "the chatbot is told the scale once");
+        // the game: the user's turn 2
+        String none = coreFirst("card: Collector's Cage = cast early");
+        check(!none.equals("Mendicant Core, Guidelight"), "with the Cage cast early, the commander waits: " + none);
+        String told = coreFirst("card: Collector's Cage = cast early\ncard: Mendicant Core, Guidelight = priority 10");
+        check(told.equals("Mendicant Core, Guidelight"), "priority 10: the commander goes first: " + told);
+        String seven = coreFirst("card: Collector's Cage = priority 9\ncard: Mendicant Core, Guidelight = priority 7");
+        check(seven.equals("Collector's Cage"), "a higher number goes first: " + seven);
+    }
+
     private static String order(String hints) {
         Game g = game(hinted(hints));
         Player ai = g.getPlayers().get(0);

@@ -3,7 +3,8 @@
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { execFileSync } from 'node:child_process';
 export default async ({ eq, page, root }) => {
   globalThis.location ??= { protocol: 'http:', host: 'localhost', hostname: 'localhost', search: '', hash: '', pathname: '/', origin: 'http://localhost', href: 'http://localhost/' };   // common/api.js reads it as it loads
-  const { hintsText, chooseType, chatNotes } = await page('common/deckhints.js');
+  const { hintsText, chooseType, chatNotes, priorityLevel } = await page('common/deckhints.js');
+  eq('the level of a priority hint, 1 to 10', [priorityLevel('priority 10'), priorityLevel('Priority 1'), priorityLevel('priority 11'), priorityLevel('cast early')], [10, 1, 0, 0]);
   eq('the chatbot\'s notes: "# why" with the rule above it, one after a rule on its line, what couldn\'t be done',
     chatNotes('```\ndeck: aggro\n# why: "agresivo"\ncard: K-9, Mark I = cast early  # why: es de uno\n# approximated: duplicar las piedras -> cast early at max speed\n# not possible: no bajar artefactos antes\n#covered: todo\nkeep: a 1-drop creature\n```'),
     [{ kind: 'why', text: '"agresivo"', rule: 'deck: aggro' }, { kind: 'why', text: 'es de uno', rule: 'card: K-9, Mark I = cast early' },
